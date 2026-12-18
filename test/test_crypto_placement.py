@@ -88,18 +88,19 @@ def _names(groups, action):
 
 PLACED = ("tls", "ca", "resign", "update", "triage")
 
-#: The recordings whose placement dep-scan must equal cdxgen's, and the
-#: actions where cdxgen is known to be wrong (see the xfail tests below).
+#: The recordings whose placement dep-scan must equal cdxgen's.
 SAME_AS_CDXGEN = [
     (("bouncycastle", "bouncycastle.cbom.json"), PLACED),
     (("go-1.24", "go-1.24.cbom.json"), PLACED),
+    (("go-toolchain", "go-toolchain.cbom.json"), PLACED),
+    (("openssh-defaults", "openssh-defaults.cbom.json"), PLACED),
     (("openssh", "openssh.cbom.json"), PLACED),
     (("openssh-image", "openssh-image.cbom.json"), PLACED),
     (("openssl-image", "openssl-image.cbom.json"), PLACED),
     (("keys-files", "keys-files.cbom.json"), PLACED),
     (("keys-js", "keys-js.cbom.json"), PLACED),
-    (("go-1.22", "go-1.22.cbom.json"), ("ca", "resign", "update", "triage")),
-    (("go-ssh", "go-ssh.cbom.json"), ("ca", "resign", "update", "triage")),
+    (("go-1.22", "go-1.22.cbom.json"), PLACED),
+    (("go-ssh", "go-ssh.cbom.json"), PLACED),
 ]
 
 
@@ -146,8 +147,12 @@ def test_a_secret_key_a_password_and_a_token_are_never_re_signed():
 
 def test_ssh_and_other_protocols_never_take_a_tls_stacks_defaults():
     """A mixed tree: the Go module states the classical TLS default and
-    cdxgen links the module as provider of every crypto asset nothing else
-    provides, including the root sshd_config."""
+    the sshd_config beside it is an SSH asset. cdxgen no longer links the
+    module as provider of the configuration or of the algorithms read from
+    it, and dep-scan takes no TLS default across protocols either."""
+    document = _document("go-ssh", "go-ssh.cbom.json")
+    provided = {ref for dep in document["dependencies"] for ref in dep.get("provides", [])}
+    assert provided == {"crypto/protocol/TLS@tls"}
     view = _view("go-ssh", "go-ssh.cbom.json")
     ssh = next(row for row in view["assets"] if row["name"] == "sshd_config")
     assert ssh["protocol"] == "ssh"
@@ -176,37 +181,72 @@ def test_the_update_step_names_the_package():
 def test_the_go_stdlib_step_names_the_package_and_the_directive():
     view = _view("go-1.22", "go-1.22.cbom.json")
     stdlib = next(row for row in view["dependencies"] if row["name"] == "stdlib")
-    assert stdlib["step"].startswith("move to stdlib 1.24 or later")
-    assert "go directive" in stdlib["step"]
-    assert "1.27.4" in stdlib["step"]
+    cdxgen_step = dict(_cdxgen_groups("go-1.22", "go-1.22.cbom.json")["update"])["stdlib"]
+    assert cdxgen_step == "move to stdlib 1.24 or later"
+    # dep-scan adds where the version came from; the step starts as cdxgen's.
+    assert stdlib["step"] == (
+        "move to stdlib 1.24 or later (the go directive in go.mod sets the standard library version)"
+    )
+    assert stdlib["readiness"]["library"]["versionSource"] == "go-directive"
     assert stdlib["readiness"]["library"]["onPqVersion"] is False
     assert stdlib["readiness"]["library"]["onPqVersionSource"] == "ecosystem version order"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "cdxgen lib/inventory/pqLibraryVersions.js:206-212 (pqLibraryUpgradeTarget) moves "
-        "bcprov-jdk15on to bcprov-jdk18on, but the BOM carries no property naming that "
-        "target, so the step dep-scan reads from the BOM keeps the package's own name"
-    ),
-)
+def test_the_go_stdlib_readiness_does_not_follow_the_scanners_go():
+    """The recording was made on a machine whose Go is 1.27, far past the
+    1.24 the standard library needs. The BOM states the module's own go
+    directive, so the stdlib is not ready, and no step or readiness fact
+    says the scanner's toolchain made it so."""
+    document = _document("go-1.22", "go-1.22.cbom.json")
+    module = document["metadata"]["component"]
+    scanner = {p["name"]: p["value"] for p in module["properties"]}["cdx:go:resolvedToolchain"]
+    assert scanner.startswith("1.27")
+    view = crypto_view.view([], [], None, documents=[document])
+    stdlib = next(row for row in view["dependencies"] if row["name"] == "stdlib")
+    assert stdlib["libraryHasPqApi"] == "false"
+    assert scanner not in stdlib["step"]
+    assert "toolchain is" not in stdlib["step"]
+
+
+def test_a_toolchain_directive_makes_the_go_stdlib_ready():
+    view = _view("go-toolchain", "go-toolchain.cbom.json")
+    stdlib = next(row for row in view["dependencies"] if row["name"] == "stdlib")
+    library = stdlib["readiness"]["library"]
+    assert library["versionSource"] == "toolchain-directive"
+    assert library["onPqVersion"] is True
+    assert stdlib["libraryHasPqApi"] == "true"
+    assert "update" not in stdlib["actions"]
+    assert not stdlib.get("step")
+    groups = _cdxgen_groups("go-toolchain", "go-toolchain.cbom.json")
+    assert "stdlib" not in _names(groups, "update")
+
+
 def test_the_update_step_names_the_successor_package():
     view = _view("bouncycastle-jdk15on", "bouncycastle-jdk15on.cbom.json")
     groups = _cdxgen_groups("bouncycastle-jdk15on", "bouncycastle-jdk15on.cbom.json")
     cdxgen_step = dict(groups["update"])["bcprov-jdk15on"]
     assert cdxgen_step == "move to bcprov-jdk18on 1.79 or later"
-    assert view["dependencies"][0]["step"] == cdxgen_step
+    row = view["dependencies"][0]
+    assert row["step"] == cdxgen_step
+    assert row["readiness"]["library"]["successor"] == (
+        "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.79?type=jar"
+    )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "cdxgen lib/inventory/pqcView.js:233 and 291-295 read the classical TLS default only "
-        "from components, never from metadata.component, where cdxgen writes a Go main "
-        "module's default, so its tls action is empty for a Go 1.22 project"
-    ),
-)
+def test_the_successor_step_belongs_to_the_fact_not_to_the_package_name():
+    """Negative control: the same recording without the successor fact
+    keeps the package's own name, so the step above is read from the BOM."""
+    document = _document("bouncycastle-jdk15on", "bouncycastle-jdk15on.cbom.json")
+    for component in document["components"]:
+        component["properties"] = [
+            prop
+            for prop in component.get("properties", [])
+            if prop["name"] != "cdx:crypto:pqc:librarySuccessorPurl"
+        ]
+    view = crypto_view.view([], [], None, documents=[document])
+    assert view["dependencies"][0]["step"] == "move to bcprov-jdk15on 1.79 or later"
+
+
 def test_cdxgen_lists_the_go_module_with_a_classical_tls_default_under_tls():
     groups = _cdxgen_groups("go-1.22", "go-1.22.cbom.json")
     assert "example.com/x" in _names(groups, "tls")
@@ -255,7 +295,7 @@ def test_the_action_a_finding_carries_is_the_action_the_view_shows(parts):
 
 # --- a container image on OpenSSL 3.0 ----------------------------------------------
 
-_IMAGE_STEP = "move the base image openssl-image to one that ships openssl 3.5.0 or later"
+_IMAGE_STEP = "move the base image openssl-fixture:3.0 to one that ships openssl 3.5.0 or later"
 
 
 def test_an_image_on_openssl_3_0_lists_its_stacks_as_classical_with_the_base_image_step():
@@ -280,6 +320,34 @@ def test_an_image_on_openssl_3_0_lists_its_stacks_as_classical_with_the_base_ima
     )
 
 
+def test_the_ssh_upgrade_step_is_cdxgens_step_with_its_cited_source():
+    groups = _cdxgen_groups("openssh-image", "openssh-image.cbom.json")
+    cdxgen_step = dict(groups["update"])["openssh-server"]
+    assert cdxgen_step == (
+        "move the base image sshd-fixture:8.9 to one that ships openssh-server 9.0 or later "
+        "(https://www.openssh.com/txt/release-9.0)"
+    )
+    view = _view("openssh-image", "openssh-image.cbom.json")
+    row = next(row for row in view["dependencies"] if row["name"] == "openssh-server")
+    assert row["step"] == cdxgen_step
+
+
+def test_the_ssh_step_is_for_a_classical_default_only():
+    """Negative control: with the hybrid-from fact removed the package has
+    no move to name, and the row leaves the update action."""
+    document = _document("openssh-image", "openssh-image.cbom.json")
+    for component in document["components"]:
+        component["properties"] = [
+            prop
+            for prop in component.get("properties", [])
+            if not prop["name"].startswith("cdx:crypto:ssh:hybridPq")
+        ]
+    view = crypto_view.view([], [], None, documents=[document])
+    row = next(row for row in view["dependencies"] if row["name"] == "openssh-server")
+    assert "update" not in row["actions"]
+    assert not row.get("step")
+
+
 def test_the_base_image_step_belongs_to_an_image_not_to_a_project():
     """Negative control: the same libraries in a BOM whose root is not a
     container get the plain upgrade step, since there is no base image to
@@ -292,15 +360,19 @@ def test_the_base_image_step_belongs_to_an_image_not_to_a_project():
     assert all("base image" not in step for step in steps.values())
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "cdxgen lib/inventory/pqcView.js:65-66 composes the tls step as 'upgrade to <version> "
-        "or later' from cdx:crypto:tls:hybridPqFrom alone: it does not name the library the "
-        "version belongs to (nginx and python3.10 read 'upgrade to 3.5.0') or the base image "
-        "that has to move"
-    ),
-)
 def test_cdxgens_step_for_the_image_names_the_library_and_the_base_image():
     groups = _cdxgen_groups("openssl-image", "openssl-image.cbom.json")
     assert {step for _name, step in groups["tls"]} == {_IMAGE_STEP}
+
+
+def test_the_base_image_is_named_after_the_subject_without_a_recorded_reference():
+    """Negative control: a container BOM without ``oci:image:RepoTag``
+    names the base image after its subject, as cdxgen's view does."""
+    document = _document("openssl-image", "openssl-image.cbom.json")
+    document["metadata"]["properties"] = [
+        prop for prop in document["metadata"]["properties"] if prop["name"] != "oci:image:RepoTag"
+    ]
+    view = crypto_view.view([], [], None, documents=[document])
+    steps = {row["step"] for row in view["dependencies"] if row.get("step")}
+    subject = document["metadata"]["component"]["name"]
+    assert steps == {f"move the base image {subject} to one that ships openssl 3.5.0 or later"}

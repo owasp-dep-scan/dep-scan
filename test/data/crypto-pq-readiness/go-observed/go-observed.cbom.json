@@ -50,6 +50,10 @@
           "value": "go@1.24"
         },
         {
+          "name": "cdx:crypto:pqc:libraryVersionSource",
+          "value": "go-directive"
+        },
+        {
           "name": "cdx:license:category",
           "value": "Permissive"
         }
@@ -135,6 +139,9 @@
       "dependsOn": [
         "pkg:golang/stdlib@v1.22.0"
       ],
+      "provides": [
+        "crypto/protocol/TLS@tls"
+      ],
       "ref": "pkg:golang/example.com/x"
     }
   ],
@@ -182,7 +189,7 @@
         },
         {
           "name": "cdx:go:resolvedToolchain",
-          "value": "1.27.4"
+          "value": "1.27.5"
         },
         {
           "name": "cdx:go:stdlibVersionSource",
@@ -206,7 +213,7 @@
         },
         {
           "name": "cdx:golem:cgoToolchainVersion",
-          "value": "go1.27.4"
+          "value": "go1.27.5"
         },
         {
           "name": "cdx:golem:cryptoAlgorithm",

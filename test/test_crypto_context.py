@@ -74,18 +74,33 @@ def test_the_purl_rule_handles_scoped_npm_names():
     assert not crypto_settings.purl_listed("pkg:npm/%40scope/lib@1.2.3", "pkg:npm/%40scope/lib@2")
 
 
-def test_an_image_entry_marks_the_components_of_that_image():
+@pytest.mark.parametrize("image", ["openssh-image", "sshd-fixture:8.9"])
+def test_an_image_entry_marks_the_components_of_that_image(image):
+    # The entry may name the image by the container subject's name or by the
+    # reference the scan recorded (oci:image:RepoTag).
+    view = crypto_view.view(
+        [],
+        [],
+        None,
+        documents=[_document("openssh-image", "openssh-image.cbom.json")],
+        project_context={"non_upgradable": [{"image": image, "reason": "base image is frozen"}]},
+    )
+    rows = [row for row in view["dependencies"] if "openssh-server" in row["component"]]
+    assert rows and all(row["nonUpgradable"] == "base image is frozen" for row in rows)
+
+
+def test_an_entry_for_another_image_marks_nothing():
     view = crypto_view.view(
         [],
         [],
         None,
         documents=[_document("openssh-image", "openssh-image.cbom.json")],
         project_context={
-            "non_upgradable": [{"image": "openssh-image", "reason": "base image is frozen"}]
+            "non_upgradable": [{"image": "sshd-fixture:9.9", "reason": "base image is frozen"}]
         },
     )
     rows = [row for row in view["dependencies"] if "openssh-server" in row["component"]]
-    assert rows and all(row["nonUpgradable"] == "base image is frozen" for row in rows)
+    assert rows and not any("nonUpgradable" in row for row in rows)
 
 
 def test_dependency_rows_carry_the_context_and_a_decision_on_their_package():

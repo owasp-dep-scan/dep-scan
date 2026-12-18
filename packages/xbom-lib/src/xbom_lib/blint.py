@@ -59,13 +59,14 @@ def _memory_safety_document(report: Any) -> Dict[str, Any]:
     the file, through an engine module dep-scan does not import. The
     document is composed from the report's public fields and keeps the
     shape blint's own CLI writes: format_version, blint_version, binary,
-    min_confidence, rules, findings, findings_below_min_confidence and
-    coverage.
+    min_confidence, rules, findings, findings_below_min_confidence,
+    suppressed (the findings the safe-language gate held back, on a blint
+    whose report carries them) and coverage.
     """
     coverage = list(getattr(report, "coverage", None) or ())
     binary = {**coverage[0].binary.to_dict(), "slice": None} if coverage else None
     min_confidence = getattr(report, "min_confidence", None)
-    return {
+    document: Dict[str, Any] = {
         "format_version": "1",
         "blint_version": package_version("blint"),
         "binary": binary,
@@ -73,8 +74,13 @@ def _memory_safety_document(report: Any) -> Dict[str, Any]:
         "rules": [rule.to_dict() for rule in getattr(report, "rules", ())],
         "findings": [finding.to_dict() for finding in getattr(report, "findings", ())],
         "findings_below_min_confidence": getattr(report, "findings_below_min_confidence", 0),
-        "coverage": [record.to_dict() for record in coverage],
     }
+    if hasattr(report, "suppressed"):
+        document["suppressed"] = [
+            finding.to_dict() for finding in getattr(report, "suppressed", None) or ()
+        ]
+    document["coverage"] = [record.to_dict() for record in coverage]
+    return document
 
 
 def blintdb_requested(options: Dict[str, Any]) -> bool:

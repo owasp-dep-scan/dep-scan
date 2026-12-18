@@ -73,10 +73,10 @@ def test_go_122_defaults_classical_and_go_124_turns_hybrid_without_code_change()
     # the classical default, so the step is a go.mod edit.
     assert stack["step"] == (
         "raise the go directive to 1.24.0 or later "
-        "(the resolved toolchain 1.27.4 already has the hybrid default)"
+        "(the resolved toolchain 1.27.5 already has the hybrid default)"
     )
     assert default["override"] == "go-directive:go1.22"
-    assert default["resolvedToolchain"] == "1.27.4"
+    assert default["resolvedToolchain"] == "1.27.5"
     tls_asset = _asset(before, "TLS")
     assert tls_asset["readiness"]["tlsDefault"]["value"] == "classical"
     assert tls_asset["readiness"]["tlsDefault"]["hybridPqFrom"] == "1.24.0"
@@ -124,14 +124,23 @@ def test_openssh_89_default_classical_ssh_key_exchange():
     view = _view("openssh-image", "openssh-image.cbom.json")
     row = _dependency(view, "pkg:deb/ubuntu/openssh-server@1:8.9p1")
     ssh = row["readiness"]["sshDefault"]
-    assert ssh["value"] == "curve25519-sha256@libssh.org"
+    assert ssh["value"] == "curve25519-sha256"
     assert ssh["hybridPq"] is False
-    assert ssh["source"] == "openssh@<9.0"
-    # cdxgen's migration view puts no OpenSSH release under an action: only
-    # a library below its first post-quantum version is "update", and the
-    # hybrid-from release of an SSH default is not in the BOM.
-    assert row["actions"] == []
-    assert not row.get("step")
+    assert ssh["source"] == "openssh@>=8.9,<9.0"
+    # The default is classical and the BOM names the release whose default
+    # is the hybrid and the notes that say so: the row is an update.
+    assert ssh["hybridPqFrom"] == "9.0"
+    assert ssh["hybridPqSource"] == "openssh@>=9.0,<9.9"
+    assert ssh["hybridPqSourceUrl"] == "https://www.openssh.com/txt/release-9.0"
+    assert "cryptoPolicyMayOverride" not in ssh
+    assert row["actions"] == ["update"]
+    assert row["step"] == (
+        "move the base image sshd-fixture:8.9 to one that ships openssh-server 9.0 or later "
+        "(https://www.openssh.com/txt/release-9.0)"
+    )
+    assert crypto_view._fact_summary(row["readiness"], "sshDefault") == (
+        "curve25519-sha256 (hybrid from 9.0)"
+    )
     protocol = _asset(view, "sshd_config")
     assert protocol["protocol"] == "ssh"
     assert protocol["readiness"]["effectiveKex"]["value"] == "classical"
@@ -1778,3 +1787,50 @@ def test_agility_absent_in_the_cbom_is_not_assessed_with_the_issue_on_every_surf
     summary = crypto_view._fact_summary({"agility": row}, "agility")
     assert summary is not None
     assert summary.startswith("not assessed (cdxgen#4968:")
+
+
+def test_an_ssh_default_with_a_crypto_policy_says_the_policy_may_override_it():
+    """cdxgen marks an RPM OpenSSH whose system crypto policy may replace
+    the upstream default. No recording here is an RPM image, so the one
+    field this checks is added to the recorded Ubuntu package."""
+    document = _document("openssh-image", "openssh-image.cbom.json")
+    package = next(c for c in document["components"] if c["name"] == "openssh-server")
+    package["properties"].append(
+        {"name": "cdx:crypto:ssh:cryptoPolicyMayOverride", "value": "true"}
+    )
+    view = crypto_view.view([], [], None, documents=[document])
+    row = _dependency(view, "pkg:deb/ubuntu/openssh-server@1:8.9p1")
+    ssh = row["readiness"]["sshDefault"]
+    assert ssh["cryptoPolicyMayOverride"] is True
+    summary = crypto_view._fact_summary(row["readiness"], "sshDefault")
+    assert summary and "may override" in summary
+    # The recorded package, without the fact, says nothing of the kind.
+    plain = _dependency(_view("openssh-image", "openssh-image.cbom.json"), "openssh-server")
+    assert "cryptoPolicyMayOverride" not in plain["readiness"]["sshDefault"]
+
+
+def test_a_lone_sshd_config_shows_why_its_default_is_not_assessed():
+    view = _view("openssh-defaults", "openssh-defaults.cbom.json")
+    protocol = _asset(view, "sshd_config")
+    fact = protocol["readiness"]["sshDefault"]
+    assert fact["notAssessed"].startswith("the configuration states no KexAlgorithms")
+    assert "no component in this BOM names the OpenSSH implementation" in fact["notAssessed"]
+    # Never a value: the reason is not a key exchange, and no effective one
+    # was resolved.
+    assert "value" not in fact
+    assert protocol["readiness"]["effectiveKex"].get("notAssessed")
+    assert "value" not in protocol["readiness"]["effectiveKex"]
+    assert view["dependencies"] == []
+    rows = crypto_view.export_rows(view)
+    cell = next(r for r in rows if r["component"] == "sshd_config")["sshDefault"]
+    assert cell.startswith("not assessed (the configuration states no KexAlgorithms")
+
+
+def test_a_configured_ssh_list_is_not_reported_as_an_unknown_default():
+    """Negative control: the recording whose KexAlgorithms line resolves
+    carries no defaultUnknown fact, and its default is not shown as one."""
+    view = _view("openssh", "openssh.cbom.json")
+    protocol = _asset(view, "sshd_config")
+    assert protocol["readiness"]["effectiveKex"]["value"] == "classical"
+    assert "reason" not in str(protocol["readiness"]["sshDefault"].get("notAssessed", ""))
+    assert "no component in this BOM" not in str(protocol["readiness"]["sshDefault"])
