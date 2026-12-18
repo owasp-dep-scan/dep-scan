@@ -1,0 +1,21 @@
+.github/workflows/sea-mac.yml
+  s_7318da1b9edd46::t_c58c069aacb4a4 38-40
+documentation/docs/start/installation.mdx
+  s_7318da1b9edd46::t_822e9fd8bd00f5 61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6ef93fb0a205cc9aea6d77d62bf8070f5fb51096",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

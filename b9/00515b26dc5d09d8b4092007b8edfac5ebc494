@@ -1,0 +1,123 @@
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto.schema.json
+  s_8b36b60610d3e7::t_b469453f8689dc 8-19,23-26,39-41,46-48,53-55,60-62,67-69,74-76,86-89,91-102,108-110,115-120,135-138,140-223,225,232-238,240-263,270-277,279-317,328-335,337-360,367-377,379-555,562-567,569-671,678-682,684-727,734-736,738-759,767-791,798-801,803-822,825-843
+depscan/commands/diff.py
+  s_8b36b60610d3e7::t_5c940527bba594 52-55
+depscan/lib/scan_diff.py
+  s_8b36b60610d3e7::t_8316e24f397159 378
+  s_8b36b60610d3e7::t_5c940527bba594 435-438,453-455
+  s_8b36b60610d3e7::t_82dddb315d9b7d 406-434,439-452,456-467,469-471,1185
+  s_8b36b60610d3e7::t_54721136c2d1a4 330-333,379-397
+  s_8b36b60610d3e7::t_3d4c914a3915e2 468
+test/data/crypto-progress/tls-baseline/depscan.cbom.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-491
+test/data/crypto-progress/tls-hybrid/depscan.findings.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-189
+depscan/lib/crypto_diff.py
+  s_8b36b60610d3e7::t_e5a86a3394185e 366,370-374
+  s_8b36b60610d3e7::t_fddedee1e78352 81-91,93-94,99,262-264,267,274,276-277
+  s_8b36b60610d3e7::t_e9dabe0b1482f5 78-80,92,95-98,100-152,242-257,259-261,265-266,273,275,278-280,286-287,294-295,304-305,309-310
+  s_8b36b60610d3e7::t_95b77dcdf95ede 1-77,153-166,170,174-183,190-240,258,281-285,288-293,296-303,306-308,311-328,332-348,352-365,367-369,375-397
+  s_8b36b60610d3e7::t_5c940527bba594 167-169,171-173,241,268-272,329-331,349-351
+  s_8b36b60610d3e7::t_b8461db5d95ee8 184-189
+test/data/crypto-progress/baseline/sbom-universal.cdx.json
+  s_8b36b60610d3e7::t_21c74001ca719c 1
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_8b36b60610d3e7::t_8cd67192f37cfe 200-202
+  s_8b36b60610d3e7::t_80b67183e6333e 246-247
+test/data/crypto-progress/tls-baseline/depscan.findings.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-188
+test/test_crypto_diff.py
+  s_8b36b60610d3e7::t_093725ddd42210 1-67,69-71,77-99,101-112,114-125,129-131,133-138,140-146,148-163,166-180,185-265,267-271,273-276,278,280,283-304,309-413
+  s_8b36b60610d3e7::t_9f3432131c8795 272,277,279,281-282
+  s_8b36b60610d3e7::t_5c940527bba594 68,72-76,100,113,126-128,132,139,181-184,266,305-308
+  s_8b36b60610d3e7::t_b448ae39e58832 147,164-165
+test/test_crypto_step_harness.py
+  s_8b36b60610d3e7::t_ae387e0c6c845e 66,71,158,186
+  s_8b36b60610d3e7::t_81d1c82c3d4978 114-121,123-125
+  s_8b36b60610d3e7::t_5c940527bba594 122,138,161,169-173,195
+  s_8b36b60610d3e7::t_aa6f22f222735c 1-65,67-70,72-113,126-137,139-157,159-160,162-168,174-185,187-194,196-201
+test/data/crypto-progress/tls-hybrid/depscan.manifest.json
+  s_8b36b60610d3e7::t_f0d9390f2f808b 396,417
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-8,10-395,397-416,418-807
+  s_8b36b60610d3e7::t_90a3916cad067e 9
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto-rollup.schema.json
+  s_8b36b60610d3e7::t_a7d9ad7d19c0e4 1-102
+test/data/crypto-progress/tls-baseline/sbom-universal.cdx.json
+  s_8b36b60610d3e7::t_21c74001ca719c 1
+test/data/crypto-progress/tls-baseline/depscan.manifest.json
+  s_8b36b60610d3e7::t_90a3916cad067e 9
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-8,10-395,397-416,418-807
+  s_8b36b60610d3e7::t_f0d9390f2f808b 396,417
+test/data/crypto-progress/ecdh-added/sbom-universal.cdx.json
+  s_8b36b60610d3e7::t_21c74001ca719c 1
+test/data/crypto-progress/tls-hybrid/depscan.cbom.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-491
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_8b36b60610d3e7::t_094076919fcdda 88-90
+test/data/crypto-progress/baseline/depscan.cbom.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-377
+test/data/crypto-progress/ecdh-added/depscan-universal.vdr.json
+  s_8b36b60610d3e7::t_21c74001ca719c 1
+test/data/crypto-progress/ecdh-added/depscan.cbom.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-520
+test/data/crypto-progress/baseline/depscan.findings.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-3
+test/data/crypto-progress/baseline/depscan-universal.vdr.json
+  s_8b36b60610d3e7::t_21c74001ca719c 1
+test/data/crypto-progress/ecdh-added/depscan.findings.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-3
+.gitattributes
+  s_8b36b60610d3e7::t_28f08600824bbd 21-23
+test/test_crypto_view.py
+  s_8b36b60610d3e7::t_131f3cb24e76f4 1214,1223,1232-1242,1368-1370,1372,1375,1379-1380
+depscan/lib/crypto_rollup.py
+  s_8b36b60610d3e7::t_7bb7aa9d99c02c 1-143
+documentation/docs/targets/crypto.mdx
+  s_8b36b60610d3e7::t_cfef4d4b4adb72 134,182,199-209
+  s_8b36b60610d3e7::t_d6882ba92a563b 93,99-133,135-153
+  s_8b36b60610d3e7::t_edf59619c5fb15 154,210
+depscan/lib/scan_diff_render.py
+  s_8b36b60610d3e7::t_5c102a357ed368 343
+  s_8b36b60610d3e7::t_5c940527bba594 344
+  s_8b36b60610d3e7::t_e3773f9bbb508a 287-342,345-360,431-432
+test/data/crypto-progress/ecdh-added/depscan.manifest.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-8,10-454,456-475,477-866
+  s_8b36b60610d3e7::t_90a3916cad067e 9
+  s_8b36b60610d3e7::t_f0d9390f2f808b 455,476
+test/data/crypto-progress/tls-hybrid/sbom-universal.cdx.json
+  s_8b36b60610d3e7::t_21c74001ca719c 1
+test/data/crypto-progress/README.md
+  s_8b36b60610d3e7::t_f1dde5c9138de3 1-30
+depscan/commands/crypto.py
+  s_8b36b60610d3e7::t_ae9f6b08a4b92d 233-291,378-388,398-403
+  s_8b36b60610d3e7::t_b8ec50fc20c313 76,78-82
+  s_8b36b60610d3e7::t_edb41f02b9d6e4 292-320,324-351
+  s_8b36b60610d3e7::t_f7a51a06c2281b 30,49-51
+  s_8b36b60610d3e7::t_52e398d3e0235c 123-126
+  s_8b36b60610d3e7::t_5c940527bba594 321-323
+  s_8b36b60610d3e7::t_a61223abb8d26b 52-53
+documentation/docs/reference/schemas.mdx
+  s_8b36b60610d3e7::t_108b5ee6494671 42-43
+test/data/crypto-progress/baseline/depscan.manifest.json
+  s_8b36b60610d3e7::t_c2529ae2606e66 1-8,10-454,456-475,477-866
+  s_8b36b60610d3e7::t_90a3916cad067e 9
+  s_8b36b60610d3e7::t_f0d9390f2f808b 455,476
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-diff.schema.json
+  s_8b36b60610d3e7::t_53e85c0e90635a 1673-1951
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b900515b26dc5d09d8b4092007b8edfac5ebc494",
+  "prompts": {},
+  "sessions": {
+    "s_8b36b60610d3e7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_35d3d061-7aaf-40cc-8ef6-e987c71c60ed",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

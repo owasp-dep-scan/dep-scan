@@ -1,0 +1,40 @@
+depscan/lib/crypto_plan.py
+  s_8b36b60610d3e7::t_0a4e3342aea51f 600-602
+  s_8b36b60610d3e7::t_97d1aa651773c9 229,269
+  s_8b36b60610d3e7::t_3b833b207a639e 250-252
+  s_8b36b60610d3e7::t_1a2c07a8ce9202 25,107,426
+  s_8b36b60610d3e7::t_b20664b3d8629c 1-24,26-106,108-228,230-249,253-268,270-425,427-599,603-714
+  s_8b36b60610d3e7::t_d582ea7bd9e81d 715-723
+test/test_crypto_plan.py
+  s_8b36b60610d3e7::t_24f8270ee67565 296,298-309,313,321,329,338-339,341
+  s_8b36b60610d3e7::t_0a4e3342aea51f 54-57,68
+  s_8b36b60610d3e7::t_0de4cd93ce0f0b 1-53,58-67,69-86,88-262,266,272-279,285-295,297,310-312,314-320,322-328,330-337,340,342
+  s_8b36b60610d3e7::t_003d4c30869f2c 263-265,267-271,280-284
+  s_8b36b60610d3e7::t_4807e06759dd11 87
+  s_8b36b60610d3e7::t_61b72d3f4813de 343-346
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_8b36b60610d3e7::t_c1b2d26c3264b4 85-87
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto-plan.schema.json
+  s_8b36b60610d3e7::t_1e4f1122b959f8 1-126
+depscan/commands/crypto.py
+  s_8b36b60610d3e7::t_e48aa7a500236b 236-247,262-263
+  s_8b36b60610d3e7::t_cc878924f28c9c 173-221
+  s_8b36b60610d3e7::t_163097a89debf0 77,80-90
+  s_8b36b60610d3e7::t_fb315eecc28162 11-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6b48ebfbb61da2071903a855c4f89d62ccbbf7ad",
+  "prompts": {},
+  "sessions": {
+    "s_8b36b60610d3e7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_35d3d061-7aaf-40cc-8ef6-e987c71c60ed",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

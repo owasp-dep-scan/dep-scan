@@ -1,0 +1,19 @@
+test/test_crypto_step_harness.py
+  s_8b36b60610d3e7::t_8b7cb43400317f 66-67,70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0e3608c4044a30f625d409e16e43ce29c80bd992",
+  "prompts": {},
+  "sessions": {
+    "s_8b36b60610d3e7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_35d3d061-7aaf-40cc-8ef6-e987c71c60ed",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

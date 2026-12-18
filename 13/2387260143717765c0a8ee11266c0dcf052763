@@ -1,0 +1,51 @@
+documentation/docs/targets/crypto.mdx
+  s_7318da1b9edd46::t_ef00a44382390a 131,133,139,150,177-179
+  s_7318da1b9edd46::t_df93dee35e6ad6 93
+test/test_crypto_diff.py
+  s_7318da1b9edd46::t_6eb950c1e07e36 1363-1379
+  s_7318da1b9edd46::t_955ffcf435c952 1193-1194,1279-1299,1304-1332,1335-1339,1346,1348-1352
+  s_7318da1b9edd46::t_f370612a4d15e4 346-401,403,719,729,1224-1278
+  s_7318da1b9edd46::t_6761baa79c3e0e 1353-1362
+  s_7318da1b9edd46::t_80e96227fe7758 1300-1303,1333-1334,1340-1345,1347
+depscan/lib/scan_diff_render.py
+  s_7318da1b9edd46::t_717b838bbd6cd8 296
+depscan/lib/crypto_inventory.py
+  s_7318da1b9edd46::t_e1323ef5a51932 1320-1329,1331-1335
+  s_7318da1b9edd46::t_80e96227fe7758 1330
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-diff.schema.json
+  s_7318da1b9edd46::t_717b838bbd6cd8 1754
+depscan/lib/crypto_diff.py
+  s_7318da1b9edd46::t_37bcb22773197e 521-522,524-526,531,534,536,557-561,573,585,608,612-628
+  s_7318da1b9edd46::t_c4f0d9e8a2749a 26-30,293-294,358-359,363-365,404-405
+  s_7318da1b9edd46::t_405a3a78a107f0 20-21,176-185,188-191,195-196,201,208-210,421-440
+  s_7318da1b9edd46::t_edc1b6ffe3748c 303-306,328,331-333,335-336,343-345
+  s_7318da1b9edd46::t_9be09aafad1401 307-326,329-330,334,353-357,360-362
+  s_7318da1b9edd46::t_1e24e8f228fe91 327
+depscan/commands/crypto.py
+  s_7318da1b9edd46::t_05af84bf111cf6 317
+  s_7318da1b9edd46::t_059262a50c58da 287-293,305-306
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto.schema.json
+  s_7318da1b9edd46::t_717b838bbd6cd8 93,102,145
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_05af84bf111cf6 2947-2951,2957,2976-2982
+  s_7318da1b9edd46::t_c4f0d9e8a2749a 2469,2488
+  s_7318da1b9edd46::t_44ef683bc510e3 53,2627-2636
+depscan/lib/scan_diff.py
+  s_7318da1b9edd46::t_37bcb22773197e 441
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "132387260143717765c0a8ee11266c0dcf052763",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

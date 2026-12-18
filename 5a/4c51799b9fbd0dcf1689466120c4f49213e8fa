@@ -1,0 +1,23 @@
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto-plan.schema.json
+  s_8b36b60610d3e7::t_6f338aac5b6075 65
+depscan/lib/crypto_plan.py
+  s_8b36b60610d3e7::t_6f338aac5b6075 111
+test/test_crypto_plan.py
+  s_8b36b60610d3e7::t_7b7ec256baa92b 73-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5a4c51799b9fbd0dcf1689466120c4f49213e8fa",
+  "prompts": {},
+  "sessions": {
+    "s_8b36b60610d3e7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_35d3d061-7aaf-40cc-8ef6-e987c71c60ed",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

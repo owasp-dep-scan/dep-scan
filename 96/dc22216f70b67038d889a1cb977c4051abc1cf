@@ -1,0 +1,65 @@
+depscan/lib/crypto_diff.py
+  s_7318da1b9edd46::t_cf8f63366648bd 5-8,48-56,58-59,67-71,73-79,85-89,95,99-154,169-173,183,188,192,198,238-246,256-261,274-312,315-317,320-337,340-342,345,347,356,372-375,378,382-385,389-392,395-400,403,416-417,422,427-428,432-434,443-474,498
+depscan/lib/scan_diff.py
+  s_7318da1b9edd46::t_791ff163a04023 431-433
+test/data/crypto-progress/README.md
+  s_7318da1b9edd46::t_19df5ae6711d2c 3,21-27,30-52
+test/data/crypto-progress/baseline/depscan.manifest.json
+  s_7318da1b9edd46::t_1e8b2a0645020d 60,114,132,267,275
+test/data/crypto-progress/ecdh-added/depscan.manifest.json
+  s_7318da1b9edd46::t_aea2d5ec70fad8 60,114,132,267,275
+test/data/crypto-progress/tls-baseline/depscan.manifest.json
+  s_7318da1b9edd46::t_8437809cb603a6 60,129,264,272
+test/data/crypto-progress/tls-hybrid-moved/depscan.cbom.json
+  s_7318da1b9edd46::t_641c06eb40656a 1-491
+test/data/crypto-progress/tls-hybrid-moved/depscan.findings.json
+  s_7318da1b9edd46::t_9cea541a150e8d 1-189
+test/data/crypto-progress/tls-hybrid-moved/depscan.manifest.json
+  s_7318da1b9edd46::t_2f8a77ae5ec6c5 1-740
+test/data/crypto-progress/tls-hybrid-moved/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_c554d75a3589db 1
+test/data/crypto-progress/tls-hybrid/depscan.manifest.json
+  s_7318da1b9edd46::t_1a6c6d1f398247 60,129,264,272
+test/data/crypto-progress/tls-moved/depscan.cbom.json
+  s_7318da1b9edd46::t_22c311b61842fe 1-491
+test/data/crypto-progress/tls-moved/depscan.findings.json
+  s_7318da1b9edd46::t_a794af2752805e 1-188
+test/data/crypto-progress/tls-moved/depscan.manifest.json
+  s_7318da1b9edd46::t_39879bf1cf0902 1-740
+test/data/crypto-progress/tls-moved/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_a0c82525ddabaa 1
+test/data/crypto-progress/tls-nocnf/depscan.cbom.json
+  s_7318da1b9edd46::t_4ed66380f516a6 1-297
+test/data/crypto-progress/tls-nocnf/depscan.findings.json
+  s_7318da1b9edd46::t_8db1b29373329a 1-95
+test/data/crypto-progress/tls-nocnf/depscan.manifest.json
+  s_7318da1b9edd46::t_4cb87e48b274ee 1-740
+test/data/crypto-progress/tls-nocnf/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_1949209a6666c6 1
+test/data/crypto-progress/tls-nogroups/depscan.cbom.json
+  s_7318da1b9edd46::t_91fe4611f10924 1-475
+test/data/crypto-progress/tls-nogroups/depscan.findings.json
+  s_7318da1b9edd46::t_b47c0aa6ad938a 1-189
+test/data/crypto-progress/tls-nogroups/depscan.manifest.json
+  s_7318da1b9edd46::t_d8613de3c757d5 1-740
+test/data/crypto-progress/tls-nogroups/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_a3b90290318ba6 1
+test/test_crypto_diff.py
+  s_7318da1b9edd46::t_bef5f5b8610f85 67-72,82-380,405-411,415,496
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "96dc22216f70b67038d889a1cb977c4051abc1cf",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

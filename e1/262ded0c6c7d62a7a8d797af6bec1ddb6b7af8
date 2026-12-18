@@ -1,0 +1,27 @@
+packages/analysis-lib/tests/test_findings_schema.py
+  s_8b36b60610d3e7::t_1dfd3e3812c687 73-74
+depscan/lib/crypto_plan.py
+  s_8b36b60610d3e7::t_69596d40792e12 66
+depscan/lib/crypto_cbom.py
+  s_8b36b60610d3e7::t_30d8d9420b977d 203-206
+depscan/lib/crypto_diff.py
+  s_8b36b60610d3e7::t_68952f17ca8366 158
+test/test_crypto_cbom.py
+  s_8b36b60610d3e7::t_96ff1a05e7669e 168-169,175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e1262ded0c6c7d62a7a8d797af6bec1ddb6b7af8",
+  "prompts": {},
+  "sessions": {
+    "s_8b36b60610d3e7": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_35d3d061-7aaf-40cc-8ef6-e987c71c60ed",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+packages/analysis-lib/src/analysis_lib/findings/vdr_write.py
+  s_7318da1b9edd46::t_715d9d5cbf3f05 693-696,698,704-708,744,773
+  s_7318da1b9edd46::t_a29a65e36674d2 534,548-551,590-592
+  s_7318da1b9edd46::t_25804df4b289b7 26,727,736-743,745-755,774,776-778
+test/test_crypto_vdr.py
+  s_7318da1b9edd46::t_0e0d0bd79404ea 240-293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2ec4b9ce2054db94db815dfb8682fdab4dfe7322",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
