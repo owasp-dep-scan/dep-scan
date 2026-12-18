@@ -25,3 +25,4 @@ test/data/crypto-progress/** -text
 # The crypto-why fixture keeps recorded scan files (an evidence store, JSON
 # documents) whose bytes the why and guide tests compare.
 test/data/crypto-why-scan/** -text
+test/data/crypto-image-scan/** -text

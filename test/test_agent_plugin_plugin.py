@@ -56,6 +56,7 @@ def test_the_plugin_carries_every_published_skill():
         "depscan-crypto",
         "depscan-memory-safety",
         "depscan-mobile-app",
+        "depscan-pqc-migration",
         "depscan-reachability-proof",
         "depscan-saasbom-aibom",
         "depscan-scan",

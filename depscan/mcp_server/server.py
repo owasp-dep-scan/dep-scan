@@ -78,7 +78,9 @@ other tools need no scan_dir. Then:
   (per-component facts, per-binary coverage and hardening, and what was
   not assessed); list_crypto pages the post-quantum migration view
   (crypto asset uses with their classes, reach and readiness facts,
-  dependency readiness rows, crypto findings, and what was not assessed)
+  dependency readiness rows, crypto findings, and what was not assessed);
+  crypto_plan pages the migration plan `depscan crypto --plan` builds,
+  steps with the findings they close, never applied by the server
 - why explains one subject from the scan alone: why a finding has its
   grade, why a package is in the scan, what a file uses, what a project or
   a unit is made of

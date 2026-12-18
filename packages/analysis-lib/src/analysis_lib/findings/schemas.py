@@ -137,6 +137,8 @@ _SCHEMA_FILES = (
     "depscan-mcp-list_memory_safety-output.schema.json",
     "depscan-mcp-list_crypto-input.schema.json",
     "depscan-mcp-list_crypto-output.schema.json",
+    "depscan-mcp-crypto_plan-input.schema.json",
+    "depscan-mcp-crypto_plan-output.schema.json",
     "depscan-mcp-list_projects-input.schema.json",
     "depscan-mcp-list_projects-output.schema.json",
     "depscan-mcp-get_evidence-input.schema.json",

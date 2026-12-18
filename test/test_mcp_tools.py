@@ -23,6 +23,7 @@ import contextlib
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -53,7 +54,7 @@ TOOL_BUDGET_BYTES = 32 * 1024
 #: The tools the later tasks own. None of them may be registered.
 FORBIDDEN_TOOLS = ("policy_status", "remediation_plan", "record_triage")
 
-#: The twenty-three tools, in registration order.
+#: The twenty-four tools, in registration order.
 TOOL_NAMES = (
     "use_scan",
     "scan_summary",
@@ -69,6 +70,7 @@ TOOL_NAMES = (
     "list_ai_components",
     "list_memory_safety",
     "list_crypto",
+    "crypto_plan",
     "list_projects",
     "get_evidence",
     "get_slices",
@@ -376,7 +378,7 @@ async def _list_tools(session):
     return listing
 
 
-def test_the_server_lists_exactly_the_twenty_three_tools(open_session, tmp_path):
+def test_the_server_lists_exactly_the_twenty_four_tools(open_session, tmp_path):
     listing = drive(open_session, _list_tools, (tmp_path,))
     assert [tool.name for tool in listing.tools] == list(TOOL_NAMES)
     assert not [tool.name for tool in listing.tools if tool.name in FORBIDDEN_TOOLS]
@@ -3834,3 +3836,106 @@ def test_list_crypto_spills_a_large_project_context(open_session, tmp_path):
     document = drive(open_session, scenario, (scan_dir.parent,))
     assert "file" in document
     assert document["count"] >= 1
+
+
+# --- crypto_plan -----------------------------------------------------------------
+
+
+def test_crypto_plan_returns_the_verb_plan_through_the_protocol(open_session, tmp_path):
+    """The tool answers with the plan `depscan crypto --plan` builds, from
+    the same function, and the plan of the recorded why-fixture scan
+    carries the setting and re-issue steps with their facts."""
+    from depscan import api
+
+    scan_dir = tmp_path / "plan"
+    shutil.copytree(DATA_DIR / "crypto-why-scan", scan_dir)
+
+    async def scenario(session):
+        pages = []
+        args = {"scan_dir": str(scan_dir), "limit": 200}
+        document = await call_document(
+            session, "crypto_plan", args, "depscan-mcp-crypto_plan-output"
+        )
+        pages.append(document)
+        cursor = document.get("nextCursor")
+        while cursor:
+            document = await call_document(
+                session,
+                "crypto_plan",
+                {**args, "cursor": cursor},
+                "depscan-mcp-crypto_plan-output",
+            )
+            pages.append(document)
+            cursor = document.get("nextCursor")
+        return pages
+
+    pages = drive(open_session, scenario, (scan_dir.parent,))
+    steps = [step for page in pages for step in page["steps"]]
+    outcome = pages[0]["outcome"]
+    assert outcome == "steps"
+    kinds = [step["kind"] for step in steps]
+    assert "change-setting" in kinds and "re-issue" in kinds
+    assert all(step["fact"] and step["source"] for step in steps)
+    assert pages[0]["totalSteps"] == len(steps) > 0
+    assert pages[0]["inventory"]["assets"] > 0
+    assert pages[0]["scan"] and pages[0]["project"] == "example.com/whyfixture"
+
+    # The tool's plan is the verb's plan: same ids, same order.
+    result = api.load_scan(str(scan_dir))
+    verb_plan = api.crypto_plan(result)
+    assert [step["id"] for step in steps] == [step["id"] for step in verb_plan["steps"]]
+
+    # A step that closes findings names them by id, so a caller can ask why.
+    closing = next(step for step in steps if step.get("resolves"))
+    assert all(str(finding).startswith("dsf1:") for finding in closing["resolves"])
+    assert pages[0]["grounding"]["counts"]["steps"]["total"] == len(steps)
+    assert any(call["tool"] == "why" for call in pages[0]["next"]) or any(
+        call["tool"] == "list_crypto" for call in pages[0]["next"]
+    )
+
+
+def test_crypto_plan_refuses_a_workspace_and_an_unknown_policy(open_session, tmp_path):
+    workspace = tmp_path / "workspace"
+    (workspace / "one").mkdir(parents=True)
+    shutil.copytree(DATA_DIR / "crypto-why-scan", workspace / "one" / "scan")
+    scan_dir = tmp_path / "plan"
+    shutil.copytree(DATA_DIR / "crypto-why-scan", scan_dir)
+
+    async def scenario(session):
+        results = []
+        results.append(await session.call_tool("crypto_plan", {"scan_dir": str(workspace)}))
+        results.append(
+            await session.call_tool("crypto_plan", {"scan_dir": str(scan_dir), "policy": "cnsa"})
+        )
+        return results
+
+    results = drive(open_session, scenario, (tmp_path,))
+    assert all(result.is_error for result in results)
+
+
+def test_the_crypto_answers_stay_under_the_response_budget_on_the_polyglot_scan(
+    open_session, tmp_path
+):
+    """The polyglot fixture is the size-bound fixture: a whole page of the
+    view and a page of its plan are each under the 32 KB budget, and what
+    does not fit pages with a cursor rather than spilling."""
+    scan_dir = tmp_path / "poly"
+    shutil.copytree(DATA_DIR / "crypto-rows-scan", scan_dir)
+
+    async def scenario(session):
+        view = await call_document(
+            session,
+            "list_crypto",
+            {"scan_dir": str(scan_dir), "limit": 200},
+            "depscan-mcp-list_crypto-output",
+        )
+        plan = await call_document(
+            session, "crypto_plan", {"scan_dir": str(scan_dir)}, "depscan-mcp-crypto_plan-output"
+        )
+        return view, plan
+
+    view, plan = drive(open_session, scenario, (scan_dir.parent,))
+    for name, document in (("list_crypto", view), ("crypto_plan", plan)):
+        size = len(json.dumps(document, separators=(",", ":")).encode("utf-8"))
+        assert size <= TOOL_BUDGET_BYTES, f"{name} page is {size} bytes"
+        assert "file" not in document

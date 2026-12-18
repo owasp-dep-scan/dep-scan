@@ -503,3 +503,28 @@ def test_a_diff_that_lists_its_unchanged_findings_says_when_it_cut_them(scans):
     assert cut["grounding"]["counts"]["unchanged"] == {"returned": 1, "total": 4}
     assert cut["grounding"]["cut"] == "size-cap"
     assert whole["grounding"]["cut"] == "none"
+
+
+@pytest.mark.parametrize("session_mode", [False, True], ids=["explicit-scan-dir", "use_scan"])
+def test_the_crypto_walk_names_calls_that_succeed(tmp_path, session_mode):
+    """The view and the plan of a real crypto scan are walked like the rest:
+    every call their ``next`` names runs, and so are the calls those answers
+    name, so a crypto answer never points at a finding or a step that does
+    not exist."""
+    scan_dir = tmp_path / "crypto"
+    shutil.copytree(DATA_DIR / "crypto-why-scan", scan_dir)
+
+    async def scenario(session):
+        if session_mode:
+            await call(session, "use_scan", {"scan_dir": str(scan_dir)})
+        return await walk(
+            session,
+            scan_dir,
+            [("list_crypto", {}), ("crypto_plan", {})],
+            session_mode,
+        )
+
+    ran = drive(scenario, [tmp_path])
+    tools_run = {tool for tool, _arguments, _document in ran}
+    assert "list_crypto" in tools_run and "crypto_plan" in tools_run
+    assert "why" in tools_run, "the walk reaches why from the crypto answers"

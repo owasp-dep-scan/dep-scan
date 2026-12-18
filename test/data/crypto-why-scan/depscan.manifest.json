@@ -188,34 +188,33 @@
   },
   "files": [
     {
-      "path": "depscan-universal.vdr.json",
-      "role": "vdr",
-      "size": 164638,
-      "sha256": "48f0a4995f94b20850abc20fb8cd0d61ea5fc27b7321c2e2d235e7481c4c7681"
-    },
-    {
       "path": "depscan.cbom.json",
       "role": "cbom",
-      "size": 27833,
-      "sha256": "eb8f229a042972d79a3e558f9a355ae3f346563a17d4775d9abddfe4f39add6f"
+      "producer": "dep-scan",
+      "sha256": "eb8f229a042972d79a3e558f9a355ae3f346563a17d4775d9abddfe4f39add6f",
+      "size": 27833
     },
     {
       "path": "depscan.findings.json",
       "role": "findings",
-      "size": 18283,
-      "sha256": "946ebd7514e0383c860526509e5e528c0b81b2fde79f4eeca42914b282a30634"
+      "producer": "dep-scan",
+      "sha256": "946ebd7514e0383c860526509e5e528c0b81b2fde79f4eeca42914b282a30634",
+      "size": 18283
     },
     {
       "path": "evidence.db",
       "role": "evidence",
-      "size": 217088,
-      "sha256": "5635a024c8b3d3148e935dc839b81d13e239ce5c365fc6a791f2d4ee5906ca10"
+      "producer": "dep-scan",
+      "sha256": "5635a024c8b3d3148e935dc839b81d13e239ce5c365fc6a791f2d4ee5906ca10",
+      "size": 217088
     },
     {
       "path": "sbom-universal.cdx.json",
       "role": "bom",
-      "size": 167739,
-      "sha256": "c03d3c8fe1c4eaad1894f5da72695d860dddfceecfc394493a2f0a8df77f0929"
+      "producer": "cdxgen",
+      "projectType": "universal",
+      "sha256": "c03d3c8fe1c4eaad1894f5da72695d860dddfceecfc394493a2f0a8df77f0929",
+      "size": 167739
     }
   ],
   "database": {
