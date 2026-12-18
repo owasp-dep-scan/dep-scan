@@ -198,14 +198,14 @@
       "type": "cryptographic-asset"
     },
     {
-      "bom-ref": "crypto/public-key/RSA-2048@spki-sha256:da32b1e077acb9fcd97a44b1ff932a8fa4cf71f5bb933f05bf30652874ddb937",
+      "bom-ref": "crypto/public-key/RSA-2048@spki-sha256:fb6c39f171305c44e7fa8b61532413680768d24172ec694dadbe6d3108f165cf",
       "cryptoProperties": {
         "assetType": "related-crypto-material",
         "relatedCryptoMaterialProperties": {
           "algorithmRef": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
           "fingerprint": {
             "alg": "SHA-256",
-            "content": "da32b1e077acb9fcd97a44b1ff932a8fa4cf71f5bb933f05bf30652874ddb937"
+            "content": "fb6c39f171305c44e7fa8b61532413680768d24172ec694dadbe6d3108f165cf"
           },
           "format": "SPKI",
           "size": 2048,
@@ -243,18 +243,18 @@
         },
         {
           "name": "cdx:crypto:spkiSha256",
-          "value": "da32b1e077acb9fcd97a44b1ff932a8fa4cf71f5bb933f05bf30652874ddb937"
+          "value": "fb6c39f171305c44e7fa8b61532413680768d24172ec694dadbe6d3108f165cf"
         },
         {
           "name": "cdx:crypto:spkiSha256Base64",
-          "value": "2jKx4HesufzZekSx/5Mqj6TPcfW7kz8FvzBlKHTduTc="
+          "value": "+2w58XEwXETn+othUyQTaAdo0kFy7GlNrb5tMQjxZc8="
         }
       ],
       "tags": [
         "cryptographic-asset"
       ],
       "type": "cryptographic-asset",
-      "version": "da32b1e077acb9fcd97a44b1ff932a8fa4cf71f5bb933f05bf30652874ddb937"
+      "version": "fb6c39f171305c44e7fa8b61532413680768d24172ec694dadbe6d3108f165cf"
     }
   ],
   "dependencies": [],

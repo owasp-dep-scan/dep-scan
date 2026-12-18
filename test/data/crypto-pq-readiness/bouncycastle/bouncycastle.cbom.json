@@ -27,6 +27,24 @@
         }
       ],
       "group": "org.bouncycastle",
+      "hashes": [
+        {
+          "alg": "MD5",
+          "content": "9646d6d9c087fd408fafe0e3cfe56c25"
+        },
+        {
+          "alg": "SHA-1",
+          "content": "39e9e45359e20998eb79c1828751f94a818d25f8"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "add5915e6acfc6ab5836e1fd8a5e21c6488536a8c1f21f386eeb3bf280b702d7"
+        },
+        {
+          "alg": "SHA-512",
+          "content": "fb10c3c089921c8173ad285329f730e0e78de175d1b50b9bdd79c6a85a265af9b3331caa0c1ed57e5f47047319ce3b0f3bb5def0a3db9cccf2755cc95e145e52"
+        }
+      ],
       "licenses": [
         {
           "license": {
@@ -69,6 +87,10 @@
         {
           "name": "cdx:crypto:pqc:librarySource",
           "value": "bcprov@1.79"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryVersionSource",
+          "value": "component-version"
         },
         {
           "name": "cdx:license:category",

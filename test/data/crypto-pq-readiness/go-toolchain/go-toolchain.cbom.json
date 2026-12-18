@@ -1,0 +1,310 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:golang/stdlib@v1.24.0",
+      "cpe": "cpe:2.3:a:golang:go:1.24.0:*:*:*:*:*:*:*",
+      "group": "",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ],
+            "url": "https://opensource.org/licenses/BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "stdlib",
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:libraryHasPqApi",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryReadyFrom",
+          "value": "1.24"
+        },
+        {
+          "name": "cdx:crypto:pqc:librarySource",
+          "value": "go@1.24"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryVersionSource",
+          "value": "toolchain-directive"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        }
+      ],
+      "type": "library",
+      "version": "v1.24.0"
+    },
+    {
+      "bom-ref": "crypto/protocol/TLS@tls",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls"
+        }
+      },
+      "description": "Cryptographic protocol detected by golem source analysis",
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 3,
+            "location": "main.go",
+            "offset": 18,
+            "symbol": "crypto/tls.Config"
+          }
+        ]
+      },
+      "name": "TLS",
+      "properties": [
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "main.go:3:18"
+        },
+        {
+          "name": "cdx:golem:crypto:symbol",
+          "value": "crypto/tls.Config"
+        },
+        {
+          "name": "cdx:golem:crypto:usageScope",
+          "value": "runtime"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ],
+      "type": "cryptographic-asset"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [],
+      "ref": "pkg:golang/stdlib@v1.24.0"
+    },
+    {
+      "dependsOn": [
+        "pkg:golang/stdlib@v1.24.0"
+      ],
+      "provides": [
+        "crypto/protocol/TLS@tls"
+      ],
+      "ref": "pkg:golang/example.com/x"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:golang/example.com/x",
+      "group": "",
+      "name": "example.com/x",
+      "properties": [
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "x25519,secp256r1,secp384r1,secp521r1"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultOverride",
+          "value": "go-directive:go1.22"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "go@tlsmlkem-off"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "1.24.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "go@>=1.24.0,<1.26.0"
+        },
+        {
+          "name": "cdx:go:goDirective",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:indirect",
+          "value": "false"
+        },
+        {
+          "name": "cdx:go:moduleGoVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:resolvedToolchain",
+          "value": "1.27.5"
+        },
+        {
+          "name": "cdx:go:stdlibVersionSource",
+          "value": "toolchain-directive"
+        },
+        {
+          "name": "cdx:go:toolchainDirective",
+          "value": "go1.24.0"
+        },
+        {
+          "name": "cdx:golem:callGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:callGraphNodeCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:cgoMode",
+          "value": "disabled"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainPatched",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainVersion",
+          "value": "go1.27.5"
+        },
+        {
+          "name": "cdx:golem:cryptoAlgorithm",
+          "value": "TLS"
+        },
+        {
+          "name": "cdx:golem:cryptoLibraryCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationType",
+          "value": "use"
+        },
+        {
+          "name": "cdx:golem:cryptoProtocolCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoProtocols",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:dataFlowCallGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:dataFlowMode",
+          "value": "none"
+        },
+        {
+          "name": "cdx:golem:dataFlowPacks",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:declarationCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:fileCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:goDirectiveVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:goVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:importCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:includeAllFlows",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:mainModule",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:moduleCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:modulePath",
+          "value": "example.com/x"
+        },
+        {
+          "name": "cdx:golem:noRecurse",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:packageCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategories",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:securitySignalCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverities",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:golem:toolVersion",
+          "value": "4.5.0"
+        },
+        {
+          "name": "cdx:golem:toolchainDirective",
+          "value": "go1.24.0"
+        }
+      ],
+      "purl": "pkg:golang/example.com/x",
+      "scope": "required",
+      "type": "application",
+      "version": ""
+    }
+  },
+  "specVersion": "1.7",
+  "version": 2
+}
