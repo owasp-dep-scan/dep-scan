@@ -35,10 +35,9 @@ jobs:
             arch: arm64
             binary_name: depscan-darwin-arm64
             cdxgen_asset: cdxgen-darwin-arm64
-          - os: macos-15-intel
-            arch: amd64
-            binary_name: depscan-darwin-amd64
-            cdxgen_asset: cdxgen-darwin-amd64
+          # No Intel macOS build: cdxgen publishes no darwin-amd64 binary
+          # from 13.10.0 on, and this binary bundles cdxgen's. pip and the
+          # container images still run on Intel Macs.
     # `contents: write` is required only for `softprops/action-gh-release` to
     # attach binaries to a tag release. No other elevated permissions are
     # needed for this workflow.
@@ -52,7 +51,7 @@ jobs:
       PYTHON_VERSION: '3.14'
       # Keep the bundled cdxgen SEA version in sync with
       # CDXGEN_IMAGE_VERSION in packages/xbom-lib/src/xbom_lib/cdxgen.py.
-      CDXGEN_SEA_VERSION: 'v13.9.0'
+      CDXGEN_SEA_VERSION: 'v13.10.1'
       FORCE_COLOR: '1'
       PYTHONUTF8: '1'
       PYTHONIOENCODING: 'utf-8'

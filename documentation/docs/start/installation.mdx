@@ -58,7 +58,7 @@ brew install dep-scan
 
 ## Standalone binaries
 
-Single-file executables are attached to each [GitHub release](https://github.com/owasp-dep-scan/dep-scan/releases). They bundle a matching cdxgen binary, so BOM generation works without installing Python, Node.js or cdxgen.
+Single-file executables are attached to each [GitHub release](https://github.com/owasp-dep-scan/dep-scan/releases). They bundle a matching cdxgen binary, so BOM generation works without installing Python, Node.js or cdxgen. There is no Intel macOS executable, because cdxgen publishes no Intel macOS binary to bundle; on an Intel Mac, install dep-scan with pip or use the container image.
 
 | Platform | Architecture | Asset |
 | --- | --- | --- |
@@ -67,7 +67,6 @@ Single-file executables are attached to each [GitHub release](https://github.com
 | Linux (musl / Alpine) | x86_64 | `depscan-linux-amd64-musl` |
 | Linux (musl / Alpine) | arm64 | `depscan-linux-arm64-musl` |
 | macOS | Apple silicon | `depscan-darwin-arm64` |
-| macOS | Intel | `depscan-darwin-amd64` |
 | Windows | x86_64 | `depscan-windows-amd64.exe` |
 
 Each asset has a matching `.sha256` file for verification:

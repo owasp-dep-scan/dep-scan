@@ -74,7 +74,7 @@ RUN set -e; \
     && curl -LO "https://dl.google.com/go/go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz" \
     && tar -C /usr/local -xzf go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz \
     && rm go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz \
-    && mkdir /tmp/cdxgen-src && git -C /tmp/cdxgen-src init --quiet && git -C /tmp/cdxgen-src fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git 1ae9ffa57d38ea45fb4f5b3165b5593c4c01aec7 && git -C /tmp/cdxgen-src checkout --quiet FETCH_HEAD && (cd /tmp/cdxgen-src && npm pack --silent --ignore-scripts --pack-destination /tmp >/dev/null) && npm install -g /tmp/cdxgen-cdxgen-*.tgz @appthreat/atom-parsetools@2.0.3 && rm -rf /tmp/cdxgen-src /tmp/cdxgen-cdxgen-*.tgz \
+    && mkdir /tmp/cdxgen-src && git -C /tmp/cdxgen-src init --quiet && git -C /tmp/cdxgen-src fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git a388a52bfc9d7a0e7d045e0dacb08afcc2445c7c && git -C /tmp/cdxgen-src checkout --quiet FETCH_HEAD && (cd /tmp/cdxgen-src && npm pack --silent --ignore-scripts --pack-destination /tmp >/dev/null) && npm install -g /tmp/cdxgen-cdxgen-*.tgz @appthreat/atom-parsetools@2.0.6 && rm -rf /tmp/cdxgen-src /tmp/cdxgen-cdxgen-*.tgz \
     && cdxgen --version \
     && useradd -ms /bin/bash owasp \
     && pecl channel-update pecl.php.net \

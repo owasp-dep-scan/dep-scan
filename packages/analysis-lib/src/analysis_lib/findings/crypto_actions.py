@@ -64,6 +64,8 @@ RULE_ACTIONS = {
     "PQC-008": "resign",
     "PQC-009": "update",
     "PQC-010": "triage",
+    "PQC-011": "update",
+    "PQC-012": "update",
 }
 
 #: The cbom-security and cbom-compliance migration rules and their
