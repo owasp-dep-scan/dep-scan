@@ -18,6 +18,8 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -606,6 +608,7 @@ def test_since_states_the_comparison_on_every_surface():
     )
     schemas.validate("depscan-crypto", document)
     line = crypto_view.since_line(document)
+    assert line is not None
     assert "not available" not in line and "not assessed" not in line
     assert line.endswith(
         "3 added, 0 removed, 0 changed, 0 re-issued, 1 unchanged or moved; "
@@ -651,7 +654,8 @@ def test_since_with_a_baseline_that_never_ran_crypto_is_not_assessed(tmp_path):
     assert "did not run" in since["reason"]
     assert any(row["side"] == "baseline" for row in since["notAssessed"])
     assert "quantum-vulnerable-added" not in since["movements"]
-    assert "not assessed" in crypto_view.since_line(document)
+    line = crypto_view.since_line(document)
+    assert line is not None and "not assessed" in line
 
 
 def test_since_against_an_assessed_empty_baseline_shows_what_the_scan_gained(tmp_path):
@@ -959,6 +963,13 @@ needs_bash = pytest.mark.skipif(
 )
 
 
+class RecipeRun(NamedTuple):
+    returncode: int
+    stdout: str
+    stderr: str
+    reports: Path
+
+
 def _run_recipe(tmp_path, old_scan, new_scan, shell_flags=()):
     """Run the documentation's recipe as written, through the CLI: the
     scan line is the one command replaced (by placing the recorded scan
@@ -995,8 +1006,7 @@ def _run_recipe(tmp_path, old_scan, new_scan, shell_flags=()):
         text=True,
         timeout=300,
     )
-    completed.reports = reports
-    return completed
+    return RecipeRun(completed.returncode, completed.stdout, completed.stderr, reports)
 
 
 def _progress(name):
