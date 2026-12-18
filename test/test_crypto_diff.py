@@ -1480,18 +1480,31 @@ def _run_guide_block(tmp_path, block, standin):
     """Run one block of a guide as written, with `bash -e`, from the
     repository root: a command that fails fails the block, and the block's
     output is what the page's quoted sample must appear in. The scan line,
-    when the block carries one, places the recorded stand-in scan where the
-    scan would write, so the reading commands after it run on real
-    producer output."""
+    when the block carries one, is replaced by a shell line that places the
+    recorded stand-in scan where the scan would write, so the reading
+    commands after it run on real producer output. The shell does the
+    placement and expands the block's own variables, so a path that only
+    makes sense expanded never turns into a literal directory name; an
+    operand that is a relative literal would place the copy inside the
+    repository and is refused."""
     lines = []
     for line in block.splitlines():
         if line.startswith("depscan scan "):
-            out = re.search(r"-o\s+(\S+)", line)
+            out = re.search(r'-o\s+("[^"]*"|\'[^\']*\'|\S+)', line)
             assert out, line
-            shutil.rmtree(out.group(1), ignore_errors=True)
-            shutil.copytree(standin, out.group(1))
+            operand = out.group(1)
+            inner = operand.strip("\"'")
+            assert "$" in inner or os.path.isabs(inner), (
+                f"a guide's scan must write under a variable of its block or an"
+                f" absolute path, not {operand}: a relative literal would place"
+                f" the stand-in inside the repository"
+            )
             lines.append(
                 f"echo 'the recorded scan of the same fixture stands in for: {line.strip()}'"
+            )
+            lines.append(
+                f'mkdir -p "$(dirname {operand})" && rm -rf {operand}'
+                f' && cp -R "{standin}" {operand}'
             )
         else:
             lines.append(line)
