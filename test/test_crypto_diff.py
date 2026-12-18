@@ -64,7 +64,12 @@ def test_the_tls_pair_shows_the_hybrid_group_and_the_re_issued_certificate():
     movements = section["movements"]
     assert movements["hybrid-group-added"] == 1
     assert movements["classical-kex-removed"] == 1
-    assert movements["re-issued"] == 1
+    # The certificate and the RSA-2048 public key it carries were both
+    # re-issued; neither reads as a new quantum-vulnerable use.
+    assert movements["re-issued"] == 2
+    assert "quantum-vulnerable-added" not in movements
+    assert "quantum-vulnerable-removed" not in movements
+    assert section["added"]["count"] == 0 and section["removed"]["count"] == 0
     config = next(use for use in section["changed"]["uses"] if use.get("name") == "openssl.cnf")
     facts = {change["fact"]: change for change in config["changes"]}
     assert facts["configuredGroups"]["before"] == "x25519,secp256r1"
@@ -74,10 +79,305 @@ def test_the_tls_pair_shows_the_hybrid_group_and_the_re_issued_certificate():
         "before": "false",
         "after": "true",
     }
-    reissued = section["reIssued"]["uses"][0]
-    assert reissued["file"] == "certs/server.crt"
-    assert reissued["before"]["identity"] != reissued["after"]["identity"]
-    assert "fingerprint=" in reissued["before"]["identity"]
+    assert {use["after"]["kind"] for use in section["reIssued"]["uses"]} == {
+        "certificate",
+        "public-key",
+    }
+    for reissued in section["reIssued"]["uses"]:
+        assert reissued["file"] == "certs/server.crt"
+        assert reissued["before"]["identity"] != reissued["after"]["identity"]
+        assert "fingerprint=" in reissued["before"]["identity"]
+
+
+KEX = "quantum-vulnerable-key-establishment"
+
+
+def _row(identity, file, line, project="p", kind="algorithm", symbol=None, **facts):
+    """One migration-view row in the shape ``crypto_view`` builds."""
+    location = {"file": file, "line": line}
+    if symbol:
+        location["symbol"] = symbol
+    row = {
+        "identity": identity,
+        "name": identity,
+        "kind": kind,
+        "project": project,
+        "locations": [location],
+        "actions": ["inventory"],
+        "pqcClass": None,
+    }
+    row.update(facts)
+    return row
+
+
+def _synthetic(*rows, deps=()):
+    return {"assets": list(rows), "dependencies": list(deps)}
+
+
+def test_a_use_whose_line_moved_is_the_same_use():
+    old = _synthetic(_row("oid=1.3.101.110", "main.go", 10, symbol="ecdh.X25519", pqcClass=KEX))
+    new = _synthetic(_row("oid=1.3.101.110", "main.go", 14, symbol="ecdh.X25519", pqcClass=KEX))
+    section = crypto_diff.compare_views(old, new)
+    assert section["matched"] == 1
+    assert section["added"]["count"] == 0 and section["removed"]["count"] == 0
+    assert "quantum-vulnerable-added" not in section["movements"]
+
+
+def test_a_second_call_of_the_same_use_counts_once():
+    old = _synthetic(_row("oid=h", "main.go", 9, symbol="sha256.Sum256"))
+    new = _synthetic(
+        _row("oid=h", "main.go", 9, symbol="sha256.Sum256"),
+        _row("oid=h", "main.go", 40, symbol="sha256.Sum256"),
+    )
+    section = crypto_diff.compare_views(old, new)
+    assert section["matched"] == 1
+    assert [use["line"] for use in section["added"]["uses"]] == [40]
+    # The same use in another file is another use.
+    other = _synthetic(_row("oid=h", "util.go", 9, symbol="sha256.Sum256"))
+    moved = crypto_diff.compare_views(old, other)
+    assert moved["matched"] == 0
+    assert moved["added"]["count"] == 1 and moved["removed"]["count"] == 1
+
+
+def test_only_a_use_with_a_change_is_listed_as_changed():
+    old = _synthetic(_row("a", "f", 1), _row("b", "f", 2, pqcClass="x"))
+    new = _synthetic(_row("a", "f", 1), _row("b", "f", 2, pqcClass="y"))
+    section = crypto_diff.compare_views(old, new)
+    assert section["matched"] == 2
+    assert [use["identity"] for use in section["changed"]["uses"]] == ["b"]
+    assert crypto_diff.compare_views(old, old)["changed"]["count"] == 0
+
+
+def test_a_diff_of_a_real_scan_against_itself_changes_nothing():
+    for name in ("tls-baseline", "ecdh-added"):
+        view = _view(os.path.join(PROGRESS, name))
+        section = crypto_diff.compare_views(view, view)
+        assert section["changed"]["count"] == 0
+        assert section["added"]["count"] == 0 and section["removed"]["count"] == 0
+        assert section["matched"] == len(view["assets"])
+
+
+def test_the_real_tls_pair_lists_only_the_configuration_as_changed():
+    section = crypto_diff.section_for(
+        _view(os.path.join(PROGRESS, "tls-baseline")),
+        _view(os.path.join(PROGRESS, "tls-hybrid")),
+        [],
+    )
+    assert [use["name"] for use in section["changed"]["uses"]] == ["openssl.cnf"]
+    assert all(use["changes"] for use in section["changed"]["uses"])
+
+
+def test_the_same_use_in_two_projects_is_two_uses():
+    old = _synthetic(_row("oid=1", "main.go", 10, project="a"))
+    new = _synthetic(
+        _row("oid=1", "main.go", 10, project="a"),
+        _row("oid=1", "main.go", 10, project="b", pqcClass=KEX),
+    )
+    section = crypto_diff.compare_views(old, new)
+    assert section["added"]["count"] == 1
+    assert section["added"]["uses"][0]["project"] == "b"
+    assert section["movements"]["quantum-vulnerable-added"] == 1
+
+
+def test_a_library_that_turns_hybrid_in_one_project_is_stated_for_that_project():
+    def dep(component, default, project):
+        return {
+            "component": component,
+            "name": "x",
+            "tlsDefault": default,
+            "project": project,
+            "actions": [],
+        }
+
+    old = _synthetic(
+        deps=[dep("pkg:golang/x@1", "classical", "a"), dep("pkg:golang/x@1", "hybrid-pq", "b")]
+    )
+    new = _synthetic(
+        deps=[dep("pkg:golang/x@2", "hybrid-pq", "a"), dep("pkg:golang/x@2", "hybrid-pq", "b")]
+    )
+    section = crypto_diff.compare_views(old, new)
+    assert section["movements"]["hybrid-group-added"] == 1
+    assert [use["project"] for use in section["changed"]["uses"]] == ["a"]
+
+
+def _certificate(fingerprint, file="bundle.pem", line=None):
+    return _row(
+        f"fingerprint={fingerprint};kind=certificate",
+        file,
+        line,
+        kind="certificate",
+    )
+
+
+def test_a_re_issued_key_pairs_like_a_certificate():
+    def key(fingerprint):
+        return _row(f"fingerprint={fingerprint};kind=public-key", "k.pem", None, kind="public-key")
+
+    section = crypto_diff.compare_views(_synthetic(key("a")), _synthetic(key("b")))
+    assert section["reIssued"]["count"] == 1
+    assert section["added"]["count"] == 0 and section["removed"]["count"] == 0
+    assert section["movements"]["re-issued"] == 1
+
+
+def test_a_bundle_pairs_its_replaced_certificates_in_order():
+    old = _synthetic(
+        _certificate("A", line=1), _certificate("B", line=20), _certificate("C", line=40)
+    )
+    new = _synthetic(
+        _certificate("A", line=1), _certificate("X", line=20), _certificate("Y", line=40)
+    )
+    section = crypto_diff.compare_views(old, new)
+    pairs = [
+        (use["before"]["identity"][12:13], use["after"]["identity"][12:13])
+        for use in section["reIssued"]["uses"]
+    ]
+    assert pairs == [("B", "X"), ("C", "Y")]
+    assert section["matched"] == 1
+
+
+def test_a_certificate_in_another_file_is_not_re_issued():
+    old = _synthetic(_certificate("A", file="one.pem"))
+    new = _synthetic(_certificate("B", file="two.pem"))
+    section = crypto_diff.compare_views(old, new)
+    assert section["reIssued"]["count"] == 0
+    assert section["added"]["count"] == 1 and section["removed"]["count"] == 1
+
+
+def _protocol(groups, hybrid, line=10):
+    return _row(
+        "kind=protocol",
+        "openssl.cnf",
+        line,
+        kind="protocol",
+        configuredGroups=groups,
+        configuredHybridPq=hybrid,
+    )
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        pytest.param(_synthetic(_protocol(None, None)), id="groups-line-deleted"),
+        pytest.param(_synthetic(), id="protocol-row-gone"),
+        pytest.param(_synthetic(_protocol("x25519", "false", line=12)), id="removed-and-moved"),
+    ],
+)
+def test_a_removed_hybrid_group_is_named_however_it_went(new):
+    old = _synthetic(_protocol("X25519MLKEM768,x25519", "true"))
+    section = crypto_diff.compare_views(old, new)
+    assert section["movements"]["hybrid-group-removed"] == 1
+
+
+def test_a_hybrid_group_on_a_new_protocol_row_is_named_added():
+    new = _synthetic(_protocol("X25519MLKEM768,x25519", "true"))
+    section = crypto_diff.compare_views(_synthetic(), new)
+    assert section["movements"]["hybrid-group-added"] == 1
+
+
+def _section(old, new):
+    return crypto_diff.section_for(
+        _view(os.path.join(PROGRESS, old)), _view(os.path.join(PROGRESS, new)), []
+    )
+
+
+def test_real_scans_with_the_lines_shifted_match_use_for_use():
+    # tls-moved is tls-baseline with four comment lines on top: every
+    # recorded line moved and nothing else did.
+    section = _section("tls-baseline", "tls-moved")
+    assert section["matched"] == 8
+    assert section["added"]["count"] == 0 and section["removed"]["count"] == 0
+    assert section["changed"]["count"] == 0
+    lines = {
+        use["line"]
+        for use in _view(os.path.join(PROGRESS, "tls-moved"))["assets"][0]["locations"]
+        if use.get("line")
+    }
+    assert lines == {16}
+
+
+@pytest.mark.parametrize(
+    "new",
+    ["tls-baseline", "tls-nogroups", "tls-nocnf", "tls-moved"],
+)
+def test_real_scans_name_a_removed_hybrid_group_however_it_went(new):
+    # tls-baseline: the group is replaced by the classical pair; tls-nogroups:
+    # the Groups line is deleted; tls-nocnf: the whole configuration file is
+    # gone; tls-moved: the classical pair again, with every line shifted.
+    section = _section("tls-hybrid", new)
+    assert section["movements"]["hybrid-group-removed"] == 1
+
+
+def test_a_hybrid_group_added_on_shifted_lines_is_named():
+    section = _section("tls-baseline", "tls-hybrid-moved")
+    assert section["movements"]["hybrid-group-added"] == 1
+    assert section["added"]["count"] == 0
+
+
+def test_a_deleted_configuration_file_lists_its_uses_as_removed():
+    section = _section("tls-hybrid", "tls-nocnf")
+    assert section["removed"]["count"] == 4
+    assert {use["file"] for use in section["removed"]["uses"]} == {"openssl.cnf"}
+
+
+def _without_crypto_files(scan, target):
+    """A copy of a recorded scan whose crypto records are gone but whose
+    manifest still says the crypto analysis assessed the language."""
+    copy = _copy(scan, target)
+    for name in os.listdir(str(copy)):
+        if name.endswith(".cdx.json") or name in ("depscan.cbom.json", "evidence.db"):
+            os.unlink(os.path.join(str(copy), name))
+    manifest_path = os.path.join(str(copy), "depscan.manifest.json")
+    with open(manifest_path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    manifest["files"] = [
+        entry
+        for entry in manifest.get("files") or []
+        if isinstance(entry, dict) and entry.get("role") not in ("bom", "cbom")
+    ]
+    with open(manifest_path, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle)
+    return str(copy)
+
+
+def test_a_scan_that_assessed_and_found_no_crypto_is_an_empty_inventory(tmp_path):
+    emptied = _without_crypto_files(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
+    # The view of the copy states the empty inventory in those words.
+    assert "assessed empty inventory" in _view(emptied)["emptyState"]
+    crypto = api.diff(os.path.join(PROGRESS, "baseline"), emptied).document(limit=10)["crypto"]
+    assert crypto["assessed"] == {"old": True, "new": True}
+    assert crypto["notAssessed"] == []
+    assert crypto["matched"] == 0
+    # The use and the two readiness rows (the module and the standard
+    # library) the baseline carried are all removed.
+    assert crypto["removed"]["count"] == 3
+    assert {use["name"] for use in crypto["removed"]["uses"]} == {
+        "SHA-256",
+        "example.com/progress",
+        "stdlib",
+    }
+
+
+def test_the_removal_of_every_hybrid_group_shows_against_an_empty_inventory(tmp_path):
+    # Hybrid configured in the old scan, an assessed empty inventory in the
+    # new one: the removal is named, not hidden behind a not-assessed row.
+    old = _view(os.path.join(PROGRESS, "tls-hybrid"))
+    empty_new = crypto_view.view(
+        [],
+        [],
+        {
+            "analyzers": [
+                {
+                    "name": "crypto",
+                    "status": "completed",
+                    "run": {"coverage": {"languages": {"go": {"status": "assessed"}}}},
+                }
+            ]
+        },
+    )
+    assert "assessed empty inventory" in empty_new["emptyState"]
+    section = crypto_diff.section_for(old, crypto_diff.side_view(empty_new, "new")[0], [])
+    assert section["assessed"]["new"] is True
+    assert section["movements"]["hybrid-group-removed"] == 1
 
 
 def test_a_runtime_default_turning_hybrid_is_a_movement():
@@ -102,11 +402,17 @@ def test_the_diff_document_carries_the_section_and_validates():
     schemas.validate("depscan-diff", document)
     crypto = document["crypto"]
     assert crypto["movements"]["quantum-vulnerable-added"] == 1
-    assert crypto["added"]["count"] == crypto["added"]["returned"] == 4
+    # The recorded tree gained an X25519 exchange and its shared secret
+    # (a secret and a shared-secret record at the same call); the SHA-256
+    # use moved from line 9 to line 23 and is the same use.
+    assert crypto["matched"] == 1
+    assert crypto["added"]["count"] == crypto["added"]["returned"] == 3
+    assert crypto["removed"]["count"] == 0
+    assert "SHA-256" not in {use["name"] for use in crypto["added"]["uses"]}
     # The limit caps the lists, and the count beside them is the full one.
     tight = diff.document(limit=1)
     assert tight["crypto"]["added"]["returned"] == 1
-    assert tight["crypto"]["added"]["count"] == 4
+    assert tight["crypto"]["added"]["count"] == 3
 
 
 def test_the_diff_renders_the_section_in_text_and_markdown():
@@ -187,7 +493,7 @@ def test_since_shows_what_each_action_gained():
             if action in actions:
                 actions[action]["added"] += 1
     assert actions["triage"]["added"] == 1
-    assert actions["inventory"]["added"] == 4
+    assert actions["inventory"]["added"] == 3
 
 
 def test_the_verb_applies_since_and_validates(tmp_path):
