@@ -71,6 +71,7 @@ def test_a_migration_explanation_cites_the_document_the_class_comes_from(recorde
     _, findings = _crypto_findings(recorded_scan)
     finding = next(f for f in findings if f["rule"] == "PQC-001")
     document = why_crypto.crypto_document(finding)
+    assert document, finding["rule"]
     props = _properties(finding)
     assert document["kind"] == "migration"
     assert document["replacement"]["migratesTo"] == props["crypto:pqc-replacement"]
@@ -87,6 +88,7 @@ def test_an_audit_explanation_carries_the_rule_mitigation_and_citations(recorded
     _, findings = _crypto_findings(recorded_scan)
     finding = next(f for f in findings if f["rule"] == "CBS-007")
     document = why_crypto.crypto_document(finding)
+    assert document, finding["rule"]
     props = _properties(finding)
     assert document["replacement"]["mitigation"] == props["crypto:mitigation"]
     assert document["citation"]["ruleStandards"] == props["crypto:standards"]
@@ -109,6 +111,7 @@ def test_an_engine_explanation_without_a_citation_says_so():
         ],
     }
     document = why_crypto.crypto_document(finding)
+    assert document, finding["rule"]
     assert document["kind"] == "misuse"
     assert document["matters"]["title"] == "TLS legacy version negotiated."
     assert document["citation"] == {
