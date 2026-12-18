@@ -11,6 +11,8 @@ runtime default turning hybrid. Every expected value was read from those
 recordings by hand, never captured from this code's own output.
 """
 
+import csv
+import io
 import json
 import os
 import shutil
@@ -528,6 +530,107 @@ def test_the_verb_applies_since_and_validates(tmp_path):
     assert since["baseline"].endswith("baseline")
     assert since["actions"]["triage"]["added"] == 1
     assert since["movements"]["quantum-vulnerable-added"] == 1
+
+
+def _since_document(current, baseline):
+    """The view the ``depscan crypto --since`` verb writes as JSON."""
+    import argparse
+    import contextlib
+    import io
+
+    from depscan.commands import crypto as crypto_verb
+    from depscan.commands.crypto import register
+
+    parser = argparse.ArgumentParser(prog="depscan")
+    subparsers = parser.add_subparsers(dest="command")
+    register(subparsers)
+    args = parser.parse_args(["crypto", current, "--since", baseline, "--format", "json"])
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        assert crypto_verb.run(args) == 0
+    return json.loads(out.getvalue())
+
+
+def _printed(printer, document):
+    import io
+
+    from rich.console import Console
+
+    buffer = io.StringIO()
+    printer(document, Console(file=buffer, width=400, color_system=None))
+    return " ".join(buffer.getvalue().split())
+
+
+def test_since_states_the_comparison_on_every_surface():
+    document = _since_document(
+        os.path.join(PROGRESS, "ecdh-added"), os.path.join(PROGRESS, "baseline")
+    )
+    schemas.validate("depscan-crypto", document)
+    line = crypto_view.since_line(document)
+    assert "not available" not in line and "not assessed" not in line
+    assert line.endswith(
+        "3 added, 0 removed, 0 changed, 0 re-issued, 1 unchanged or moved; "
+        "per action: inventory +3 -0, triage +1 -0; movements: new quantum-vulnerable use 1"
+    ), line
+    assert os.path.join(PROGRESS, "baseline") in line
+    # The console short form, the tables, the HTML and MCP form and the
+    # CSV column all carry the same statement.
+    assert line in _printed(crypto_view.print_short_form, document)
+    assert line in _printed(crypto_view.print_tables, document)
+    assert crypto_view.html_view(document)["since"] == line
+    rows = list(csv.DictReader(io.StringIO(crypto_view.export_csv(document))))
+    assert rows and {row["since"] for row in rows} == {line}
+
+
+def test_since_with_a_baseline_that_never_ran_crypto_is_not_assessed(tmp_path):
+    bare = _copy(os.path.join(PROGRESS, "baseline"), tmp_path / "bare")
+    for name in os.listdir(str(bare)):
+        if name.endswith(".cdx.json") or name in ("depscan.cbom.json", "evidence.db"):
+            os.unlink(os.path.join(str(bare), name))
+    manifest_path = os.path.join(str(bare), "depscan.manifest.json")
+    with open(manifest_path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    manifest["files"] = [
+        entry
+        for entry in manifest.get("files") or []
+        if isinstance(entry, dict) and entry.get("role") not in ("bom", "cbom")
+    ]
+    manifest["analyzers"] = [
+        entry
+        for entry in manifest.get("analyzers") or []
+        if not (isinstance(entry, dict) and entry.get("name") == "crypto")
+    ]
+    with open(manifest_path, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle)
+    document = _since_document(os.path.join(PROGRESS, "ecdh-added"), str(bare))
+    schemas.validate("depscan-crypto", document)
+    since = document["since"]
+    assert since["available"] is False
+    assert since["assessed"] == {"baseline": False, "current": True}
+    assert since["matched"] is None
+    assert since["added"]["count"] == 0
+    assert "did not run" in since["reason"]
+    assert any(row["side"] == "baseline" for row in since["notAssessed"])
+    assert "quantum-vulnerable-added" not in since["movements"]
+    assert "not assessed" in crypto_view.since_line(document)
+
+
+def test_since_against_an_assessed_empty_baseline_shows_what_the_scan_gained(tmp_path):
+    emptied = _without_crypto_files(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
+    document = _since_document(os.path.join(PROGRESS, "ecdh-added"), emptied)
+    since = document["since"]
+    assert since["available"] is True
+    assert since["matched"] == 0
+    assert since["added"]["count"] == 6
+    assert since["movements"]["quantum-vulnerable-added"] == 1
+
+
+def test_since_removals_show_when_the_scan_lost_all_its_crypto(tmp_path):
+    emptied = _without_crypto_files(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
+    document = _since_document(emptied, os.path.join(PROGRESS, "baseline"))
+    since = document["since"]
+    assert since["available"] is True
+    assert since["removed"]["count"] == 3
+    assert since["actions"]["inventory"]["removed"] == 1
 
 
 def test_a_baseline_that_cannot_be_read_is_an_error(tmp_path):
