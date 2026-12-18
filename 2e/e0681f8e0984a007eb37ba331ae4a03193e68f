@@ -1,0 +1,24 @@
+test/test_crypto_context.py
+  s_7318da1b9edd46::t_b00ebe86e3742d 77-92,99,103
+packages/xbom-lib/src/xbom_lib/blint.py
+  s_7318da1b9edd46::t_b00ebe86e3742d 62-64,69,78-83
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_fb0ad0a356fb0e 2077-2078,2081-2083
+  s_7318da1b9edd46::t_b00ebe86e3742d 2031-2034,2038-2041,2074,2079-2080,2084-2085,2164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2ee0681f8e0984a007eb37ba331ae4a03193e68f",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
