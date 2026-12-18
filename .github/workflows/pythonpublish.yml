@@ -71,8 +71,8 @@ jobs:
       # leave the release without bom.json.
       - name: Generate SBOM with cdxgen
         run: |
-          # cdxgen 13.10.0 is not on npm yet: install the pinned master commit.
-          CDXGEN_COMMIT=1ae9ffa57d38ea45fb4f5b3165b5593c4c01aec7
+          # The post-quantum facts of cdxgen#5083 are not in a release yet: install the pinned master commit.
+          CDXGEN_COMMIT=5397c5752c4e517e823edae3ccb43ec99398da92
           mkdir "$RUNNER_TEMP/cdxgen-src" "$RUNNER_TEMP/cdxgen-pack"
           git -C "$RUNNER_TEMP/cdxgen-src" init --quiet
           git -C "$RUNNER_TEMP/cdxgen-src" fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git "$CDXGEN_COMMIT"
@@ -271,8 +271,8 @@ jobs:
           fi
       - name: Generate the image SBOM with cdxgen
         run: |
-          # cdxgen 13.10.0 is not on npm yet: install the pinned master commit.
-          CDXGEN_COMMIT=1ae9ffa57d38ea45fb4f5b3165b5593c4c01aec7
+          # The post-quantum facts of cdxgen#5083 are not in a release yet: install the pinned master commit.
+          CDXGEN_COMMIT=5397c5752c4e517e823edae3ccb43ec99398da92
           mkdir "$RUNNER_TEMP/cdxgen-src" "$RUNNER_TEMP/cdxgen-pack"
           git -C "$RUNNER_TEMP/cdxgen-src" init --quiet
           git -C "$RUNNER_TEMP/cdxgen-src" fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git "$CDXGEN_COMMIT"

@@ -1,6 +1,6 @@
 [project]
 name = "owasp-depscan"
-version = "7.0.0b3"
+version = "7.0.0b4"
 description = "Fully open-source security audit for project dependencies based on known vulnerabilities and advisories."
 authors = [
     {name = "Team AppThreat", email = "cloud@appthreat.com"},
@@ -16,8 +16,8 @@ dependencies = [
     "packageurl-python~=0.17.6",
     "cvss~=3.6",
     "tomlkit~=0.13.3",
-    "ds-xbom-lib~=7.0.0b3",
-    "ds-analysis-lib~=7.0.0b3",
+    "ds-xbom-lib~=7.0.0b4",
+    "ds-analysis-lib~=7.0.0b4",
 ]
 
 requires-python = ">=3.11"
@@ -51,13 +51,13 @@ dev = [
     "pytest-cov~=7.1.0",
     "mcp[cli]>=2.0.0,<3.0.0",
 ]
-server = ["ds-server-lib~=7.0.0b3"]
+server = ["ds-server-lib~=7.0.0b4"]
 ext = ["atom-tools~=1.0.5", "blint~=4.1.1"]
 mcp = ["mcp[cli]>=2.0.0,<3.0.0"]
 all = [
     "atom-tools~=1.0.5",
     "blint~=4.1.1",
-    "ds-server-lib~=7.0.0b3",
+    "ds-server-lib~=7.0.0b4",
     "PyGithub~=2.10.0",
     "mcp[cli]>=2.0.0,<3.0.0",
 ]
@@ -118,7 +118,7 @@ constraint-dependencies = [
 ]
 
 [tool.uv.sources]
-blint = { git = "https://github.com/AppThreat/blint.git", rev = "eea2d764bfddb357e18a89b0305e6deb9b2f5a18" }
+blint = { git = "https://github.com/AppThreat/blint.git", rev = "608963b1155bfb8d56c623ba9b91534af8b1c5d5" }
 ds-xbom-lib = { workspace = true }
 ds-analysis-lib = { workspace = true }
 ds-server-lib = { workspace = true }
