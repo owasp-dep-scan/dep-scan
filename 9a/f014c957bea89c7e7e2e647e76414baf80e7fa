@@ -1,0 +1,23 @@
+test/test_crypto_step_harness.py
+  s_7318da1b9edd46::t_87ac82b7902098 219-220,253-254
+depscan/lib/crypto_plan.py
+  s_7318da1b9edd46::t_d4225faff8eef8 893-899
+test/test_crypto_plan.py
+  s_7318da1b9edd46::t_2c17cf2b39a6f5 961-976
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9af014c957bea89c7e7e2e647e76414baf80e7fa",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
