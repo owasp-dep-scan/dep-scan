@@ -125,6 +125,10 @@ def _vuln_purls(vdr_file: str) -> List[str]:
         return []
     purls = set()
     for v in vdr.get("vulnerabilities", []) or []:
+        # The crypto findings of a scan are VDR entries too; they are not
+        # vulnerable packages, and their bom-ref says so.
+        if str(v.get("bom-ref") or "").startswith("depscan/crypto/"):
+            continue
         for aff in v.get("affects", []) or []:
             ref = aff.get("ref")
             if ref and ref.startswith("pkg:"):
