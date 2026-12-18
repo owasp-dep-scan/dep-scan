@@ -1991,13 +1991,17 @@ def _flatten_services(document: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def _owner_for_subject(
-    context: Optional[Dict[str, Any]], purl: Optional[str], name: str, image: Optional[str]
+    context: Optional[Dict[str, Any]],
+    purl: Optional[str],
+    name: str,
+    images: Tuple[str, ...] = (),
 ) -> Optional[str]:
     """Why a dependency cannot be upgraded under the ``[crypto]`` table:
     a purl entry (compared without qualifiers, and without the version
-    when the entry names none), an image entry, or a path entry that
-    names the component."""
-    for subject in (purl, name, image):
+    when the entry names none), an image entry naming the image by the
+    reference the scan recorded or by the container subject's name, or a
+    path entry that names the component."""
+    for subject in (purl, name, *images):
         reason = crypto_settings.non_upgradable_reason(context, str(subject or ""))
         if reason:
             return reason
@@ -2030,12 +2034,15 @@ def _dependency_rows(
         root = metadata.get("component") if isinstance(metadata, dict) else None
         root_props = _component_properties(root)
         image = None
+        image_names: Tuple[str, ...] = ()
         if isinstance(root, dict) and str(root.get("type") or "") == "container":
             # The reference the scan recorded for the image, as cdxgen's own
-            # view names it, or else the container subject's name.
-            image = _first(_component_properties(metadata), "oci:image:RepoTag") or _text(
-                root.get("name")
-            )
+            # view names it, or else the container subject's name. A
+            # non_upgradable entry may name the image either way.
+            repo_tag = _first(_component_properties(metadata), "oci:image:RepoTag")
+            subject_name = _text(root.get("name"))
+            image = repo_tag or subject_name
+            image_names = tuple(str(n) for n in (repo_tag, subject_name) if n)
         for component in _flatten_components(document) + _flatten_services(document):
             props = _component_properties(component)
             keys = (
@@ -2111,7 +2118,7 @@ def _dependency_rows(
                 # An SSH implementation whose built-in key exchange is
                 # classical moves to the release whose default is the hybrid.
                 actions.append("update")
-            reason = _owner_for_subject(context, purl, name, image)
+            reason = _owner_for_subject(context, purl, name, image_names)
             if reason:
                 row["nonUpgradable"] = reason
                 actions.append("triage")
