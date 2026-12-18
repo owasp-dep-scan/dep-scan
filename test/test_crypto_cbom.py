@@ -363,6 +363,33 @@ def test_the_report_cbom_will_not_overwrite_the_scans_own_cbom(vdr_scan, capsys)
     assert run_report_args(args) == 0 and other.is_file()
 
 
+def test_the_report_cbom_refuses_another_name_for_the_scans_own_cbom(vdr_scan, capsys):
+    from depscan.lib.report import parse_report_args, run_report_args
+
+    own = vdr_scan / "depscan.cbom.json"
+    before = own.read_bytes()
+    aliases = []
+    # A hard link is the same file under another name on every file system.
+    hard = vdr_scan / "alias.cbom.json"
+    os.link(own, hard)
+    aliases.append(hard)
+    # A differently cased name is the same file on a case-insensitive one
+    # (the default on macOS and Windows) and another path on a case-sensitive one.
+    shouting = vdr_scan / "DEPSCAN.CBOM.JSON"
+    if shouting.exists():
+        aliases.append(shouting)
+    for alias in aliases:
+        args = parse_report_args([str(vdr_scan), "--format", "cbom", "--out", str(alias)])
+        assert run_report_args(args) != 0, alias
+        assert "records by digest" in capsys.readouterr().err
+        assert own.read_bytes() == before, alias
+    if not shouting.exists():
+        # On a case-sensitive file system the other spelling is a new file.
+        args = parse_report_args([str(vdr_scan), "--format", "cbom", "--out", str(shouting)])
+        assert run_report_args(args) == 0 and shouting.is_file()
+        assert own.read_bytes() == before
+
+
 def test_two_findings_of_one_rule_about_one_asset_read_differently(vdr_scan):
     # The second finding is the scan's PQC-001 finding with another id and no
     # place, hand-built: the same text twice would be indistinguishable.

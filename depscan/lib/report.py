@@ -588,6 +588,20 @@ def _run_sarif_report(
 _SARIF_SUFFIXES = (".sarif.json", ".sarif")
 
 
+def _is_same_file(candidate: str, own: str) -> bool:
+    """Whether two paths name one file. An existing pair is compared with
+    ``os.path.samefile``, which sees through links, hard links and the
+    case folding of macOS and Windows file systems; a path that does not
+    exist yet cannot be the existing file, so it is compared by its
+    resolved, case-normalised spelling."""
+    if os.path.exists(candidate) and os.path.exists(own):
+        try:
+            return os.path.samefile(candidate, own)
+        except OSError:
+            pass
+    return os.path.normcase(os.path.realpath(candidate)) == os.path.normcase(os.path.realpath(own))
+
+
 def _run_cbom_report(result, out: Optional[str], gate_exit_code: int) -> int:
     """Write the scan's CBOM with dep-scan's additions, as CycloneDX 1.7.
 
@@ -606,8 +620,7 @@ def _run_cbom_report(result, out: Optional[str], gate_exit_code: int) -> int:
 
     reports_dir = getattr(result, "reports_dir", None)
     if out and reports_dir:
-        own = os.path.realpath(os.path.join(str(reports_dir), CBOM_FILE))
-        if os.path.realpath(str(out)) == own:
+        if _is_same_file(str(out), os.path.join(str(reports_dir), CBOM_FILE)):
             print(
                 f"depscan report: {out} is the CBOM the scan wrote, which the scan manifest "
                 "records by digest; write to another path",
