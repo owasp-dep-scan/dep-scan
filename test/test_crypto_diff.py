@@ -900,6 +900,40 @@ def test_a_workspace_with_one_scan_rolls_up_like_a_workspace_with_two(tmp_path):
     # And a workspace of one refuses what a roll-up refuses.
     code, _ = _crypto_output(str(workspace), "--since", str(workspace / "svc-a"))
     assert code == 2
+    # The refusal names what was given, not "1 scan directories were given".
+    for flags, wanted in (
+        (["--plan"], "the plan is built from one scan"),
+        (["--since", str(workspace / "svc-a")], "--since and --export read one scan directory"),
+        (["--action", "tls"], "--action reads one scan directory"),
+    ):
+        code, out = _crypto_output(str(workspace), *flags, "--format", "json")
+        assert code == 2
+        message = json.dumps(json.loads(out))
+        assert wanted in message, flags
+        assert "is a workspace directory that holds 1 scan directory" in message, flags
+        assert "scan directories were given" not in message, flags
+    two = [os.path.join(PROGRESS, "tls-baseline"), os.path.join(PROGRESS, "tls-hybrid")]
+    code, out = _crypto_output(*two, "--plan", "--format", "json")
+    assert code == 2 and "2 scan directories were given" in out
+
+
+def test_the_console_rollup_honours_limit_and_says_what_it_left_out(tmp_path):
+    scans = [
+        os.path.join(PROGRESS, "tls-baseline"),
+        os.path.join(PROGRESS, "tls-hybrid"),
+        os.path.join(PROGRESS, "baseline"),
+    ]
+    cut = tmp_path / "cut.txt"
+    code, _ = _crypto_output(*scans, "--limit", "1", "--out", str(cut))
+    assert code == 0
+    text = cut.read_text(encoding="utf-8")
+    assert "2 more project(s) not shown (--limit 1)" in text
+    whole = tmp_path / "whole.txt"
+    code, _ = _crypto_output(*scans, "--out", str(whole))
+    assert code == 0 and "not shown" not in whole.read_text(encoding="utf-8")
+    # The JSON document is never cut.
+    code, out = _crypto_output(*scans, "--limit", "1", "--format", "json")
+    assert code == 0 and len(json.loads(out)["projects"]) == 3
 
 
 def _decided(tmp_path, scan, name, decisions):

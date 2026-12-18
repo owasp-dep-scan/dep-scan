@@ -141,8 +141,9 @@ def register(subparsers) -> None:
         type=int,
         default=10,
         help="How many rows each console table shows (default 10): the action tables "
-        "of the view, or the steps of --plan. The JSON, Markdown and export "
-        "renderings are never cut, and the console says how many rows it left out.",
+        "of the view, the project and owner tables of a roll-up, or the steps of "
+        "--plan. The JSON, Markdown and export renderings are never cut, and the "
+        "console says how many rows it left out.",
     )
     parser.add_argument(
         "--out",
@@ -268,6 +269,17 @@ def _rolls_up(args: argparse.Namespace, dirs: List[str]) -> bool:
     return len(named) == 1 and os.path.isdir(named[0]) and str(named[0]) != dirs[0]
 
 
+def _roll_up_cause(args: argparse.Namespace, dirs: List[str]) -> str:
+    """Why the verb is rolling up, in the words of what was given: several
+    scan directories, or one workspace directory and how many scans it holds."""
+    named = args.scan_dir or [default_scan_dir()]
+    count = len(dirs)
+    if len(named) > 1:
+        return f"{len(named)} scan directories were given"
+    scans = f"{count} scan director{'y' if count == 1 else 'ies'}"
+    return f"{named[0]} is a workspace directory that holds {scans}"
+
+
 def _apply_since(document: dict, baseline_dir: str, args: argparse.Namespace) -> dict:
     """Fill the view document's ``since`` object with the change since a
     baseline: per action, what was added and removed, matched on the
@@ -369,13 +381,13 @@ def _run_rollup(dirs: List[str], args: argparse.Namespace, json_output: bool) ->
 
         buffer = io.StringIO()
         target = Console(file=buffer, width=160, color_system=None)
-        crypto_rollup.print_rollup(document, target)
+        crypto_rollup.print_rollup(document, target, limit=args.limit)
         try:
             _write_out(str(args.out), buffer.getvalue())
         except OSError as exc:
             return _error(f"the output file could not be written: {exc}", False)
     else:
-        crypto_rollup.print_rollup(document, console)
+        crypto_rollup.print_rollup(document, console, limit=args.limit)
     return EXIT_SUCCESS
 
 
@@ -422,22 +434,21 @@ def run(args: argparse.Namespace) -> int:
     rolls_up = _rolls_up(args, dirs)
     if rolls_up and getattr(args, "plan", False):
         return _error(
-            f"the plan is built from one scan and {len(dirs)} scan directories were given "
-            "(a workspace directory holds several); run `depscan crypto --plan` on each "
-            "scan directory",
+            f"the plan is built from one scan, and {_roll_up_cause(args, dirs)}; run "
+            "`depscan crypto --plan` on each scan directory",
             json_output,
             EXIT_USAGE,
         )
     if rolls_up and (getattr(args, "since", None) or getattr(args, "export", None)):
         return _error(
-            "the roll-up over several scan directories states the counts per project; "
+            f"{_roll_up_cause(args, dirs)}, so the verb states the counts per project; "
             "--since and --export read one scan directory",
             json_output,
             EXIT_USAGE,
         )
     if rolls_up and getattr(args, "action", None):
         return _error(
-            "the roll-up over several scan directories lays the projects beside each other; "
+            f"{_roll_up_cause(args, dirs)}, so the verb lays the projects beside each other; "
             "--action reads one scan directory",
             json_output,
             EXIT_USAGE,

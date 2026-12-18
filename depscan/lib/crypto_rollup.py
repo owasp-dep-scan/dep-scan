@@ -86,10 +86,11 @@ def rollup(scan_views: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def print_rollup(document: Dict[str, Any], console: Any) -> None:
+def print_rollup(document: Dict[str, Any], console: Any, limit: Optional[int] = None) -> None:
     """The console tables of a roll-up: one row per project with its
     counts per action, the oldest open item and the next deadline, then
-    the owners table."""
+    the owners table. ``limit`` cuts each table to that many rows and the
+    console says how many it left out; the JSON document is never cut."""
     from rich.table import Table
 
     from rich.markup import escape
@@ -100,7 +101,9 @@ def print_rollup(document: Dict[str, Any], console: Any) -> None:
         table.add_column(action_id)
     table.add_column("Oldest open")
     table.add_column("Next deadline")
-    for project in document.get("projects") or []:
+    all_projects = document.get("projects") or []
+    projects = all_projects if limit is None else all_projects[:limit]
+    for project in projects:
         actions = project.get("actions") or {}
         oldest = project.get("oldestOpen") or {}
         oldest_text = ""
@@ -117,7 +120,13 @@ def print_rollup(document: Dict[str, Any], console: Any) -> None:
             escape(str(project.get("nextDeadline") or "")),
         )
     console.print(table)
-    owner_rows = document.get("owners") or []
+    if len(all_projects) > len(projects):
+        console.print(
+            f"[dim]{len(all_projects) - len(projects)} more project(s) not shown "
+            f"(--limit {limit}); the JSON document lists every project.[/dim]"
+        )
+    all_owners = document.get("owners") or []
+    owner_rows = all_owners if limit is None else all_owners[:limit]
     if owner_rows:
         owners_table = Table(box=None, show_header=True, header_style="bold")
         owners_table.add_column("Owner")
@@ -130,7 +139,12 @@ def print_rollup(document: Dict[str, Any], console: Any) -> None:
                 str(row.get("items") or 0),
             )
         console.print(owners_table)
-    for project in document.get("projects") or []:
+        if len(all_owners) > len(owner_rows):
+            console.print(
+                f"[dim]{len(all_owners) - len(owner_rows)} more owner row(s) not shown "
+                f"(--limit {limit}); the JSON document lists every row.[/dim]"
+            )
+    for project in all_projects:
         for entry in project.get("notAssessed") or []:
             console.print(
                 "[dim]Not assessed:[/dim] "
