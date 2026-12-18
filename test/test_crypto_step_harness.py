@@ -216,8 +216,8 @@ def _go_dependencies(view, tls_default):
 
 
 @pytest.mark.skipif(
-    shutil.which("cdxgen") is None or shutil.which("node") is None,
-    reason="cdxgen and node are needed to scan the copy and rescan it",
+    shutil.which("cdxgen") is None or shutil.which("node") is None or shutil.which("go") is None,
+    reason="cdxgen, node and go are needed to scan the copy and rescan it (without go cdxgen writes no go directive or godebug sources)",
 )
 def test_removing_the_godebug_line_turns_the_go_default_hybrid(tmp_path):
     tree = tmp_path / "go-godebug"
@@ -250,8 +250,8 @@ def test_removing_the_godebug_line_turns_the_go_default_hybrid(tmp_path):
 
 
 @pytest.mark.skipif(
-    shutil.which("cdxgen") is None or shutil.which("node") is None,
-    reason="cdxgen and node are needed to scan the copy and rescan it",
+    shutil.which("cdxgen") is None or shutil.which("node") is None or shutil.which("go") is None,
+    reason="cdxgen, node and go are needed to scan the copy and rescan it (without go cdxgen writes no go directive or godebug sources)",
 )
 def test_raising_the_go_work_line_turns_the_go_default_hybrid(tmp_path):
     tree = tmp_path / "go-work"

@@ -958,3 +958,19 @@ def test_the_console_prints_the_whole_command_at_the_default_width():
         assert " ".join(step["command"].split()) in text, step["id"]
         assert " ".join(step["fact"].split()) in text, step["id"]
     assert _re.search(r"set Groups so that X25519MLKEM768 is first", text)
+
+
+def test_a_go_directive_step_without_a_named_file_says_go_mod_is_assumed():
+    # The go-ssh module carries no default override, so cdxgen names no directive
+    # file for it and the step assumes go.mod, and says so.
+    step = next(
+        step
+        for step in _plan("go-ssh")["steps"]
+        if step["title"] == "Raise the go directive in go.mod to 1.24.0 or later"
+    )
+    assert "go.mod is assumed" in step["detail"] and "go.work" in step["detail"]
+    # Where cdxgen names the file (an override), nothing is assumed.
+    named = next(
+        step for step in _plan("go-work")["steps"] if "go directive" in step["title"].lower()
+    )
+    assert "assumed" not in named["detail"]

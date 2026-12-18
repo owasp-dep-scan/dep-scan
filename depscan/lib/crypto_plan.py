@@ -890,7 +890,13 @@ def _go_directive(
         f"go-directive:{file}",
         {
             "title": f"Raise the go directive in {file} to {version} or later",
-            "detail": f"the go directive in {file} holds the build at the classical default",
+            "detail": f"the go directive in {file} holds the build at the classical default"
+            + (
+                ""
+                if override
+                else "; cdxgen named no directive file, so go.mod is assumed (in a go.work "
+                "workspace the directive sits in go.work)"
+            ),
             "fact": f"cdx:crypto:tls:defaultOverride={override}"
             if override
             else f"cdx:crypto:tls:hybridPqFrom={version}",
