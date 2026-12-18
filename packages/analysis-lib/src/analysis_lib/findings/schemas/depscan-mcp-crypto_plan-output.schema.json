@@ -27,6 +27,7 @@
       "properties": {
         "steps": {
           "type": "array",
+          "description": "The page's steps of the plan, in the plan's order; each carries the cdxgen fact it rests on, the source of that fact and the findings it closes by id.",
           "items": {
             "$ref": "depscan-crypto-plan.schema.json#/$defs/step",
             "description": "One step of the migration plan, in the shape the depscan-crypto-plan schema publishes."
@@ -34,6 +35,7 @@
         },
         "conflicts": {
           "type": "array",
+          "description": "The page's conflicts between steps: steps whose changes would clash or overlap, as the plan states them.",
           "items": {
             "$ref": "depscan-crypto-plan.schema.json#/$defs/conflict",
             "description": "One conflict between steps, in the shape the depscan-crypto-plan schema publishes."
@@ -41,6 +43,7 @@
         },
         "notAssessed": {
           "type": "array",
+          "description": "The page's rows of what the plan could not assess or compose, each with its reason.",
           "items": {
             "$ref": "depscan-crypto-plan.schema.json#/$defs/notAssessed",
             "description": "One row of what the plan could not assess or compose, in the shape the depscan-crypto-plan schema publishes."
