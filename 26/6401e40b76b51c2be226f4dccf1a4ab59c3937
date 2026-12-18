@@ -1,0 +1,19 @@
+depscan/lib/crypto_inventory.py
+  s_7318da1b9edd46::t_3b1ef91eefdd00 1052,1066-1072,1085,1099-1101,1127-1131,1134-1135,1147-1148,1181-1189,1197,1209-1238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "266401e40b76b51c2be226f4dccf1a4ab59c3937",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
