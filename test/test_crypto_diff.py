@@ -752,71 +752,182 @@ def test_the_verb_rolls_up_a_workspace_directory(tmp_path):
 
 # --- the CI gate recipe ---------------------------------------------------------------
 
-
-_GATE_RECIPE = r"""
-import json, sys
-doc = json.load(open(sys.argv[1]))
-crypto = doc.get("crypto") or {}
-movements = crypto.get("movements") or {}
-added_kex = [
-    use for use in crypto.get("added", {}).get("uses", [])
-    if (use.get("pqcClass") or "") == "quantum-vulnerable-key-establishment"
-]
-removed_hybrid = movements.get("hybrid-group-removed", 0)
-if added_kex or removed_hybrid:
-    for use in added_kex:
-        print("new quantum-vulnerable key establishment:", use.get("name"), "at", use.get("file"))
-    if removed_hybrid:
-        print("hybrid group removed:", removed_hybrid)
-    sys.exit(1)
-print("crypto gate passed")
-"""
+DOCS = os.path.join(
+    os.path.dirname(__file__), "..", "documentation", "docs", "targets", "crypto.mdx"
+)
 
 
-def _run_recipe(old_scan, new_scan, workdir):
-    """The documentation's recipe, run as its commands run in CI: a diff
-    of the two scans, then the gate script over its JSON document."""
-    from depscan.lib import scan_diff_render  # noqa: F401 - the import the recipe's first line needs is the CLI
+def _recipe_blocks():
+    """The recipe's shell lines and the gate script, extracted from the
+    documentation page that publishes them, so the page and the test cannot
+    drift: the first ``bash`` block and the first ``python`` block under
+    the gate's heading."""
+    with open(DOCS, encoding="utf-8") as handle:
+        text = handle.read()
+    section = text[text.index("### A gate for the crypto inventory") :]
+    section = section[: section.index("\n## ")]
+    blocks = {}
+    for language in ("bash", "python"):
+        start = section.index("```" + language + "\n") + len(language) + 4
+        blocks[language] = section[start : section.index("\n```", start) + 1]
+    return blocks["bash"], blocks["python"]
 
-    diff = api.diff(old_scan, new_scan)
-    document = diff.document(limit=50)
-    diff_file = workdir / "diff.json"
-    diff_file.write_text(json.dumps(document), encoding="utf-8")
+
+needs_bash = pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="the documented recipe is a bash script run on Linux and macOS runners",
+)
+
+
+def _run_recipe(tmp_path, old_scan, new_scan, shell_flags=()):
+    """Run the documentation's recipe as written, through the CLI: the
+    scan line is the one command replaced (by placing the recorded scan
+    where the scan would write it), and everything after it runs
+    unchanged with ``depscan`` and ``python3`` on the path."""
+    recipe, gate = _recipe_blocks()
+    lines = recipe.splitlines()
+    assert lines[0].startswith("depscan scan ./my-service --profile research --checks crypto -o")
+    assert not any(line.startswith("depscan scan") for line in lines[1:])
+    work = tmp_path / "ci"
+    reports = work / "reports"
+    (work / "scripts").mkdir(parents=True)
+    (work / "scripts" / "crypto-gate.py").write_text(gate, encoding="utf-8")
+    reports.mkdir()
+    if old_scan:
+        shutil.copytree(old_scan, reports / "baseline")
+    shutil.copytree(new_scan, reports / "new")
+    shim = tmp_path / "bin"
+    shim.mkdir()
+    for name, body in (
+        ("depscan", f'exec "{sys.executable}" -c "from depscan.cli import main; main()" "$@"'),
+        ("python3", f'exec "{sys.executable}" "$@"'),
+    ):
+        path = shim / name
+        path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+        path.chmod(0o755)
+    script = "\n".join(lines[1:]) + "\n"
+    env = dict(os.environ, REPORTS=str(reports), PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
     completed = subprocess.run(
-        [sys.executable, "-c", _GATE_RECIPE, str(diff_file)],
+        ["bash", *shell_flags, "-c", script],
+        cwd=str(work),
+        env=env,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,
     )
+    completed.reports = reports
     return completed
 
 
-def test_the_gate_fails_on_a_new_quantum_vulnerable_key_exchange(tmp_path):
-    completed = _run_recipe(
-        os.path.join(PROGRESS, "baseline"),
-        os.path.join(PROGRESS, "ecdh-added"),
-        tmp_path,
-    )
+def _progress(name):
+    return os.path.join(PROGRESS, name)
+
+
+@needs_bash
+@pytest.mark.parametrize("shell_flags", [(), ("-e",)])
+def test_the_recipe_fails_on_a_new_quantum_vulnerable_key_exchange(tmp_path, shell_flags):
+    completed = _run_recipe(tmp_path, _progress("baseline"), _progress("ecdh-added"), shell_flags)
     assert completed.returncode == 1, completed.stdout + completed.stderr
-    assert "x25519" in completed.stdout
-    assert "main.go" in completed.stdout
+    assert "x25519" in completed.stdout and "main.go" in completed.stdout
+    # The baseline is kept for the next run: the failed scan never replaced it.
+    assert (completed.reports / "new").is_dir()
+    with open(_progress("baseline") + "/depscan.cbom.json", encoding="utf-8") as handle:
+        recorded = handle.read()
+    assert (completed.reports / "baseline" / "depscan.cbom.json").read_text() == recorded
 
 
-def test_the_gate_passes_on_a_hybrid_group_addition(tmp_path):
-    completed = _run_recipe(
-        os.path.join(PROGRESS, "tls-baseline"),
-        os.path.join(PROGRESS, "tls-hybrid"),
-        tmp_path,
-    )
+@needs_bash
+def test_the_recipe_passes_on_a_hybrid_group_addition_and_keeps_the_new_baseline(tmp_path):
+    completed = _run_recipe(tmp_path, _progress("tls-baseline"), _progress("tls-hybrid"))
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert "crypto gate passed" in completed.stdout
+    assert not (completed.reports / "new").exists()
+    assert "X25519MLKEM768" in (completed.reports / "baseline" / "depscan.cbom.json").read_text()
 
 
-def test_the_gate_fails_on_a_removed_hybrid_group(tmp_path):
-    completed = _run_recipe(
-        os.path.join(PROGRESS, "tls-hybrid"),
-        os.path.join(PROGRESS, "tls-baseline"),
-        tmp_path,
-    )
+@needs_bash
+def test_the_recipe_passes_when_only_the_lines_moved(tmp_path):
+    completed = _run_recipe(tmp_path, _progress("tls-baseline"), _progress("tls-moved"))
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    "new_scan",
+    ["tls-baseline", "tls-nogroups", "tls-nocnf", "tls-moved"],
+)
+def test_the_recipe_fails_on_a_removed_hybrid_group_however_it_went(tmp_path, new_scan):
+    completed = _run_recipe(tmp_path, _progress("tls-hybrid"), _progress(new_scan))
     assert completed.returncode == 1, completed.stdout + completed.stderr
     assert "hybrid group removed" in completed.stdout
+    assert (completed.reports / "new").is_dir()
+
+
+@needs_bash
+def test_the_recipe_refuses_to_pass_when_the_new_scan_has_no_crypto_inventory(tmp_path):
+    bare = _copy(_progress("tls-hybrid"), tmp_path / "bare")
+    for name in os.listdir(str(bare)):
+        if name.endswith(".cdx.json") or name in ("depscan.cbom.json", "evidence.db"):
+            os.unlink(os.path.join(str(bare), name))
+    completed = _run_recipe(tmp_path, _progress("tls-hybrid"), str(bare))
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    assert "the crypto inventory was not compared" in completed.stdout
+    assert "crypto gate passed" not in completed.stdout
+
+
+@needs_bash
+def test_the_recipe_fails_when_the_diff_cannot_run(tmp_path):
+    completed = _run_recipe(tmp_path, None, _progress("tls-hybrid"))
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    assert "crypto gate passed" not in completed.stdout
+    assert (completed.reports / "new").is_dir()
+
+
+def _gate(tmp_path, diff_document):
+    _, gate = _recipe_blocks()
+    script = tmp_path / "crypto-gate.py"
+    script.write_text(gate, encoding="utf-8")
+    diff_file = tmp_path / "diff.json"
+    diff_file.write_text(json.dumps(diff_document), encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, str(script), str(diff_file)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def _crypto_section(**overrides):
+    empty = {"count": 0, "returned": 0, "uses": []}
+    section = {
+        "assessed": {"old": True, "new": True},
+        "notAssessed": [],
+        "added": empty,
+        "removed": empty,
+        "changed": empty,
+        "reIssued": empty,
+        "movements": {},
+    }
+    section.update(overrides)
+    return {"crypto": section}
+
+
+def test_the_gate_script_passes_a_clean_assessed_diff_and_fails_a_list_cut_short(tmp_path):
+    assert _gate(tmp_path, _crypto_section()).returncode == 0
+    # 61 uses were added, 50 are listed and the key exchange is the 61st:
+    # the script must not read the listing as the whole diff.
+    uses = [{"name": f"h{n}", "pqcClass": None, "file": "f.go"} for n in range(50)]
+    cut = _crypto_section(added={"count": 61, "returned": 50, "uses": uses})
+    completed = _gate(tmp_path, cut)
+    assert completed.returncode == 1
+    assert "cut short (50 of 61)" in completed.stdout
+
+
+def test_the_gate_script_fails_on_a_document_without_a_crypto_section(tmp_path):
+    assert _gate(tmp_path, {}).returncode == 1
+    assert _gate(tmp_path, {"crypto": {"assessed": {"old": True, "new": False}}}).returncode == 1
+
+
+def test_the_recipe_asks_for_every_use_so_no_list_is_cut_short():
+    recipe, _ = _recipe_blocks()
+    assert "--limit 0" in recipe

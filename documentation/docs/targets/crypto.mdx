@@ -122,33 +122,51 @@ A migration takes years, so dep-scan shows movement between scans.
 
 ### A gate for the crypto inventory
 
-The gate fails a pull request on a new quantum-vulnerable key establishment or a removed hybrid group, and keeps the baseline for the next run:
+The gate fails a pull request on a new quantum-vulnerable key establishment or a removed hybrid group, fails when it cannot judge, and keeps the baseline for the next run only when the gate passed:
 
 ```bash
-depscan scan ./my-service --profile research --checks crypto -o "$REPORTS/new"
-depscan diff "$REPORTS/baseline" "$REPORTS/new" --format json > "$REPORTS/diff.json"
-python3 scripts/crypto-gate.py "$REPORTS/diff.json" || failed=true
+depscan scan ./my-service --profile research --checks crypto -o "$REPORTS/new" || exit 1
+depscan diff "$REPORTS/baseline" "$REPORTS/new" --format json --limit 0 > "$REPORTS/diff.json" || exit 1
+python3 scripts/crypto-gate.py "$REPORTS/diff.json" || exit 1
 rm -rf "$REPORTS/baseline" && mv "$REPORTS/new" "$REPORTS/baseline"
 ```
 
-The gate script is three lines of policy over the diff document; copy it into the repository that runs the recipe, so the policy and the recipe cannot drift:
+The first run has no baseline: copy its scan directory to `$REPORTS/baseline` and start the recipe from the second run. `--limit 0` lists every use, so the gate reads the whole diff, not the first 50 uses of it. The step exits 1 at the first command that fails, whether or not the runner stops on errors, and a scan directory that failed the gate never becomes the baseline.
+
+The gate script is the policy over the diff document; copy it into the repository that runs the recipe, so the policy and the recipe cannot drift. It fails on the two things above, and it also fails when it cannot judge: a diff whose crypto section is not assessed on either side (a scan whose crypto analysis did not run, or a findings file), and a list the diff cut short:
 
 ```python
 import json, sys
 doc = json.load(open(sys.argv[1]))
 crypto = doc.get("crypto") or {}
+problems = []
+assessed = crypto.get("assessed") or {}
+if not (assessed.get("old") and assessed.get("new")):
+    reasons = [
+        "%s: %s" % (row.get("side"), row.get("reason"))
+        for row in crypto.get("notAssessed") or []
+    ]
+    problems.append("the crypto inventory was not compared: " + ("; ".join(reasons) or "no reason stated"))
+for name in ("added", "removed", "changed", "reIssued"):
+    listing = crypto.get(name) or {}
+    if listing.get("count") != listing.get("returned"):
+        problems.append("the %s list is cut short (%s of %s)" % (name, listing.get("returned"), listing.get("count")))
 added_kex = [
-    use for use in crypto.get("added", {}).get("uses", [])
+    use for use in (crypto.get("added") or {}).get("uses", [])
     if (use.get("pqcClass") or "") == "quantum-vulnerable-key-establishment"
 ]
+for use in added_kex:
+    problems.append("new quantum-vulnerable key establishment: %s at %s" % (use.get("name"), use.get("file")))
 removed_hybrid = (crypto.get("movements") or {}).get("hybrid-group-removed", 0)
-if added_kex or removed_hybrid:
-    for use in added_kex:
-        print("new quantum-vulnerable key establishment:", use.get("name"), "at", use.get("file"))
-    if removed_hybrid:
-        print("hybrid group removed:", removed_hybrid)
+if removed_hybrid:
+    problems.append("hybrid group removed: %s" % removed_hybrid)
+if problems:
+    print("\n".join(problems))
     sys.exit(1)
+print("crypto gate passed")
 ```
+
+A hybrid group counts as removed when a use that configured one lost the group list, lost its hybrid flag, or is gone with its file, wherever its line moved to.
 
 The same gate runs in the repository's own test suite over recorded scan directories, so a change that breaks the section or the movements fails the gate there first. A decision past its due date is a gate of its own: `--fail-on overdue=true,category=crypto` (see below).
 

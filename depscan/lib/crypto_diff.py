@@ -451,11 +451,7 @@ def side_view(
     added or removed."""
     if view_document is None:
         return None, {"side": side, "reason": f"the {side} scan has no crypto view"}
-    if (
-        view_document.get("assets")
-        or view_document.get("dependencies")
-        or view_document.get("findings")
-    ):
+    if view_document.get("assets") or view_document.get("dependencies"):
         return view_document, None
     assessed = any(
         isinstance(block, dict) and block.get("status") == "assessed"
