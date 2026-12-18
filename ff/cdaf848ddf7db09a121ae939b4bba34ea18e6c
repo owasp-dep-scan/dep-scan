@@ -1,0 +1,70 @@
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-crypto_plan-input.schema.json
+  s_3d7d6a983c65b1::t_52d5fc16eeee52 1-32
+depscan/mcp_server/server.py
+  s_3d7d6a983c65b1::t_2bec531decd4d5 81-83
+documentation/docs/integrate/agents.mdx
+  s_3d7d6a983c65b1::t_be3d014890f6d5 58
+depscan/mcp_server/tools.py
+  s_3d7d6a983c65b1::t_53a7b7331ac353 2018-2033
+  s_3d7d6a983c65b1::t_060c95425cfec0 1169-1170
+  s_3d7d6a983c65b1::t_fd91a665f648cf 1103-1168
+  s_3d7d6a983c65b1::t_0fffde55976882 2017
+test/test_mcp_next.py
+  s_3d7d6a983c65b1::t_66184ad370374a 518-519
+  s_3d7d6a983c65b1::t_de05b70c5f6034 506-517,520-530
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-crypto_plan-output.schema.json
+  s_3d7d6a983c65b1::t_c8c7a821134bbc 1-134
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_3d7d6a983c65b1::t_ba53fa533480ed 140-141
+documentation/docs/integrate/mcp.mdx
+  s_3d7d6a983c65b1::t_be3d014890f6d5 176
+agent-plugin/skills/depscan-memory-safety/SKILL.md
+  s_3d7d6a983c65b1::t_36d7e94213c778 3,6,8-15,17,19,21-22,25,28,31-57,60-61,64-71,73,76-77,80-111,115-118,120-122,124
+agent-plugin/agents/crypto-migration-planner.md
+  s_3d7d6a983c65b1::t_d529f792e1e440 3
+  s_3d7d6a983c65b1::t_3e85be933a08ab 1-2,4-72
+test/test_mcp_tools.py
+  s_3d7d6a983c65b1::t_9f3471b7380340 3839-3878,3881-3941
+  s_3d7d6a983c65b1::t_b788e07ef73800 26
+  s_3d7d6a983c65b1::t_f5fcb82286ee67 57,73,381
+  s_3d7d6a983c65b1::t_08e657df322217 3879-3880
+agent-plugin/skills/depscan-pqc-migration/SKILL.md
+  s_3d7d6a983c65b1::t_2e70c8936c462b 1-153
+test/test_agent_plugin_plugin.py
+  s_3d7d6a983c65b1::t_c86e02624dea2a 59
+test/data/crypto-image-scan/README.md
+  s_3d7d6a983c65b1::t_36e059b765b84f 1-31
+depscan/mcp_server/followups.py
+  s_3d7d6a983c65b1::t_dafabc1bd90f13 755-769
+  s_3d7d6a983c65b1::t_4ba1d454d8db9b 496,988
+  s_3d7d6a983c65b1::t_c75fdc1abea595 379-393
+  s_3d7d6a983c65b1::t_5dc8eaa8043dda 55
+agent-plugin/skills/depscan-crypto/SKILL.md
+  s_3d7d6a983c65b1::t_82e1a3ab27f9d3 3,6,8-15,17-18,21-22,25-42,45-46,49-57,59-62,64,67,70-80,82-96,98-102,106-113,115,117-119
+.gitattributes
+  s_3d7d6a983c65b1::t_7de37088d706c3 28
+test/data/crypto-image-scan/depscan.findings.json
+  s_3d7d6a983c65b1::t_d55eea91f59511 1-15449
+test/data/crypto-image-scan/depscan.manifest.json
+  s_3d7d6a983c65b1::t_e94f5c9e27aec5 1-718
+test/data/crypto-image-scan/sbom-docker.cdx.json
+  s_3d7d6a983c65b1::t_5d1d3a95edb681 1
+test/data/crypto-why-scan/depscan.manifest.json
+  s_3d7d6a983c65b1::t_b98c2192330aa3 193-195,200-202,207-209,214-217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ffcdaf848ddf7db09a121ae939b4bba34ea18e6c",
+  "prompts": {},
+  "sessions": {
+    "s_3d7d6a983c65b1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_55524da7-87f9-47b9-8dd8-484a3146db9d",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
