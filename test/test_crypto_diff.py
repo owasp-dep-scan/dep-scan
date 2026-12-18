@@ -429,7 +429,8 @@ def test_the_diff_renders_the_section_in_text_and_markdown():
     assert "hybrid group added" in text
     assert "key or certificate re-issued" in text
     markdown = scan_diff_render.render_markdown(document)
-    assert "Crypto: reIssued" in markdown or "Crypto: re-issued" in markdown
+    assert "Crypto: reIssued (2)" in markdown
+    schemas.validate("depscan-diff", document)
 
 
 def test_every_movement_the_readiness_rows_state_has_a_label():
@@ -1122,3 +1123,45 @@ def test_the_gate_script_fails_on_a_document_without_a_crypto_section(tmp_path):
 def test_the_recipe_asks_for_every_use_so_no_list_is_cut_short():
     recipe, _ = _recipe_blocks()
     assert "--limit 0" in recipe
+
+
+# --- the documents validate for every recorded pair ------------------------------------
+
+
+def _progress_scans():
+    return sorted(
+        name for name in os.listdir(PROGRESS) if os.path.isdir(os.path.join(PROGRESS, name))
+    )
+
+
+def test_the_recorded_progress_scans_are_the_eight_the_pair_check_covers():
+    assert len(_progress_scans()) == 8
+
+
+def test_every_ordered_pair_of_recorded_scans_validates_as_a_diff_and_as_since():
+    """The diff document and the ``--since`` view are checked against their
+    schemas for each ordered pair of recorded scans, so the schema and the
+    shape the code emits cannot drift apart again (a re-issued key or
+    certificate has no identity of its own, for one)."""
+    names = _progress_scans()
+    reissued_seen = 0
+    for old in names:
+        for new in names:
+            if old == new:
+                continue
+            old_dir, new_dir = os.path.join(PROGRESS, old), os.path.join(PROGRESS, new)
+            document = api.diff(old_dir, new_dir).document(limit=None)
+            try:
+                schemas.validate("depscan-diff", document)
+            except ValueError as exc:
+                raise AssertionError(f"diff {old} -> {new}: {exc}") from exc
+            reissued_seen += document["crypto"]["reIssued"]["count"]
+            since = _since_document(new_dir, old_dir)
+            try:
+                schemas.validate("depscan-crypto", since)
+            except ValueError as exc:
+                raise AssertionError(f"since {old} -> {new}: {exc}") from exc
+            assert since["since"]["reIssued"]["count"] == document["crypto"]["reIssued"]["count"]
+    # Positive control: the tls pair re-issues a certificate and its public
+    # key, so the re-issued rows were validated and not skipped.
+    assert reissued_seen >= 2

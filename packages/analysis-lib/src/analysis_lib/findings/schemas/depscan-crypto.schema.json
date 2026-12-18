@@ -136,7 +136,7 @@
           "description": "The uses whose facts moved."
         },
         "reIssued": {
-          "$ref": "depscan-diff.schema.json#/$defs/cryptoListing",
+          "$ref": "depscan-diff.schema.json#/$defs/cryptoReIssuedListing",
           "description": "The keys and certificates re-issued at the places they sit."
         },
         "notAssessed": {

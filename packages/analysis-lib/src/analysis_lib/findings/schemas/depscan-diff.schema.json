@@ -1743,7 +1743,7 @@
           "$ref": "#/$defs/cryptoListing"
         },
         "reIssued": {
-          "$ref": "#/$defs/cryptoListing"
+          "$ref": "#/$defs/cryptoReIssuedListing"
         },
         "movements": {
           "type": "object",
@@ -1805,75 +1805,7 @@
         "uses": {
           "type": "array",
           "items": {
-            "type": "object",
-            "additionalProperties": true,
-            "required": [
-              "identity"
-            ],
-            "properties": {
-              "identity": {
-                "type": "string",
-                "description": "The stable asset identity (OID and parameter set, a certificate's fingerprint, a protocol's kind), never a bom-ref."
-              },
-              "name": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "kind": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The CBOM asset kind: algorithm, certificate, protocol or a key material kind."
-              },
-              "function": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The cryptographic function the use serves."
-              },
-              "file": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "line": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              },
-              "pqcClass": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The NIST IR 8547 class."
-              },
-              "cnsaStatus": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "actions": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "deadline": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "description": "One crypto use in a diff list, with the place it sits at."
+            "$ref": "#/$defs/cryptoUse"
           }
         }
       },
@@ -1946,9 +1878,114 @@
             "string",
             "null"
           ]
+        },
+        "project": {
+          "type": "string",
+          "description": "The project the use belongs to."
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "fact",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "fact": {
+                "type": "string"
+              },
+              "before": {},
+              "after": {}
+            }
+          },
+          "description": "On a changed use, each fact that moved with its value before and after."
+        },
+        "movements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The named movements the use carries."
+        },
+        "dependency": {
+          "type": "boolean",
+          "description": "True on a readiness row for a library or runtime rather than a use at a place."
         }
       },
-      "description": "One crypto use in a diff list, with the place it sits at."
+      "description": "One crypto use in a diff list, with the place it sits at. An added or removed use may carry the movements it names; a changed use carries the facts that moved and the movements."
+    },
+    "cryptoReIssuedListing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "returned",
+        "uses"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "returned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cryptoReIssue"
+          }
+        }
+      },
+      "description": "A list of re-issued keys and certificates, capped; the count beside it is always the full one."
+    },
+    "cryptoReIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "line",
+        "project",
+        "before",
+        "after",
+        "movement"
+      ],
+      "properties": {
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The file both keys or certificates sit in."
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The line the new one sits at."
+        },
+        "project": {
+          "type": "string"
+        },
+        "before": {
+          "$ref": "#/$defs/cryptoUse",
+          "description": "The key or certificate the baseline held."
+        },
+        "after": {
+          "$ref": "#/$defs/cryptoUse",
+          "description": "The key or certificate that took its place."
+        },
+        "movement": {
+          "type": "string",
+          "description": "Always re-issued."
+        }
+      },
+      "description": "A key or certificate replaced in the same project, file and kind: the pair, not a single use, so it has no identity of its own."
     }
   }
 }

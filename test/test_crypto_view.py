@@ -1293,7 +1293,9 @@ def test_crypto_verb_export_policy_since_and_out(monkeypatch, capfd, tmp_path, s
     validate("depscan-crypto", document)
     assert document["policy"] == "cnsa-2.0"
     assert document["since"]["available"] is True
-    assert document["since"]["actions"]["inventory"]["added"] >= 0
+    # The saved OpenSSH scan against the Go baseline shares no use with it.
+    assert document["since"]["matched"] == 0
+    assert document["since"]["actions"]["inventory"] == {"added": 3, "removed": 1}
     # A baseline that cannot be read is an error, never a clean no-change.
     code = _crypto_cli(
         monkeypatch,
@@ -1440,7 +1442,7 @@ def test_crypto_verb_text_out_limit_and_since_are_honoured(
     assert code == 0
     exported = json.loads(capfd.readouterr().out)
     assert exported["since"]["available"] is True
-    assert exported["since"]["actions"]["triage"]["added"] >= 0
+    assert exported["since"]["actions"]["triage"] == {"added": 2, "removed": 0}
 
     code = _crypto_cli(
         monkeypatch,
