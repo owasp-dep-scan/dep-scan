@@ -124,6 +124,8 @@ MIGRATION_RULES = frozenset(
         "PQC-008",
         "PQC-009",
         "PQC-010",
+        "PQC-011",
+        "PQC-012",
     }
 )
 
