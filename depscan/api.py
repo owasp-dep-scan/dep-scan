@@ -1179,6 +1179,15 @@ def _result_from_context(ctx) -> ScanResult:
     )
 
 
+def _advisory_entries(entries: Any) -> List[Any]:
+    """The advisories of a VDR's ``vulnerabilities``: the entries of the
+    scan's crypto findings (a rule id is no CVE) stay in the file and the
+    findings document, and are not loaded as vulnerabilities."""
+    from analysis_lib.findings.vdr_write import advisory_entries
+
+    return advisory_entries(entries)
+
+
 def load_scan(reports_dir: str) -> ScanResult:
     """Rebuild a :class:`ScanResult` from a reports directory of a scan.
 
@@ -1299,7 +1308,7 @@ def _load_manifest_scan(reports_dir: str, manifest: Dict[str, Any]) -> ScanResul
             project_type=project_type,
             bom_file=existing.bom_file if existing else None,
             vdr_file=path,
-            vulnerabilities=list(data.get("vulnerabilities") or []),
+            vulnerabilities=_advisory_entries(data.get("vulnerabilities")),
         )
         if project_type not in order:
             order.append(project_type)
@@ -1361,7 +1370,7 @@ def _load_vdr_scan(reports_dir: str) -> ScanResult:
                 project_type=_type_from_vdr_name(entry, stem),
                 bom_file=bom_file if os.path.isfile(bom_file) else None,
                 vdr_file=path,
-                vulnerabilities=list(data.get("vulnerabilities") or []),
+                vulnerabilities=_advisory_entries(data.get("vulnerabilities")),
             )
         )
     if not types:
