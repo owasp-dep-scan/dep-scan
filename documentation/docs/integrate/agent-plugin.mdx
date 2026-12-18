@@ -5,7 +5,7 @@ description: The dep-scan agent plugin, its skills and agents for coding agents,
 
 # The agent plugin
 
-dep-scan ships a coding-agent plugin in `agent-plugin/`. It gives an agent the skills to scan projects and container images, triage findings, manage the vulnerability database, close coverage gaps and produce VEX documents, plus three agents that do not modify the project (triage, binary review, exposure analysis) and the configuration that connects the MCP server. The skills tell the agent which command and flags to use, and they carry the safety rules in [safety.md](https://github.com/owasp-dep-scan/dep-scan/blob/master/agent-plugin/reference/safety.md): untrusted projects stay untrusted, absolute paths, no installs or build scripts of the scanned project, and never a clean result that the scan manifest does not support.
+dep-scan ships a coding-agent plugin in `agent-plugin/`. It gives an agent the skills to scan projects and container images, triage findings, manage the vulnerability database, close coverage gaps and produce VEX documents, plus four agents that do not modify the project (triage, crypto migration planning, binary review, exposure analysis) and the configuration that connects the MCP server. The skills tell the agent which command and flags to use, and they carry the safety rules in [safety.md](https://github.com/owasp-dep-scan/dep-scan/blob/master/agent-plugin/reference/safety.md): untrusted projects stay untrusted, absolute paths, no installs or build scripts of the scanned project, and never a clean result that the scan manifest does not support.
 
 The plugin lives in [`agent-plugin/`](https://github.com/owasp-dep-scan/dep-scan/tree/master/agent-plugin). It ships instructions, not the tool, so install dep-scan too (`pip install owasp-depscan`, or one of the other methods in the README). The skills are plain [Agent Skills](https://agentskills.io/specification), and the plugin has a root `plugin.json` in the [Agent Plugins](https://agent-plugins.org) format, so one folder serves every client below.
 
@@ -26,9 +26,10 @@ The six dep-scan-front skills cover what dep-scan's code delivers today. The eig
 | `depscan-change-risk` | Answer what changed between scans, builds or revisions (MCP `diff_scans`, dosai diff, atom-tools drift) | yes |
 | `depscan-binary` | Review an executable, installer or driver with blint, with blintdb as a consent-gated tens-of-gigabytes download | yes |
 | `depscan-mobile-app` | Analyse an APK, AAB or IPA with blint's deep mode, the JNI join, entitlements and privacy manifests | yes |
-| `depscan-memory-safety` | Find memory-safety defects in C and C++ with atom and chen and rank them by reach; inventory unsafe boundaries elsewhere | yes |
+| `depscan-memory-safety` | Read the memory-safety posture and findings a scan reports (defects per component with their producers and reach, unsafe boundaries, per-binary blint coverage and hardening, and the not-assessed list), and run the memory-safety check over a C or C++ tree when no scan exists yet | yes |
 | `depscan-supply-chain` | Audit install scripts, CI permissions, dependency sources, AI and MCP inventory (dep-scan's check runs cdx-audit; the predictive mode clones upstream and needs consent) | yes |
-| `depscan-crypto` | Inventory cryptography and join it to reachability (golem, rusi, dosai, atom-tools, trustinspector) | yes |
+| `depscan-crypto` | Read the cryptography a dep-scan scan reports: the inventory, the weak-crypto and TLS findings, the six-action migration view, the readiness facts, the plan and the progress against a baseline | yes |
+| `depscan-pqc-migration` | Run the post-quantum migration loop: read or run a scan with the crypto check, explain the first actions, propose the plan's steps, apply them only with the user's consent for that step, run the project's tests, and show what moved with `depscan diff` or `depscan crypto --since` | no, on request |
 
 For BOM generation the skills name the cdxgen plugin's skills (`sbom-generate`, `container-sbom`, `sbom-fidelity-loop`) instead of repeating cdxgen's commands; cdxgen has no MCP server, so everything there runs as a command line.
 
@@ -38,14 +39,14 @@ A client marked "not yet tested" should load the plugin according to its own doc
 
 | Client | Status |
 | --- | --- |
-| Claude Code | Adds the marketplace from a checkout, installs the plugin, lists the fourteen skills, the three agents, the two hooks and the MCP server, and passes `claude plugin validate --strict` (Claude Code 2.1.311). The MCP server the plugin configures answers `tools/list`. The install, listing, uninstall and marketplace removal were also verified on the Windows 11 ARM64 VM with Claude Code 2.1.328, before the eight toolchain skills were added. The plugin's eval suite runs skills inside real sessions: with Claude Code 2.1.316 it scored 0.99 across the 25 cases (24 at or above the 0.8 threshold; the remaining case passed five of five runs after its grader was clarified), against 0.25 for the same prompts without the plugin. |
+| Claude Code | Adds the marketplace from a checkout, installs the plugin, lists the skills, the agents, the two hooks and the MCP server, and passes `claude plugin validate --strict` (Claude Code 2.1.311). The MCP server the plugin configures answers `tools/list`. The install, listing, uninstall and marketplace removal were also verified on the Windows 11 ARM64 VM with Claude Code 2.1.328, before the eight toolchain skills were added. The plugin's eval suite runs skills inside real sessions: with Claude Code 2.1.316 it scored 0.99 across the cases it ran then (all but one at or above the 0.8 threshold; the remaining case passed five of five runs after its grader was clarified), against 0.25 for the same prompts without the plugin. |
 | Codex | Adds the marketplace and installs the plugin from a local checkout (codex-cli 0.170.0), which caches `mcp.json`. Skill invocation is not tested: the first session needs an OpenAI login this machine does not have. `codex mcp list` shows no server; whether the plugin's `mcp.json` reaches a session is untested. |
 | Copilot CLI and app | Not yet tested |
 | Cursor | Not yet tested |
 | Gemini CLI | Not yet tested |
 | Kiro | Not yet tested |
-| ZCode | Adds the marketplace from a checkout and installs the plugin; `zcode plugins list` shows the fourteen skills, the two hooks and the MCP server (ZCode 0.17.1). ZCode loads skills and MCP servers only from a plugin that carries `.zcode-plugin/plugin.json`, which the generator writes. Skill invocation inside a ZCode session was exercised separately against a test copy of the plugin. |
-| opencode | Lists all fourteen skills when its `skills` setting points at the skills folder as `{"paths": [...]}` (opencode 1.19.6 rejects the array form its own published schema allows). Skill invocation is not yet tested. |
+| ZCode | Adds the marketplace from a checkout and installs the plugin; `zcode plugins list` shows the skills, the two hooks and the MCP server (ZCode 0.17.1). ZCode loads skills and MCP servers only from a plugin that carries `.zcode-plugin/plugin.json`, which the generator writes. Skill invocation inside a ZCode session was exercised separately against a test copy of the plugin. |
+| opencode | Lists the skills when its `skills` setting points at the skills folder as `{"paths": [...]}` (opencode 1.19.6 rejects the array form its own published schema allows). Skill invocation is not yet tested. |
 
 ## Claude Code
 
@@ -58,11 +59,11 @@ claude plugin install depscan@depscan-plugins
 
 Update with `claude plugin marketplace update depscan-plugins` followed by `claude plugin update depscan@depscan-plugins`.
 
-Invoke a skill by describing the task, or by name as `/depscan:depscan-scan`. `depscan-vdb` and `depscan-coverage-loop` run only when you type their slash command, `/depscan:depscan-vdb` and `/depscan:depscan-coverage-loop`, because they change state. The `depscan:vuln-triager` agent preloads the triage, reachability-proof and attack-surface skills; the plugin also carries the `depscan:binary-reviewer` and `depscan:exposure-analyst` agents. None of the three modifies the project; they have Bash, so this rests on their instructions, and their analyzer reports go to `/tmp`.
+Invoke a skill by describing the task, or by name as `/depscan:depscan-scan`. `depscan-vdb`, `depscan-coverage-loop` and `depscan-pqc-migration` run only when you type their slash command, `/depscan:depscan-vdb`, `/depscan:depscan-coverage-loop` and `/depscan:depscan-pqc-migration`, because they change state (a database download, tool installs, edits to project files). The `depscan:vuln-triager` agent preloads the triage, reachability-proof and attack-surface skills, and the `depscan:crypto-migration-planner` agent preloads the crypto and pqc-migration skills to draw up a plan without editing anything; the plugin also carries the `depscan:binary-reviewer` and `depscan:exposure-analyst` agents. None of the four modifies the project; they have Bash, so this rests on their instructions, and their analyzer reports go to `/tmp`.
 
 Only Claude Code has these parts of the plugin:
 
-- the three agents: `depscan:vuln-triager` for an existing scan directory, `depscan:binary-reviewer` for binaries and app artifacts, and `depscan:exposure-analyst` for exposure and reachability questions
+- the four agents: `depscan:vuln-triager` for an existing scan directory, `depscan:crypto-migration-planner` for a whole-repository or image migration plan, `depscan:binary-reviewer` for binaries and app artifacts, and `depscan:exposure-analyst` for exposure and reachability questions
 - the `SessionStart` hook that warns when `depscan` is missing or older than the plugin, or when the `mcp` extra is missing, and the opt-in lockfile reminder hook (ZCode also runs both hooks)
 - the `userConfig` options below, which Claude Code asks for when the plugin is enabled and substitutes into the skills as `${user_config.KEY}`
 
@@ -135,7 +136,7 @@ opencode does not look inside plugin folders. It reads skills from the paths in 
 }
 ```
 
-`opencode debug skill` then lists the fourteen skills (verified on opencode 1.19.6). The skills link to `../../reference/`, so keep the `reference/` folder beside `skills/`. The hooks, the agents and `userConfig` do not apply.
+`opencode debug skill` then lists the skills (verified on opencode 1.19.6). The skills link to `../../reference/`, so keep the `reference/` folder beside `skills/`. The hooks, the agents and `userConfig` do not apply.
 
 ## Clients without a plugin MCP configuration
 

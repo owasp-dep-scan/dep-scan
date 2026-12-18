@@ -1,0 +1,177 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "properties": [
+        {
+          "name": "cdx:crypto:agility:callSites",
+          "value": "0"
+        },
+        {
+          "name": "cdx:crypto:agility:unassessedUses",
+          "value": "2"
+        },
+        {
+          "name": "cdx:crypto:agility:usesTotal",
+          "value": "2"
+        },
+        {
+          "name": "cdx:dotnet:output_type",
+          "value": "Exe"
+        },
+        {
+          "name": "cdx:dotnet:target_framework",
+          "value": "net8.0"
+        }
+      ],
+      "name": "Kex",
+      "version": "1.0.0",
+      "purl": "pkg:nuget/Kex@1.0.0",
+      "bom-ref": "pkg:nuget/Kex@1.0.0"
+    }
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "name": "ECDH",
+      "bom-ref": "crypto/algorithm/ECDH@1.3.132.1.12",
+      "description": "Elliptic curve Diffie-Hellman key agreement (SEC 1, RFC 5480)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "1.3.132.1.12",
+        "algorithmProperties": {
+          "algorithmFamily": "ECDH",
+          "nistQuantumSecurityLevel": 0,
+          "primitive": "key-agree"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:primitive",
+          "value": "key-agreement"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "Program.cs:10:26"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "Program.cs:11:16"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "dosai:asset"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "dosai:operation"
+        },
+        {
+          "name": "cdx:dosai:crypto:entryPointCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:dosai:crypto:id",
+          "value": "cas1"
+        },
+        {
+          "name": "cdx:dosai:crypto:id",
+          "value": "cas2"
+        },
+        {
+          "name": "cdx:dosai:crypto:id",
+          "value": "cop1"
+        },
+        {
+          "name": "cdx:dosai:crypto:id",
+          "value": "cop2"
+        },
+        {
+          "name": "cdx:dosai:crypto:reachableFromEntryPoint",
+          "value": "true"
+        },
+        {
+          "name": "cdx:dosai:crypto:strength",
+          "value": "strong"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "Program.cs"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "Program.cs",
+            "additionalContext": "primitive=key-agreement",
+            "line": 10,
+            "symbol": "dosai"
+          },
+          {
+            "location": "Program.cs",
+            "additionalContext": "primitive=key-agreement",
+            "line": 11,
+            "symbol": "dosai"
+          }
+        ],
+        "identity": [
+          {
+            "field": "name",
+            "confidence": 1,
+            "concludedValue": "ECDH",
+            "methods": [
+              {
+                "technique": "source-code-analysis",
+                "confidence": 1,
+                "value": "<redacted>"
+              },
+              {
+                "technique": "source-code-analysis",
+                "confidence": 1,
+                "value": "<redacted>"
+              }
+            ]
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:nuget/Kex@1.0.0",
+      "provides": [
+        "crypto/algorithm/ECDH@1.3.132.1.12"
+      ]
+    }
+  ]
+}
