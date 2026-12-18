@@ -1,0 +1,22 @@
+depscan/lib/crypto_plan.py
+  s_7318da1b9edd46::t_6c4455fd9a7e8d 1401-1402,1412-1419
+test/test_crypto_plan.py
+  s_7318da1b9edd46::t_04c16815f860ea 960
+  s_7318da1b9edd46::t_1ade1f9e323412 944-959
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e869bddb4a0a3da958939e81c6efcebe298b91ad",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
