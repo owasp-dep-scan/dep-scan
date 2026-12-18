@@ -1398,8 +1398,8 @@ def print_plan(plan: Dict[str, Any], console: Any, limit: Optional[int] = None) 
     shown = steps[:limit] if limit is not None else steps
     if steps:
         table = Table(box=None, show_header=True, header_style="bold")
-        for column in ("Id", "Kind", "Step", "Closes", "Deadline", "Fact", "Command"):
-            table.add_column(column)
+        for column in ("Id", "Kind", "Step", "Closes", "Deadline"):
+            table.add_column(column, overflow="fold")
         for step in shown:
             table.add_row(
                 escape(str(step.get("id") or "")),
@@ -1407,10 +1407,16 @@ def print_plan(plan: Dict[str, Any], console: Any, limit: Optional[int] = None) 
                 escape(str(step.get("title") or "")),
                 str(step.get("closes") or 0),
                 escape(str(step.get("deadline") or "")),
-                escape(str(step.get("fact") or "")),
-                escape(str(step.get("command") or "")),
             )
         console.print(table)
+        # The command and the fact are what a reader applies and checks, so
+        # they are printed whole under the table, wrapped by the console, never cut.
+        for step in shown:
+            console.print(
+                f"[bold]{escape(str(step.get('id') or ''))}[/bold] "
+                f"Command: {escape(str(step.get('command') or ''))}"
+            )
+            console.print(f"    Fact: {escape(str(step.get('fact') or ''))}", style="dim")
         if len(steps) > len(shown):
             console.print(
                 f"[dim]{len(steps) - len(shown)} more step(s) not shown (--limit {limit}); "

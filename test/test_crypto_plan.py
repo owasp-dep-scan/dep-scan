@@ -941,3 +941,20 @@ def test_cnsa_2_0_names_one_ml_kem_parameter_set_in_code_and_setting_steps():
     tls = crypto_plan.build_plan(_progress_view("tls-baseline", policy="cnsa-2.0"))
     setting = next(step for step in tls["steps"] if step["kind"] == "change-setting")
     assert "MLKEM1024" in setting["title"]
+
+
+def test_the_console_prints_the_whole_command_at_the_default_width():
+    import re as _re
+
+    from rich.console import Console
+
+    plan = crypto_plan.build_plan(_progress_view("tls-baseline"))
+    buffer = io_buffer()
+    # 80 columns is what the console gets when its output is not a terminal.
+    crypto_plan.print_plan(plan, Console(file=buffer, width=80, color_system=None))
+    text = " ".join(buffer.getvalue().split())
+    assert "…" not in text, "no cell is cut with an ellipsis"
+    for step in plan["steps"]:
+        assert " ".join(step["command"].split()) in text, step["id"]
+        assert " ".join(step["fact"].split()) in text, step["id"]
+    assert _re.search(r"set Groups so that X25519MLKEM768 is first", text)
