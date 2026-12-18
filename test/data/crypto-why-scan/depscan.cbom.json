@@ -1,0 +1,1042 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "group": "",
+      "name": "example.com/whyfixture",
+      "version": "",
+      "purl": "pkg:golang/example.com/whyfixture",
+      "bom-ref": "pkg:golang/example.com/whyfixture",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "cdx:crypto:agility:callSites",
+          "value": "0"
+        },
+        {
+          "name": "cdx:crypto:agility:unassessedUses",
+          "value": "4"
+        },
+        {
+          "name": "cdx:crypto:agility:usesTotal",
+          "value": "4"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "secp384r1,secp521r1,x25519,secp256r1"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultOverride",
+          "value": "go-directive:go1.22"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "go@tlsmlkem-off-demoted"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "1.24.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "go@>=1.24.0,<1.26.0"
+        },
+        {
+          "name": "cdx:go:goDirective",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:indirect",
+          "value": "false"
+        },
+        {
+          "name": "cdx:go:moduleGoVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:resolvedToolchain",
+          "value": "1.27.5"
+        },
+        {
+          "name": "cdx:go:stdlibVersionSource",
+          "value": "go-directive"
+        },
+        {
+          "name": "cdx:golem:callGraphEdgeCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:callGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:callGraphNodeCount",
+          "value": "4"
+        },
+        {
+          "name": "cdx:golem:cgoMode",
+          "value": "disabled"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainPatched",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainVersion",
+          "value": "go1.27.5"
+        },
+        {
+          "name": "cdx:golem:cryptoAlgorithm",
+          "value": "TLS"
+        },
+        {
+          "name": "cdx:golem:cryptoAlgorithm",
+          "value": "md5"
+        },
+        {
+          "name": "cdx:golem:cryptoAlgorithms",
+          "value": "md5"
+        },
+        {
+          "name": "cdx:golem:cryptoAssetCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoFinding",
+          "value": "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"
+        },
+        {
+          "name": "cdx:golem:cryptoFinding",
+          "value": "GOLEM-CRYPTO-WEAK-MD5"
+        },
+        {
+          "name": "cdx:golem:cryptoFindingCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:cryptoFindingSeverity",
+          "value": "critical"
+        },
+        {
+          "name": "cdx:golem:cryptoFindingSeverity",
+          "value": "high"
+        },
+        {
+          "name": "cdx:golem:cryptoLibraryCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationCount",
+          "value": "7"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationType",
+          "value": "configure"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationType",
+          "value": "hash"
+        },
+        {
+          "name": "cdx:golem:cryptoOperationType",
+          "value": "use"
+        },
+        {
+          "name": "cdx:golem:cryptoProtocolCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cryptoProtocols",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:dataFlowCallGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:dataFlowElapsedMillis",
+          "value": "192"
+        },
+        {
+          "name": "cdx:golem:dataFlowFunctionCount",
+          "value": "675"
+        },
+        {
+          "name": "cdx:golem:dataFlowMode",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:dataFlowPacks",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:declarationCount",
+          "value": "3"
+        },
+        {
+          "name": "cdx:golem:diagnosticCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:fileCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:goDirectiveVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:goVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:importCount",
+          "value": "3"
+        },
+        {
+          "name": "cdx:golem:includeAllFlows",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:mainModule",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:moduleCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:modulePath",
+          "value": "example.com/whyfixture"
+        },
+        {
+          "name": "cdx:golem:noRecurse",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:occurrenceEvidenceKinds",
+          "value": "symbolCall"
+        },
+        {
+          "name": "cdx:golem:packageCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:runtimeUsageCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategories",
+          "value": "tls,tls-insecure,weak-crypto"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "tls"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "tls-insecure"
+        },
+        {
+          "name": "cdx:golem:securitySignalCategory",
+          "value": "weak-crypto"
+        },
+        {
+          "name": "cdx:golem:securitySignalCount",
+          "value": "7"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverities",
+          "value": "critical,high,medium"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "critical"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "high"
+        },
+        {
+          "name": "cdx:golem:securitySignalSeverity",
+          "value": "medium"
+        },
+        {
+          "name": "cdx:golem:symbolCallOccurrenceCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:symbolKind",
+          "value": "function"
+        },
+        {
+          "name": "cdx:golem:testOnly",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:toolVersion",
+          "value": "4.5.0"
+        },
+        {
+          "name": "cdx:golem:usageCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:golem:usageKind",
+          "value": "call"
+        },
+        {
+          "name": "cdx:golem:usageScope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:golem:usageScopes",
+          "value": "runtime"
+        }
+      ],
+      "type": "application",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "main.go",
+            "line": 24
+          },
+          {
+            "location": "main.go",
+            "line": 25
+          }
+        ],
+        "callstack": {
+          "frames": [
+            {
+              "package": "example.com/whyfixture",
+              "module": "static",
+              "function": "example.com/whyfixture.main",
+              "line": 24,
+              "column": 22,
+              "fullFilename": "main.go"
+            },
+            {
+              "package": "example.com/whyfixture",
+              "module": "function",
+              "function": "example.com/whyfixture.cacheKey",
+              "line": 9,
+              "column": 6,
+              "fullFilename": "main.go"
+            }
+          ]
+        }
+      },
+      "tags": [
+        "crypto",
+        "crypto-generate"
+      ]
+    }
+  },
+  "components": [
+    {
+      "group": "",
+      "name": "stdlib",
+      "version": "v1.22.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "url": "https://opensource.org/licenses/BSD-3-Clause",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "cpe": "cpe:2.3:a:golang:go:1.22.0:*:*:*:*:*:*:*",
+      "type": "library",
+      "bom-ref": "pkg:golang/stdlib@v1.22.0",
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:libraryHasPqApi",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryReadyFrom",
+          "value": "1.24"
+        },
+        {
+          "name": "cdx:crypto:pqc:librarySource",
+          "value": "go@1.24"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryVersionSource",
+          "value": "go-directive"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        }
+      ]
+    },
+    {
+      "name": "server.key",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/related-crypto-material/private-key/certs%2Fserver.key",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "private-key",
+          "format": "PKCS8",
+          "algorithmRef": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+          "size": 2048
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/server.key"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:keyAlgorithmOid",
+          "value": "1.2.840.113549.1.1.1"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "generic"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "certs/server.key"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "name": "openssl.cnf",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/tls-config/openssl.cnf",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.2",
+          "cipherSuites": [
+            {
+              "name": "ECDHE-RSA-AES128-GCM-SHA256",
+              "algorithms": [
+                "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6",
+                "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+                "crypto/algorithm/ECDH@1.3.132.1.12"
+              ]
+            }
+          ],
+          "relatedCryptographicAssets": [
+            {
+              "type": "algorithm",
+              "ref": "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6"
+            },
+            {
+              "type": "algorithm",
+              "ref": "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1"
+            },
+            {
+              "type": "algorithm",
+              "ref": "crypto/algorithm/ECDH@1.3.132.1.12"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "openssl.cnf"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "openssl.cnf:10"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssl-cnf"
+        },
+        {
+          "name": "cdx:crypto:tls:configuredCipherSuites",
+          "value": "ECDHE-RSA-AES128-GCM-SHA256"
+        },
+        {
+          "name": "cdx:crypto:tls:configuredGroups",
+          "value": "x25519,secp256r1"
+        },
+        {
+          "name": "cdx:crypto:tls:configuredHybridPq",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:tls:configuredVersions",
+          "value": "1.2"
+        },
+        {
+          "name": "cdx:crypto:tls:effectiveKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:effectiveSource",
+          "value": "configured"
+        },
+        {
+          "name": "cdx:crypto:tls:forwardSecrecy",
+          "value": "true"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "name": "AES-128-GCM",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.1.6",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "algorithmFamily": "AES"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "openssl.cnf:12"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssl-cnf"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "name": "SHA-256",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "2.16.840.1.101.3.4.2.1",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "algorithmFamily": "SHA-2"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "openssl.cnf:12"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssl-cnf"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "name": "ECDH",
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ECDH@1.3.132.1.12",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "1.3.132.1.12",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "algorithmFamily": "ECDH"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-key-establishment"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:sourceLocation",
+          "value": "openssl.cnf:12"
+        },
+        {
+          "name": "cdx:crypto:tls:configSource",
+          "value": "openssl-cnf"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "bom-ref": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+      "name": "RSA-2048",
+      "type": "cryptographic-asset",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.1.1.1",
+        "algorithmProperties": {
+          "parameterSetIdentifier": "2048",
+          "nistQuantumSecurityLevel": 0,
+          "classicalSecurityLevel": 112
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-public-key"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-KEM-768 (key establishment) or ML-DSA-65 (signatures)"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 2 (ECDSA, RSA [FIPS186]) and Table 4 (elliptic-curve DH and MQV [SP80056A], RSA [SP80056B]): the key algorithm alone does not say which use applies, and both tables give the same transition"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/server.crt"
+          },
+          {
+            "location": "certs/server.key"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "bom-ref": "crypto/algorithm/SHA256-RSA@1.2.840.113549.1.1.11",
+      "name": "SHA256-RSA",
+      "type": "cryptographic-asset",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.1.1.11",
+        "algorithmProperties": {
+          "algorithmFamily": "RSASSA-PKCS1",
+          "primitive": "signature",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:pqc:class",
+          "value": "quantum-vulnerable-signature"
+        },
+        {
+          "name": "cdx:crypto:pqc:deprecatedAfter",
+          "value": "2030"
+        },
+        {
+          "name": "cdx:crypto:pqc:disallowedAfter",
+          "value": "2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:replacement",
+          "value": "ML-DSA-65"
+        },
+        {
+          "name": "cdx:crypto:pqc:source",
+          "value": "NIST IR 8547 Table 2 (quantum-vulnerable digital signature algorithms): ECDSA and RSA at >= 112 bits, EdDSA at >= 128 bits of classical security strength [FIPS186]; the SM2 rows are not in Table 2 but section 4.1.1 governs them all the same: a public-key signature over a pre-quantum public key is deprecated after 2030 and disallowed after 2035"
+        },
+        {
+          "name": "cdx:crypto:pqc:transition",
+          "value": "Deprecated after 2030; disallowed after 2035"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/server.crt"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "bom-ref": "<redacted material>",
+      "name": "why-fixture.invalid",
+      "type": "cryptographic-asset",
+      "version": "<redacted material>",
+      "hashes": [
+        {
+          "alg": "SHA-1",
+          "content": "6ab7e75aa2490da8d364f4f2f1f23c5f79b17e9c"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "ce6fa1b1ad23752587acfd93d281e7471dc0f8b3759e17b7db06a78b8ff0f5f5"
+        }
+      ],
+      "description": "CN=why-fixture.invalid",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "executionEnvironment": "unknown",
+          "implementationPlatform": "unknown"
+        },
+        "certificateProperties": {
+          "serialNumber": "<redacted material>",
+          "subjectName": "CN=why-fixture.invalid",
+          "issuerName": "CN=why-fixture.invalid",
+          "notValidBefore": "2026-12-18T18:07:26Z",
+          "notValidAfter": "2031-01-26T18:07:26Z",
+          "certificateFormat": "X.509",
+          "certificateFileExtension": "crt",
+          "fingerprint": {
+            "alg": "SHA-256",
+            "content": "9752e1e6d95adcaa04e28acac43ef80ff5ad7db15dd78f41d0ae0fefbc1c28af"
+          },
+          "relatedCryptographicAssets": [
+            {
+              "type": "publicKey",
+              "ref": "<redacted material>-2"
+            },
+            {
+              "type": "algorithm",
+              "ref": "crypto/algorithm/SHA256-RSA@1.2.840.113549.1.1.11"
+            }
+          ],
+          "certificateExtensions": [
+            {
+              "commonExtensionName": "basicConstraints",
+              "commonExtensionValue": "CA:TRUE"
+            },
+            {
+              "commonExtensionName": "subjectKeyIdentifier",
+              "commonExtensionValue": "<redacted material>"
+            }
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/server.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "cdx:crypto:certRole",
+          "value": "root"
+        },
+        {
+          "name": "cdx:crypto:fingerprint",
+          "value": "9752e1e6d95adcaa04e28acac43ef80ff5ad7db15dd78f41d0ae0fefbc1c28af"
+        },
+        {
+          "name": "cdx:crypto:isCA",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:keyStrength",
+          "value": "2048"
+        },
+        {
+          "name": "cdx:crypto:publicKeyAlgorithmOid",
+          "value": "1.2.840.113549.1.1.1"
+        },
+        {
+          "name": "cdx:crypto:selfSigned",
+          "value": "true"
+        },
+        {
+          "name": "cdx:crypto:signatureAlgorithm",
+          "value": "SHA256-RSA"
+        },
+        {
+          "name": "cdx:crypto:signatureAlgorithmOid",
+          "value": "1.2.840.113549.1.1.11"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "generic"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256",
+          "value": "91cc7bb64fb57337335bd0ef867f7dd573670b2005cea9915dcaafb443bfb34a"
+        },
+        {
+          "name": "cdx:crypto:subjectKeyId",
+          "value": "ad3b7cbff70e6ddd88c3827327209ea890463bb9"
+        },
+        {
+          "name": "cdx:crypto:trustDomain",
+          "value": "generic"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "certs/server.crt"
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "bom-ref": "<redacted material>-2",
+      "name": "RSA-2048",
+      "type": "cryptographic-asset",
+      "version": "<redacted material>",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "size": 2048,
+          "format": "SPKI",
+          "fingerprint": {
+            "alg": "SHA-256",
+            "content": "91cc7bb64fb57337335bd0ef867f7dd573670b2005cea9915dcaafb443bfb34a"
+          },
+          "id": "<redacted material>",
+          "algorithmRef": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/server.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:crypto:publicKeyAlgorithmOid",
+          "value": "1.2.840.113549.1.1.1"
+        },
+        {
+          "name": "cdx:crypto:rsaPublicExponent",
+          "value": "65537"
+        },
+        {
+          "name": "cdx:crypto:sourceType",
+          "value": "certificate"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256",
+          "value": "91cc7bb64fb57337335bd0ef867f7dd573670b2005cea9915dcaafb443bfb34a"
+        },
+        {
+          "name": "cdx:crypto:spkiSha256Base64",
+          "value": "kcx7tk+1czczW9Dvhn991XNnCyAFzqmRXcqvtEO/s0o="
+        }
+      ],
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "MD5",
+      "bom-ref": "crypto/algorithm/MD5@1.2.840.113549.2.5",
+      "description": "Rivest, Shamir and Adleman (RSA) algorithm coupled with an Message Digest #5 (MD5) algorithm",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "oid": "1.2.840.113549.2.5",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "algorithmFamily": "MD5",
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:crypto:cnsa:status",
+          "value": "outside-cnsa"
+        },
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "main.go:10:27"
+        },
+        {
+          "name": "cdx:golem:crypto:strength",
+          "value": "weak"
+        },
+        {
+          "name": "cdx:golem:crypto:symbol",
+          "value": "crypto/md5.Sum"
+        },
+        {
+          "name": "cdx:golem:crypto:usageScope",
+          "value": "runtime"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "main.go",
+            "line": 10,
+            "offset": 27,
+            "symbol": "crypto/md5.Sum"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "TLS",
+      "bom-ref": "crypto/protocol/TLS@tls",
+      "description": "Cryptographic protocol detected by golem source analysis",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls"
+        }
+      },
+      "properties": [
+        {
+          "name": "cdx:golem:crypto:sourceLocation",
+          "value": "main.go:13:26"
+        },
+        {
+          "name": "cdx:golem:crypto:symbol",
+          "value": "crypto/tls.ConnectionState"
+        },
+        {
+          "name": "cdx:golem:crypto:usageScope",
+          "value": "runtime"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "main.go",
+            "line": 13,
+            "offset": 26,
+            "symbol": "crypto/tls.ConnectionState"
+          }
+        ]
+      },
+      "tags": [
+        "cryptographic-asset"
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:golang/example.com/whyfixture",
+      "dependsOn": [
+        "pkg:golang/stdlib@v1.22.0"
+      ],
+      "provides": [
+        "crypto/algorithm/AES-128-GCM@2.16.840.1.101.3.4.1.6",
+        "crypto/algorithm/ECDH@1.3.132.1.12",
+        "crypto/algorithm/MD5@1.2.840.113549.2.5",
+        "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
+        "crypto/algorithm/SHA-256@2.16.840.1.101.3.4.2.1",
+        "crypto/algorithm/SHA256-RSA@1.2.840.113549.1.1.11",
+        "<redacted material>",
+        "crypto/protocol/TLS@tls",
+        "crypto/protocol/tls-config/openssl.cnf",
+        "<redacted material>-2",
+        "crypto/related-crypto-material/private-key/certs%2Fserver.key"
+      ]
+    }
+  ]
+}

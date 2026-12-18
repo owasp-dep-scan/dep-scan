@@ -454,6 +454,14 @@ def _finding_record(
             if isinstance(value, str):
                 value = _scrub(paths.redact(value), identifying)
             attributes[key] = value
+    # The rule's citations, as the pack wrote them: a map of a standard's
+    # name to the entries it lists (nist-800-53 to SC-13, nist-ir-8547 to
+    # its dated paragraphs). The explanation of the finding cites these; a
+    # rule the pack cites nothing for carries no key, and the reader of the
+    # finding says so instead of naming a document.
+    standards = finding.get("standards")
+    if isinstance(standards, dict) and standards:
+        attributes["standards"] = standards
     finding_purl = location.get("purl")
     finding_purl = finding_purl.strip() if isinstance(finding_purl, str) else ""
     if finding_purl:

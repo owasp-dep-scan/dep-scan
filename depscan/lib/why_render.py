@@ -57,6 +57,48 @@ def _gate_line(entry: Dict[str, Any]) -> str:
     return f"{entry['id']}: {status}{suffix}"
 
 
+def _crypto_lines(crypto: Dict[str, Any]) -> List[Line]:
+    """The Crypto section of a finding view: every line is the producer's
+    own value, and the label only names which property it came from. A rule
+    whose producer cites no document says so, in the citation block's own
+    words."""
+    lines: List[Line] = []
+    if crypto.get("kind"):
+        lines.append(f"kind {crypto['kind']}")
+    matters = crypto.get("matters") or {}
+    if matters.get("ruleMessage"):
+        lines.append(str(matters["ruleMessage"]))
+    if matters.get("pqcClass"):
+        lines.append(f"class {matters['pqcClass']}")
+    if matters.get("cnsaStatus"):
+        lines.append(f"CNSA status {matters['cnsaStatus']}")
+    if matters.get("transition"):
+        lines.append(str(matters["transition"]))
+    if matters.get("title"):
+        lines.append(str(matters["title"]))
+    use = crypto.get("use") or {}
+    if use:
+        lines.append("used here as: " + ", ".join(str(value) for value in use.values()))
+    replacement = crypto.get("replacement") or {}
+    for key, label in (
+        ("migratesTo", "replaces with"),
+        ("recommendation", "the producer recommends"),
+        ("mitigation", "the rule's mitigation"),
+    ):
+        if replacement.get(key):
+            lines.append(f"{label}: {replacement[key]}")
+    if crypto.get("agility"):
+        lines.append(f"how the algorithm is chosen: {crypto['agility']}")
+    citation = crypto.get("citation") or {}
+    if citation.get("classSource"):
+        lines.append(f"the class comes from: {citation['classSource']}")
+    if citation.get("ruleStandards"):
+        lines.append(f"the rule cites: {citation['ruleStandards']}")
+    if citation.get("reason"):
+        lines.append(str(citation["reason"]))
+    return lines
+
+
 def _more(listing: Dict[str, Any]) -> Optional[str]:
     """The line that says a capped list has more items than it shows."""
     total, shown = listing.get("total", 0), listing.get("shown", 0)
@@ -219,6 +261,9 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                 if more:
                     lines.append("  " + more)
     sections.append(Section("Grade", lines))
+    crypto = document.get("crypto")
+    if isinstance(crypto, dict):
+        sections.append(Section("Crypto", _crypto_lines(crypto)))
     advisory = document.get("advisory")
     if advisory:
         lines = [

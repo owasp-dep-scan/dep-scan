@@ -824,6 +824,9 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             reason.get("detail") or reason.get("reason") or "",
         )
     document["advisory"] = advisory_document(ctx, finding)
+    from depscan.lib import why_crypto
+
+    document["crypto"] = why_crypto.crypto_document(finding)
     document["triage"] = triage_document(ctx, finding)
     from analysis_lib.vex.status import vex_statement
 

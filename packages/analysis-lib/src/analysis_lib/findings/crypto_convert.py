@@ -242,6 +242,22 @@ _AUDIT_PROPERTIES = (
 )
 
 
+def _standards_text(standards: Dict[str, Any]) -> str:
+    """The rule's citations as one string, the way the pack wrote them:
+    each standard's name with the entries it lists, joined with "; ".
+    A property value is always a string, so the map the pack wrote is
+    flattened here without reordering or rewording it."""
+    parts = []
+    for name, entries in standards.items():
+        if isinstance(entries, str):
+            parts.append(f"{name}: {entries}")
+        elif isinstance(entries, list):
+            parts.append(f"{name}: " + "; ".join(str(entry) for entry in entries))
+        else:
+            parts.append(f"{name}: {entries}")
+    return "; ".join(parts)
+
+
 #: The facts that describe an asset identity itself, whichever place a
 #: producer saw it at: the name, primitive and OID, and the cdxgen
 #: ``pqc`` (IR 8547 class, replacement, library readiness) and ``cnsa``
@@ -333,12 +349,17 @@ def _properties(
     wanted = [
         ("crypto:rule-source", "ruleId" if "ruleId" in attributes else "id"),
         ("crypto:recommendation", "recommendation"),
+        ("crypto:mitigation", "mitigation"),
         ("crypto:non-security-use", "crypto:non-security-use"),
         ("crypto:usage-scope", "usageScope"),
         ("crypto:primitive", "primitive"),
         ("crypto:algorithm", "algorithm"),
         ("crypto:pqc-class", "cdx:crypto:pqc:class"),
         ("crypto:cnsa-status", "cdx:crypto:cnsa:status"),
+        ("crypto:pqc-replacement", "cdx:crypto:pqc:replacement"),
+        ("crypto:pqc-transition", "cdx:crypto:pqc:transition"),
+        ("crypto:pqc-source", "cdx:crypto:pqc:source"),
+        ("crypto:agility", "cdx:crypto:agility:algorithmSource"),
         (
             "crypto:effective-kex",
             "cdx:crypto:tls:effectiveKeyExchange"
@@ -349,6 +370,7 @@ def _properties(
     ]
     if record.producer.name == "cdx-audit":
         wanted.extend(_AUDIT_PROPERTIES)
+    standards = attributes.get("standards")
     for name, key in wanted:
         value = attributes.get(key)
         if value in (None, ""):
@@ -362,6 +384,10 @@ def _properties(
         if isinstance(value, list):
             value = ",".join(str(item) for item in value)
         properties.append(FindingProperty(name=name, value=str(value)))
+    if isinstance(standards, dict) and standards:
+        properties.append(
+            FindingProperty(name="crypto:standards", value=_standards_text(standards))
+        )
     if kind == "migration":
         # The asset's own placement first, by the same rules the view
         # applies, so a gate on the action counts what the view shows; the

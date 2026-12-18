@@ -1565,6 +1565,104 @@
               ],
               "additionalProperties": true
             },
+            "crypto": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "description": "The explanation of a finding of the crypto category, built from the properties the producers wrote: cdxgen's post-quantum facts, the audit pack's rule mitigation and citations, and the producer's recommendation where it states one. Absent for findings of every other category.",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "misuse",
+                    "migration"
+                  ]
+                },
+                "algorithm": {
+                  "type": "string",
+                  "description": "The algorithm or rule name the finding's properties name."
+                },
+                "use": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "primitive": {
+                      "type": "string",
+                      "description": "crypto:primitive, the function the record states the algorithm serves here."
+                    }
+                  }
+                },
+                "matters": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "ruleMessage": {
+                      "type": "string",
+                      "description": "cdx-audit:message, the rule's own statement of the problem."
+                    },
+                    "pqcClass": {
+                      "type": "string",
+                      "description": "crypto:pqc-class, the IR 8547 class cdxgen assigned the asset."
+                    },
+                    "cnsaStatus": {
+                      "type": "string",
+                      "description": "crypto:cnsa-status, the CNSA status cdxgen assigned the asset."
+                    },
+                    "transition": {
+                      "type": "string",
+                      "description": "crypto:pqc-transition, cdxgen's deprecated-after and disallowed-after dates."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "The producer's own title, carried when it states neither a rule message nor a post-quantum fact."
+                    }
+                  }
+                },
+                "replacement": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "migratesTo": {
+                      "type": "string",
+                      "description": "crypto:pqc-replacement, cdxgen's replacement algorithm or parameter set."
+                    },
+                    "recommendation": {
+                      "type": "string",
+                      "description": "crypto:recommendation, the producer's own recommendation."
+                    },
+                    "mitigation": {
+                      "type": "string",
+                      "description": "crypto:mitigation, the audit pack rule's mitigation text."
+                    }
+                  }
+                },
+                "agility": {
+                  "type": "string",
+                  "description": "crypto:agility, how the algorithm is chosen (hard-coded or configurable), as cdxgen's agility fact states it."
+                },
+                "citation": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Which document the class or the rule comes from. A rule whose producer cites none carries only reason.",
+                  "properties": {
+                    "ruleStandards": {
+                      "type": "string",
+                      "description": "crypto:standards, the standards the audit pack rule cites."
+                    },
+                    "classSource": {
+                      "type": "string",
+                      "description": "crypto:pqc-source, cdxgen's cited source for the post-quantum class."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Stated when neither ruleStandards nor classSource is: the producer states no source document for this rule."
+                    }
+                  }
+                }
+              }
+            },
             "triage": {
               "type": "object",
               "additionalProperties": true,
