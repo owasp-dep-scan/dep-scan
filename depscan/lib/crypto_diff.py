@@ -17,9 +17,16 @@ recipe in the documentation.
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from depscan.lib import crypto_inventory
+
 #: Group-name parts that mark a post-quantum or hybrid group, as cdxgen
 #: spells them in ``cdx:crypto:tls:configuredGroups``.
 _PQ_GROUP_PARTS = ("mlkem", "sntrup", "kyber", "bike", "frodo", "hqc")
+
+#: The movement a quantum-vulnerable key or certificate takes when it
+#: replaces a post-quantum one at the same place, or a use whose class
+#: turned from post-quantum to quantum-vulnerable.
+REGRESSION_MOVEMENT = "post-quantum-regressed"
 
 _MOVEMENT_FACTS = (
     "configuredGroups",
@@ -166,26 +173,41 @@ def _dependency_key(component: str) -> str:
     return text
 
 
-def _dependency_sightings(view_document: Dict[str, Any]) -> Dict[Tuple[str, str], Dict[str, Any]]:
+def _dependency_version(component: str) -> str:
+    at = component.rfind("@")
+    if at > component.rfind("/") and at > 0:
+        return component[at + 1 :]
+    return ""
+
+
+def _dependency_sightings(
+    view_document: Dict[str, Any],
+) -> Dict[Tuple[str, str], List[Dict[str, Any]]]:
     """The readiness rows of one view, keyed by the project and the
     component they name without its version, so two projects that use the
-    same library are two rows."""
-    out: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    same library are two keys. A project that holds two versions of one
+    library keeps both rows, in version order, and the two sides pair
+    them in that order."""
+    out: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for row in view_document.get("dependencies") or []:
         if not isinstance(row, dict):
             continue
-        key = _dependency_key(str(row.get("component") or row.get("name") or ""))
+        component = str(row.get("component") or row.get("name") or "")
+        key = _dependency_key(component)
         if not key:
             continue
         sighting = {
             "component": key,
+            "version": _dependency_version(component),
             "name": row.get("name"),
             "project": str(row.get("project") or ""),
             "actions": list(row.get("actions") or []),
         }
         for fact in _DEPENDENCY_FACTS:
             sighting[fact] = row.get(fact)
-        out[(sighting["project"], key)] = sighting
+        out.setdefault((sighting["project"], key), []).append(sighting)
+    for rows in out.values():
+        rows.sort(key=lambda item: item["version"])
     return out
 
 
@@ -268,6 +290,8 @@ def _movements(before: Dict[str, Any], after: Dict[str, Any]) -> List[str]:
     for change in changes:
         if change["fact"] == "pqcClass" and change["before"] and change["after"]:
             movements.append("class-changed")
+            if _regressed(change["before"], change["after"]):
+                movements.append(REGRESSION_MOVEMENT)
     return movements
 
 
@@ -276,12 +300,49 @@ def _movements(before: Dict[str, Any], after: Dict[str, Any]) -> List[str]:
 _REISSUE_KINDS = ("certificate", "public-key", "private-key", "secret-key", "key")
 
 
+def _is_vulnerable(klass: Any) -> bool:
+    return str(klass or "").startswith("quantum-vulnerable")
+
+
+#: Name parts (upper case, without hyphens) of the post-quantum signature
+#: and key-establishment schemes, for the uses whose class the producer
+#: leaves empty: cdxgen states no class for a post-quantum algorithm, key
+#: or certificate.
+_PQ_NAME_PARTS = ("MLDSA", "MLKEM", "SLHDSA", "FNDSA", "FALCON", "XMSS")
+
+
+def _is_post_quantum(sighting: Dict[str, Any]) -> bool:
+    """Whether a use is a post-quantum one: its class is a stated one
+    that needs no migration, or, when the class is empty, its name or
+    identity names a post-quantum scheme."""
+    from depscan.lib import crypto_view
+
+    klass = str(sighting.get("pqcClass") or "")
+    if klass:
+        return klass not in crypto_view.IR_8547_MIGRATION_CLASSES
+    text = f"{sighting.get('name') or ''} {sighting.get('identity') or ''}"
+    text = text.upper().replace("-", "").replace("_", "")
+    return any(part in text for part in _PQ_NAME_PARTS)
+
+
+def _regressed(before: Any, after: Any) -> bool:
+    """Whether a stated class went from one that needs no migration to a
+    quantum-vulnerable one."""
+    from depscan.lib import crypto_view
+
+    old = str(before or "")
+    return bool(old and old not in crypto_view.IR_8547_MIGRATION_CLASSES and _is_vulnerable(after))
+
+
 def _reissued(
     removed: List[Dict[str, Any]], added: List[Dict[str, Any]]
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Pair the keys and certificates one scan lost with the ones the other
     gained in the same project, file and kind, in the order the file holds
     them, so a bundle with two replaced certificates pairs them in order.
+    A pair whose old key was post-quantum and whose new one is
+    quantum-vulnerable is a regression, not a re-issue: both stay in the
+    removed and added lists and the added one names the movement.
     Returns the re-issued rows and the removed and added sightings that
     found no partner."""
     pairs, left_removed, left_added = _pair_by(
@@ -289,6 +350,19 @@ def _reissued(
         [s for s in added if s.get("kind") in _REISSUE_KINDS and s["file"]],
         lambda s: (s["project"], s["file"], s["kind"]),
     )
+    regressed_files = {
+        (new["project"], new["file"])
+        for old, new in pairs
+        if _is_post_quantum(old) and _is_vulnerable(new.get("pqcClass"))
+    }
+    kept = []
+    for old, new in pairs:
+        # A certificate states no class of its own; it regressed with the key it carries.
+        if (new["project"], new["file"]) in regressed_files:
+            new["regressedFrom"] = old.get("pqcClass") or old.get("name") or "post-quantum"
+        else:
+            kept.append((old, new))
+    pairs = kept
     paired_old = {old["index"] for old, _ in pairs}
     paired_new = {new["index"] for _, new in pairs}
     reissued = [
@@ -327,6 +401,8 @@ def compare_views(old_view: Dict[str, Any], new_view: Dict[str, Any]) -> Dict[st
     for item, row in zip(added_left, added):
         if _has_hybrid(item):
             row["movements"] = ["hybrid-group-added"]
+        if item.get("regressedFrom"):
+            row["movements"] = list(row.get("movements") or []) + [REGRESSION_MOVEMENT]
     for item, row in zip(removed_left, removed):
         if _has_hybrid(item):
             row["movements"] = ["hybrid-group-removed"]
@@ -342,29 +418,26 @@ def compare_views(old_view: Dict[str, Any], new_view: Dict[str, Any]) -> Dict[st
     # hybrid is stated the way a configured group is.
     before_deps = _dependency_sightings(old_view)
     after_deps = _dependency_sightings(new_view)
-    added_deps = [_dependency_row(after_deps[key]) for key in after_deps if key not in before_deps]
-    removed_deps = [
-        _dependency_row(before_deps[key]) for key in before_deps if key not in after_deps
-    ]
-    changed_deps = []
-    for key in after_deps:
-        if key not in before_deps:
-            continue
-        movements = _dependency_movements(before_deps[key], after_deps[key])
-        if not movements:
-            continue
-        row = _dependency_row(after_deps[key])
-        row["changes"] = [
-            {
-                "fact": fact,
-                "before": before_deps[key].get(fact),
-                "after": after_deps[key].get(fact),
-            }
-            for fact in _DEPENDENCY_FACTS
-            if before_deps[key].get(fact) != after_deps[key].get(fact)
-        ]
-        row["movements"] = movements
-        changed_deps.append(row)
+    added_deps: List[Dict[str, Any]] = []
+    removed_deps: List[Dict[str, Any]] = []
+    changed_deps: List[Dict[str, Any]] = []
+    for key in list(after_deps) + [key for key in before_deps if key not in after_deps]:
+        olds = before_deps.get(key) or []
+        news = after_deps.get(key) or []
+        for old_row, new_row in zip(olds, news):
+            movements = _dependency_movements(old_row, new_row)
+            if not movements:
+                continue
+            row = _dependency_row(new_row)
+            row["changes"] = [
+                {"fact": fact, "before": old_row.get(fact), "after": new_row.get(fact)}
+                for fact in _DEPENDENCY_FACTS
+                if old_row.get(fact) != new_row.get(fact)
+            ]
+            row["movements"] = movements
+            changed_deps.append(row)
+        added_deps.extend(_dependency_row(item) for item in news[len(olds) :])
+        removed_deps.extend(_dependency_row(item) for item in olds[len(news) :])
     added = added + added_deps
     removed = removed + removed_deps
     changed = changed + changed_deps
@@ -445,19 +518,22 @@ def side_view(
 ) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, str]]]:
     """The view a comparison reads for one side, and the not-assessed row
     to state when there is none. A scan whose crypto analysis never ran
-    holds no inventory and is stated; a scan whose analysis assessed a
-    language and found no cryptographic assets holds an empty inventory,
+    holds no inventory and is stated. A scan whose analysis assessed a
+    language and recorded no cryptographic assets holds an empty inventory,
     which compares as zero uses so everything the other side held shows as
-    added or removed."""
+    added or removed. A scan whose records say assets were found but whose
+    BOM documents no longer hold them is stated too: reading it as empty
+    would report every use of the other side as new."""
     if view_document is None:
         return None, {"side": side, "reason": f"the {side} scan has no crypto view"}
     if view_document.get("assets") or view_document.get("dependencies"):
         return view_document, None
+    coverage = view_document.get("coverage") or {}
     assessed = any(
         isinstance(block, dict) and block.get("status") == "assessed"
-        for block in (view_document.get("coverage") or {}).values()
+        for block in coverage.values()
     )
-    if assessed:
+    if assessed and not crypto_inventory.counted_languages(coverage):
         return view_document, None
     statement = view_document.get("emptyState") or (
         "the scan's records and BOM documents hold no cryptographic assets, and no "
@@ -478,7 +554,11 @@ def _has_evidence_store(view_document: Dict[str, Any]) -> bool:
     )
 
 
-def _reader_gap(old_view: Dict[str, Any], new_view: Dict[str, Any]) -> Optional[str]:
+def _reader_gap(
+    old_view: Dict[str, Any],
+    new_view: Dict[str, Any],
+    labels: Tuple[str, str] = ("old", "new"),
+) -> Optional[str]:
     """The statement to make when one side's inventory was read with the
     evidence store and the other's from the BOM documents alone: the two
     readers build different rows for the same tree, so the comparison may
@@ -490,7 +570,7 @@ def _reader_gap(old_view: Dict[str, Any], new_view: Dict[str, Any]) -> Optional[
     if not (old_view.get("assets") and new_view.get("assets")):
         # An inventory with no use in it has nothing the readers could read differently.
         return None
-    holder, other = ("old", "new") if old_store else ("new", "old")
+    holder, other = labels if old_store else (labels[1], labels[0])
     return (
         f"the {holder} scan holds an evidence store and the {other} scan does not, so the "
         "two inventories were read in different ways and uses that did not move may show "
@@ -502,6 +582,7 @@ def section_for(
     old_view: Optional[Dict[str, Any]],
     new_view: Optional[Dict[str, Any]],
     not_assessed: List[Dict[str, str]],
+    labels: Tuple[str, str] = ("old", "new"),
 ) -> Dict[str, Any]:
     """The ``crypto`` object a diff document carries. ``old_view`` and
     ``new_view`` are the two sides' migration views, None when the side
@@ -524,7 +605,24 @@ def section_for(
     section = compare_views(old_view, new_view)
     section["assessed"] = assessed
     section["notAssessed"] = list(not_assessed)
-    gap = _reader_gap(old_view, new_view)
+    gap = _reader_gap(old_view, new_view, labels)
     if gap:
         section["notAssessed"].append({"side": "both", "reason": gap})
     return section
+
+
+def compare_sides(
+    old_side: Tuple[Optional[Dict[str, Any]], Optional[Dict[str, str]]],
+    new_side: Tuple[Optional[Dict[str, Any]], Optional[Dict[str, str]]],
+    labels: Tuple[str, str] = ("old", "new"),
+) -> Dict[str, Any]:
+    """The crypto section for two sides, each the ``(view, reason)`` pair
+    ``side_view`` returns (or a caller's own not-assessed row for a side
+    it could not read). ``depscan diff`` and ``depscan crypto --since``
+    both decide through this function whether each side was assessed and
+    whether the two inventories were read alike, so they agree on every
+    pair."""
+    old_view, old_reason = old_side
+    new_view, new_reason = new_side
+    reasons = [row for row in (old_reason, new_reason) if row]
+    return section_for(old_view, new_view, reasons, labels)

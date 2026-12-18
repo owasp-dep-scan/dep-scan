@@ -293,6 +293,7 @@ MOVEMENT_LABELS = {
     "quantum-vulnerable-added": "new quantum-vulnerable use",
     "quantum-vulnerable-removed": "quantum-vulnerable use removed",
     "re-issued": "key or certificate re-issued",
+    "post-quantum-regressed": "post-quantum key or certificate replaced by a quantum-vulnerable one",
     "library-ready": "library reached its first post-quantum version",
     "library-regressed": "library back below its first post-quantum version",
 }

@@ -90,7 +90,7 @@
       "required": ["baseline", "available"],
       "properties": {
         "baseline": {"type": "string", "description": "The baseline scan directory the comparison was made against."},
-        "available": {"type": "boolean", "description": "True when both the baseline and this scan hold a crypto inventory and the comparison was made; false when either side's crypto analysis did not run, with the reason."},
+        "available": {"type": "boolean", "description": "True when both the baseline and this scan hold a crypto inventory and the comparison was made; false when either side holds none (its crypto analysis did not run, or its records name assets that its BOM documents no longer hold), with the reason."},
         "assessed": {
           "type": "object",
           "additionalProperties": false,
@@ -99,7 +99,7 @@
           "description": "Whether each side holds a crypto inventory to compare. A scan that assessed a language and found no cryptographic assets holds an empty inventory and is assessed."
         },
         "matched": {"type": ["integer", "null"], "minimum": 0, "description": "Uses present on both sides, matched by asset identity and place; null when the comparison was not made."},
-        "reason": {"type": "string", "description": "Why the comparison is not available, when it is not."},
+        "reason": {"type": "string", "description": "Why the comparison is not available; present only when it is not."},
         "baselineProject": {
           "type": ["string", "null"],
           "description": "The baseline's project name, when one is named."
@@ -142,7 +142,7 @@
         "notAssessed": {
           "type": "array",
           "items": {"type": "object", "additionalProperties": true},
-          "description": "What the comparison could not read, with the reason."
+          "description": "What the comparison could not read or could not read alike, with the reason: a side with no inventory, or (side both) one scan read with its evidence store and the other without. The same rows `depscan diff` states for the pair."
         }
       },
       "description": "The change since a baseline scan directory: each of the six actions with what was added and removed, matched on the asset identity and the place, never on a bom-ref."

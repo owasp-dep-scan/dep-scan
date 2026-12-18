@@ -284,10 +284,13 @@ def _apply_since(document: dict, baseline_dir: str, args: argparse.Namespace) ->
     for warning in crypto_view.apply_current_decisions(baseline):
         LOG.warning("depscan crypto: %s", warning)
     baseline_view = crypto_view.view_for_result(baseline, policy=args.policy)
-    old_side, old_reason = crypto_diff.side_view(baseline_view, "baseline")
-    new_side, new_reason = crypto_diff.side_view(document, "current")
-    reasons = [row for row in (old_reason, new_reason) if row]
-    section = crypto_diff.section_for(old_side, new_side, reasons)
+    section = crypto_diff.compare_sides(
+        crypto_diff.side_view(baseline_view, "baseline"),
+        crypto_diff.side_view(document, "current"),
+        labels=("baseline", "current"),
+    )
+    assessed = section["assessed"]
+    reasons = section["notAssessed"]
     actions = {action_id: {"added": 0, "removed": 0} for action_id in ACTION_IDS}
     for use in section["added"]["uses"]:
         for action in use.get("actions") or ["inventory"]:
@@ -299,8 +302,8 @@ def _apply_since(document: dict, baseline_dir: str, args: argparse.Namespace) ->
                 actions[action]["removed"] += 1
     since = {
         "baseline": str(baseline_dir),
-        "available": not reasons,
-        "assessed": {"baseline": old_side is not None, "current": new_side is not None},
+        "available": bool(assessed["old"] and assessed["new"]),
+        "assessed": {"baseline": assessed["old"], "current": assessed["new"]},
         "matched": section["matched"],
         "actions": actions,
         "movements": section["movements"],
@@ -311,7 +314,7 @@ def _apply_since(document: dict, baseline_dir: str, args: argparse.Namespace) ->
         "notAssessed": reasons,
         "baselineProject": baseline_view.get("project"),
     }
-    if reasons:
+    if not since["available"]:
         since["reason"] = "; ".join(row["reason"] for row in reasons)
     return since
 

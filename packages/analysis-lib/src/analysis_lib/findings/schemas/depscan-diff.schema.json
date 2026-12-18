@@ -1751,7 +1751,7 @@
             "type": "integer",
             "minimum": 0
           },
-          "description": "The named movements and their counts: a hybrid group added or removed, a classical key exchange removed or added, an IR 8547 class changed, a key or certificate re-issued, a quantum-vulnerable use added or removed."
+          "description": "The named movements and their counts: a hybrid group added or removed, a classical key exchange removed or added, an IR 8547 class changed, a key or certificate re-issued, a quantum-vulnerable use added or removed, a post-quantum key or certificate replaced by a quantum-vulnerable one."
         },
         "byFunction": {
           "type": "object",

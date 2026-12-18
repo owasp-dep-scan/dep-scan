@@ -1317,6 +1317,22 @@ def write_cbom(
 # ---------------------------------------------------------------------------
 
 
+def counted_languages(languages: Dict[str, Any]) -> List[str]:
+    """The assessed languages whose coverage says producers recorded crypto
+    assets for them: a ``noneFound`` of false, or a count above zero. When
+    a scan's BOM documents hold none of those assets, the records and the
+    documents disagree, and the inventory is missing rather than empty."""
+    found: List[str] = []
+    for language, block in (languages or {}).items():
+        if not isinstance(block, dict) or block.get("status") != "assessed":
+            continue
+        counts = block.get("counts") if isinstance(block.get("counts"), dict) else {}
+        recorded = any(isinstance(count, (int, float)) and count > 0 for count in counts.values())
+        if recorded or block.get("noneFound") is False:
+            found.append(str(language))
+    return sorted(found)
+
+
 def coverage_block(
     run: Dict[str, Any], project_types: List[str], detected: Iterable[str] = ()
 ) -> Dict[str, Any]:

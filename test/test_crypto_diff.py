@@ -343,8 +343,64 @@ def _without_crypto_files(scan, target):
     return str(copy)
 
 
+def _assessed_empty(scan, target):
+    """A copy of a recorded scan that assessed Go and recorded no
+    cryptographic asset. The tools never write this case for a tree of
+    their own: cdxgen records nothing for a Go module that uses no crypto,
+    and golem then reports no crypto section, so the language reads as not
+    assessed (a recorded run over such a tree showed it). The manifest of
+    the copy is therefore edited to say what an assessed language with no
+    asset would say: zero counts and ``noneFound``."""
+    copy = _without_crypto_files(scan, target)
+    manifest_path = os.path.join(copy, "depscan.manifest.json")
+    with open(manifest_path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    for entry in manifest["analyzers"]:
+        if entry.get("name") != "crypto":
+            continue
+        for block in entry["run"]["coverage"]["languages"].values():
+            block["noneFound"] = True
+            block["counts"] = {producer: 0 for producer in block["counts"]}
+        for producer in entry["run"]["producers"].values():
+            producer["recordCount"] = 0
+            producer["languageCounts"] = {language: 0 for language in producer["languageCounts"]}
+    with open(manifest_path, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle)
+    return copy
+
+
+def test_a_scan_whose_records_name_assets_but_whose_boms_are_gone_is_not_assessed(tmp_path):
+    gone = _without_crypto_files(os.path.join(PROGRESS, "baseline"), tmp_path / "gone")
+    view = _view(gone)
+    # The view's own statement agrees with its coverage block: the records
+    # counted assets, so it cannot call the inventory an assessed empty one.
+    assert view["coverage"]["go"]["noneFound"] is False
+    assert "not assessed" in view["emptyState"]
+    assert "assessed empty inventory" not in view["emptyState"]
+    assert "no cryptographic assets were found" not in view["emptyState"]
+    for old, new in (
+        (os.path.join(PROGRESS, "baseline"), gone),
+        (gone, os.path.join(PROGRESS, "ecdh-added")),
+    ):
+        crypto = api.diff(old, new).document(limit=10)["crypto"]
+        side = "new" if new == gone else "old"
+        assert crypto["assessed"][side] is False
+        assert any(row["side"] == side for row in crypto["notAssessed"])
+        assert crypto["added"]["count"] == crypto["removed"]["count"] == 0
+        # Reading the gone side as empty would have called these new.
+        assert "quantum-vulnerable-added" not in crypto["movements"]
+        since = _since_document(new, old)["since"]
+        assert since["available"] is False
+        assert since["assessed"] == {
+            "baseline": crypto["assessed"]["old"],
+            "current": crypto["assessed"]["new"],
+        }
+        assert since["added"]["count"] == 0
+        assert "not assessed" in since["reason"]
+
+
 def test_a_scan_that_assessed_and_found_no_crypto_is_an_empty_inventory(tmp_path):
-    emptied = _without_crypto_files(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
+    emptied = _assessed_empty(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
     # The view of the copy states the empty inventory in those words.
     assert "assessed empty inventory" in _view(emptied)["emptyState"]
     crypto = api.diff(os.path.join(PROGRESS, "baseline"), emptied).document(limit=10)["crypto"]
@@ -660,7 +716,7 @@ def test_since_with_a_baseline_that_never_ran_crypto_is_not_assessed(tmp_path):
 
 
 def test_since_against_an_assessed_empty_baseline_shows_what_the_scan_gained(tmp_path):
-    emptied = _without_crypto_files(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
+    emptied = _assessed_empty(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
     document = _since_document(os.path.join(PROGRESS, "ecdh-added"), emptied)
     since = document["since"]
     assert since["available"] is True
@@ -670,7 +726,7 @@ def test_since_against_an_assessed_empty_baseline_shows_what_the_scan_gained(tmp
 
 
 def test_since_removals_show_when_the_scan_lost_all_its_crypto(tmp_path):
-    emptied = _without_crypto_files(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
+    emptied = _assessed_empty(os.path.join(PROGRESS, "baseline"), tmp_path / "emptied")
     document = _since_document(emptied, os.path.join(PROGRESS, "baseline"))
     since = document["since"]
     assert since["available"] is True
@@ -1134,8 +1190,8 @@ def _progress_scans():
     )
 
 
-def test_the_recorded_progress_scans_are_the_eight_the_pair_check_covers():
-    assert len(_progress_scans()) == 8
+def test_the_recorded_progress_scans_are_the_nine_the_pair_check_covers():
+    assert len(_progress_scans()) == 9
 
 
 def test_every_ordered_pair_of_recorded_scans_validates_as_a_diff_and_as_since():
@@ -1165,3 +1221,159 @@ def test_every_ordered_pair_of_recorded_scans_validates_as_a_diff_and_as_since()
     # Positive control: the tls pair re-issues a certificate and its public
     # key, so the re-issued rows were validated and not skipped.
     assert reissued_seen >= 2
+
+
+# --- the two entry points agree --------------------------------------------------------
+
+
+def _agreement_cases(tmp_path):
+    no_store = _copy(_progress("tls-hybrid"), tmp_path / "no-store")
+    os.unlink(os.path.join(str(no_store), "evidence.db"))
+    gone = _without_crypto_files(_progress("baseline"), tmp_path / "gone")
+    empty = _assessed_empty(_progress("baseline"), tmp_path / "empty")
+    return [
+        (_progress("tls-baseline"), _progress("tls-hybrid")),
+        (_progress("tls-baseline"), str(no_store)),
+        (str(no_store), _progress("tls-baseline")),
+        (_progress("baseline"), gone),
+        (gone, _progress("ecdh-added")),
+        (_progress("baseline"), empty),
+        (empty, _progress("ecdh-added")),
+    ]
+
+
+def test_since_and_diff_agree_on_what_each_side_was(tmp_path):
+    for old, new in _agreement_cases(tmp_path):
+        crypto = api.diff(old, new).document(limit=None)["crypto"]
+        since = _since_document(new, old)["since"]
+        label = f"{os.path.basename(old)} -> {os.path.basename(new)}"
+        assert since["assessed"] == {
+            "baseline": crypto["assessed"]["old"],
+            "current": crypto["assessed"]["new"],
+        }, label
+        assert since["available"] is (crypto["assessed"]["old"] and crypto["assessed"]["new"])
+        assert len(since["notAssessed"]) == len(crypto["notAssessed"]), label
+        assert [row["side"] == "both" for row in since["notAssessed"]] == [
+            row["side"] == "both" for row in crypto["notAssessed"]
+        ], label
+        for name in ("added", "removed", "changed", "reIssued"):
+            assert since[name]["count"] == crypto[name]["count"], f"{label}: {name}"
+        assert since["movements"] == crypto["movements"], label
+        assert since["matched"] == crypto["matched"], label
+
+
+def test_since_states_a_pair_read_with_and_without_an_evidence_store(tmp_path):
+    no_store = _copy(_progress("tls-hybrid"), tmp_path / "no-store")
+    os.unlink(os.path.join(str(no_store), "evidence.db"))
+    document = _since_document(str(no_store), _progress("tls-baseline"))
+    schemas.validate("depscan-crypto", document)
+    since = document["since"]
+    assert [row["side"] for row in since["notAssessed"]] == ["both"]
+    assert "evidence store" in since["notAssessed"][0]["reason"]
+    # Both sides were read, so the comparison was made; the line carries the caveat.
+    assert since["available"] is True
+    line = crypto_view.since_line(document)
+    assert line is not None and "read in different ways" in line
+    clean = _since_document(_progress("tls-hybrid"), _progress("tls-baseline"))["since"]
+    assert clean["notAssessed"] == []
+
+
+# --- a post-quantum key or certificate replaced by a classical one ------------------------
+
+
+def test_a_post_quantum_certificate_replaced_by_an_rsa_one_is_a_regression_not_a_re_issue():
+    # tls-pqcert holds an ML-DSA-65 certificate at certs/server.crt, which
+    # the tls-baseline tree replaces with an RSA-2048 one at the same path.
+    crypto = api.diff(_progress("tls-pqcert"), _progress("tls-baseline")).document(limit=None)[
+        "crypto"
+    ]
+    assert crypto["reIssued"]["count"] == 0
+    assert crypto["movements"]["post-quantum-regressed"] == 2
+    assert crypto["movements"]["quantum-vulnerable-added"] >= 1
+    regressed = {
+        use["kind"]
+        for use in crypto["added"]["uses"]
+        if "post-quantum-regressed" in (use.get("movements") or [])
+    }
+    assert regressed == {"certificate", "public-key"}
+    assert {use["name"] for use in crypto["removed"]["uses"]} >= {"ML-DSA-65"}
+    # The other way round the classical certificate is re-issued as a post-quantum one.
+    forward = api.diff(_progress("tls-baseline"), _progress("tls-pqcert")).document(limit=None)
+    assert forward["crypto"]["reIssued"]["count"] == 2
+    assert "post-quantum-regressed" not in forward["crypto"]["movements"]
+
+
+def test_since_names_the_regression_too():
+    document = _since_document(_progress("tls-baseline"), _progress("tls-pqcert"))
+    assert document["since"]["movements"].get("post-quantum-regressed") == 2
+    assert document["since"]["reIssued"]["count"] == 0
+    schemas.validate("depscan-crypto", document)
+
+
+@needs_bash
+def test_the_recipe_fails_on_a_post_quantum_certificate_replaced_by_a_classical_one(tmp_path):
+    completed = _run_recipe(tmp_path, _progress("tls-pqcert"), _progress("tls-baseline"))
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    assert "post-quantum key or certificate replaced by a quantum-vulnerable one" in (
+        completed.stdout
+    )
+    assert "crypto gate passed" not in completed.stdout
+    # The baseline stays the old scan: a scan that failed the gate never replaces it.
+    assert (completed.reports / "new").is_dir()
+
+
+@needs_bash
+def test_the_recipe_passes_on_a_classical_certificate_replaced_by_a_post_quantum_one(tmp_path):
+    completed = _run_recipe(tmp_path, _progress("tls-baseline"), _progress("tls-pqcert"))
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "crypto gate passed" in completed.stdout
+
+
+def test_a_matched_use_whose_class_turned_quantum_vulnerable_is_a_regression():
+    # Hand-built: a class that moves on a use with one identity needs two
+    # versions of the producer's class table, which no recorded scan holds.
+    old = _synthetic(
+        _row("oid=9", "keys/a.pem", None, kind="public-key", pqcClass="below-minimum-strength"),
+        _row("oid=8", "keys/b.pem", None, kind="public-key", pqcClass="quantum-resistant"),
+    )
+    new = _synthetic(
+        _row(
+            "oid=9", "keys/a.pem", None, kind="public-key", pqcClass="quantum-vulnerable-signature"
+        ),
+        _row(
+            "oid=8", "keys/b.pem", None, kind="public-key", pqcClass="quantum-vulnerable-signature"
+        ),
+    )
+    section = crypto_diff.compare_views(old, new)
+    by_identity = {use["identity"]: use for use in section["changed"]["uses"]}
+    # Below-minimum-strength was already a class to migrate away from.
+    assert "post-quantum-regressed" not in by_identity["oid=9"]["movements"]
+    assert "post-quantum-regressed" in by_identity["oid=8"]["movements"]
+    assert section["movements"]["post-quantum-regressed"] == 1
+
+
+def test_the_since_line_does_not_count_a_changed_use_as_unchanged():
+    document = _since_document(_progress("tls-hybrid"), _progress("tls-baseline"))
+    since = document["since"]
+    # Six uses matched and one of them (the protocol row) changed.
+    assert since["matched"] == 6
+    assert [use["name"] for use in since["changed"]["uses"]] == ["openssl.cnf"]
+    line = crypto_view.since_line(document)
+    assert line is not None and "1 changed" in line and ", 5 unchanged or moved" in line, line
+
+
+def test_every_recorded_progress_manifest_names_the_files_as_kept():
+    import hashlib
+
+    for name in _progress_scans():
+        directory = os.path.join(PROGRESS, name)
+        with open(os.path.join(directory, "depscan.manifest.json"), encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        assert manifest["files"], name
+        for entry in manifest["files"]:
+            path = os.path.join(directory, entry["path"])
+            assert os.path.isfile(path), f"{name}: {entry['path']} is named but absent"
+            with open(path, "rb") as handle:
+                data = handle.read()
+            assert hashlib.sha256(data).hexdigest() == entry["sha256"], (name, entry["path"])
+            assert len(data) == entry["size"], (name, entry["path"])

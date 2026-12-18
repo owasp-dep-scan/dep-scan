@@ -50,7 +50,7 @@ from rich import box
 from rich.markup import escape
 from rich.table import Table
 
-from depscan.lib import crypto_settings
+from depscan.lib import crypto_inventory, crypto_settings
 from depscan.lib.memory_safety_review import load_records
 
 POLICIES = ("nist-ir-8547", "cnsa-2.0")
@@ -2466,7 +2466,7 @@ def project_agility(documents: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 #: The IR 8547 classes that name algorithm use to migrate away from.
-_IR_8547_MIGRATION_CLASSES = (
+IR_8547_MIGRATION_CLASSES = (
     "quantum-vulnerable-public-key",
     "quantum-vulnerable-signature",
     "quantum-vulnerable-key-establishment",
@@ -2485,7 +2485,7 @@ def _policy_selects(row: Dict[str, Any], policy: str) -> bool:
     if policy == "cnsa-2.0":
         return str(row.get("cnsaStatus") or "") != "cnsa-2.0"
     klass = str(row.get("pqcClass") or "")
-    return not klass or klass in _IR_8547_MIGRATION_CLASSES
+    return not klass or klass in IR_8547_MIGRATION_CLASSES
 
 
 def _apply_policy(assets: List[Dict[str, Any]], policy: str) -> int:
@@ -2624,7 +2624,16 @@ def view(
     else:
         document["projectContext"] = None
     if not assets and not dependencies and not held_findings:
-        if assessed_languages:
+        recorded_languages = crypto_inventory.counted_languages(coverage.get("languages") or {})
+        if recorded_languages:
+            document["emptyState"] = (
+                "The crypto records say cryptographic assets were found for "
+                + ", ".join(recorded_languages)
+                + ", but no BOM or CBOM document in this scan holds them (the documents "
+                "are missing or unreadable), so the crypto inventory is not assessed. "
+                "Scan again, or restore the scan's BOM documents."
+            )
+        elif assessed_languages:
             document["emptyState"] = (
                 "Crypto was assessed for "
                 + ", ".join(sorted(assessed_languages))
@@ -2935,12 +2944,17 @@ def since_line(document: Dict[str, Any]) -> Optional[str]:
         listing = since.get(name)
         return int(listing.get("count") or 0) if isinstance(listing, dict) else 0
 
+    changed_uses = [
+        use
+        for use in (since.get("changed") or {}).get("uses") or []
+        if isinstance(use, dict) and not use.get("dependency")
+    ]
     parts = [
         f"{count('added')} added",
         f"{count('removed')} removed",
         f"{count('changed')} changed",
         f"{count('reIssued')} re-issued",
-        f"{since.get('matched') or 0} unchanged or moved",
+        f"{max((since.get('matched') or 0) - len(changed_uses), 0)} unchanged or moved",
     ]
     line = f"{head} {', '.join(parts)}"
     per_action = [
@@ -2959,6 +2973,13 @@ def since_line(document: Dict[str, Any]) -> Optional[str]:
     ]
     if movements:
         line += "; movements: " + ", ".join(movements)
+    caveats = [
+        str(row.get("reason"))
+        for row in since.get("notAssessed") or []
+        if isinstance(row, dict) and row.get("reason")
+    ]
+    if caveats:
+        line += "; not fully assessed: " + "; ".join(caveats)
     return line
 
 

@@ -438,10 +438,7 @@ def _crypto_section(old: Side, new: Side) -> Dict[str, Any]:
     section states a side with no inventory instead of comparing nothing."""
     from depscan.lib import crypto_diff
 
-    old_view, old_reason = _crypto_side_view(old)
-    new_view, new_reason = _crypto_side_view(new)
-    reasons = [row for row in (old_reason, new_reason) if row]
-    return crypto_diff.section_for(old_view, new_view, reasons)
+    return crypto_diff.compare_sides(_crypto_side_view(old), _crypto_side_view(new))
 
 
 def _crypto_limited(
