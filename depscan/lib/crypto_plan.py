@@ -3,16 +3,21 @@
 ``depscan crypto --plan`` turns the migration view's rows into steps a
 team can apply: six kinds in the order the guidance ranks them (move the
 runtime or base image, then the library, then the setting, then the code,
-then re-issue what signs, and isolate what cannot move), and inside a
-kind by how many findings a step closes. Every step names the cdxgen fact
-and the property it rests on; where cdxgen gives no step the plan says so
-instead of guessing, citing the upstream issue when the fact's absence is
-one (cdxgen#5083 for the facts the P36 review found wrong or missing).
-Two steps on one asset that cannot both hold are flagged, never silently
-ordered: a hybrid group a peer library cannot negotiate yet is a
-dependency between the setting step and the library upgrade, and the plan
-says which. dep-scan never edits files; a person or an agent with consent
-applies the plan.
+then re-issue what signs, and isolate what cannot move). Inside a kind a
+step that closes more findings comes first, then the step whose rows the
+view ranks first: key establishment ahead of signatures while the data
+must stay secret past the deadline, proven exposure and reach ahead of
+the rest, and the earlier deadline. Every step names the cdxgen fact and
+the property it rests on; where cdxgen gives no step the plan says so
+instead of guessing. Facts are read from the view's fields, never from
+the English of another field.
+
+Two steps that cannot both hold as they stand are flagged, never
+silently ordered: a setting that adds a hybrid group the system TLS
+library of the same scan negotiates only from a later version depends on
+that library's upgrade, and the plan says which steps and which version.
+dep-scan never edits files; a person or an agent with consent applies the
+plan.
 
 The document is built once from the view document (the same builder the
 console tables read) and rendered three ways: JSON against the published
@@ -20,9 +25,12 @@ console tables read) and rendered three ways: JSON against the published
 ticket.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+import re
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from rich.markup import escape
+
+from depscan.lib import crypto_view
 
 #: The step kinds, in the rank order the migration plan gives them.
 KINDS = (
@@ -43,13 +51,88 @@ _KIND_TITLES = {
     "isolate": "Isolate and monitor",
 }
 
-#: The libraries whose successor artifact cdxgen's data names but the BOM
-#: does not carry (cdxgen#5083): a step that names this artifact as its
-#: target cannot be followed, so it is not built.
-_SUPERSEDED_ARTIFACT_SUFFIX = "-jdk15on"
-
-#: The group a change-setting step adds to a classical TLS configuration.
+#: The group a change-setting step adds to a classical TLS configuration,
+#: and the one a CNSA 2.0 profile asks for instead (ML-KEM-1024 alone).
 _HYBRID_GROUP = "X25519MLKEM768"
+_CNSA_GROUP = "MLKEM1024"
+
+#: The directive that holds the TLS groups, by the configuration source
+#: cdxgen records in ``cdx:crypto:tls:configSource``.
+_DIRECTIVES = {
+    "nginx": "ssl_ecdh_curve",
+    "openssl-cnf": "Groups",
+    "apache": "SSLOpenSSLConfCmd Curves",
+    "java-security": "jdk.tls.namedGroups",
+    "golem": "tls.Config.CurvePreferences",
+}
+
+#: The packages that read a configuration of each source, by name prefix:
+#: a setting step on such a configuration depends on the system TLS
+#: library those packages use when the library is classical by default.
+_CONFIG_READERS = {
+    "nginx": ("nginx",),
+    "apache": ("apache2", "httpd"),
+    "openssl-cnf": ("openssl", "libssl"),
+}
+
+#: Where the key or certificate material came from in code, so that the
+#: code step replaces it and no file is re-issued.
+_CODE_KEY_ORIGINS = ("generated", "literal")
+
+_KEY_KINDS = ("public-key", "private-key")
+
+#: Configuration sources that are code, where the setting is a line of a
+#: program and the file holds other uses of the same algorithms.
+_CODE_SOURCES = ("golem", "js-ast")
+
+
+class _Group:
+    """The rows one step covers and the fields it takes from the first of
+    them; ``render`` rebuilds the fields from every row when the step
+    states something that only the whole group knows (all places)."""
+
+    def __init__(
+        self,
+        kind: str,
+        key: str,
+        fields: Dict[str, Any],
+        render: Optional[Callable[["_Group"], Dict[str, Any]]] = None,
+        meta: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        self.kind = kind
+        self.key = key
+        self.fields = fields
+        self.render = render
+        self.meta = dict(meta or {})
+        self.rows: List[Dict[str, Any]] = []
+
+
+class _Collector:
+    def __init__(self) -> None:
+        self.groups: Dict[Tuple[str, str], _Group] = {}
+        self.not_assessed: List[Dict[str, Any]] = []
+
+    def add(
+        self,
+        kind: str,
+        key: str,
+        fields: Dict[str, Any],
+        row: Dict[str, Any],
+        render: Optional[Callable[[_Group], Dict[str, Any]]] = None,
+        meta: Optional[Dict[str, Any]] = None,
+    ) -> _Group:
+        held = self.groups.get((kind, key))
+        if held is None:
+            held = _Group(kind, key, fields, render, meta)
+            self.groups[(kind, key)] = held
+        elif meta:
+            for name, value in meta.items():
+                held.meta.setdefault(name, value)
+        held.rows.append(row)
+        return held
+
+    def skip(self, row: Dict[str, Any], reason: str) -> None:
+        self.not_assessed.append(_not_assessed_row(row, reason))
 
 
 def build_plan(view_document: Dict[str, Any]) -> Dict[str, Any]:
@@ -58,107 +141,119 @@ def build_plan(view_document: Dict[str, Any]) -> Dict[str, Any]:
     the reason. ``view_document`` is the document :func:`depscan.lib
     .crypto_view.view` built; the plan reads no scan file of its own, so
     the plan and the view can never disagree about the facts."""
-    steps: List[Dict[str, Any]] = []
-    not_assessed: List[Dict[str, Any]] = []
+    policy = str(view_document.get("policy") or crypto_view.DEFAULT_POLICY)
+    collector = _Collector()
+    assets = [row for row in view_document.get("assets") or [] if isinstance(row, dict)]
+    dependencies = [
+        row for row in view_document.get("dependencies") or [] if isinstance(row, dict)
+    ]
     misuse = 0
-    migration_findings = 0
-    stepped_findings: set = set()
-    groups: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
-    for row in view_document.get("assets") or []:
+    for row in assets:
         misuse += sum(
             1 for finding in row.get("findings") or [] if finding.get("kind") == "misuse"
         )
-        migration_findings += sum(
-            1 for finding in row.get("findings") or [] if finding.get("kind") == "migration"
-        )
-        built = _step_for_row(row)
-        if built is None:
-            reason = _no_step_reason(row)
-            if reason:
-                not_assessed.append(_not_assessed_row(row, reason))
+    # Settings first: the files they sit in decide which algorithm uses are
+    # a setting and not code.
+    setting_files: Dict[str, Tuple[str, str]] = {}
+    config_files: Dict[str, bool] = {}
+    for row in assets:
+        if row.get("kind") != "protocol" or _isolated(row):
             continue
-        key, fields = built
-        held = groups.setdefault(key, {"rows": [], **fields})
-        held["rows"].append(row)
-    for row in view_document.get("dependencies") or []:
-        built = _step_for_dependency(row)
-        if built is None:
-            reason = _no_dependency_reason(row)
-            if reason:
-                not_assessed.append(_not_assessed_dependency(row, reason))
+        place = _row_file(row)
+        in_file = (
+            row.get("configSource") not in _CODE_SOURCES and not row.get("settingSource")
+        ) and (row.get("configSource") or row.get("sshKexAlgorithms"))
+        if place and in_file:
+            config_files.setdefault(place, row.get("configuredHybridPq") == "true")
+        built = _setting_step(row, policy)
+        if built is not None:
+            key, fields, render, meta = built
+            collector.add("change-setting", key, fields, row, render, meta)
+            if place and in_file:
+                setting_files[place] = ("change-setting", key)
+    # Certificates and keys that live in files: one re-issue step per file.
+    reissue_files: Dict[str, Tuple[str, str]] = {}
+    code_keys: List[Dict[str, Any]] = []
+    for row in assets:
+        if row.get("kind") not in ("certificate",) + _KEY_KINDS or _isolated(row):
             continue
-        key, fields = built
-        held = groups.setdefault(key, {"rows": [], **fields})
-        held["rows"].append(row)
-    for (kind, _fact_key, _file_key), held in sorted(
-        groups.items(), key=lambda item: (KINDS.index(item[0][0]), item[0][1], item[0][2])
-    ):
-        rows = held.pop("rows")
-        resolves: List[str] = []
-        assets: List[Dict[str, Any]] = []
-        for row in rows:
-            for finding in row.get("findings") or []:
-                if finding.get("id") and finding.get("kind") == "migration":
-                    if finding["id"] not in resolves:
-                        resolves.append(finding["id"])
-                    stepped_findings.add(finding["id"])
-            assets.append(
-                {
-                    "identity": row.get("identity") or row.get("component"),
-                    "name": row.get("name"),
-                    "kind": row.get("kind")
-                    or ("library" if row.get("pqReadyFrom") or row.get("tlsDefault") else None),
-                    "actions": list(row.get("actions") or []),
-                    "locations": [
-                        {"file": loc.get("file"), "line": loc.get("line")}
-                        for loc in row.get("locations") or []
-                        if isinstance(loc, dict) and loc.get("file")
-                    ],
-                }
-            )
-        deadline = next((row.get("deadline") for row in rows if row.get("deadline")), None)
-        step: Dict[str, Any] = {
-            "id": f"step-{len(steps) + 1:03d}",
-            "kind": kind,
-            "title": held["title"],
-            "detail": held.get("detail") or "",
-            "assets": assets,
-            "resolves": sorted(resolves),
-            "fact": held.get("fact") or "",
-            "source": held.get("source") or "",
-            "command": held.get("command") or "",
-            "closes": len(resolves),
-        }
-        if held.get("caveat"):
-            step["caveat"] = held["caveat"]
-        if deadline:
-            step["deadline"] = deadline
-        steps.append(step)
-    # A migration finding no step covers is counted, never dropped.
-    unstepped = migration_findings - len(stepped_findings)
+        if row.get("policySelected") is False:
+            continue
+        actions = row.get("actions") or []
+        if "ca" not in actions and "resign" not in actions:
+            continue
+        if row.get("keyOrigin") in _CODE_KEY_ORIGINS:
+            code_keys.append(row)
+            continue
+        place = _row_file(row) or str(row.get("name") or "")
+        key = f"reissue:{place}"
+        collector.add("re-issue", key, {}, row, _render_reissue, {"file": place})
+        reissue_files[place] = ("re-issue", key)
+    for row in assets:
+        _asset_steps(row, collector, setting_files, reissue_files, config_files, policy)
+    for row in code_keys:
+        _code_key(row, collector)
+    # Dependencies: what decides the TLS default of a runtime or an image
+    # before the version a library must reach, so that a step both rows
+    # describe (the go directive) takes its version from the default.
+    ordered = sorted(
+        dependencies,
+        key=lambda row: (
+            0 if (row.get("readiness") or {}).get("tlsDefault", {}).get("value") else 1
+        ),
+    )
+    for row in assets:
+        if row.get("kind") == "protocol" and not _isolated(row):
+            _tls_default_step(row, collector)
+    for row in ordered:
+        _dependency_steps(row, collector)
+    _ssh_unknown(assets, collector)
+    steps, resolved = _finish(collector, view_document, policy)
+    conflicts = _conflicts(steps, collector)
+    not_assessed = collector.not_assessed
+    not_assessed.extend(_view_not_assessed(view_document))
+    migration_ids = [
+        str(finding.get("id"))
+        for finding in view_document.get("findings") or []
+        if isinstance(finding, dict) and finding.get("kind") == "migration" and finding.get("id")
+    ]
+    unstepped = sorted(set(migration_ids) - set(resolved))
     if unstepped:
         not_assessed.append(
             {
                 "subject": "migration findings",
                 "reason": (
-                    f"{unstepped} migration finding(s) sit on uses this plan built no step "
+                    f"{len(unstepped)} migration finding(s) sit on uses this plan built no step "
                     "for; their rows are in the view with the facts they carry"
                 ),
             }
         )
-    if not view_document.get("assets") and not view_document.get("dependencies"):
-        statement = (
-            view_document.get("emptyState")
-            or "the crypto analysis did not assess any language in this scan"
+    if steps and _agility_missing(view_document, steps):
+        agility = view_document.get("projectAgility") or {}
+        not_assessed.append(
+            {
+                "subject": "effort",
+                "issue": str(agility.get("issue") or "cdxgen#4968"),
+                "reason": str(
+                    agility.get("notAssessed")
+                    or "cdxgen's agility facts cover only the producers that report a name "
+                    "source for each use yet, so no step states its effort"
+                ),
+            }
         )
-        not_assessed.insert(0, {"subject": "scan", "reason": statement})
-    conflicts = _conflicts(steps, view_document)
-    steps.sort(key=_rank_key)
-    for index, step in enumerate(steps, start=1):
-        step["id"] = f"step-{index:03d}"
+    outcome = _outcome(view_document, steps)
+    if outcome in ("not-assessed", "no-assets") and view_document.get("emptyState"):
+        not_assessed.insert(0, {"subject": "scan", "reason": str(view_document["emptyState"])})
+    policy_selection = view_document.get("policySelection") or {}
     return {
         "policy": view_document.get("policy"),
         "project": view_document.get("project"),
+        "outcome": outcome,
+        "inventory": {
+            "assets": len(assets),
+            "dependencies": len(dependencies),
+            "keptInInventoryOnly": int(policy_selection.get("keptInInventoryOnly") or 0),
+        },
         "steps": steps,
         "conflicts": conflicts,
         "notAssessed": not_assessed,
@@ -172,27 +267,11 @@ def build_plan(view_document: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _rank_key(step: Dict[str, Any]) -> Tuple[int, int, str, str]:
-    """Kind order first, then the steps that close the most findings, then
-    the earliest deadline, then the title."""
-    deadline = str(step.get("deadline") or "9999")
-    return (
-        KINDS.index(step["kind"]),
-        -int(step.get("closes") or 0),
-        deadline,
-        str(step.get("title") or ""),
-    )
+# --- small readers of the view's rows --------------------------------------------------
 
 
-def _finding_kind(finding: Dict[str, Any]) -> Optional[str]:
-    value = finding.get("kind")
-    if isinstance(value, str) and value:
-        return value
-    return None
-
-
-def _assets_of(row: Dict[str, Any]) -> str:
-    return str(row.get("identity") or row.get("component") or row.get("name") or "")
+def _isolated(row: Dict[str, Any]) -> bool:
+    return bool(row.get("nonUpgradable"))
 
 
 def _row_locations(row: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -203,157 +282,14 @@ def _row_locations(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     ]
 
 
+def _place(location: Dict[str, Any]) -> str:
+    line = location.get("line")
+    return f"{location['file']}:{line}" if isinstance(line, int) else str(location["file"])
+
+
 def _first_location(row: Dict[str, Any]) -> str:
     locations = _row_locations(row)
-    if not locations:
-        return ""
-    place = locations[0]["file"]
-    line = locations[0].get("line")
-    return f"{place}:{line}" if isinstance(line, int) else str(place)
-
-
-def _step_for_row(row: Dict[str, Any]) -> Optional[Tuple[Tuple[str, str, str], Dict[str, Any]]]:
-    """The step one asset use takes, as its group key and the fields the
-    step carries, or None when the row takes no step. The precedence
-    follows the guidance: what the user marked unmovable isolates, what
-    signs re-issues, what negotiates is set, what runs is upgraded, what
-    calls is replaced."""
-    actions = row.get("actions") or []
-    name = str(row.get("name") or "")
-    klass = str(row.get("pqcClass") or "")
-    kind = str(row.get("kind") or "")
-    replacement = str(row.get("replacement") or "")
-    api = str(row.get("replacementApi") or "")
-    min_runtime = str(row.get("replacementMinRuntime") or "")
-    if row.get("nonUpgradable") or row.get("mitigation"):
-        reason = row.get("nonUpgradable") or row.get("mitigation")
-        subject = row.get("component") or _first_location(row) or name
-        return (
-            ("isolate", f"isolate:{subject}:{reason}", ""),
-            {
-                "title": f"Isolate {name} and monitor it",
-                "detail": str(reason),
-                "fact": "marked not upgradable" + (f": {reason}" if reason else ""),
-                "source": "the [crypto] table of depscan.toml, or the triage decision on a finding about this use",
-                "command": f"keep {subject} on the replace-or-isolate list and monitor it: {reason}",
-            },
-        )
-    if kind == "certificate" or ("resign" in actions and kind in ("public-key", "private-key")):
-        deadline = str(row.get("deadline") or "")
-        command = f"re-issue {name} under a post-quantum or composite signer"
-        if deadline:
-            command += f" before {deadline}"
-        return (
-            ("re-issue", f"reissue:{klass or name}", ""),
-            {
-                "title": f"Re-issue {name}",
-                "detail": f"{name} carries {klass or 'a quantum-vulnerable algorithm'}"
-                + (f"; it must be replaced by {deadline}" if deadline else ""),
-                "fact": f"cdx:crypto:pqc:class={klass}" if klass else f"certificate:{name}",
-                "source": "cdxgen property cdx:crypto:pqc:class on the certificate or its key"
-                if klass
-                else "cdxgen certificate facts: the certificate's signature algorithm is classical",
-                "command": command,
-            },
-        )
-    if replacement and _row_locations(row):
-        command = f"replace {name} with {replacement}"
-        if api:
-            command += f" using {api}"
-        if min_runtime:
-            command += f" (from {min_runtime})"
-        place = _first_location(row)
-        if place:
-            command += f"; first use at {place}"
-        return (
-            ("change-code", f"code:{replacement}:{api}:{_row_file(row)}", _row_file(row)),
-            {
-                "title": f"Replace {name} with {replacement}" + (f" via {api}" if api else ""),
-                "detail": f"the call sites of {name} move to {replacement}"
-                + (f" through {api}" if api else "")
-                + (f", first offered by {min_runtime}" if min_runtime else ""),
-                "fact": f"cdx:crypto:pqc:replacement={replacement}",
-                "source": "cdxgen property cdx:crypto:pqc:replacement (cdxgen#4958) on the asset",
-                "command": command,
-            },
-        )
-    configured = row.get("configuredHybridPq")
-    groups = str(row.get("configuredGroups") or "")
-    if configured == "false":
-        place = _first_location(row)
-        command = f"add {_HYBRID_GROUP} to the configured TLS groups"
-        if place:
-            command += f" at {place}"
-        if groups:
-            command += f" (the groups now set: {groups})"
-        return (
-            ("change-setting", f"setting:{groups}:{_row_file(row)}", _row_file(row)),
-            {
-                "title": f"Add a post-quantum group to {name}",
-                "detail": f"the configuration sets classical groups only ({groups}); the peers must support {_HYBRID_GROUP} before it is the only group",
-                "fact": f"cdx:crypto:tls:configuredGroups={groups}"
-                if groups
-                else "cdx:crypto:tls:configuredHybridPq=false",
-                "source": f"cdxgen property cdx:crypto:tls:configuredGroups on {name}",
-                "command": command,
-            },
-        )
-    readiness = row.get("readiness") or {}
-    tls_default = readiness.get("tlsDefault") or {}
-    if (
-        isinstance(tls_default, dict)
-        and tls_default.get("value") == "classical"
-        and tls_default.get("hybridPqFrom")
-    ):
-        hybrid_from = str(tls_default["hybridPqFrom"])
-        override = str(tls_default.get("override") or "")
-        if override.startswith("go-directive"):
-            command = f'raise the "go" directive in go.mod to {hybrid_from} or later'
-            caveat = (
-                "cdxgen states the standard library's post-quantum facts from the go "
-                "directive, not the resolved toolchain (cdxgen#5083)"
-            )
-            return (
-                ("upgrade-runtime", f"runtime:go-directive:{hybrid_from}", ""),
-                {
-                    "title": f"Raise the go directive to {hybrid_from} or later",
-                    "detail": tls_default.get("resolvedToolchain")
-                    and f"the resolved toolchain {tls_default['resolvedToolchain']} already negotiates the hybrid default; the directive holds the build at the classical one"
-                    or "the go directive holds the build at the classical default",
-                    "fact": f"cdx:crypto:tls:defaultOverride={override}",
-                    "source": "cdxgen property cdx:crypto:tls:defaultOverride on the module",
-                    "command": command,
-                    "caveat": caveat,
-                },
-            )
-        base_image = _base_image_of(row.get("step"))
-        if base_image:
-            command = f"move the base image {base_image} to one that ships {tls_default.get('hybridPqSource', 'the TLS library')} {hybrid_from} or later"
-            return (
-                ("upgrade-runtime", f"runtime:image:{base_image}:{hybrid_from}", ""),
-                {
-                    "title": f"Move the base image {base_image} to a release with {hybrid_from} or later",
-                    "detail": f"the packages in {base_image} take their TLS default from the system library; one base image closes every TLS finding in it",
-                    "fact": f"cdx:crypto:tls:hybridPqFrom={hybrid_from}",
-                    "source": f"cdxgen property cdx:crypto:tls:hybridPqFrom on {name}",
-                    "command": command,
-                },
-            )
-        command = f"upgrade {name} to {hybrid_from} or later"
-        return (
-            ("upgrade-runtime", f"runtime:{name}:{hybrid_from}", ""),
-            {
-                "title": f"Upgrade {name} to {hybrid_from} or later",
-                "detail": f"{name} negotiates a classical key exchange by default; {hybrid_from} turns the hybrid default on with no code change",
-                "fact": f"cdx:crypto:tls:hybridPqFrom={hybrid_from}",
-                "source": f"cdxgen property cdx:crypto:tls:hybridPqFrom on {name}",
-                "command": command,
-            },
-        )
-    library = readiness.get("library") or {}
-    if isinstance(library, dict) and library.get("readyFrom") and library.get("hasPqApi") is False:
-        return _library_step(name, str(library.get("readyFrom")), library.get("component"))
-    return None
+    return _place(locations[0]) if locations else ""
 
 
 def _row_file(row: Dict[str, Any]) -> str:
@@ -361,306 +297,1042 @@ def _row_file(row: Dict[str, Any]) -> str:
     return str(locations[0].get("file") or "") if locations else ""
 
 
-def _base_image_of(step_text: Any) -> str:
-    """The base image name a step text names, when it is a base-image
-    step (“move the base image <image> …”)."""
-    text = str(step_text or "")
-    marker = "move the base image "
-    if marker in text:
-        after = text.partition(marker)[2]
-        return after.partition(" to ")[0].strip()
-    return ""
+def _places(rows: List[Dict[str, Any]], cap: int = 5) -> str:
+    seen: List[str] = []
+    for row in rows:
+        for location in _row_locations(row):
+            place = _place(location)
+            if place not in seen:
+                seen.append(place)
+    text = ", ".join(seen[:cap])
+    if len(seen) > cap:
+        text += f" and {len(seen) - cap} more"
+    return text
 
 
-def _library_step(
-    name: str, ready_from: str, component: Optional[str]
-) -> Optional[Tuple[Tuple[str, str, str], Dict[str, Any]]]:
-    """The upgrade-library step of a component below its first
-    post-quantum version, or None for the artifact whose successor the
-    BOM does not name (cdxgen#5083): ``move to <superseded> <version>``
-    cannot be followed, so the plan says so instead."""
-    if name.endswith(_SUPERSEDED_ARTIFACT_SUFFIX):
-        return None
-    command = f"move to {name} {ready_from} or later"
-    return (
-        ("upgrade-library", f"library:{component or name}:{ready_from}", ""),
-        {
-            "title": f"Move {name} to {ready_from} or later",
-            "detail": f"{name} offers no post-quantum API before {ready_from}",
-            "fact": f"cdx:crypto:pqc:libraryReadyFrom={ready_from}",
-            "source": f"cdxgen property cdx:crypto:pqc:libraryReadyFrom on {component or name}",
-            "command": command,
-        },
-    )
-
-
-def _step_for_dependency(
-    row: Dict[str, Any],
-) -> Optional[Tuple[Tuple[str, str, str], Dict[str, Any]]]:
-    """The step one dependency readiness row takes, or None with the
-    reason recorded when the row's facts cannot name one."""
-    name = str(row.get("name") or "")
-    component = str(row.get("component") or name)
-    if row.get("nonUpgradable") or row.get("mitigation"):
-        reason = row.get("nonUpgradable") or row.get("mitigation")
-        return (
-            ("isolate", f"isolate:{component}:{reason}", ""),
-            {
-                "title": f"Isolate {name} and monitor it",
-                "detail": str(reason),
-                "fact": "marked not upgradable" + (f": {reason}" if reason else ""),
-                "source": "the [crypto] table of depscan.toml, or the triage decision on a finding about this component",
-                "command": f"keep {component} on the replace-or-isolate list and monitor it: {reason}",
-            },
-        )
-    readiness = row.get("readiness") or {}
-    tls_default = readiness.get("tlsDefault") or {}
-    if (
-        isinstance(tls_default, dict)
-        and tls_default.get("value") == "classical"
-        and tls_default.get("hybridPqFrom")
-    ):
-        hybrid_from = str(tls_default["hybridPqFrom"])
-        override = str(tls_default.get("override") or "")
-        if override.startswith("go-directive"):
-            caveat = (
-                "cdxgen states the standard library's post-quantum facts from the go "
-                "directive, not the resolved toolchain (cdxgen#5083)"
-            )
-            toolchain = tls_default.get("resolvedToolchain")
-            return (
-                ("upgrade-runtime", f"runtime:go-directive:{hybrid_from}", ""),
-                {
-                    "title": f"Raise the go directive to {hybrid_from} or later",
-                    "detail": "the go directive holds the build at the classical default"
-                    + (
-                        f" (the resolved toolchain {toolchain} already has it)"
-                        if toolchain
-                        else ""
-                    ),
-                    "fact": f"cdx:crypto:tls:defaultOverride={override}",
-                    "source": "cdxgen property cdx:crypto:tls:defaultOverride on the module",
-                    "command": f'raise the "go" directive in go.mod to {hybrid_from} or later',
-                    "caveat": caveat,
-                },
-            )
-        base_image = _base_image_of(row.get("step"))
-        library = str(tls_default.get("hybridPqSource") or tls_default.get("inherited") or name)
-        if base_image:
-            return (
-                ("upgrade-runtime", f"runtime:image:{base_image}:{hybrid_from}", ""),
-                {
-                    "title": f"Move the base image {base_image} to a release with {hybrid_from} or later",
-                    "detail": f"the packages in {base_image} take their TLS default from the system library; one base image closes every TLS finding in it",
-                    "fact": f"cdx:crypto:tls:hybridPqFrom={hybrid_from}",
-                    "source": f"cdxgen property cdx:crypto:tls:hybridPqFrom on {library}",
-                    "command": f"move the base image {base_image} to one that ships {library} {hybrid_from} or later",
-                },
-            )
-        return (
-            ("upgrade-runtime", f"runtime:{name}:{hybrid_from}", ""),
-            {
-                "title": f"Upgrade {name} to {hybrid_from} or later",
-                "detail": f"{name} negotiates a classical key exchange by default; {hybrid_from} turns the hybrid default on with no code change",
-                "fact": f"cdx:crypto:tls:hybridPqFrom={hybrid_from}",
-                "source": f"cdxgen property cdx:crypto:tls:hybridPqFrom on {library}",
-                "command": f"upgrade {name} to {hybrid_from} or later",
-            },
-        )
-    ready_from = row.get("pqReadyFrom")
-    if ready_from and row.get("libraryHasPqApi") == "false":
-        built = _library_step(name, str(ready_from), component)
-        if built is not None:
-            key, fields = built
-            toolchain_note = (readiness.get("library") or {}).get("version")
-            if str(component).startswith("pkg:golang/stdlib"):
-                fields["caveat"] = (
-                    "cdxgen states the standard library's post-quantum facts from the go "
-                    "directive, not the resolved toolchain (cdxgen#5083)"
-                )
-            elif toolchain_note:
-                fields["fact"] += f" (installed: {toolchain_note})"
-            return key, fields
-        return None
-    return None
-
-
-def _no_step_reason(row: Dict[str, Any]) -> Optional[str]:
-    """Why an asset use takes no step, when the facts say one is missing
-    rather than simply not needed."""
-    if row.get("nonUpgradable") or row.get("mitigation"):
-        return None
-    actions = row.get("actions") or []
-    if row.get("kind") == "certificate" or (
-        "resign" in actions and row.get("kind") in ("public-key", "private-key")
-    ):
-        return None
-    if row.get("replacement"):
-        return None
-    if row.get("configuredHybridPq") == "false":
-        return None
-    readiness = row.get("readiness") or {}
-    tls_default = readiness.get("tlsDefault") or {}
-    if isinstance(tls_default, dict) and tls_default.get("hybridPqFrom"):
-        return None
-    library = readiness.get("library") or {}
-    if isinstance(library, dict) and library.get("hasPqApi") is False and library.get("readyFrom"):
-        return None
-    if "triage" in actions:
-        return (
-            "cdxgen states no replacement, configuration or version fact for this "
-            "quantum-vulnerable use, so no step can be composed"
-        )
-    return None
+def _identity(row: Dict[str, Any]) -> str:
+    return str(row.get("identity") or row.get("component") or row.get("name") or "")
 
 
 def _not_assessed_row(row: Dict[str, Any], reason: str) -> Dict[str, Any]:
     return {
         "subject": str(row.get("name") or ""),
-        "identity": _assets_of(row),
+        "identity": _identity(row),
         "action": next((a for a in row.get("actions") or [] if a != "inventory"), "inventory"),
         "reason": reason,
     }
 
 
-def _no_dependency_reason(row: Dict[str, Any]) -> Optional[str]:
-    if row.get("nonUpgradable") or row.get("mitigation"):
-        return None
-    if row.get("pqReadyFrom") and row.get("libraryHasPqApi") == "false":
-        name = str(row.get("name") or "")
-        if name.endswith(_SUPERSEDED_ARTIFACT_SUFFIX):
-            return (
-                f"{name} is discontinued: its first post-quantum release ships in a "
-                "successor artifact cdxgen's data names but the BOM does not carry "
-                "(cdxgen#5083), so the step cannot name a target to move to"
+def _readiness(row: Dict[str, Any], name: str) -> Dict[str, Any]:
+    fact = (row.get("readiness") or {}).get(name)
+    return fact if isinstance(fact, dict) else {}
+
+
+def _isolate(row: Dict[str, Any], collector: _Collector) -> None:
+    reason = str(row.get("nonUpgradable") or "")
+    subject = str(row.get("component") or _first_location(row) or row.get("name") or "")
+    name = str(row.get("name") or subject)
+    detail = reason
+    if row.get("mitigation"):
+        detail += f"; mitigation recorded: {row['mitigation']}"
+    collector.add(
+        "isolate",
+        f"isolate:{subject}:{reason}",
+        {
+            "title": f"Isolate {name} and monitor it",
+            "detail": detail,
+            "fact": f"[crypto].non_upgradable={reason}",
+            "source": (
+                "the [crypto] table of depscan.toml, which marks this use as not upgradable"
+            ),
+            "command": f"keep {subject} on the replace-or-isolate list and monitor it: {reason}",
+        },
+        row,
+    )
+
+
+# --- settings --------------------------------------------------------------------------
+
+
+def _setting_step(row: Dict[str, Any], policy: str):
+    """The change-setting step of a protocol asset whose configuration
+    leaves out a post-quantum key exchange, or None."""
+    protocol = str(row.get("protocol") or "")
+    name = str(row.get("name") or "")
+    place = _first_location(row)
+    if protocol == "tls" and row.get("configuredHybridPq") in ("false", "true"):
+        groups = str(row.get("configuredGroups") or "")
+        hybrid = row["configuredHybridPq"] == "true"
+        if policy == "cnsa-2.0":
+            listed = [group.strip().lower() for group in groups.split(",") if group.strip()]
+            if hybrid and listed == [_CNSA_GROUP.lower()]:
+                return None
+            target = _CNSA_GROUP
+        else:
+            if hybrid:
+                return None
+            target = _HYBRID_GROUP
+        source = str(row.get("configSource") or "")
+        directive = str(row.get("settingSource") or _DIRECTIVES.get(source) or "")
+        if source == "golem":
+            how = (
+                f"at {place or name} add {target} to {directive}, or remove the override so "
+                "the Go default applies"
             )
-        return None
-    ssh_default = row.get("readiness", {}).get("sshDefault") or {}
-    if isinstance(ssh_default, dict) and ssh_default.get("hybridPq") is False:
-        return (
-            "cdxgen's SSH defaults state no version from which the default key "
-            "exchange turns hybrid (cdxgen#5083), so no upgrade step can be composed "
-            "for this SSH implementation"
+        elif directive:
+            how = f"in {place or name} set {directive} so that {target} is {'the only group' if target == _CNSA_GROUP else 'first'}"
+        else:
+            how = f"at {place or name} add {target} to the configured TLS groups"
+        command = how + (f" (the groups now set: {groups})" if groups else "")
+        profile = (
+            " The CNSA 2.0 profile asks for ML-KEM-1024 alone."
+            if target == _CNSA_GROUP
+            else " ML-KEM alone is suggested only under the CNSA 2.0 profile."
         )
-    if row.get("tlsDefault") == "classical":
-        return None
+        return (
+            f"setting:{place or name}",
+            {
+                "title": f"Set {target} in the TLS groups of {name}",
+                "detail": (
+                    f"the configuration sets {'hybrid and classical' if hybrid else 'classical'} "
+                    f"groups ({groups or 'not stated'}); the peers must support {target} before "
+                    f"it is the only group.{profile}"
+                ),
+                "fact": f"cdx:crypto:tls:configuredGroups={groups}"
+                if groups
+                else "cdx:crypto:tls:configuredHybridPq=false",
+                "source": (
+                    f"cdxgen properties cdx:crypto:tls:configuredGroups and configuredHybridPq "
+                    f"on {name}"
+                    + (f" (configSource {source})" if source else "")
+                    + (
+                        f" (settingSource {row['settingSource']})"
+                        if row.get("settingSource")
+                        else ""
+                    )
+                    + (
+                        "; the CNSA 2.0 target is the policy profile's, not a cdxgen property"
+                        if target == _CNSA_GROUP
+                        else ""
+                    )
+                ),
+                "command": command,
+            },
+            None,
+            {"config_source": source, "value": target},
+        )
+    kex = str(row.get("sshKexAlgorithms") or "")
+    effective = _readiness(row, "effectiveKex")
+    if protocol == "ssh" and kex and effective.get("value") == "classical":
+        mode = str(row.get("sshKexMode") or "")
+        modifies = f"; the list modifies the built-in default ({mode})" if mode else ""
+        return (
+            f"setting:{place or name}",
+            {
+                "title": f"Put a hybrid key exchange first in KexAlgorithms of {name}",
+                "detail": (
+                    f"the configuration offers classical key exchanges only ({kex}); the SSH "
+                    "implementation must offer a hybrid exchange for any name placed first"
+                ),
+                "fact": f"cdx:crypto:ssh:kexAlgorithms={kex}",
+                "source": (
+                    f"cdxgen properties cdx:crypto:ssh:kexAlgorithms and effectiveKeyExchange "
+                    f"(classical) on {name}"
+                ),
+                "command": (
+                    f"in {place or name} put a hybrid post-quantum exchange first in "
+                    f"KexAlgorithms (set now: {kex}{modifies})"
+                ),
+            },
+            None,
+            {"config_source": "openssh"},
+        )
     return None
 
 
-def _not_assessed_dependency(row: Dict[str, Any], reason: str) -> Dict[str, Any]:
+def _ssh_unknown(assets: List[Dict[str, Any]], collector: _Collector) -> None:
+    """An SSH protocol asset whose key exchange cdxgen resolved nowhere:
+    the reason cdxgen gives, never a guess."""
+    for row in assets:
+        if row.get("protocol") != "ssh" or _isolated(row):
+            continue
+        if _readiness(row, "effectiveKex").get("value") or row.get("sshKexAlgorithms"):
+            continue
+        reason = _readiness(row, "sshDefault").get("notAssessed")
+        if reason:
+            collector.skip(row, f"the SSH key exchange is not assessed: {reason}")
+
+
+# --- certificates, keys and algorithm uses --------------------------------------------
+
+
+def _render_reissue(group: _Group) -> Dict[str, Any]:
+    rows = group.rows
+    file = group.meta.get("file") or ""
+    certificates = [row for row in rows if row.get("kind") == "certificate"]
+    deadline = _earliest(row.get("deadline") for row in _all_rows(group))
+    classes = sorted({str(r.get("pqcClass")) for r in _all_rows(group) if r.get("pqcClass")})
+    if certificates:
+        cert = certificates[0]
+        facts = cert.get("certificate") or {}
+        name = str(cert.get("name") or file)
+        signature = facts.get("signatureAlgorithm")
+        role = facts.get("role")
+        is_ca = str(facts.get("isCA") or "").lower() == "true"
+        valid = facts.get("notValidAfter")
+        bits = []
+        if role:
+            bits.append(f"a {role} certificate")
+        else:
+            bits.append("a certificate")
+        if is_ca:
+            bits.append("a CA: it signs every certificate below it")
+        if signature:
+            bits.append(f"signed with {signature}")
+        if valid:
+            bits.append(f"valid until {valid}")
+        detail = f"{name} is " + ", ".join(bits)
+        if deadline:
+            detail += f"; it must be replaced by {deadline}"
+        command = f"re-issue {file or name} (certificate {name}) under a post-quantum or composite signer"
+        if is_ca:
+            command += " and re-issue every certificate it signs"
+        if deadline:
+            command += f" before {deadline}"
+        if signature:
+            fact = f"cdx:crypto:signatureAlgorithm={signature}"
+        elif classes:
+            fact = f"cdx:crypto:pqc:class={classes[0]}"
+        else:
+            fact = "cryptoProperties.assetType=certificate"
+        source = (
+            "cdxgen certificate properties cdx:crypto:signatureAlgorithm, certRole and isCA"
+            + (f" (fingerprint {facts['fingerprint']})" if facts.get("fingerprint") else "")
+            + " on the certificate"
+        )
+        title = f"Re-issue the certificate {name}" + (
+            f" ({file})" if file and file != name else ""
+        )
+    else:
+        first = rows[0]
+        name = str(first.get("name") or file)
+        klass = classes[0] if classes else ""
+        detail = f"{name} in {file} carries {klass or 'a quantum-vulnerable algorithm'}"
+        if deadline:
+            detail += f"; it must be replaced by {deadline}"
+        command = (
+            f"re-issue the key in {file or name} ({name}) under a post-quantum or composite signer"
+        )
+        if deadline:
+            command += f" before {deadline}"
+        fact = (
+            f"cdx:crypto:pqc:class={klass}"
+            if klass
+            else f"cryptoProperties.assetType={first.get('kind') or 'related-crypto-material'}"
+        )
+        source = "cdxgen property cdx:crypto:pqc:class on the key's algorithm"
+        title = f"Re-issue {name} ({file})" if file else f"Re-issue {name}"
     return {
-        "subject": str(row.get("name") or ""),
-        "identity": _assets_of(row),
-        "action": next((a for a in row.get("actions") or [] if a != "inventory"), "inventory"),
-        "reason": reason,
+        "title": title,
+        "detail": detail,
+        "fact": fact,
+        "source": source,
+        "command": command,
     }
 
 
-def _conflicts(steps: List[Dict[str, Any]], view_document: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """The steps on one asset that cannot both hold as they stand: a
-    setting that turns a hybrid group on needs its providing library to
-    negotiate it, and a library below its first post-quantum version
-    cannot, so the setting step and the library's upgrade step depend on
-    each other. The conflict names both steps and the asset; it never
-    removes a step."""
-    library_steps: Dict[str, str] = {}
-    for step in steps:
-        if step["kind"] != "upgrade-library":
+def _all_rows(group: _Group) -> List[Dict[str, Any]]:
+    return group.rows + list(group.meta.get("joined") or [])
+
+
+def _join(collector: _Collector, key: Tuple[str, str], row: Dict[str, Any]) -> None:
+    group = collector.groups[key]
+    group.meta.setdefault("joined", []).append(row)
+
+
+def _asset_steps(
+    row: Dict[str, Any],
+    collector: _Collector,
+    setting_files: Dict[str, Tuple[str, str]],
+    reissue_files: Dict[str, Tuple[str, str]],
+    config_files: Dict[str, bool],
+    policy: str,
+) -> None:
+    if row.get("kind") in ("protocol", "certificate") + _KEY_KINDS:
+        if _isolated(row):
+            _isolate(row, collector)
+        return
+    if _isolated(row):
+        _isolate(row, collector)
+        return
+    if row.get("policySelected") is False:
+        return
+    replacement = str(row.get("replacement") or "")
+    locations = _row_locations(row)
+    if not replacement or not locations:
+        if "triage" in (row.get("actions") or []):
+            collector.skip(
+                row,
+                "cdxgen states no replacement, configuration or version fact for this "
+                "quantum-vulnerable use, so no step can be composed",
+            )
+        return
+    files = {str(location["file"]) for location in locations}
+    if files <= set(reissue_files):
+        target = reissue_files[sorted(files)[0]]
+        _join(collector, target, row)
+        return
+    if files <= set(setting_files):
+        _join(collector, setting_files[sorted(files)[0]], row)
+        return
+    if files <= set(config_files):
+        held = sorted(files)[0]
+        if config_files[held]:
+            reason = (
+                f"the use sits in {held}, whose setting already offers a hybrid group; the "
+                "classical group stays as a fallback and no further step is composed (the "
+                "CNSA 2.0 profile asks for ML-KEM alone)"
+            )
+        else:
+            reason = (
+                f"the use is named in the configuration file {held}, not in code; cdxgen states "
+                f"the replacement {replacement} but no setting value that selects it, so no "
+                "step is composed"
+            )
+        collector.skip(row, reason)
+        return
+    name = str(row.get("name") or "")
+    api = str(row.get("replacementApi") or "")
+    min_runtime = str(row.get("replacementMinRuntime") or "")
+    file = _row_file(row)
+    key = f"code:{name}:{replacement}:{api}:{min_runtime}:{file}"
+
+    def render(group: _Group) -> Dict[str, Any]:
+        command = f"replace {name} with {replacement}"
+        if api:
+            command += f" using {api}"
+        if min_runtime:
+            command += f" (from {min_runtime})"
+        places = _places(group.rows)
+        if places:
+            command += f"; uses at {places}"
+        return {
+            "title": f"Replace {name} with {replacement}" + (f" via {api}" if api else ""),
+            "detail": f"the call sites of {name} move to {replacement}"
+            + (f" through {api}" if api else "")
+            + (f", first offered by {min_runtime}" if min_runtime else ""),
+            "fact": f"cdx:crypto:pqc:replacement={replacement}",
+            "source": (
+                f"cdxgen property cdx:crypto:pqc:replacement (cdxgen#4958) on {name}"
+                + (
+                    "; replacementApi and replacementMinRuntime name the API and the runtime"
+                    if api or min_runtime
+                    else ""
+                )
+            ),
+            "command": command,
+        }
+
+    collector.add("change-code", key, {}, row, render)
+
+
+def _code_key(row: Dict[str, Any], collector: _Collector) -> None:
+    """A key a program generates is replaced by the code step that
+    replaces its algorithm in the same file; with none, it is stated."""
+    file = _row_file(row)
+    here = _first_location(row)
+    groups = [group for (kind, _key), group in collector.groups.items() if kind == "change-code"]
+    for matches in (
+        lambda held: any(_place(loc) == here for loc in _row_locations(held)),
+        lambda held: _row_file(held) == file,
+    ):
+        for group in groups:
+            if any(matches(held) for held in group.rows):
+                group.meta.setdefault("joined", []).append(row)
+                return
+    collector.skip(
+        row,
+        f"the key is generated in {file or 'code'} and cdxgen states no replacement for "
+        "its algorithm, so no step can be composed",
+    )
+
+
+# --- dependencies ----------------------------------------------------------------------
+
+
+def _version_of_source(source: str) -> str:
+    """The library name of a data-file selector (``openssl@>=3.5.0,<4.0.0``)."""
+    return source.partition("@")[0]
+
+
+def _tls_default_step(row: Dict[str, Any], collector: _Collector) -> None:
+    """The step a classical TLS default takes, for a dependency row or a
+    protocol asset that carries its stack's default."""
+    tls_default = _readiness(row, "tlsDefault")
+    if tls_default.get("value") != "classical":
+        return
+    name = str(row.get("name") or "")
+    hybrid_from = str(tls_default.get("hybridPqFrom") or "")
+    if not hybrid_from:
+        return
+    if hybrid_from == "never":
+        collector.skip(
+            row,
+            "cdxgen states no release of this library whose TLS default is hybrid "
+            "(cdx:crypto:tls:hybridPqFrom=never), so no upgrade step can be composed",
+        )
+        return
+    override = str(tls_default.get("override") or "")
+    kind, _sep, value = override.partition(":")
+    library = (
+        str(tls_default.get("inherited") or "")
+        or _version_of_source(str(tls_default.get("hybridPqSource") or ""))
+        or name
+    )
+    if override:
+        if kind in ("go-directive", "go-work-directive"):
+            _go_directive(
+                row,
+                collector,
+                hybrid_from,
+                override,
+                "go.work" if kind == "go-work-directive" else "go.mod",
+            )
+            return
+        if kind == "godebug":
+            _godebug(row, collector, hybrid_from, override, value)
+            return
+        collector.skip(
+            row,
+            f"cdxgen names the setting {override} as what holds the TLS default back, and "
+            "dep-scan has no step for that kind of setting",
+        )
+        return
+    if library == "go":
+        _go_directive(row, collector, hybrid_from, "", "go.mod")
+        return
+    image = str(row.get("image") or "")
+    inherited = bool(tls_default.get("inherited"))
+    source = str(tls_default.get("hybridPqSource") or "")
+    fact = f"cdx:crypto:tls:hybridPqFrom={hybrid_from}"
+    if image:
+        key = f"runtime:image:{image}:{library}:{hybrid_from}"
+        collector.add(
+            "upgrade-runtime",
+            key,
+            {
+                "title": f"Move the base image {image} to a release that ships {library} {hybrid_from} or later",
+                "detail": (
+                    f"the packages in {image} take their TLS default from the system library; "
+                    "one base image closes every TLS finding in it"
+                ),
+                "fact": fact,
+                "source": (
+                    f"cdxgen properties cdx:crypto:tls:hybridPqFrom and hybridPqSource"
+                    f"{f' ({source})' if source else ''}"
+                    + (" and defaultInherited" if inherited else "")
+                    + f" on the packages of {image}"
+                ),
+                "command": f"move the base image {image} to one that ships {library} {hybrid_from} or later",
+            },
+            row,
+            meta={"tls_default": library, "ready_from": hybrid_from},
+        )
+        return
+    collector.add(
+        "upgrade-library",
+        f"library-default:{library}:{hybrid_from}",
+        {
+            "title": f"Move {library} to {hybrid_from} or later",
+            "detail": (
+                f"{library} negotiates a classical key exchange by default; {hybrid_from} turns "
+                "the hybrid default on with no code change"
+                + (
+                    "; the runtimes and packages that take their default from it follow"
+                    if inherited or library != name
+                    else ""
+                )
+            ),
+            "fact": fact,
+            "source": (
+                "cdxgen properties cdx:crypto:tls:hybridPqFrom and hybridPqSource"
+                f"{f' ({source})' if source else ''}"
+                + (" and defaultInherited" if inherited else "")
+            ),
+            "command": f"upgrade {library} to {hybrid_from} or later",
+        },
+        row,
+        meta={"tls_default": library, "ready_from": hybrid_from},
+    )
+
+
+def _go_directive(
+    row: Dict[str, Any], collector: _Collector, version: str, override: str, file: str
+) -> None:
+    def render(group: _Group) -> Dict[str, Any]:
+        toolchain = next(
+            (
+                _readiness(held, "tlsDefault").get("resolvedToolchain")
+                for held in group.rows
+                if _readiness(held, "tlsDefault").get("resolvedToolchain")
+            ),
+            None,
+        )
+        fields = dict(group.fields)
+        if toolchain:
+            fields["detail"] += (
+                f" (the resolved toolchain {toolchain} already has the hybrid default)"
+            )
+        return fields
+
+    collector.add(
+        "upgrade-runtime",
+        f"go-directive:{file}",
+        {
+            "title": f"Raise the go directive in {file} to {version} or later",
+            "detail": f"the go directive in {file} holds the build at the classical default",
+            "fact": f"cdx:crypto:tls:defaultOverride={override}"
+            if override
+            else f"cdx:crypto:tls:hybridPqFrom={version}",
+            "source": (
+                "cdxgen property cdx:crypto:tls:defaultOverride on the module"
+                if override
+                else "cdxgen properties cdx:crypto:tls:hybridPqFrom and hybridPqSource on the module"
+            ),
+            "command": f'raise the "go" directive in {file} to {version} or later',
+        },
+        row,
+        render,
+    )
+
+
+def _godebug(
+    row: Dict[str, Any], collector: _Collector, version: str, override: str, setting: str
+) -> None:
+    def render(group: _Group) -> Dict[str, Any]:
+        places = sorted(
+            {
+                part.strip()
+                for held in group.rows
+                for part in str(_readiness(held, "tlsDefault").get("overrideSources") or "").split(
+                    ","
+                )
+                if part.strip()
+            }
+        )
+        where = f" at {', '.join(places)}" if places else " in go.mod or go.work"
+        return {
+            "title": f"Remove the godebug setting {setting}",
+            "detail": (
+                f"the setting {setting} turns the hybrid key exchange off; Go {version} or later "
+                "offers it by default once the setting is gone"
+            ),
+            "fact": f"cdx:crypto:tls:defaultOverride={override}",
+            "source": (
+                "cdxgen properties cdx:crypto:tls:defaultOverride and cdx:go:godebug:<setting>:sources "
+                "on the module"
+            ),
+            "command": f"remove the godebug setting {setting}{where}",
+        }
+
+    collector.add("change-setting", f"godebug:{setting}", {}, row, render)
+
+
+def _purl_coordinates(purl: str) -> str:
+    match = re.match(r"^pkg:([^/]+)/(.+)$", purl.strip())
+    if not match:
+        return purl
+    path = match.group(2).split("?")[0].split("#")[0]
+    at = path.rfind("@")
+    if at > 0:
+        path = path[:at]
+    segments = path.rstrip("/").split("/")
+    if match.group(1) == "maven" and len(segments) >= 2:
+        return ":".join(segments[-2:])
+    return "/".join(segments)
+
+
+def _library_step(row: Dict[str, Any], collector: _Collector) -> None:
+    """The step of a component below its first post-quantum library
+    version: a move to that version, to the successor package the BOM
+    names when the library was discontinued, or a Go directive when the
+    Go standard library's version is a directive's."""
+    library = _readiness(row, "library")
+    ready_from = str(row.get("pqReadyFrom") or library.get("readyFrom") or "")
+    if not ready_from or row.get("libraryHasPqApi") != "false":
+        return
+    name = str(row.get("name") or "")
+    component = str(row.get("component") or name)
+    source = str(library.get("versionSource") or "")
+    version_file = str(library.get("versionFile") or "go.mod")
+    version = str(library.get("version") or row.get("version") or "")
+    if component.lower().startswith("pkg:golang/stdlib"):
+        installed = f" (the standard library stands at {version})" if version else ""
+        if source == "go-directive":
+            _go_library(
+                row,
+                collector,
+                ready_from,
+                f"go-directive:{version_file}",
+                version_file,
+                "go",
+                installed,
+                source,
+            )
+            return
+        if source == "toolchain-directive":
+            _go_library(
+                row,
+                collector,
+                ready_from,
+                f"toolchain-directive:{version_file}",
+                version_file,
+                "toolchain",
+                installed,
+                source,
+            )
+            return
+        if source == "go-env":
+            collector.add(
+                "upgrade-runtime",
+                "go-env",
+                {
+                    "title": f"Declare Go {ready_from} or later for the module",
+                    "detail": (
+                        "no go or toolchain directive declares a version, so the Go of the machine "
+                        f"that built the scan stands for the standard library{installed}"
+                    ),
+                    "fact": f"cdx:crypto:pqc:libraryReadyFrom={ready_from}",
+                    "source": (
+                        "cdxgen properties cdx:crypto:pqc:libraryReadyFrom and "
+                        "libraryVersionSource (go-env) on the standard library"
+                    ),
+                    "command": f'add a "go" directive of {ready_from} or later to go.mod, and build with that Go',
+                },
+                row,
+            )
+            return
+    if component.lower().startswith("pkg:golang/stdlib"):
+        collector.add(
+            "upgrade-runtime",
+            "go-toolchain",
+            {
+                "title": f"Move Go to {ready_from} or later",
+                "detail": (
+                    f"the standard library offers no post-quantum API before Go {ready_from}"
+                    + (f"; it stands at {version}" if version else "")
+                ),
+                "fact": f"cdx:crypto:pqc:libraryReadyFrom={ready_from}",
+                "source": f"cdxgen property cdx:crypto:pqc:libraryReadyFrom on {component}",
+                "command": f"build with Go {ready_from} or later",
+            },
+            row,
+        )
+        return
+    successor = str(library.get("successor") or "")
+    if successor:
+        coordinates = _purl_coordinates(successor)
+        collector.add(
+            "upgrade-library",
+            f"library:{component}:{successor}",
+            {
+                "title": f"Replace {name} with {coordinates} {ready_from} or later",
+                "detail": (
+                    f"{name} is discontinued: its first post-quantum release ships in the "
+                    f"successor package {coordinates}"
+                    + (f"; installed {version}" if version else "")
+                ),
+                "fact": f"cdx:crypto:pqc:librarySuccessorPurl={successor}",
+                "source": (
+                    "cdxgen properties cdx:crypto:pqc:librarySuccessorPurl and "
+                    f"libraryReadyFrom on {component}"
+                ),
+                "command": f"replace {name} with {coordinates} {ready_from} or later",
+            },
+            row,
+        )
+        return
+    collector.add(
+        "upgrade-library",
+        f"library:{component}:{ready_from}",
+        {
+            "title": f"Move {name} to {ready_from} or later",
+            "detail": f"{name} offers no post-quantum API before {ready_from}"
+            + (f"; installed {version}" if version else ""),
+            "fact": f"cdx:crypto:pqc:libraryReadyFrom={ready_from}",
+            "source": f"cdxgen property cdx:crypto:pqc:libraryReadyFrom on {component}",
+            "command": f"move to {name} {ready_from} or later",
+        },
+        row,
+    )
+
+
+def _go_library(
+    row: Dict[str, Any],
+    collector: _Collector,
+    ready_from: str,
+    key: str,
+    file: str,
+    directive: str,
+    installed: str,
+    source: str,
+) -> None:
+    collector.add(
+        "upgrade-runtime",
+        key if directive == "toolchain" else f"go-directive:{file}",
+        {
+            "title": f"Raise the {directive} directive in {file} to {ready_from} or later",
+            "detail": f"the {directive} directive in {file} sets the standard library version"
+            + installed,
+            "fact": f"cdx:crypto:pqc:libraryVersionSource={source}",
+            "source": (
+                "cdxgen properties cdx:crypto:pqc:libraryReadyFrom and libraryVersionSource on the "
+                "standard library"
+            ),
+            "command": f'raise the "{directive}" directive in {file} to {ready_from} or later',
+        },
+        row,
+    )
+
+
+def _ssh_default_step(row: Dict[str, Any], collector: _Collector) -> None:
+    ssh = _readiness(row, "sshDefault")
+    if ssh.get("value") is None or ssh.get("hybridPq") is not False:
+        return
+    name = str(row.get("name") or "")
+    hybrid_from = str(ssh.get("hybridPqFrom") or "")
+    if not hybrid_from or hybrid_from == "never":
+        collector.skip(
+            row,
+            "cdxgen states no release of this SSH implementation whose default key "
+            "exchange is hybrid (no cdx:crypto:ssh:hybridPqFrom), so no upgrade step can "
+            "be composed",
+        )
+        return
+    package = "golang.org/x/crypto/ssh" if name == "golang.org/x/crypto" else name
+    url = str(ssh.get("hybridPqSourceUrl") or "")
+    caveat = None
+    if ssh.get("cryptoPolicyMayOverride"):
+        caveat = (
+            "the package's system crypto policy may replace the upstream default, so the "
+            "release that turns the hybrid default on is not a guarantee for this host"
+        )
+    image = str(row.get("image") or "")
+    table_row = str(ssh.get("hybridPqSource") or "")
+    fields: Dict[str, Any] = {
+        "detail": (
+            f"{package} offers a classical key exchange by default; its default is hybrid "
+            f"from {hybrid_from}"
+        ),
+        "fact": f"cdx:crypto:ssh:hybridPqFrom={hybrid_from}",
+        "source": (
+            "cdxgen properties cdx:crypto:ssh:hybridPqFrom, hybridPqSource"
+            + (f" ({table_row})" if table_row else "")
+            + (f" and hybridPqSourceUrl ({url})" if url else "")
+            + f" on {name}"
+        ),
+    }
+    if caveat:
+        fields["caveat"] = caveat
+    if image:
+        fields.update(
+            {
+                "title": f"Move the base image {image} to a release that ships {package} {hybrid_from} or later",
+                "command": f"move the base image {image} to one that ships {package} {hybrid_from} or later"
+                + (f" ({url})" if url else ""),
+            }
+        )
+        collector.add(
+            "upgrade-runtime", f"runtime:image:{image}:ssh:{package}:{hybrid_from}", fields, row
+        )
+        return
+    fields.update(
+        {
+            "title": f"Move {package} to {hybrid_from} or later",
+            "command": f"move to {package} {hybrid_from} or later" + (f" ({url})" if url else ""),
+        }
+    )
+    collector.add("upgrade-library", f"library-ssh:{package}:{hybrid_from}", fields, row)
+
+
+def _dependency_steps(row: Dict[str, Any], collector: _Collector) -> None:
+    if _isolated(row):
+        _isolate(row, collector)
+        return
+    _tls_default_step(row, collector)
+    _library_step(row, collector)
+    _ssh_default_step(row, collector)
+
+
+# --- ranking and assembly -----------------------------------------------------------------
+
+
+def _earliest(values: Any) -> Optional[str]:
+    held = [str(value) for value in values if value]
+    if not held:
+        return None
+
+    def key(text: str) -> Tuple[int, str]:
+        match = re.match(r"\s*(\d{4})", text)
+        return (int(match.group(1)) if match else 9999, text)
+
+    return min(held, key=key)
+
+
+def _row_rank(row: Dict[str, Any], context: Any, policy: str) -> Tuple[Any, ...]:
+    """The view's ranking of one row (function with the data lifetime,
+    exposure, misuse, policy class, deadline) with the row's reach taken
+    in after the exposure."""
+    view_key = crypto_view._rank_key(row, context, policy)
+    reach = crypto_view._REACH_ORDER.get(str(row.get("reach") or ""), 4)
+    return view_key[:2] + (reach,) + view_key[2:]
+
+
+def _agility_missing(view_document: Dict[str, Any], steps: List[Dict[str, Any]]) -> bool:
+    return not any(step.get("effort") for step in steps) and bool(
+        (view_document.get("projectAgility") or {}).get("notAssessed")
+    )
+
+
+def _finish(
+    collector: _Collector, view_document: Dict[str, Any], policy: str
+) -> Tuple[List[Dict[str, Any]], List[str]]:
+    context = view_document.get("projectContext")
+    built: List[Tuple[Tuple[Any, ...], Dict[str, Any], _Group]] = []
+    resolved: List[str] = []
+    for (kind, _key), group in collector.groups.items():
+        fields = group.render(group) if group.render else dict(group.fields)
+        rows = _all_rows(group)
+        resolves: List[str] = []
+        assets: List[Dict[str, Any]] = []
+        seen_assets = set()
+        for row in rows:
+            for finding in row.get("findings") or []:
+                if finding.get("id") and finding.get("kind") == "migration":
+                    if finding["id"] not in resolves:
+                        resolves.append(finding["id"])
+            marker = (_identity(row), str(row.get("name") or ""), _first_location(row))
+            if marker in seen_assets:
+                continue
+            seen_assets.add(marker)
+            assets.append(
+                {
+                    "identity": _identity(row),
+                    "name": row.get("name"),
+                    "kind": row.get("kind")
+                    or (
+                        "library"
+                        if row.get("pqReadyFrom") or row.get("tlsDefault") or row.get("sshDefault")
+                        else None
+                    ),
+                    "actions": list(row.get("actions") or []),
+                    "locations": _row_locations(row),
+                }
+            )
+        resolved.extend(resolves)
+        deadline = _earliest(row.get("deadline") for row in rows)
+        detail = fields.get("detail") or ""
+        mitigations = sorted({str(row["mitigation"]) for row in rows if row.get("mitigation")})
+        if mitigations and kind != "isolate":
+            detail += ("; " if detail else "") + "mitigation recorded: " + "; ".join(mitigations)
+        step: Dict[str, Any] = {
+            "kind": kind,
+            "title": fields["title"],
+            "detail": detail,
+            "assets": assets,
+            "resolves": sorted(resolves),
+            "fact": fields.get("fact") or "",
+            "source": fields.get("source") or "",
+            "command": fields.get("command") or "",
+            "closes": len(resolves),
+        }
+        if fields.get("caveat"):
+            step["caveat"] = fields["caveat"]
+        effort = _effort(rows)
+        if effort:
+            step["effort"] = effort
+        if deadline:
+            step["deadline"] = deadline
+        rank = min(_row_rank(row, context, policy) for row in rows)
+        built.append(
+            (
+                (KINDS.index(kind), -len(resolves)) + rank + (str(step["title"]),),
+                step,
+                group,
+            )
+        )
+    built.sort(key=lambda item: item[0])
+    steps = []
+    for index, (_rank, step, group) in enumerate(built, start=1):
+        step["id"] = f"step-{index:03d}"
+        group.meta["id"] = step["id"]
+        steps.append({"id": step["id"], **{k: v for k, v in step.items() if k != "id"}})
+    return steps, resolved
+
+
+def _effort(rows: List[Dict[str, Any]]) -> str:
+    summaries: List[str] = []
+    for row in rows:
+        agility = _readiness(row, "agility")
+        text = agility.get("summary")
+        if text and text not in summaries:
+            summaries.append(str(text))
+    return "; ".join(summaries)
+
+
+def _outcome(view_document: Dict[str, Any], steps: List[Dict[str, Any]]) -> str:
+    if steps:
+        return "steps"
+    if view_document.get("assets") or view_document.get("dependencies"):
+        return "nothing-to-do"
+    coverage = view_document.get("coverage") or {}
+    assessed = any(
+        isinstance(block, dict) and block.get("status") == "assessed"
+        for block in coverage.values()
+    )
+    return "no-assets" if assessed else "not-assessed"
+
+
+def _view_not_assessed(view_document: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """What the view itself lists as not assessed (languages no producer
+    read, a crypto analysis that did not run), carried into the plan so a
+    plan of a partly read scan does not read complete."""
+    out: List[Dict[str, Any]] = []
+    for entry in view_document.get("notAssessed") or []:
+        if not isinstance(entry, dict) or not entry.get("reason"):
             continue
-        for asset in step.get("assets") or []:
-            component = str(asset.get("identity") or "")
-            if component:
-                library_steps.setdefault(component, step["id"])
-    by_id = {step["id"]: step for step in steps}
+        row: Dict[str, Any] = {
+            "subject": str(entry.get("subject") or entry.get("fact") or "scan"),
+            "fact": str(entry.get("fact") or ""),
+            "reason": str(entry["reason"]),
+        }
+        if not row["fact"]:
+            del row["fact"]
+        out.append(row)
+    return out
+
+
+def _conflicts(steps: List[Dict[str, Any]], collector: _Collector) -> List[Dict[str, Any]]:
+    """The steps that cannot both hold as they stand: a setting that adds
+    a hybrid group to a configuration the system TLS library reads, and
+    the upgrade of that library to the release that negotiates the group.
+    The setting is useless until the library step is applied; the
+    conflict names both steps and the version, and removes neither."""
+    by_id = {}
+    for group in collector.groups.values():
+        if group.meta.get("id"):
+            by_id[group.meta["id"]] = group
     conflicts: List[Dict[str, Any]] = []
-    seen_pairs: set = set()
     for step in steps:
         if step["kind"] != "change-setting":
             continue
-        peers: List[str] = []
-        for asset in step.get("assets") or []:
-            peers.append(str(asset.get("identity") or ""))
-        for row in view_document.get("assets") or []:
-            identity = _assets_of(row)
-            if identity not in peers:
+        setting = by_id.get(step["id"])
+        readers = _CONFIG_READERS.get(str((setting.meta if setting else {}).get("config_source")))
+        if not setting or not readers:
+            continue
+        for peer in steps:
+            held = by_id.get(peer["id"])
+            library = (held.meta if held else {}).get("tls_default")
+            if not held or not library:
                 continue
-            library = (row.get("readiness") or {}).get("library") or {}
-            if not isinstance(library, dict) or library.get("hasPqApi") is not False:
+            names = [
+                str(asset.get("name") or "")
+                for asset in peer["assets"]
+                if str(asset.get("name") or "").startswith(readers)
+            ]
+            if not names:
                 continue
-            peer = str(library.get("component") or "")
-            partner = library_steps.get(peer)
-            pair = (step["id"], partner or "", peer)
-            if pair in seen_pairs:
-                continue
-            seen_pairs.add(pair)
-            reason = (
-                f"the setting makes {identity} negotiate a hybrid group its providing "
-                f"library {peer or '(unlinked in this BOM)'} cannot negotiate until it "
-                "is upgraded"
+            ready = str(held.meta.get("ready_from") or "")
+            value = setting.meta.get("value") or _HYBRID_GROUP
+            conflicts.append(
+                {
+                    "steps": [step["id"], peer["id"]],
+                    "asset": str((step["assets"] or [{}])[0].get("name") or ""),
+                    "reason": (
+                        f"{step['id']} adds {value}, which the TLS library behind "
+                        f"{', '.join(names)} offers only from {library} {ready}; until "
+                        f"{peer['id']} is applied the group is not offered, so the two steps "
+                        "depend on each other"
+                    ),
+                    "peerReadyFrom": ready,
+                }
             )
-            if partner:
-                reason += f"; the two steps depend on each other ({step['id']}, {partner})"
-            else:
-                reason += (
-                    "; no step in this plan upgrades it, so the setting alone would "
-                    "break the negotiation"
-                )
-            entry: Dict[str, Any] = {
-                "steps": [step["id"]] + ([partner] if partner else []),
-                "asset": identity,
-                "reason": reason,
-            }
-            ready = _ready_from_of(view_document, peer) if peer else None
-            if ready:
-                entry["peerReadyFrom"] = ready
-            conflicts.append(entry)
     return conflicts
-
-
-def _ready_from_of(view_document: Dict[str, Any], component: str) -> Optional[str]:
-    for row in view_document.get("dependencies") or []:
-        if str(row.get("component") or "") == component:
-            return row.get("pqReadyFrom")
-    return None
 
 
 # --- the renderings ------------------------------------------------------------------
 
 
+_OUTCOME_LINES = {
+    "nothing-to-do": (
+        "The scan assessed the crypto inventory and no step is needed: no use in it asks for "
+        "a migration step under this policy."
+    ),
+    "no-assets": (
+        "The crypto analysis assessed this scan and found no cryptographic assets, so there is "
+        "nothing to plan for the languages it read."
+    ),
+    "not-assessed": (
+        "The crypto analysis did not assess this scan, so no plan can be composed; see the "
+        "not-assessed rows."
+    ),
+}
+
+
 def print_plan(plan: Dict[str, Any], console: Any, limit: Optional[int] = None) -> None:
-    """The console tables of a plan: one per kind, each step a row with
-    what it closes and the command to apply."""
+    """The console view of a plan: one table of the steps in rank order
+    with the fact each rests on, then the conflicts, what no step covers,
+    and the notes a reader must not miss."""
     from rich.table import Table
 
-    shown = plan.get("steps") or []
-    total = len(shown)
-    if limit is not None:
-        shown = shown[:limit]
-    table = Table(box=None, show_header=True, header_style="bold")
-    table.add_column("Kind")
-    table.add_column("Step")
-    table.add_column("Closes")
-    table.add_column("Deadline")
-    table.add_column("Command")
-    for step in shown:
-        table.add_row(
-            step["kind"],
-            escape(str(step.get("title") or "")),
-            str(step.get("closes") or 0),
-            escape(str(step.get("deadline") or "")),
-            escape(str(step.get("command") or "")),
-        )
-    console.print(table)
-    if limit is not None and total > len(shown):
-        console.print(f"[dim]{total - len(shown)} more step(s) not shown.[/dim]")
+    steps = plan.get("steps") or []
+    shown = steps[:limit] if limit is not None else steps
+    if steps:
+        table = Table(box=None, show_header=True, header_style="bold")
+        for column in ("Id", "Kind", "Step", "Closes", "Deadline", "Fact", "Command"):
+            table.add_column(column)
+        for step in shown:
+            table.add_row(
+                escape(str(step.get("id") or "")),
+                step["kind"],
+                escape(str(step.get("title") or "")),
+                str(step.get("closes") or 0),
+                escape(str(step.get("deadline") or "")),
+                escape(str(step.get("fact") or "")),
+                escape(str(step.get("command") or "")),
+            )
+        console.print(table)
+        if len(steps) > len(shown):
+            console.print(
+                f"[dim]{len(steps) - len(shown)} more step(s) not shown (--limit {limit}); "
+                "the JSON and Markdown renderings list every step.[/dim]"
+            )
+        for step in shown:
+            if step.get("caveat"):
+                console.print(
+                    f"[yellow]Caveat {escape(step['id'])}:[/yellow] {escape(str(step['caveat']))}"
+                )
+    else:
+        console.print(escape(_OUTCOME_LINES.get(plan.get("outcome") or "", "No step.")))
     for conflict in plan.get("conflicts") or []:
-        console.print("[yellow]Conflict:[/yellow] " + escape(str(conflict.get("reason") or "")))
+        console.print(
+            "[yellow]Conflict:[/yellow] "
+            + escape(", ".join(conflict.get("steps") or []))
+            + ": "
+            + escape(str(conflict.get("reason") or ""))
+        )
     for entry in plan.get("notAssessed") or []:
         console.print(
-            "[dim]No step:[/dim] "
+            "[dim]Not assessed:[/dim] "
             + escape(str(entry.get("subject") or ""))
             + (f" ({escape(str(entry.get('action')))}): " if entry.get("action") else ": ")
             + escape(str(entry.get("reason") or ""))
+        )
+    kept = (plan.get("inventory") or {}).get("keptInInventoryOnly") or 0
+    if kept:
+        console.print(
+            f"[dim]{kept} asset(s) the policy did not select stay in the inventory and take "
+            "no step.[/dim]"
         )
     misuse = (plan.get("misuseFindings") or {}).get("count") or 0
     if misuse:
@@ -670,17 +1342,42 @@ def print_plan(plan: Dict[str, Any], console: Any, limit: Optional[int] = None) 
         )
 
 
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]<>()#+!|~&@])")
+
+
+def _oneline(value: Any) -> str:
+    return " ".join(str(value).split())
+
+
+def _md(value: Any) -> str:
+    """Text for a Markdown line: whitespace (newlines included) collapsed
+    and every character Markdown reads as syntax escaped, so a scanned
+    file name or algorithm label cannot open a heading, a link or a code
+    span in a ticket."""
+    return _MD_SPECIAL.sub(r"\\\1", _oneline(value))
+
+
+def _code(value: Any) -> str:
+    """A code span that holds ``value`` whatever backticks it carries."""
+    text = _oneline(value)
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{pad}{text}{pad}{fence}"
+
+
 def plan_markdown(plan: Dict[str, Any]) -> str:
     """The plan as Markdown a ticket accepts: one section per kind, the
-    command of each step as text, the conflicts and the not-assessed rows
-    before the misuse note."""
+    command of each step as a code span, the conflicts and the
+    not-assessed rows before the misuse note. Every value that came from
+    the scan is escaped."""
     lines: List[str] = []
     project = str(plan.get("project") or "the project")
-    lines.append(f"# Crypto migration plan for {project}")
+    lines.append(f"# Crypto migration plan for {_md(project)}")
     lines.append("")
     steps = plan.get("steps") or []
     if not steps:
-        lines.append("No step could be composed from this scan; see the plan's not-assessed rows.")
+        lines.append(_md(_OUTCOME_LINES.get(plan.get("outcome") or "", "No step was composed.")))
         lines.append("")
     current_kind = None
     for step in steps:
@@ -688,35 +1385,62 @@ def plan_markdown(plan: Dict[str, Any]) -> str:
             current_kind = step["kind"]
             lines.append(f"## {_KIND_TITLES.get(current_kind, current_kind)}")
             lines.append("")
-        lines.append(f"- **{step.get('title')}** (closes {step.get('closes')} finding(s))")
+        lines.append(
+            f"- **{_md(step.get('id'))}: {_md(step.get('title'))}** "
+            f"(closes {step.get('closes')} finding(s))"
+        )
         if step.get("detail"):
-            lines.append(f"  {step['detail']}")
+            lines.append(f"  {_md(step['detail'])}")
         if step.get("command"):
-            lines.append(f"  Command: `{step['command']}`")
+            lines.append(f"  Command: {_code(step['command'])}")
         if step.get("deadline"):
-            lines.append(f"  Deadline: {step['deadline']}")
+            lines.append(f"  Deadline: {_md(step['deadline'])}")
+        if step.get("effort"):
+            lines.append(f"  Effort: {_md(step['effort'])}")
         if step.get("caveat"):
-            lines.append(f"  Caveat: {step['caveat']}")
-        lines.append(f"  Fact: `{step.get('fact')}` ({step.get('source')})")
-    for conflict in plan.get("conflicts") or []:
+            lines.append(f"  Caveat: {_md(step['caveat'])}")
+        lines.append(f"  Fact: {_code(step.get('fact'))} ({_md(step.get('source'))})")
+        covered = []
+        for asset in step.get("assets") or []:
+            places = ", ".join(
+                _place(loc) for loc in asset.get("locations") or [] if isinstance(loc, dict)
+            )
+            covered.append(
+                str(asset.get("name") or asset.get("identity") or "")
+                + (f" at {places}" if places else "")
+            )
+        if covered:
+            lines.append(f"  Covers: {_md('; '.join(covered))}")
+        if step.get("resolves"):
+            lines.append(f"  Resolves: {_md(', '.join(step['resolves']))}")
         lines.append("")
-        lines.append(f"**Conflict:** {conflict.get('reason')}")
+    for conflict in plan.get("conflicts") or []:
+        lines.append(
+            f"**Conflict ({_md(', '.join(conflict.get('steps') or []))}):** "
+            f"{_md(conflict.get('reason'))}"
+        )
+        lines.append("")
     not_assessed = plan.get("notAssessed") or []
     if not_assessed:
-        lines.append("")
-        lines.append("## No step composed")
+        lines.append("## Not assessed")
         lines.append("")
         for entry in not_assessed:
             subject = entry.get("subject") or "scan"
-            lines.append(f"- {subject}: {entry.get('reason')}")
+            lines.append(f"- {_md(subject)}: {_md(entry.get('reason'))}")
+        lines.append("")
+    kept = (plan.get("inventory") or {}).get("keptInInventoryOnly") or 0
+    if kept:
+        lines.append(
+            f"{kept} asset(s) the policy did not select stay in the inventory and take no step."
+        )
+        lines.append("")
     misuse = (plan.get("misuseFindings") or {}).get("count") or 0
     if misuse:
-        lines.append("")
         lines.append(
             f"{misuse} misuse finding(s) take no plan step; their recommendation "
             "rides on the finding."
         )
-    lines.append("")
+        lines.append("")
     lines.append(
         "dep-scan does not apply any of this; a person or an agent with consent "
         "applies the plan and re-scans."

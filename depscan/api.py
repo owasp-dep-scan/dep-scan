@@ -45,6 +45,7 @@ __all__ = [
     "ScanResult",
     "TypeScanResult",
     "crypto",
+    "crypto_plan",
     "diff",
     "doctor",
     "explain",
@@ -1579,6 +1580,29 @@ def crypto(
 
     crypto_view.apply_current_decisions(result)
     return crypto_view.view_for_result(result, policy=policy)
+
+
+def crypto_plan(
+    result: ScanResult,
+    *,
+    policy: str = "nist-ir-8547",
+) -> Dict[str, Any]:
+    """Build the post-quantum migration plan of ``result``: ordered steps in
+    six kinds, each naming the cdxgen fact it rests on and the findings it
+    closes, with the conflicts between steps and what no step covers. The
+    plan is built from the same view :func:`crypto` returns, so the two
+    never disagree about a fact, and it validates against the published
+    ``depscan-crypto-plan`` schema. dep-scan never applies a step."""
+    from analysis_lib.findings import schemas
+
+    from depscan.lib import crypto_plan as crypto_plan_lib
+
+    plan = crypto_plan_lib.build_plan(crypto(result, policy=policy))
+    reports_dir = getattr(result, "reports_dir", None)
+    if reports_dir:
+        plan["scanDir"] = os.path.abspath(str(reports_dir)).replace(os.sep, "/")
+    schemas.validate("depscan-crypto-plan", plan)
+    return plan
 
 
 def focus(

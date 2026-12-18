@@ -14,9 +14,11 @@ inventory, one row per algorithm use, as CSV or JSON with cdxgen's
 ``cbomCsv`` column names first and dep-scan's after them; ``--plan``
 writes the migration plan instead of the view: ordered steps in six
 kinds, ranked as the guidance ranks them, each naming the cdxgen fact it
-rests on and the findings it closes, with the conflicts flagged.
-dep-scan never edits files; a person or an agent with consent applies
-the plan and re-scans.
+rests on and the findings it closes, with the conflicts flagged. The plan
+is built from one scan under one policy; ``--since``, ``--action``,
+``--export`` and several scan directories are refused with it, because
+none of them describes a single plan. dep-scan never edits files; a
+person or an agent with consent applies the plan and re-scans.
 
 Exit codes: 0 the view was built (a scan with no crypto assets, or one
 whose crypto analysis did not run, still builds its view and says so in
@@ -27,7 +29,7 @@ command line is wrong.
 import argparse
 import os
 import sys
-from typing import List
+from typing import List, Optional
 
 from analysis_lib.findings.crypto_actions import ACTION_IDS
 from rich.console import Console
@@ -95,8 +97,10 @@ def register(subparsers) -> None:
         default=False,
         help="Write the migration plan instead of the view: ordered steps in six "
         "kinds, ranked as the guidance ranks them, each naming the cdxgen fact it "
-        "rests on and the findings it closes, with the conflicts flagged. dep-scan "
-        "never edits files; a person or an agent with consent applies the plan.",
+        "rests on and the findings it closes, with the conflicts flagged. The plan "
+        "reads one scan directory, follows --policy, and is refused with --since, "
+        "--action, --export and several directories. dep-scan never edits files; a "
+        "person or an agent with consent applies the plan.",
     )
     parser.add_argument(
         "--action",
@@ -136,15 +140,17 @@ def register(subparsers) -> None:
         "--limit",
         type=int,
         default=10,
-        help="How many items each action table shows in text form (default 10). "
-        "The full count is always shown beside a table.",
+        help="How many rows each console table shows (default 10): the action tables "
+        "of the view, or the steps of --plan. The JSON, Markdown and export "
+        "renderings are never cut, and the console says how many rows it left out.",
     )
     parser.add_argument(
         "--out",
         "-o",
         dest="out",
         default=None,
-        help="With --export, the file the export is written to instead of stdout.",
+        help="The file the output is written to instead of stdout: the export, the "
+        "plan (any of its formats), the view or the roll-up.",
     )
 
 
@@ -181,7 +187,9 @@ def _error(message: str, json_output: bool, code: int = EXIT_FAILURE) -> int:
     return code
 
 
-def _run_plan(document: dict, args: argparse.Namespace, json_output: bool) -> int:
+def _run_plan(
+    document: dict, args: argparse.Namespace, json_output: bool, scan_dir: Optional[str] = None
+) -> int:
     """Build the plan once from the view document and render it the way
     the command line asked: JSON against the published schema, Markdown
     for a ticket, or the console tables. ``--out`` names the file any of
@@ -191,6 +199,8 @@ def _run_plan(document: dict, args: argparse.Namespace, json_output: bool) -> in
     from depscan.lib import crypto_plan
 
     plan = crypto_plan.build_plan(document)
+    if scan_dir:
+        plan["scanDir"] = scan_dir
     try:
         schemas.validate("depscan-crypto-plan", plan)
     except ValueError as exc:
@@ -375,6 +385,13 @@ def run(args: argparse.Namespace) -> int:
             args.format == "json",
             EXIT_USAGE,
         )
+    if getattr(args, "plan", False) and getattr(args, "since", None):
+        return _error(
+            "--since compares two scans; the plan is built from one scan, so --plan and "
+            "--since cannot be combined (run `depscan crypto --since` for the comparison)",
+            args.format == "json",
+            EXIT_USAGE,
+        )
     if args.format == "markdown" and not getattr(args, "plan", False):
         return _error(
             "--format markdown renders the migration plan; pass --plan with it",
@@ -382,6 +399,14 @@ def run(args: argparse.Namespace) -> int:
             EXIT_USAGE,
         )
     dirs = _scan_dirs(args)
+    if len(dirs) > 1 and getattr(args, "plan", False):
+        return _error(
+            f"the plan is built from one scan and {len(dirs)} scan directories were given "
+            "(a workspace directory holds several); run `depscan crypto --plan` on each "
+            "scan directory",
+            args.format == "json",
+            EXIT_USAGE,
+        )
     if len(dirs) > 1 and (getattr(args, "since", None) or getattr(args, "export", None)):
         return _error(
             "the roll-up over several scan directories states the counts per project; "
@@ -411,7 +436,7 @@ def run(args: argparse.Namespace) -> int:
         message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
         return _error(message, json_output)
     if getattr(args, "plan", False):
-        return _run_plan(document, args, json_output)
+        return _run_plan(document, args, json_output, json_path(result.reports_dir))
     if args.action:
         document = _one_action(document, args.action)
     try:
