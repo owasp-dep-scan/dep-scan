@@ -25,6 +25,7 @@ console tables read) and rendered three ways: JSON against the published
 ticket.
 """
 
+import posixpath
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -80,6 +81,12 @@ _CONFIG_READERS = {
 _CODE_KEY_ORIGINS = ("generated", "literal")
 
 _KEY_KINDS = ("public-key", "private-key")
+_CNSA_KEM = "ML-KEM-1024"
+
+
+def _is_ml_kem(replacement: str) -> bool:
+    return bool(re.match(r"^ML-KEM-(512|768|1024)\b", replacement.strip(), re.IGNORECASE))
+
 
 #: Configuration sources that are code, where the setting is a line of a
 #: program and the file holds other uses of the same algorithms.
@@ -111,6 +118,7 @@ class _Collector:
     def __init__(self) -> None:
         self.groups: Dict[Tuple[str, str], _Group] = {}
         self.not_assessed: List[Dict[str, Any]] = []
+        self.stated_findings: set = set()
 
     def add(
         self,
@@ -132,6 +140,22 @@ class _Collector:
         return held
 
     def skip(self, row: Dict[str, Any], reason: str) -> None:
+        """State a use that takes no step. Its migration findings are named
+        in the reason, so the plan says once that they stay open."""
+        held = [
+            finding
+            for finding in row.get("findings") or []
+            if isinstance(finding, dict)
+            and finding.get("id")
+            and finding.get("kind") == "migration"
+        ]
+        for finding in held:
+            self.stated_findings.add(str(finding["id"]))
+        if held:
+            names = ", ".join(
+                f"{finding.get('rule') or 'finding'} {finding['id']}" for finding in held
+            )
+            reason += f"; no step closes {names}, so it stays open"
         self.not_assessed.append(_not_assessed_row(row, reason))
 
 
@@ -186,7 +210,7 @@ def build_plan(view_document: Dict[str, Any]) -> Dict[str, Any]:
             code_keys.append(row)
             continue
         place = _row_file(row) or str(row.get("name") or "")
-        key = f"reissue:{place}"
+        key = f"reissue:{_key_pair_place(place, row, assets)}"
         collector.add("re-issue", key, {}, row, _render_reissue, {"file": place})
         reissue_files[place] = ("re-issue", key)
     for row in assets:
@@ -217,7 +241,7 @@ def build_plan(view_document: Dict[str, Any]) -> Dict[str, Any]:
         for finding in view_document.get("findings") or []
         if isinstance(finding, dict) and finding.get("kind") == "migration" and finding.get("id")
     ]
-    unstepped = sorted(set(migration_ids) - set(resolved))
+    unstepped = sorted(set(migration_ids) - set(resolved) - collector.stated_findings)
     if unstepped:
         not_assessed.append(
             {
@@ -514,14 +538,37 @@ def _render_reissue(group: _Group) -> Dict[str, Any]:
             f" ({file})" if file and file != name else ""
         )
     else:
-        first = rows[0]
-        name = str(first.get("name") or file)
+        held = [row for row in _all_rows(group) if row.get("kind") in _KEY_KINDS]
+        first = held[0] if held else rows[0]
+        files = list(
+            dict.fromkeys(
+                _row_file(row)
+                for row in sorted(
+                    (row for row in _all_rows(group) if row.get("kind") in _KEY_KINDS),
+                    key=lambda row: row.get("kind") != "private-key",
+                )
+            )
+        ) or [file]
+        where = " and ".join(item for item in files if item) or str(first.get("name") or "")
+        algorithms = sorted(
+            {
+                str(row.get("name") or "")
+                for row in _all_rows(group)
+                if row.get("kind") == "algorithm" and row.get("name")
+            }
+        ) or [str(first.get("name") or "")]
         klass = classes[0] if classes else ""
-        detail = f"{name} in {file} carries {klass or 'a quantum-vulnerable algorithm'}"
+        pair = len(files) > 1 or {"private-key", "public-key"} <= {row.get("kind") for row in held}
+        noun = "key pair" if pair else "key"
+        detail = (
+            f"the {noun} in {where} ({', '.join(algorithms)}) carries "
+            f"{klass or 'a quantum-vulnerable algorithm'}"
+        )
         if deadline:
             detail += f"; it must be replaced by {deadline}"
         command = (
-            f"re-issue the key in {file or name} ({name}) under a post-quantum or composite signer"
+            f"generate a new {noun} in place of the one in {where} with a post-quantum or "
+            "composite algorithm, and re-issue every certificate that carries it"
         )
         if deadline:
             command += f" before {deadline}"
@@ -531,7 +578,7 @@ def _render_reissue(group: _Group) -> Dict[str, Any]:
             else f"cryptoProperties.assetType={first.get('kind') or 'related-crypto-material'}"
         )
         source = "cdxgen property cdx:crypto:pqc:class on the key's algorithm"
-        title = f"Re-issue {name} ({file})" if file else f"Re-issue {name}"
+        title = f"Replace the {noun} in {where}"
     return {
         "title": title,
         "detail": detail,
@@ -541,6 +588,22 @@ def _render_reissue(group: _Group) -> Dict[str, Any]:
     }
 
 
+def _key_pair_place(place: str, row: Dict[str, Any], assets: List[Dict[str, Any]]) -> str:
+    """The file a key step is keyed by: a public key file shares the step
+    of the private key file that has the same name without its extension
+    (``server.pub`` and ``server.key``), since the two are one key pair."""
+    if row.get("kind") != "public-key" or not place:
+        return place
+    stem = posixpath.splitext(place)[0]
+    for other in assets:
+        if other.get("kind") != "private-key":
+            continue
+        held = _row_file(other)
+        if held and held != place and posixpath.splitext(held)[0] == stem:
+            return held
+    return place
+
+
 def _all_rows(group: _Group) -> List[Dict[str, Any]]:
     return group.rows + list(group.meta.get("joined") or [])
 
@@ -548,6 +611,26 @@ def _all_rows(group: _Group) -> List[Dict[str, Any]]:
 def _join(collector: _Collector, key: Tuple[str, str], row: Dict[str, Any]) -> None:
     group = collector.groups[key]
     group.meta.setdefault("joined", []).append(row)
+
+
+#: The cryptographic functions a TLS or SSH group setting can move.
+_KEY_ESTABLISHMENT_FUNCTIONS = (
+    "key-agree",
+    "key-establishment",
+    "key-exchange",
+    "kem",
+    "encapsulate",
+)
+
+
+def _is_key_establishment(row: Dict[str, Any]) -> bool:
+    """Whether a use is a key establishment, the only kind of use a hybrid
+    group setting replaces: a signature on a configuration line is not
+    moved by the groups it names."""
+    function = str(row.get("function") or "").lower()
+    if function:
+        return function in _KEY_ESTABLISHMENT_FUNCTIONS
+    return "ML-KEM" in str(row.get("replacement") or "").upper()
 
 
 def _asset_steps(
@@ -582,12 +665,13 @@ def _asset_steps(
         target = reissue_files[sorted(files)[0]]
         _join(collector, target, row)
         return
-    if files <= set(setting_files):
+    key_establishment = _is_key_establishment(row)
+    if files <= set(setting_files) and key_establishment:
         _join(collector, setting_files[sorted(files)[0]], row)
         return
     if files <= set(config_files):
         held = sorted(files)[0]
-        if config_files[held]:
+        if config_files[held] and key_establishment:
             reason = (
                 f"the use sits in {held}, whose setting already offers a hybrid group; the "
                 "classical group stays as a fallback and no further step is composed (the "
@@ -607,20 +691,36 @@ def _asset_steps(
     file = _row_file(row)
     key = f"code:{name}:{replacement}:{api}:{min_runtime}:{file}"
 
+    # Under CNSA 2.0 an ML-KEM replacement is the 1024 parameter set, as in the TLS
+    # setting step; cdxgen's replacement fact names the NIST one.
+    cnsa_kem = policy == "cnsa-2.0" and _is_ml_kem(replacement) and replacement != _CNSA_KEM
+    target = _CNSA_KEM if cnsa_kem else replacement
+
     def render(group: _Group) -> Dict[str, Any]:
-        command = f"replace {name} with {replacement}"
+        command = f"replace {name} with {target}"
         if api:
             command += f" using {api}"
         if min_runtime:
             command += f" (from {min_runtime})"
+        if cnsa_kem:
+            command += (
+                f"; the CNSA 2.0 profile asks for {_CNSA_KEM}, so use the 1024 parameter set "
+                f"of that API (cdxgen's replacement fact names {replacement})"
+            )
         places = _places(group.rows)
         if places:
             command += f"; uses at {places}"
         return {
-            "title": f"Replace {name} with {replacement}" + (f" via {api}" if api else ""),
-            "detail": f"the call sites of {name} move to {replacement}"
+            "title": f"Replace {name} with {target}" + (f" via {api}" if api else ""),
+            "detail": f"the call sites of {name} move to {target}"
             + (f" through {api}" if api else "")
-            + (f", first offered by {min_runtime}" if min_runtime else ""),
+            + (f", first offered by {min_runtime}" if min_runtime else "")
+            + (
+                f"; the CNSA 2.0 profile asks for {_CNSA_KEM} alone, and cdxgen's own "
+                f"replacement fact ({replacement}) is the NIST IR 8547 one"
+                if cnsa_kem
+                else ""
+            ),
             "fact": f"cdx:crypto:pqc:replacement={replacement}",
             "source": (
                 f"cdxgen property cdx:crypto:pqc:replacement (cdxgen#4958) on {name}"
@@ -1115,6 +1215,15 @@ def _finish(
             if marker in seen_assets:
                 continue
             seen_assets.add(marker)
+            if row.get("kind") == "algorithm" and any(
+                held is not row
+                and held.get("kind") in _KEY_KINDS
+                and held.get("name") == row.get("name")
+                for held in rows
+            ):
+                # The algorithm of a key in the same step carries the key's name; the
+                # key row stands for both, and the algorithm's findings stay resolved.
+                continue
             assets.append(
                 {
                     "identity": _identity(row),

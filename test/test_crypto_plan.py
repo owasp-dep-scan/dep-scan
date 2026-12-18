@@ -357,8 +357,10 @@ def test_a_hybrid_setting_with_a_classical_fallback_gets_no_code_step():
     assert not _by_kind(plan, "change-setting")
     subjects = {entry["subject"]: entry["reason"] for entry in plan["notAssessed"]}
     assert "already offers a hybrid group" in subjects["ECDH"]
-    # The finding on that use is counted, never dropped.
-    assert "1 migration finding(s)" in subjects["migration findings"]
+    # The finding on that use is named once, in the row of the use, and no second
+    # row counts it again.
+    assert re.search(r"no step closes PQC-001 dsf1:\S+, so it stays open", subjects["ECDH"])
+    assert "migration findings" not in subjects
 
 
 def test_an_ssh_setting_is_a_kex_list_edit_not_an_algorithm_replacement():
@@ -464,11 +466,20 @@ def test_key_files_are_re_issued_one_step_per_file_and_never_replaced_as_code():
     plan = _plan("keys-files")
     assert not _by_kind(plan, "change-code")
     files = sorted(step["title"] for step in _by_kind(plan, "re-issue"))
+    # server.key and server.pub are one key pair, so one step; ec.key is its own.
     assert files == [
-        "Re-issue RSA-2048 (server.pub)",
-        "Re-issue ec.key (ec.key)",
-        "Re-issue server.key (server.key)",
+        "Replace the key in ec.key",
+        "Replace the key pair in server.key and server.pub",
     ]
+    pair = next(step for step in _by_kind(plan, "re-issue") if "server.pub" in step["title"])
+    # A key has no signer: it is generated again and its certificates are re-issued.
+    assert "signer" not in pair["command"]
+    assert "re-issue every certificate that carries it" in pair["command"]
+    assert pair["command"].startswith("generate a new key pair in place of the one in")
+    # The public key and the algorithm share a name, and the step lists it once per row kind.
+    listed = [(asset["name"], asset["kind"]) for asset in pair["assets"]]
+    assert len(listed) == len(set(listed))
+    assert sorted(name for name, _kind in listed) == ["RSA-2048", "server.key"]
 
 
 def test_a_key_a_program_generates_follows_the_code_step_of_its_line():
@@ -882,3 +893,51 @@ def test_the_api_builds_the_plan_of_a_saved_scan():
     assert plan["scanDir"].replace("\\", "/").endswith("crypto-progress/tls-baseline")
     assert plan["steps"] and plan["policy"] == "nist-ir-8547"
     assert api.crypto_plan(result, policy="cnsa-2.0")["policy"] == "cnsa-2.0"
+
+
+def test_a_signature_on_a_configuration_line_is_not_absorbed_into_the_key_exchange_setting():
+    # The signature use is the real ECDH row of tls-baseline relabelled: no
+    # recorded scan has a signature on a configuration line.
+    view = _progress_view("tls-baseline")
+    ecdh = next(row for row in view["assets"] if row["name"] == "ECDH")
+    signature = copy.deepcopy(ecdh)
+    signature.update(
+        name="RSA-PSS",
+        identity="oid=1.2.840.113549.1.1.10",
+        function="signature",
+        pqcClass="quantum-vulnerable-signature",
+        replacement="ML-DSA-65",
+        findings=[],
+        actions=["inventory", "resign"],
+    )
+    view["assets"].append(signature)
+    plan = crypto_plan.build_plan(view)
+    setting = next(step for step in plan["steps"] if step["kind"] == "change-setting")
+    assert "RSA-PSS" not in {asset["name"] for asset in setting["assets"]}
+    assert any(
+        entry["subject"] == "RSA-PSS" and "not in code" in entry["reason"]
+        for entry in plan["notAssessed"]
+    )
+    # The key exchange on the same line is still covered by the setting.
+    assert "ECDH" in {asset["name"] for asset in setting["assets"]}
+
+
+def test_cnsa_2_0_names_one_ml_kem_parameter_set_in_code_and_setting_steps():
+    view = _progress_view("ecdh-added", policy="cnsa-2.0")
+    plan = crypto_plan.build_plan(view)
+    code = next(step for step in plan["steps"] if step["kind"] == "change-code")
+    assert code["title"].startswith("Replace x25519 with ML-KEM-1024")
+    assert (
+        "ML-KEM-768" in code["command"]
+        and "cdxgen's replacement fact names ML-KEM-768" in (code["command"])
+    )
+    assert "NIST IR 8547" in code["detail"]
+    nist = crypto_plan.build_plan(_progress_view("ecdh-added"))
+    nist_code = next(step for step in nist["steps"] if step["kind"] == "change-code")
+    assert nist_code["title"].startswith("Replace x25519 with ML-KEM-768")
+    assert "1024" not in nist_code["command"]
+    schemas.validate("depscan-crypto-plan", plan)
+    # The TLS setting of the same profile asks for the same parameter set.
+    tls = crypto_plan.build_plan(_progress_view("tls-baseline", policy="cnsa-2.0"))
+    setting = next(step for step in tls["steps"] if step["kind"] == "change-setting")
+    assert "MLKEM1024" in setting["title"]
