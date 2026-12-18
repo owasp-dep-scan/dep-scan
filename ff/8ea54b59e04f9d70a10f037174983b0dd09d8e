@@ -1,0 +1,25 @@
+depscan/lib/compliance.py
+  s_7318da1b9edd46::t_29a9cc52f944cf 1-16,19-34,39-41,43,50-58,67-80,82
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_2980ce9f8c478f 2548
+documentation/docs/targets/crypto.mdx
+  s_7318da1b9edd46::t_81611af1affcef 182,207,209
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto.schema.json
+  s_7318da1b9edd46::t_f431d337214909 8,12,25,30,35,40,45,50,60,62-63,69-70,74-75,90,92-94,96,102,104-109,115,136,147,151,153-154,157,170,172-177,188,190-195,202,204-240,247,249-270,277,279-290,297,299-302,310-314,321,323-327,334,336-337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ff8ea54b59e04f9d70a10f037174983b0dd09d8e",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
