@@ -88,3 +88,29 @@ recorded (`oci:image:RepoTag`) names the base image in both views.
   observed values here come from cdxgen's resolver over stated inputs, not
   from a captured connection. Rebuilt with `node record.mjs <cdxgen checkout>
   ../go-1.22/go-1.22.cbom.json go-observed.cbom.json` from the same commit.
+- `go-work/`: a `go 1.22` module under a `go.work` whose own `go` line is
+  1.22. cdxgen writes `cdx:crypto:tls:defaultOverride`
+  `go-work-directive:go1.22` and decides the standard library's readiness on
+  the go.work line (`cdx:go:workGoDirective`). Recorded with
+  `cdxgen -t go --include-crypto --offline`.
+- `go-godebug/`: a `go 1.24` module with a `godebug tlsmlkem=0` line. The
+  standard library is ready, and the TLS default is classical because the
+  setting holds it back (`defaultOverride` `godebug:tlsmlkem=0`, with
+  `cdx:go:godebug:tlsmlkem:sources` `go.mod:5`). Recorded with
+  `cdxgen -t go --include-crypto --offline`.
+- `pq-certificate/`: a self-signed ML-DSA-65 certificate
+  (`openssl req -x509 -newkey ml-dsa-65`, subject `pq-fixture.invalid`).
+  cdxgen writes the certificate, its public key and the algorithm, none of
+  them with a quantum-vulnerable class. Recorded with
+  `cdxgen -t universal --include-crypto --offline`.
+- `openssl-rootfs/`: the `rootfs/` tree of `openssl-image/` scanned as a
+  directory (`cdxgen -t rootfs --include-crypto --offline rootfs`, run in
+  `openssl-image/`). The scan records no image reference
+  (`oci:image:config:present` false), so a plan cannot name a base image.
+- `tls-config-image/`: the `openssl-image/` layer with an `openssl.cnf`
+  (`Groups = x25519:secp256r1`) and an `nginx.conf` (`ssl_ecdh_curve
+  x25519:secp256r1`), packed by `build-image.py` and read with
+  `cdxgen -t oci --include-crypto --offline -o out.json tls-config.tar`
+  in a directory named `tls-config-image`. The two protocol assets carry
+  `configSource` `openssl-cnf` and `nginx`, and the OS packages carry the
+  classical default with `hybridPqFrom` 3.5.0.

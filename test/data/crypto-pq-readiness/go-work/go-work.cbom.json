@@ -1,0 +1,200 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:golang/stdlib@v1.22.0",
+      "cpe": "cpe:2.3:a:golang:go:1.22.0:*:*:*:*:*:*:*",
+      "group": "",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ],
+            "url": "https://opensource.org/licenses/BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "stdlib",
+      "properties": [
+        {
+          "name": "cdx:crypto:pqc:libraryHasPqApi",
+          "value": "false"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryReadyFrom",
+          "value": "1.24"
+        },
+        {
+          "name": "cdx:crypto:pqc:librarySource",
+          "value": "go@1.24"
+        },
+        {
+          "name": "cdx:crypto:pqc:libraryVersionSource",
+          "value": "go-directive"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        }
+      ],
+      "type": "library",
+      "version": "v1.22.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [],
+      "ref": "pkg:golang/stdlib@v1.22.0"
+    },
+    {
+      "dependsOn": [
+        "pkg:golang/stdlib@v1.22.0"
+      ],
+      "ref": "pkg:golang/example.com/work"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:golang/example.com/work",
+      "group": "",
+      "name": "example.com/work",
+      "properties": [
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "x25519,secp256r1,secp384r1,secp521r1"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultOverride",
+          "value": "go-work-directive:go1.22"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "go@tlsmlkem-off"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "1.24.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "go@>=1.24.0,<1.26.0"
+        },
+        {
+          "name": "cdx:go:goDirective",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:indirect",
+          "value": "false"
+        },
+        {
+          "name": "cdx:go:moduleGoVersion",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:go:resolvedToolchain",
+          "value": "1.27.5"
+        },
+        {
+          "name": "cdx:go:stdlibVersionSource",
+          "value": "go-directive"
+        },
+        {
+          "name": "cdx:go:workGoDirective",
+          "value": "1.22"
+        },
+        {
+          "name": "cdx:golem:callGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:callGraphNodeCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:cgoMode",
+          "value": "disabled"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainPatched",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:cgoToolchainVersion",
+          "value": "go1.27.5"
+        },
+        {
+          "name": "cdx:golem:dataFlowCallGraphMode",
+          "value": "static"
+        },
+        {
+          "name": "cdx:golem:dataFlowMode",
+          "value": "none"
+        },
+        {
+          "name": "cdx:golem:dataFlowPacks",
+          "value": "all"
+        },
+        {
+          "name": "cdx:golem:diagnosticCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:goWorkPresent",
+          "value": "true"
+        },
+        {
+          "name": "cdx:golem:includeAllFlows",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:noRecurse",
+          "value": "false"
+        },
+        {
+          "name": "cdx:golem:packageCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:golem:toolVersion",
+          "value": "4.6.0"
+        },
+        {
+          "name": "cdx:golem:workspaceModuleCount",
+          "value": "1"
+        }
+      ],
+      "purl": "pkg:golang/example.com/work",
+      "scope": "required",
+      "type": "application",
+      "version": ""
+    }
+  },
+  "specVersion": "1.7",
+  "version": 2
+}

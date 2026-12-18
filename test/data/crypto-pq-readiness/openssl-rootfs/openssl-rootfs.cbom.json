@@ -1,0 +1,282 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "group": "ubuntu",
+      "name": "libssl3",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:PkgID",
+          "value": "libssl3@3.0.2-0ubuntu1.18"
+        },
+        {
+          "name": "aquasecurity:trivy:PkgType",
+          "value": "ubuntu"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "x25519,secp256r1,x448,secp521r1,secp384r1,ffdhe2048,ffdhe3072,ffdhe4096,ffdhe6144,ffdhe8192"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "openssl@>=3.0.0,<3.5.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "3.5.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "openssl@>=3.5.0,<4.0.0"
+        }
+      ],
+      "purl": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "supplier": {
+        "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
+      },
+      "tags": [
+        "security"
+      ],
+      "type": "library",
+      "version": "3.0.2-0ubuntu1.18"
+    },
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "group": "ubuntu",
+      "name": "nginx",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:PkgID",
+          "value": "nginx@1.18.0-6ubuntu14.6"
+        },
+        {
+          "name": "aquasecurity:trivy:PkgType",
+          "value": "ubuntu"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "x25519,secp256r1,x448,secp521r1,secp384r1,ffdhe2048,ffdhe3072,ffdhe4096,ffdhe6144,ffdhe8192"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultInherited",
+          "value": "openssl"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "3.5.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "openssl@>=3.5.0,<4.0.0"
+        }
+      ],
+      "purl": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "supplier": {
+        "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
+      },
+      "type": "library",
+      "version": "1.18.0-6ubuntu14.6"
+    },
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "group": "ubuntu",
+      "name": "openssl",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:PkgID",
+          "value": "openssl@3.0.2-0ubuntu1.18"
+        },
+        {
+          "name": "aquasecurity:trivy:PkgType",
+          "value": "ubuntu"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "x25519,secp256r1,x448,secp521r1,secp384r1,ffdhe2048,ffdhe3072,ffdhe4096,ffdhe6144,ffdhe8192"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "openssl@>=3.0.0,<3.5.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "3.5.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "openssl@>=3.5.0,<4.0.0"
+        }
+      ],
+      "purl": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "supplier": {
+        "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
+      },
+      "tags": [
+        "crypto",
+        "security"
+      ],
+      "type": "library",
+      "version": "3.0.2-0ubuntu1.18"
+    },
+    {
+      "authors": [
+        {
+          "email": "ubuntu-devel-discuss@lists.ubuntu.com",
+          "name": "Ubuntu Developers"
+        }
+      ],
+      "bom-ref": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "group": "ubuntu",
+      "name": "python3.10",
+      "properties": [
+        {
+          "name": "aquasecurity:trivy:PkgID",
+          "value": "python3.10@3.10.12-1~22.04.9"
+        },
+        {
+          "name": "aquasecurity:trivy:PkgType",
+          "value": "ubuntu"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultGroups",
+          "value": "x25519,secp256r1,x448,secp521r1,secp384r1,ffdhe2048,ffdhe3072,ffdhe4096,ffdhe6144,ffdhe8192"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultInherited",
+          "value": "openssl"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultKeyExchange",
+          "value": "classical"
+        },
+        {
+          "name": "cdx:crypto:tls:defaultSource",
+          "value": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqFrom",
+          "value": "3.5.0"
+        },
+        {
+          "name": "cdx:crypto:tls:hybridPqSource",
+          "value": "openssl@>=3.5.0,<4.0.0"
+        }
+      ],
+      "purl": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+      "supplier": {
+        "name": "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
+      },
+      "tags": [
+        "runtime"
+      ],
+      "type": "library",
+      "version": "3.10.12-1~22.04.9"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [
+        "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+        "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+        "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy",
+        "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+      ],
+      "ref": "pkg:container/rootfs@latest"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+    },
+    {
+      "dependsOn": [
+        "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+      ],
+      "ref": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.6?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+    },
+    {
+      "dependsOn": [
+        "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+      ],
+      "ref": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+    },
+    {
+      "dependsOn": [
+        "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+      ],
+      "ref": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.9?arch=amd64&distro=ubuntu-22.04&distro_name=jammy"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:container/rootfs@latest",
+      "group": "",
+      "name": "rootfs",
+      "purl": "pkg:container/rootfs@latest",
+      "type": "container",
+      "version": "latest"
+    },
+    "properties": [
+      {
+        "name": "cdx:bom:componentNamespaces",
+        "value": "ubuntu"
+      },
+      {
+        "name": "cdx:bom:componentTypes",
+        "value": "deb"
+      },
+      {
+        "name": "cdx:container:unpackagedExecutableCount",
+        "value": "0"
+      },
+      {
+        "name": "cdx:container:unpackagedSharedLibraryCount",
+        "value": "0"
+      },
+      {
+        "name": "oci:image:componentTypes",
+        "value": "deb\\njammy\\nubuntu\\nubuntu-22.04"
+      },
+      {
+        "name": "oci:image:config:present",
+        "value": "false"
+      }
+    ]
+  },
+  "specVersion": "1.7",
+  "version": 1
+}
