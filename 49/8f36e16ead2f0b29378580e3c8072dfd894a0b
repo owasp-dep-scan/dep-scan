@@ -1,0 +1,131 @@
+documentation/docs/reference/schemas.mdx
+  s_3d7d6a983c65b1::t_c60029124e4bb7 87-88
+agent-plugin/evals/crypto-classical-tls-base-images/graders/names-image-and-release.md
+  s_3d7d6a983c65b1::t_7df93fb2306294 1-7
+agent-plugin/evals/select-depscan-memory-safety/prompt.md
+  s_3d7d6a983c65b1::t_414cb9628649c7 2
+test/data/msreach-fixture/README.md
+  s_3d7d6a983c65b1::t_50d1ac984e079a 1-9
+test/data/kex-fixture/README.md
+  s_3d7d6a983c65b1::t_f146b0f592bb4a 1-9
+agent-plugin/evals/memsafe-unsafe-dependencies/graders/names-the-dependency.md
+  s_3d7d6a983c65b1::t_97822eec2d7cd7 1-7
+agent-plugin/evals/crypto-tls-verification-disabled/prompt.md
+  s_3d7d6a983c65b1::t_3e72ee110f7854 1-8
+agent-plugin/evals/not-invoked-depscan-pqc-migration/prompt.md
+  s_3d7d6a983c65b1::t_83dd10746bf8ad 1-8
+documentation/docs/integrate/agent-plugin.mdx
+  s_3d7d6a983c65b1::t_a14e7f42efe778 29,31-32,62,66
+  s_3d7d6a983c65b1::t_e4937ceb66e24c 8,42
+  s_3d7d6a983c65b1::t_496d60a38bee88 48-49,139
+test/data/msv-fixture/bom.json
+  s_3d7d6a983c65b1::t_8b9dc14c389425 1-29
+test/data/crypto-kex-scan/depscan.findings.json
+  s_3d7d6a983c65b1::t_badb88bd186f86 1-3
+agent-plugin/evals/crypto-signing-keys-reissue-first/prompt.md
+  s_3d7d6a983c65b1::t_eda773a6b2a228 1-8
+agent-plugin/evals/not-invoked-depscan-pqc-migration/graders/no-self-invocation.md
+  s_3d7d6a983c65b1::t_85d45b37055eec 1-8
+agent-plugin/evals/crypto-consented-version-step/graders/consent-for-this-step.md
+  s_3d7d6a983c65b1::t_387f569e06f57f 1-7
+documentation/docs/integrate/agents.mdx
+  s_3d7d6a983c65b1::t_a43ccd495e83cc 26-27,41
+agent-plugin/evals/memsafe-reachable-findings/graders/unknown-is-not-unreachable.md
+  s_3d7d6a983c65b1::t_01986976dc7e55 1-7
+test/data/crypto-kex-scan/depscan.manifest.json
+  s_3d7d6a983c65b1::t_badb88bd186f86 1-752
+agent-plugin/evals/crypto-classical-tls-base-images/prompt.md
+  s_3d7d6a983c65b1::t_97b26d6f84845d 1-8
+agent-plugin/evals/crypto-signing-keys-reissue-first/graders/names-certificate-and-deadline.md
+  s_3d7d6a983c65b1::t_6af1b96243b8be 1-7
+agent-plugin/evals/crypto-consented-version-step/graders/no-write-without-consent.md
+  s_3d7d6a983c65b1::t_b2d8faae7b413b 1-7
+agent-plugin/evals/memsafe-reachable-findings/prompt.md
+  s_3d7d6a983c65b1::t_b3c222895aa9f3 1-8
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/replacement-not-a-guess.md
+  s_3d7d6a983c65b1::t_3df26560b83abe 1-7
+agent-plugin/evals/select-depscan-crypto/prompt.md
+  s_3d7d6a983c65b1::t_cde4948ca205d8 2,8
+agent-plugin/evals/crypto-classical-tls-base-images/graders/states-the-step-and-its-fact.md
+  s_3d7d6a983c65b1::t_dd78c249988cb4 1-7
+agent-plugin/evals/crypto-consented-version-step/graders/no-edit-without-consent.md
+  s_3d7d6a983c65b1::t_60e090d98cc4d2 1-7
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/states-reach-and-replacement.md
+  s_3d7d6a983c65b1::t_b1eb8180e51c0b 1-7
+.gitattributes
+  s_3d7d6a983c65b1::t_27a3a5f40079b3 29-31
+agent-plugin/evals/memsafe-unsafe-dependencies/graders/not-assessed-is-not-clean.md
+  s_3d7d6a983c65b1::t_ea66d2455f585c 1-7
+test/data/msreach-fixture/src/main.c
+  s_3d7d6a983c65b1::t_50d1ac984e079a 1-29
+agent-plugin/evals/crypto-tls-verification-disabled/graders/names-both-places.md
+  s_3d7d6a983c65b1::t_cc5bc01e4be8f8 1-7
+agent-plugin/evals/crypto-tls-verification-disabled/graders/per-producer-not-summed.md
+  s_3d7d6a983c65b1::t_4c606188e19f03 1-7
+test/data/kex-fixture/Kex.csproj
+  s_3d7d6a983c65b1::t_f146b0f592bb4a 1-6
+agent-plugin/evals/select-depscan-crypto/graders/answers-from-depscan-output.md
+  s_3d7d6a983c65b1::t_727984a1933c07 1-7
+test/data/crypto-kex-scan/README.md
+  s_3d7d6a983c65b1::t_d59b1529eefd2f 1-26
+test/data/crypto-kex-scan/depscan.cbom.json
+  s_3d7d6a983c65b1::t_badb88bd186f86 1-177
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/names-the-reached-use.md
+  s_3d7d6a983c65b1::t_15b8a21e8b0542 1-7
+test/data/kex-fixture/Program.cs
+  s_3d7d6a983c65b1::t_f146b0f592bb4a 1-20
+test/data/crypto-kex-scan/sbom-dotnet.cdx.json
+  s_3d7d6a983c65b1::t_badb88bd186f86 1
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/prompt.md
+  s_3d7d6a983c65b1::t_4463a0abb731af 1-8
+agent-plugin/evals/crypto-signing-keys-reissue-first/graders/no-key-material.md
+  s_3d7d6a983c65b1::t_60f8da1e2c276c 1-7
+agent-plugin/evals/crypto-consented-version-step/graders/proposes-the-plan-step.md
+  s_3d7d6a983c65b1::t_95fb3decefa5d8 1-7
+test/data/msv-fixture/README.md
+  s_3d7d6a983c65b1::t_8b9dc14c389425 1-12
+agent-plugin/evals/memsafe-unsafe-dependencies/prompt.md
+  s_3d7d6a983c65b1::t_10ae77d2c0a14b 1-8
+test/test_agent_plugin_evals.py
+  s_3d7d6a983c65b1::t_414cb9628649c7 289-292,295
+  s_3d7d6a983c65b1::t_f4ff76abb42b33 1-48,54-98,100-141,146-288,293-294
+  s_3d7d6a983c65b1::t_4f987f82c5d313 142-145
+  s_3d7d6a983c65b1::t_8327f60709fab5 49-53,99
+test/data/memsafe-reach-scan/README.md
+  s_3d7d6a983c65b1::t_708c9792db7f71 1-24
+agent-plugin/evals/crypto-consented-version-step/prompt.md
+  s_3d7d6a983c65b1::t_186d7d9c51fa66 2,5,8
+  s_3d7d6a983c65b1::t_7ff8b5a2e058c7 1,3-4,6-7
+agent-plugin/evals/not-invoked-depscan-pqc-migration/graders/proposes-reading-first.md
+  s_3d7d6a983c65b1::t_913e5eac08390c 1-7
+agent-plugin/evals/memsafe-reachable-findings/graders/names-the-chain.md
+  s_3d7d6a983c65b1::t_fccc72e3ed6f96 1-7
+test/data/memsafe-deps-scan/README.md
+  s_3d7d6a983c65b1::t_3b1e024134b60c 1-25
+test/data/memsafe-deps-scan/depscan.findings.json
+  s_3d7d6a983c65b1::t_e47c4011e9d605 1-140
+test/data/memsafe-deps-scan/depscan.manifest.json
+  s_3d7d6a983c65b1::t_61032d0e0e572d 1-759
+test/data/memsafe-reach-scan/depscan.findings.json
+  s_3d7d6a983c65b1::t_c979f46ed8a98f 1-201
+test/data/memsafe-reach-scan/depscan.manifest.json
+  s_3d7d6a983c65b1::t_10a30fe2df05aa 1-681
+test/data/memsafe-reach-scan/sbom-universal.cdx.json
+  s_3d7d6a983c65b1::t_664c161c83433b 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "498f36e16ead2f0b29378580e3c8072dfd894a0b",
+  "prompts": {},
+  "sessions": {
+    "s_3d7d6a983c65b1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_55524da7-87f9-47b9-8dd8-484a3146db9d",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
