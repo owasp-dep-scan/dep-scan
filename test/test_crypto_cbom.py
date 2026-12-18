@@ -422,6 +422,8 @@ def test_the_benchmark_listing_needs_crypto_components_for_a_cbom(vdr_scan):
     held = {row["id"]: row for row in compliance.cbom_benchmarks(True)}
     assert set(held) == {"cbom-minimum-elements", "cbom-completeness"}
     assert "--benchmark cbom-completeness" in held["cbom-completeness"]["reason"]
+    # The command names the CBOM by its file name, so it is run inside the scan directory.
+    assert "from the scan directory" in held["cbom-completeness"]["reason"]
     assert all(row["status"] == "not-assessed" for row in held.values())
     from analysis_lib.findings import schemas
 

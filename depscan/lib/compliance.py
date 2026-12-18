@@ -76,8 +76,8 @@ def cbom_benchmarks(cbom_present: bool) -> List[Dict[str, Any]]:
             "status": "not-assessed",
             "reason": (
                 "not assessed by dep-scan, which does not run cdx-validate: cdxgen's "
-                "interim benchmark scores the CBOM and runs with "
-                f"`{CBOM_COMPLETENESS_COMMAND}`"
+                "interim benchmark scores the CBOM and runs, from the scan directory that "
+                f"holds depscan.cbom.json, with `{CBOM_COMPLETENESS_COMMAND}`"
             ),
         },
     ]

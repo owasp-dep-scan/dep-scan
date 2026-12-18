@@ -1413,3 +1413,35 @@ def test_every_recorded_progress_manifest_names_the_files_as_kept():
                 data = handle.read()
             assert hashlib.sha256(data).hexdigest() == entry["sha256"], (name, entry["path"])
             assert len(data) == entry["size"], (name, entry["path"])
+
+
+def _dependency(component, **facts):
+    row = {"component": component, "name": component, "project": "p", "actions": ["update"]}
+    row.update(facts)
+    return row
+
+
+def test_two_versions_of_one_library_in_a_project_are_two_readiness_rows():
+    # Hand-built: a scan that holds one library at two versions in one
+    # project needs two lockfile entries the recorded scans do not have.
+    old = _synthetic(
+        deps=[
+            _dependency("pkg:maven/org/lib@1.0", libraryHasPqApi="false"),
+            _dependency("pkg:maven/org/lib@2.0", libraryHasPqApi="false"),
+        ]
+    )
+    new = _synthetic(
+        deps=[
+            _dependency("pkg:maven/org/lib@1.0", libraryHasPqApi="false"),
+            _dependency("pkg:maven/org/lib@2.0", libraryHasPqApi="true"),
+        ]
+    )
+    section = crypto_diff.compare_views(old, new)
+    assert section["movements"].get("library-ready") == 1
+    assert section["added"]["count"] == section["removed"]["count"] == 0
+    # One of them is dropped: a removed row, not a silently overwritten one.
+    shrunk = crypto_diff.compare_views(old, _synthetic(deps=[old["dependencies"][0]]))
+    assert shrunk["removed"]["count"] == 1
+    # And a second version appearing is an added row.
+    grown = crypto_diff.compare_views(_synthetic(deps=[old["dependencies"][0]]), old)
+    assert grown["added"]["count"] == 1
