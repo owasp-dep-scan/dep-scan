@@ -1,0 +1,24 @@
+test/data/crypto-vdr-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_1c0648169f810b 60,137,279,287
+test/data/crypto-vdr-scan/README.md
+  s_7318da1b9edd46::t_bdcc78fb5d58be 18-19
+  s_7318da1b9edd46::t_1c0648169f810b 16-17,20-23
+test/test_crypto_diff.py
+  s_7318da1b9edd46::t_bdcc78fb5d58be 1402-1405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "844a6c88ec6ec61772fa41210bd22dbf53e70060",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
