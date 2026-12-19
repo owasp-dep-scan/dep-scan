@@ -1,0 +1,9 @@
+[package]
+name = "whyfixture"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+md-5 = "0.10"
+sha1 = "0.10"

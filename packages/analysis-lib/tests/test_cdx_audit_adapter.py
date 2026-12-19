@@ -579,3 +579,68 @@ def test_two_findings_differing_only_by_message_stay_two_records():
     ]
     assert len(same_place) == 2
     assert len({record.id for record in same_place}) == 2
+
+
+# ---------------------------------------------------------------------------
+# the rule's own explanation: description, mitigation and citations
+
+
+def _crypto_report():
+    return json.loads(
+        (Path(__file__).parent / "data" / "crypto" / "cdx-audit-crypto-polyglot.json").read_text()
+    )
+
+
+def _crypto_rule(report, rule):
+    for result in report["results"]:
+        for finding in result["findings"]:
+            if finding["ruleId"] == rule:
+                return finding
+    raise AssertionError(rule)
+
+
+def test_the_rule_explanation_reaches_the_record_as_the_producer_wrote_it():
+    """The recorded cbom-security CBS-001 finding names a description, a
+    mitigation and a map of cited standards; the record keeps all three
+    unchanged, so that ``depscan why`` can explain the finding from them."""
+    report = _crypto_report()
+    finding = _crypto_rule(report, "CBS-001")
+    result = adapter.extract(report, source="cdx-audit.json", producer_version="13.10.0")
+    records = [r for r in result.records if r.attributes.get("id") == "CBS-001"]
+    assert records
+    for record in records:
+        assert record.attributes["description"] == finding["description"]
+        assert record.attributes["mitigation"] == finding["mitigation"]
+        assert record.attributes["message"].startswith("Weak/Deprecated")
+        assert record.attributes["standards"] == {
+            "nist-800-53": ["SC-13 Cryptographic Protection"],
+            "iso-27001": ["A.8.24 Use of cryptography"],
+        }
+
+
+def test_a_rule_that_cites_nothing_carries_no_standards_key():
+    """CBC-005 has a description that names its document in prose and no
+    ``standards`` map: the record has no ``standards`` attribute, and keeps
+    the description."""
+    report = _crypto_report()
+    assert "standards" not in _crypto_rule(report, "CBC-005")
+    result = adapter.extract(report, source="cdx-audit.json", producer_version="13.10.0")
+    records = [r for r in result.records if r.attributes.get("id") == "CBC-005"]
+    assert records
+    for record in records:
+        assert "standards" not in record.attributes
+        assert "NIST IR 8547" in record.attributes["description"]
+
+
+@pytest.mark.parametrize("standards", ["nist-800-53", ["SC-13"], {}, None, 7])
+def test_standards_of_a_wrong_shape_are_not_kept(standards):
+    report = _crypto_report()
+    for result in report["results"]:
+        for finding in result["findings"]:
+            if finding["ruleId"] == "CBS-001":
+                finding["standards"] = standards
+    result = adapter.extract(report, source="cdx-audit.json", producer_version="13.10.0")
+    records = [r for r in result.records if r.attributes.get("id") == "CBS-001"]
+    assert records
+    for record in records:
+        assert "standards" not in record.attributes

@@ -7,6 +7,7 @@ two renderers differ only in how they print a section, so the text and the
 Markdown always say the same.
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Union
 
@@ -28,6 +29,30 @@ class Section:
     title: str
     lines: List[Any] = field(default_factory=list)
     prose: bool = False
+    #: The lines carry text a producer wrote, which Markdown prints escaped
+    #: so that it cannot add a heading, a link or an image of its own.
+    untrusted: bool = False
+
+
+#: Whitespace, control characters (escape sequences start with one), the
+#: Unicode line and paragraph separators and the bidirectional controls:
+#: none belongs in a line of console output.
+_UNSAFE = re.compile(
+    "[\\s\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069]+"
+)
+
+#: The characters that give Markdown meaning inside a line.
+_MD_SPECIAL = re.compile(r"([\\`*_\[\]<>&|~])")
+
+
+def _plain(value: Any) -> str:
+    """A producer's text as one printable line: every run of whitespace and
+    control characters (escape sequences included) becomes one space."""
+    return _UNSAFE.sub(" ", str(value)).strip()
+
+
+def _md_escape(text: str) -> str:
+    return _MD_SPECIAL.sub(r"\\\1", text)
 
 
 def _cell(value: Any) -> str:
@@ -59,43 +84,45 @@ def _gate_line(entry: Dict[str, Any]) -> str:
 
 def _crypto_lines(crypto: Dict[str, Any]) -> List[Line]:
     """The Crypto section of a finding view: every line is the producer's
-    own value, and the label only names which property it came from. A rule
-    whose producer cites no document says so, in the citation block's own
-    words."""
+    own value, printed as one plain line, and the label only names which
+    property it came from. A rule that merged with others is explained rule
+    by rule, each line naming the rule that stated it."""
     lines: List[Line] = []
-    if crypto.get("kind"):
-        lines.append(f"kind {crypto['kind']}")
+
+    def add(label: str, value: Any, sep: str = ": ") -> None:
+        text = "" if value is None else _plain(value)
+        if text:
+            lines.append(f"{label}{sep}{text}" if label else text)
+
+    add("kind", crypto.get("kind"), sep=" ")
     matters = crypto.get("matters") or {}
-    if matters.get("ruleMessage"):
-        lines.append(str(matters["ruleMessage"]))
-    if matters.get("pqcClass"):
-        lines.append(f"class {matters['pqcClass']}")
-    if matters.get("cnsaStatus"):
-        lines.append(f"CNSA status {matters['cnsaStatus']}")
-    if matters.get("transition"):
-        lines.append(str(matters["transition"]))
-    if matters.get("title"):
-        lines.append(str(matters["title"]))
+    add("", matters.get("ruleMessage"))
+    add("class", matters.get("pqcClass"), sep=" ")
+    add("CNSA status", matters.get("cnsaStatus"), sep=" ")
+    add("", matters.get("transition"))
+    add("", matters.get("title"))
     use = crypto.get("use") or {}
     if use:
-        lines.append("used here as: " + ", ".join(str(value) for value in use.values()))
+        add("used here as", ", ".join(_plain(value) for value in use.values()))
     replacement = crypto.get("replacement") or {}
-    for key, label in (
-        ("migratesTo", "replaces with"),
-        ("recommendation", "the producer recommends"),
-        ("mitigation", "the rule's mitigation"),
-    ):
-        if replacement.get(key):
-            lines.append(f"{label}: {replacement[key]}")
-    if crypto.get("agility"):
-        lines.append(f"how the algorithm is chosen: {crypto['agility']}")
+    add("replaces with", replacement.get("migratesTo"))
+    add("the producer recommends", replacement.get("recommendation"))
+    add("the rule's mitigation", replacement.get("mitigation"))
+    add("how the algorithm is chosen", crypto.get("agility"))
     citation = crypto.get("citation") or {}
-    if citation.get("classSource"):
-        lines.append(f"the class comes from: {citation['classSource']}")
-    if citation.get("ruleStandards"):
-        lines.append(f"the rule cites: {citation['ruleStandards']}")
-    if citation.get("reason"):
-        lines.append(str(citation["reason"]))
+    add("the class comes from", citation.get("classSource"))
+    add("the rule cites", citation.get("ruleStandards"))
+    if citation.get("cwe"):
+        add("the producer lists", ", ".join(_plain(cwe) for cwe in citation["cwe"]))
+    add("the rule describes itself as", citation.get("ruleDescription"))
+    add("", citation.get("reason"))
+    for other in crypto.get("otherRules") or []:
+        name = _plain(other.get("rule"))
+        add(f"{name} also reports", other.get("message"))
+        add(f"{name} describes itself as", other.get("description"))
+        add(f"{name} recommends", other.get("recommendation"))
+        add(f"{name} mitigation", other.get("mitigation"))
+        add(f"{name} cites", other.get("standards"))
     return lines
 
 
@@ -263,7 +290,7 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
     sections.append(Section("Grade", lines))
     crypto = document.get("crypto")
     if isinstance(crypto, dict):
-        sections.append(Section("Crypto", _crypto_lines(crypto)))
+        sections.append(Section("Crypto", _crypto_lines(crypto), untrusted=True))
     advisory = document.get("advisory")
     if advisory:
         lines = [
@@ -829,8 +856,9 @@ def markdown_of(head: str, parts: Sequence[Section]) -> str:
                     out.append("| " + " | ".join(_md_cell(c) for c in row) + " |")
                 out.append("")
             else:
+                text = _md_escape(line) if section.untrusted else line
                 bullets.append(
-                    f"- {line.strip()}" if not line.startswith("  ") else f"  - {line.strip()}"
+                    f"- {text.strip()}" if not line.startswith("  ") else f"  - {text.strip()}"
                 )
         out.extend(bullets)
     return "\n".join(out).rstrip() + "\n"

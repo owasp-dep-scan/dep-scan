@@ -17,11 +17,11 @@
         },
         {
           "name": "cdx:crypto:agility:unassessedUses",
-          "value": "4"
+          "value": "3"
         },
         {
           "name": "cdx:crypto:agility:usesTotal",
-          "value": "4"
+          "value": "3"
         },
         {
           "name": "cdx:crypto:tls:defaultGroups",
@@ -161,7 +161,7 @@
         },
         {
           "name": "cdx:golem:dataFlowElapsedMillis",
-          "value": "192"
+          "value": "196"
         },
         {
           "name": "cdx:golem:dataFlowFunctionCount",
@@ -398,48 +398,6 @@
           "name": "cdx:license:category",
           "value": "Permissive"
         }
-      ]
-    },
-    {
-      "name": "server.key",
-      "type": "cryptographic-asset",
-      "bom-ref": "crypto/related-crypto-material/private-key/certs%2Fserver.key",
-      "cryptoProperties": {
-        "assetType": "related-crypto-material",
-        "relatedCryptoMaterialProperties": {
-          "type": "private-key",
-          "format": "PKCS8",
-          "algorithmRef": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048",
-          "size": 2048
-        }
-      },
-      "evidence": {
-        "occurrences": [
-          {
-            "location": "certs/server.key"
-          }
-        ]
-      },
-      "properties": [
-        {
-          "name": "cdx:crypto:cnsa:status",
-          "value": "outside-cnsa"
-        },
-        {
-          "name": "cdx:crypto:keyAlgorithmOid",
-          "value": "1.2.840.113549.1.1.1"
-        },
-        {
-          "name": "cdx:crypto:sourceType",
-          "value": "generic"
-        },
-        {
-          "name": "internal:SrcFile",
-          "value": "certs/server.key"
-        }
-      ],
-      "tags": [
-        "cryptographic-asset"
       ]
     },
     {
@@ -683,9 +641,6 @@
         "occurrences": [
           {
             "location": "certs/server.crt"
-          },
-          {
-            "location": "certs/server.key"
           }
         ]
       },
@@ -755,11 +710,11 @@
       "hashes": [
         {
           "alg": "SHA-1",
-          "content": "6ab7e75aa2490da8d364f4f2f1f23c5f79b17e9c"
+          "content": "775b98bae6c9688687acbb939af64e01f02f0374"
         },
         {
           "alg": "SHA-256",
-          "content": "ce6fa1b1ad23752587acfd93d281e7471dc0f8b3759e17b7db06a78b8ff0f5f5"
+          "content": "e06763060e53147a10c51a85e6d5b814cf445f68f3fe421156b80760b35c0081"
         }
       ],
       "description": "CN=why-fixture.invalid",
@@ -773,13 +728,13 @@
           "serialNumber": "<redacted material>",
           "subjectName": "CN=why-fixture.invalid",
           "issuerName": "CN=why-fixture.invalid",
-          "notValidBefore": "2026-12-18T18:07:26Z",
-          "notValidAfter": "2031-01-26T18:07:26Z",
+          "notValidBefore": "2026-12-19T00:41:15Z",
+          "notValidAfter": "2031-01-27T00:41:15Z",
           "certificateFormat": "X.509",
           "certificateFileExtension": "crt",
           "fingerprint": {
             "alg": "SHA-256",
-            "content": "9752e1e6d95adcaa04e28acac43ef80ff5ad7db15dd78f41d0ae0fefbc1c28af"
+            "content": "bff7c066cdf3ba4f0baae446b2d00622be360740e478591850e0590bc92ca03f"
           },
           "relatedCryptographicAssets": [
             {
@@ -799,6 +754,10 @@
             {
               "commonExtensionName": "subjectKeyIdentifier",
               "commonExtensionValue": "<redacted material>"
+            },
+            {
+              "commonExtensionName": "authorityKeyIdentifier",
+              "commonExtensionValue": "<redacted material>"
             }
           ]
         }
@@ -816,12 +775,16 @@
           "value": "RSA"
         },
         {
+          "name": "cdx:crypto:authorityKeyId",
+          "value": "fb95f65fc900b5abb8cd814e71fc6f862ea9efa8"
+        },
+        {
           "name": "cdx:crypto:certRole",
           "value": "root"
         },
         {
           "name": "cdx:crypto:fingerprint",
-          "value": "9752e1e6d95adcaa04e28acac43ef80ff5ad7db15dd78f41d0ae0fefbc1c28af"
+          "value": "bff7c066cdf3ba4f0baae446b2d00622be360740e478591850e0590bc92ca03f"
         },
         {
           "name": "cdx:crypto:isCA",
@@ -853,11 +816,11 @@
         },
         {
           "name": "cdx:crypto:spkiSha256",
-          "value": "91cc7bb64fb57337335bd0ef867f7dd573670b2005cea9915dcaafb443bfb34a"
+          "value": "b6d3e61dc8a26e6dc77f39bf411afb7627eb8a0ddb2900644c388eb22677ed08"
         },
         {
           "name": "cdx:crypto:subjectKeyId",
-          "value": "ad3b7cbff70e6ddd88c3827327209ea890463bb9"
+          "value": "fb95f65fc900b5abb8cd814e71fc6f862ea9efa8"
         },
         {
           "name": "cdx:crypto:trustDomain",
@@ -885,7 +848,7 @@
           "format": "SPKI",
           "fingerprint": {
             "alg": "SHA-256",
-            "content": "91cc7bb64fb57337335bd0ef867f7dd573670b2005cea9915dcaafb443bfb34a"
+            "content": "b6d3e61dc8a26e6dc77f39bf411afb7627eb8a0ddb2900644c388eb22677ed08"
           },
           "id": "<redacted material>",
           "algorithmRef": "crypto/algorithm/RSA-2048@1.2.840.113549.1.1.1-2048"
@@ -917,11 +880,11 @@
         },
         {
           "name": "cdx:crypto:spkiSha256",
-          "value": "91cc7bb64fb57337335bd0ef867f7dd573670b2005cea9915dcaafb443bfb34a"
+          "value": "b6d3e61dc8a26e6dc77f39bf411afb7627eb8a0ddb2900644c388eb22677ed08"
         },
         {
           "name": "cdx:crypto:spkiSha256Base64",
-          "value": "kcx7tk+1czczW9Dvhn991XNnCyAFzqmRXcqvtEO/s0o="
+          "value": "ttPmHciibm3Hfzm/QRr7difrig3bKQBkTDiOsiZ37Qg="
         }
       ],
       "tags": [
@@ -1034,8 +997,7 @@
         "<redacted material>",
         "crypto/protocol/TLS@tls",
         "crypto/protocol/tls-config/openssl.cnf",
-        "<redacted material>-2",
-        "crypto/related-crypto-material/private-key/certs%2Fserver.key"
+        "<redacted material>-2"
       ]
     }
   ]
