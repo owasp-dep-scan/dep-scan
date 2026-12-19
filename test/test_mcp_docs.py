@@ -64,3 +64,23 @@ def test_the_lesson_listing_names_the_read_tools_the_server_registers():
     listed = match.group(2).split(", ")
     assert int(match.group(1)) == len(listed)
     assert sorted(listed + ["run_scan", "propose_triage"]) == sorted(registered())
+
+
+PLUGIN = ROOT / "agent-plugin"
+TOOL_SHAPED = re.compile(
+    r"`((?:list|get)_[a-z_]+|use_scan|scan_summary|crypto_plan|diff_scans|vdb_status|"
+    r"run_scan|propose_triage|explain_finding)`"
+)
+
+
+def test_every_mcp_tool_the_plugin_names_is_registered():
+    """A skill or agent that tells the model to call a tool the server does
+    not have sends it down a dead end, so each tool-shaped name in the
+    plugin's Markdown must be one the server registers."""
+    names = set(registered())
+    unknown = {}
+    for path in sorted(PLUGIN.rglob("*.md")):
+        for name in TOOL_SHAPED.findall(path.read_text(encoding="utf-8")):
+            if name not in names:
+                unknown.setdefault(name, []).append(str(path.relative_to(ROOT)))
+    assert not unknown
