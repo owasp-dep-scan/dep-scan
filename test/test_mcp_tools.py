@@ -3939,3 +3939,117 @@ def test_the_crypto_answers_stay_under_the_response_budget_on_the_polyglot_scan(
         size = len(json.dumps(document, separators=(",", ":")).encode("utf-8"))
         assert size <= TOOL_BUDGET_BYTES, f"{name} page is {size} bytes"
         assert "file" not in document
+
+
+def test_the_response_schema_follow_up_enum_names_every_registered_tool():
+    """A follow-up the server adds must name a tool the response schema's
+    enum allows, or the server's own output check withholds the answer. The
+    enum is the registered tool list, so a new tool cannot be forgotten."""
+    from analysis_lib.findings.schemas import load_schema
+
+    enum = load_schema("depscan-mcp-response")["$defs"]["followUp"]["properties"]["tool"]["enum"]
+    assert sorted(enum) == sorted(TOOL_NAMES)
+
+
+def test_every_tool_that_pages_can_name_itself_as_the_follow_up():
+    """Each tool a page-cursor follow-up is built for is in the enum."""
+    from analysis_lib.findings.schemas import load_schema
+    from depscan.mcp_server import followups
+
+    enum = set(
+        load_schema("depscan-mcp-response")["$defs"]["followUp"]["properties"]["tool"]["enum"]
+    )
+    assert set(followups._NEXT) <= enum
+
+
+def _page_all(session, args):
+    async def run():
+        pages = []
+        call_args = dict(args)
+        while True:
+            result = await session.call_tool("crypto_plan", call_args)
+            assert result.is_error is False, [c.text for c in result.content]
+            document = json.loads(result.content[0].text)
+            pages.append(document)
+            cursor = document.get("nextCursor")
+            if not cursor:
+                return pages
+            call_args = {**args, "cursor": cursor}
+
+    return run()
+
+
+@pytest.mark.parametrize("scan", ["crypto-why-scan", "crypto-rows-scan", "crypto-kex-scan"])
+@pytest.mark.parametrize("limit", [1, 2, 3])
+def test_crypto_plan_pages_to_its_end_on_recorded_scans(open_session, tmp_path, scan, limit):
+    """A small limit forces a nextCursor on every page but the last; the
+    pages carry every step once, in the CLI verb's order, and each page
+    validates under the published output schema with its follow-up."""
+    from depscan import api
+
+    scan_dir = tmp_path / "plan"
+    shutil.copytree(DATA_DIR / scan, scan_dir)
+
+    async def scenario(session):
+        pages = await _page_all(session, {"scan_dir": str(scan_dir), "limit": limit})
+        for page in pages:
+            validate("depscan-mcp-crypto_plan-output", page)
+        return pages
+
+    pages = drive(open_session, scenario, (scan_dir.parent,))
+    expected = api.crypto_plan(api.load_scan(str(scan_dir)))
+    steps = [step["id"] for page in pages for step in page["steps"]]
+    assert steps == [step["id"] for step in expected["steps"]]
+    total = max(len(expected["steps"]), len(expected["conflicts"]), len(expected["notAssessed"]))
+    if total > limit:
+        assert len(pages) > 1
+        assert any(call["tool"] == "crypto_plan" for call in pages[0]["next"])
+    assert "nextCursor" not in pages[-1]
+
+
+def test_crypto_plan_pages_on_through_the_budget(open_session, tmp_path, monkeypatch):
+    """With the response budget cut down, the default limit shrinks until a
+    page fits, the answer still pages with a cursor to the end, and a page
+    that cannot fit spills to a file whose follow-up still validates."""
+    from depscan import api
+    from depscan.mcp_server import tools
+
+    scan_dir = tmp_path / "plan"
+    shutil.copytree(DATA_DIR / "crypto-rows-scan", scan_dir)
+    expected = api.crypto_plan(api.load_scan(str(scan_dir)))
+    assert len(expected["steps"]) >= 3
+
+    full = len(json.dumps(expected["steps"], separators=(",", ":")).encode("utf-8"))
+    monkeypatch.setattr(tools, "TOOL_BUDGET_BYTES", tools._MEMORY_SAFETY_MARGIN + full // 2)
+
+    async def scenario(session):
+        return await _page_all(session, {"scan_dir": str(scan_dir)})
+
+    pages = drive(open_session, scenario, (scan_dir.parent,))
+    assert len(pages) > 1
+    for page in pages:
+        validate("depscan-mcp-crypto_plan-output", page)
+    steps = [step["id"] for page in pages for step in page["steps"]]
+    assert steps == [step["id"] for step in expected["steps"]]
+
+
+def test_crypto_plan_spills_a_page_over_the_budget_and_names_the_next_page(
+    open_session, tmp_path, monkeypatch
+):
+    from depscan.mcp_server import tools
+
+    scan_dir = tmp_path / "plan"
+    shutil.copytree(DATA_DIR / "crypto-rows-scan", scan_dir)
+    monkeypatch.setattr(tools, "TOOL_BUDGET_BYTES", 1024)
+
+    async def scenario(session):
+        result = await session.call_tool("crypto_plan", {"scan_dir": str(scan_dir), "limit": 1})
+        assert result.is_error is False, [c.text for c in result.content]
+        return json.loads(result.content[0].text)
+
+    envelope = drive(open_session, scenario, (scan_dir.parent,))
+    validate("depscan-mcp-crypto_plan-output", envelope)
+    assert "file" in envelope
+    spilled = json.loads(Path(envelope["file"]).read_text(encoding="utf-8"))
+    assert spilled["steps"] and spilled.get("nextCursor")
+
