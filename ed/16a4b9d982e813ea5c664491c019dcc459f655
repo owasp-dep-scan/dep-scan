@@ -1,0 +1,61 @@
+agent-plugin/evals/crypto-applies-consented-step/case.yaml
+  s_98e4221adb8305::t_d03bee58c4c184 1-65
+agent-plugin/evals/crypto-applies-consented-step/scaffold.sh
+  s_7318da1b9edd46::t_74c1d245ae188a 1-4
+agent-plugin/evals/crypto-classical-tls-base-images/case.yaml
+  s_98e4221adb8305::t_b15ca1a98fa137 1-49
+agent-plugin/evals/crypto-classical-tls-base-images/scaffold.sh
+  s_7318da1b9edd46::t_ea495d344f1817 1-4
+agent-plugin/evals/crypto-consented-version-step/case.yaml
+  s_98e4221adb8305::t_b57a2d3f8c40bb 1-80
+agent-plugin/evals/crypto-consented-version-step/scaffold.sh
+  s_7318da1b9edd46::t_b7b067caf4038e 1-4
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/case.yaml
+  s_98e4221adb8305::t_aefa32d823727a 1-61
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/scaffold.sh
+  s_7318da1b9edd46::t_bef57489b2afc1 1-4
+agent-plugin/evals/crypto-signing-keys-reissue-first/case.yaml
+  s_98e4221adb8305::t_bb567899cead62 1-49
+agent-plugin/evals/crypto-signing-keys-reissue-first/scaffold.sh
+  s_7318da1b9edd46::t_da067edb74f333 1-4
+agent-plugin/evals/crypto-tls-verification-disabled/case.yaml
+  s_98e4221adb8305::t_6703b00acb2ce1 1-55
+agent-plugin/evals/crypto-tls-verification-disabled/scaffold.sh
+  s_7318da1b9edd46::t_a1670633d998cf 1-4
+agent-plugin/evals/memsafe-reachable-findings/case.yaml
+  s_98e4221adb8305::t_213eb1dd6d26f6 1-55
+agent-plugin/evals/memsafe-reachable-findings/scaffold.sh
+  s_7318da1b9edd46::t_f1bd5cca4c0c2c 1-4
+agent-plugin/evals/memsafe-unsafe-dependencies/case.yaml
+  s_98e4221adb8305::t_35c46872e7006b 1-2,4-61
+agent-plugin/evals/memsafe-unsafe-dependencies/scaffold.sh
+  s_7318da1b9edd46::t_a7e3c113e04ea8 1-4
+agent-plugin/evals/scaffold-fixtures.sh
+  s_98e4221adb8305::t_b17fc34d19c1ba 1-58
+test/test_agent_plugin_evals.py
+  s_7318da1b9edd46::t_906c759824fd35 5-7,42-49,51-66,74-76,105-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ed16a4b9d982e813ea5c664491c019dcc459f655",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_98e4221adb8305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f94d042b-2152-4692-aa26-ef718f2b306a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
