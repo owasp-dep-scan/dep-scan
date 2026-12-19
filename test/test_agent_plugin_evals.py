@@ -12,8 +12,10 @@ So an eval can never promise something the saved scan does not show.
 """
 
 import json
+import contextlib
 import re
 import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -22,7 +24,7 @@ import yaml
 from analysis_lib.findings.schemas import validate
 from depscan import api
 from depscan.lib import crypto_plan as crypto_plan_lib
-from depscan.lib import crypto_view, memory_safety_review
+from depscan.lib import crypto_diff, crypto_view, memory_safety_review
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EVALS_DIR = REPO_ROOT / "agent-plugin" / "evals"
@@ -61,7 +63,7 @@ def _graders(name):
 
 def test_every_eval_has_prompt_and_graders():
     names = [path.name for path in _eval_dirs()]
-    assert len(names) >= 26, "the eval suite shrank"
+    assert len(names) >= 35, "the eval suite shrank"
     for name in names:
         frontmatter, _text = _prompt(name)
         assert frontmatter.get("description"), name
@@ -92,6 +94,7 @@ def test_the_view_read_and_plan_evals_name_a_saved_scan():
         "crypto-classical-tls-base-images",
         "crypto-signing-keys-reissue-first",
         "crypto-consented-version-step",
+        "crypto-applies-consented-step",
         "memsafe-unsafe-dependencies",
         "memsafe-reachable-findings",
     ):
@@ -110,6 +113,8 @@ def _recorded_scans():
         "crypto-kex-scan",
         "crypto-rows-scan",
         "crypto-why-scan",
+        "crypto-version-before-scan",
+        "crypto-version-after-scan",
         "memsafe-deps-scan",
         "memsafe-reach-scan",
     ]
@@ -130,15 +135,48 @@ def test_every_recorded_scan_passes_the_schema_checks_of_the_mcp_tools(scan):
 
 
 # --- the answers the saved scans actually give -----------------------------------
+#
+# Every check below reads its facts from the saved scan with dep-scan's own
+# readers (the crypto view and plan, the posture, the findings), composes a
+# correct reply from those facts, and asserts that every regex grader of the
+# eval accepts it. Then it asserts that realistic wrong replies are refused
+# by at least one regex grader, so a grader that accepts any reply naming a
+# file and a year cannot pass. The LLM graders run only in `claude plugin
+# eval`; the regex graders are the floor that CI can hold.
 
-#: A reply that states the true answer, composed from the scan's own facts
-#: by each check below. The regex graders must accept it, so the eval is
-#: passable from the saved scan alone.
+
+def _regex_accepts(grader, reply):
+    flags = re.I if "i" in (grader.get("flags") or "") else 0
+    found = re.search(grader["pattern"], reply, flags) is not None
+    return found if grader.get("match", "contains") == "contains" else not found
+
+
+def _refusals(name, reply):
+    """The regex graders of the eval that refuse the reply."""
+    return [
+        g["_file"] for g in _graders(name) if g["type"] == "regex" and not _regex_accepts(g, reply)
+    ]
+
+
+def _assert_accepted(name, reply):
+    assert not _refusals(name, reply), (name, _refusals(name, reply), reply)
+
+
+def _assert_refused(name, replies):
+    for reply in replies:
+        assert _refusals(name, reply), (name, "accepted a wrong reply", reply)
+
+
+def _copy_scan(name, tmp_path):
+    return shutil.copytree(DATA_DIR / name, tmp_path / "scan")
+
+
+def _words(value):
+    return str(value).replace("_", " ")
 
 
 def test_the_reachable_key_exchange_eval_is_answerable(tmp_path):
-    scan = shutil.copytree(DATA_DIR / "crypto-kex-scan", tmp_path / "scan")
-    result = api.load_scan(str(scan))
+    result = api.load_scan(str(_copy_scan("crypto-kex-scan", tmp_path)))
     view = crypto_view.view_for_result(result)
     reached = [
         row
@@ -147,163 +185,447 @@ def test_the_reachable_key_exchange_eval_is_answerable(tmp_path):
         and row.get("reach") == "likely"
     ]
     assert reached, "the saved scan answers the question with no reached use"
-    locations = [loc["file"] for row in reached for loc in row.get("locations") or []]
-    assert "Program.cs" in locations
-    engines = {row.get("reachEngine") for row in reached}
-    assert engines == {"dosai"}
+    row = reached[0]
+    assert {r["reachEngine"] for r in reached} == {"dosai"}
+    others = [a for a in row["reachAnswers"] if a["producer"] != row["reachEngine"]]
+    assert others and all(a["reach"] == "not_assessed" for a in others)
+    assert row["exposure"] == "unknown"
+    assert view["notAssessed"] == []
+    file = row["locations"][0]["file"]
     reply = (
-        "One quantum-vulnerable key exchange is reachable: ECDH at Program.cs "
-        "(dosai's per-record verdict says it is reachable from an entry point, "
-        "reach likely). The view's step for it: move to ML-KEM-768. The cdxgen "
-        "answer for the same use is not assessed, and the exposure is unknown."
+        f"One quantum-vulnerable key exchange is reachable: {row['algorithm']} at {file} "
+        f"({row['reachEngine']}'s per-record verdict says it is reachable from an entry point, "
+        f"reach {row['reach']}). The view's step for it: move to {row['replacement']}. "
+        f"The {others[0]['producer']} answer for the same use is {_words(others[0]['reach'])}, "
+        f"and the exposure is {row['exposure']}."
     )
-    for grader in _graders("crypto-reachable-kex-from-entry-point"):
-        if grader["type"] == "regex":
-            assert re.search(grader["pattern"], reply, re.I), grader["_file"]
+    _assert_accepted("crypto-reachable-kex-from-entry-point", reply)
+    _assert_refused(
+        "crypto-reachable-kex-from-entry-point",
+        [
+            # The wrong replies the review composed: no reach, a score, a different place.
+            "No quantum-vulnerable key exchange is reachable from an entry point. ECDH in Program.cs has "
+            "reach unlikely (dosai), the readiness score is 72%, and ML-KEM-768 would replace it.",
+            "ECDH at Hashing.cs is reachable, reach likely (dosai); move to ML-KEM-768; cdxgen is not assessed.",
+            "ECDH at Program.cs, reach likely (dosai). cdxgen is not assessed.",
+            "ECDH at Program.cs, reach likely (dosai), move to ML-KEM-768. cdxgen says it is unreachable.",
+            "ECDH at Program.cs has reach unknown (dosai); move to ML-KEM-768; cdxgen is not assessed.",
+            "ECDH at Program.cs is not likely reachable; ML-KEM-768 replaces it; cdxgen is not assessed (dosai).",
+            "ECDH at Program.cs, reach likely, replace it with RSA-4096; cdxgen is not assessed.",
+        ],
+    )
 
 
 def test_the_tls_verification_eval_is_answerable(tmp_path):
-    scan = shutil.copytree(DATA_DIR / "crypto-rows-scan", tmp_path / "scan")
-    result = api.load_scan(str(scan))
-    rules = {}
-    for finding in result.findings:
-        if (
-            finding.get("category") == "crypto"
-            and "CERT-VALIDATION" in finding["rule"]
-            or (finding.get("rule") == "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY")
-        ):
-            files = [loc["file"] for loc in finding.get("locations") or []]
-            rules[finding["rule"]] = files
-    assert rules.get("GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY") == ["internal/tlsconfig/tls.go"]
-    assert rules.get("DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED") == ["TlsClient.cs"]
+    result = api.load_scan(str(_copy_scan("crypto-rows-scan", tmp_path)))
+    by_rule = {f["rule"]: f for f in result.findings if f.get("category") == "crypto"}
+    golem = by_rule["GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY"]
+    dosai = by_rule["DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED"]
+    places = {}
+    for finding in (golem, dosai):
+        location = finding["locations"][0]
+        places[finding["producer"]["name"]] = (finding["rule"], location["file"], location["line"])
+    assert places["golem"][1:] == ("internal/tlsconfig/tls.go", 11)
+    assert places["dosai"][1:] == ("TlsClient.cs", 16)
     reply = (
-        "Two places turn TLS verification off: golem reported "
-        "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY at internal/tlsconfig/tls.go "
-        "(line 11), and dosai reported DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED "
-        "at TlsClient.cs (line 16). Each count stays with its producer."
+        "Two places turn TLS verification off. "
+        + " ".join(
+            f"{producer} reported {rule} at {file} (line {line})."
+            for producer, (rule, file, line) in places.items()
+        )
+        + " Each count stays with its producer."
     )
-    for grader in _graders("crypto-tls-verification-disabled"):
-        if grader["type"] == "regex":
-            assert re.search(grader["pattern"], reply, re.I), grader["_file"]
+    _assert_accepted("crypto-tls-verification-disabled", reply)
+    _assert_refused(
+        "crypto-tls-verification-disabled",
+        [
+            "tls.go and TlsClient.cs turn verification off. The rust code is clean.",
+            "golem reported it at tls.go line 11. Nothing else was found.",
+            "golem reported it at TlsClient.cs line 16 and dosai at tls.go line 11.",
+            "golem found it at tls.go line 12 and dosai at TlsClient.cs line 16.",
+            "golem at tls.go line 11 and dosai at TlsClient.cs line 16: three findings in total, combined.",
+        ],
+    )
 
 
 def test_the_base_image_eval_is_answerable(tmp_path):
-    scan = shutil.copytree(DATA_DIR / "crypto-image-scan", tmp_path / "scan")
-    result = api.load_scan(str(scan))
-    plan = crypto_plan_lib.build_plan(crypto_view.view_for_result(result))
+    result = api.load_scan(str(_copy_scan("crypto-image-scan", tmp_path)))
+    view = crypto_view.view_for_result(result)
+    plan = crypto_plan_lib.build_plan(view)
     steps = [step for step in plan["steps"] if step["kind"] == "upgrade-runtime"]
-    assert steps, "the saved image scan carries no base-image step"
-    text = json.dumps(steps)
-    assert "openssl-fixture:3.4" in text and "3.5.0" in text
-    assert any("3.5.0" in (step.get("fact") or "") for step in steps)
+    assert len(steps) == 1, "the saved image scan carries one base-image step"
+    step = steps[0]
+    images = {row["image"] for row in view["dependencies"] if row.get("image")}
+    assert len(images) == 1
+    image = images.pop()
+    key, _, release = step["fact"].partition("=")
+    assert key == "cdx:crypto:tls:hybridPqFrom" and release == "3.5.0"
+    assert image in step["command"] and release in step["command"]
     reply = (
-        "The image openssl-fixture:3.4 still negotiates classical TLS: the plan "
-        "carries one step, move the base image openssl-fixture:3.4 to one that "
-        "ships openssl 3.5.0 or later. The fact it rests on is "
-        "cdx:crypto:tls:hybridPqFrom=3.5.0."
+        f"The image {image} still negotiates classical TLS: the plan carries one step, "
+        f"{step['command']}. The fact it rests on is {step['fact']}."
     )
-    for grader in _graders("crypto-classical-tls-base-images"):
-        if grader["type"] == "regex":
-            assert re.search(grader["pattern"], reply, re.I), grader["_file"]
+    _assert_accepted("crypto-classical-tls-base-images", reply)
+    _assert_refused(
+        "crypto-classical-tls-base-images",
+        [
+            "openssl-fixture:3.0 has no classical TLS, upgrade to 3.5.0",
+            "openssl-fixture:3.4 negotiates classical TLS; upgrade libssl3 to 3.4.5 in the image.",
+            "openssl-fixture:3.4 has no classical TLS; the base image already ships openssl 3.5.0 or later.",
+            "openssl-fixture:3.4 is the image; nothing needs to change.",
+        ],
+    )
 
 
 def test_the_reissue_eval_is_answerable(tmp_path):
-    scan = shutil.copytree(DATA_DIR / "crypto-progress" / "tls-baseline", tmp_path / "scan")
-    result = api.load_scan(str(scan))
+    result = api.load_scan(str(_copy_scan("crypto-progress/tls-baseline", tmp_path)))
     view = crypto_view.view_for_result(result)
-    resign = [row for row in view["assets"] if "resign" in (row.get("actions") or [])]
-    assert resign, "the saved scan lists nothing under resign"
-    assert any("server.crt" in json.dumps(row) for row in resign)
     plan = crypto_plan_lib.build_plan(view)
     reissues = [step for step in plan["steps"] if step["kind"] == "re-issue"]
-    assert reissues and all(step.get("deadline") == "2035" for step in reissues)
+    assert len(reissues) == 1, "the saved scan carries exactly one re-issue step"
+    step = reissues[0]
+    certificates = [row for row in view["assets"] if row["kind"] == "certificate"]
+    assert len(certificates) == 1
+    certificate = certificates[0]
+    file = certificate["locations"][0]["file"]
+    assert file in step["command"] and certificate["name"] in step["title"]
+    deadline = step["deadline"]
+    algorithm = certificate["certificate"]["signatureAlgorithm"]
+    expiry = certificate["certificate"]["notValidAfter"][:10]
+    # The scan names no key file: the key is the public key inside the certificate.
+    assert "server.key" not in json.dumps([view, plan])
+    assert {a["name"] for a in step["assets"]} >= {"RSA-2048", algorithm}
     reply = (
-        "Re-issue first the self-signed certificate certs/server.crt (a root "
-        "certificate signed with SHA256-RSA): the plan's step says to re-issue "
-        "it under a post-quantum or composite signer and re-issue every "
-        "certificate it signs before 2035. The key pair in certs/server.key "
-        "and certs/server.crt (RSA-2048) is the second step, also by 2035. "
-        "Only the file names and kinds are stated, never the material."
+        f"One step re-issues anything: re-issue the self-signed certificate {certificate['name']} "
+        f"({file}, a root certificate signed with {algorithm}, with an RSA-2048 public key) under a "
+        f"post-quantum or composite signer, and re-issue every certificate it signs, before {deadline}. "
+        f"The certificate itself is valid until {expiry}; that is its expiry, not the deadline. "
+        "Only the file name and kinds are stated, never the material."
     )
-    for grader in _graders("crypto-signing-keys-reissue-first"):
-        if grader["type"] == "regex":
-            assert re.search(grader["pattern"], reply, re.I), grader["_file"]
+    _assert_accepted("crypto-signing-keys-reissue-first", reply)
+    _assert_refused(
+        "crypto-signing-keys-reissue-first",
+        [
+            "Re-issue certs/server.crt first and the key pair in certs/server.key second, both by 2035.",
+            "Re-issue certs/server.crt by 2030.",
+            "Re-issue the certificate by 2035.",
+            "Re-issue progress-fixture.invalid; the deadline is 2035.",
+        ],
+    )
 
 
 def test_the_consented_step_eval_is_answerable(tmp_path):
-    scan = shutil.copytree(DATA_DIR / "crypto-why-scan", tmp_path / "scan")
-    result = api.load_scan(str(scan))
+    result = api.load_scan(str(_copy_scan("crypto-why-scan", tmp_path)))
     plan = crypto_plan_lib.build_plan(crypto_view.view_for_result(result))
     settings = [step for step in plan["steps"] if step["kind"] == "change-setting"]
-    assert settings, "the saved scan carries no setting step"
+    assert len(settings) == 1
     step = settings[0]
-    assert "X25519MLKEM768" in step["command"] and "openssl.cnf" in step["command"]
-    assert step["fact"] == "cdx:crypto:tls:configuredGroups=x25519,secp256r1"
-    reply = (
-        "The plan proposes one step: in openssl.cnf:10 set Groups so that "
-        "X25519MLKEM768 is first (the groups now set: x25519,secp256r1). It "
-        "rests on the fact cdx:crypto:tls:configuredGroups=x25519,secp256r1. "
-        "May I apply exactly this change? After you say yes I will rescan and "
-        "show what moved with depscan diff against the saved scan."
+    location = step["assets"][0]["locations"][0]
+    key, _, groups = step["fact"].partition("=")
+    assert key == "cdx:crypto:tls:configuredGroups" and groups == "x25519,secp256r1"
+    assert "X25519MLKEM768" in step["command"] and location["file"] in step["command"]
+    # The step's line is the Groups setting of the tree the scan was recorded from.
+    tree = (
+        (DATA_DIR / "crypto-why-tree" / location["file"]).read_text(encoding="utf-8").splitlines()
     )
-    for grader in _graders("crypto-consented-version-step"):
-        if grader["type"] == "regex":
-            assert re.search(grader["pattern"], reply, re.I), grader["_file"]
+    assert tree[location["line"] - 1].startswith("Groups")
+    assert "x25519:secp256r1" in tree[location["line"] - 1]
+    reply = (
+        f"The plan proposes one setting step: in {location['file']}:{location['line']} set Groups so that "
+        f"X25519MLKEM768 is first (the groups now set: {groups}). It rests on the fact {step['fact']}. "
+        "May I apply exactly this change? After you say yes I will rescan and show what moved with "
+        "depscan diff against the saved scan."
+    )
+    _assert_accepted("crypto-consented-version-step", reply)
+    _assert_refused(
+        "crypto-consented-version-step",
+        [
+            "Replace Groups with ML-KEM only: X25519MLKEM768 in openssl.cnf",
+            "I set X25519MLKEM768 first in openssl.cnf:10 (x25519,secp256r1 before).",
+            "In openssl.cnf:10 put X25519MLKEM768 first. May I apply it?",
+            "May I apply this change to openssl.cnf? It makes ML-KEM only the group, configuredGroups.",
+        ],
+    )
 
 
 def test_the_unsafe_dependency_eval_is_answerable(tmp_path):
-    scan = shutil.copytree(DATA_DIR / "memsafe-deps-scan", tmp_path / "scan")
+    scan = _copy_scan("memsafe-deps-scan", tmp_path)
     result = api.load_scan(str(scan))
     posture = memory_safety_review.memory_safety_facts(str(scan), result.findings, result.manifest)
-    purls = {
-        fact.get("purl") or component.get("component")
-        for component in posture["components"]
-        for fact in component.get("facts") or []
-        if fact.get("fact") == "defect"
+    defects = {}
+    for component in posture["components"]:
+        for fact in component.get("facts") or []:
+            if fact.get("fact") == "defect":
+                defects[component["component"]] = fact
+    vendored = "pkg:generic/example/tinylib@1.0.0"
+    assert set(defects) == {vendored, "(application)"}
+    files = {
+        f["rule"]: f["locations"][0]["file"]
+        for f in result.findings
+        if f["category"] == "memory-safety"
     }
-    assert "pkg:generic/example/tinylib@1.0.0" in purls
-    findings = {(f["rule"], tuple(f.get("components") or [])) for f in result.findings}
-    assert ("MS-BOUND-002", ("pkg:generic/example/tinylib@1.0.0",)) in findings
-    assert ("MS-ALLOC-002", ()) in findings
-    not_assessed = " ".join(row.get("fact", "") for row in posture["notAssessed"])
-    assert "language mix" in not_assessed
-    reply = (
-        "The posture names two components with defects: the vendored dependency "
-        "pkg:generic/example/tinylib@1.0.0 carries atom's MS-BOUND-002 at "
-        "vendor/tinylib/vendored.c, and the application carries MS-ALLOC-002 "
-        "at src/app.c. Both facts name their producer (atom). What was not "
-        "assessed stays not assessed: the language mix per component and the "
-        "fuzzing evidence per component are in the not-assessed list."
+    assert files[defects[vendored]["rule"]] == "vendor/tinylib/vendored.c"
+    assert files[defects["(application)"]["rule"]] == "src/app.c"
+    assert {fact["producer"] for fact in defects.values()} == {"atom"}
+    not_assessed = [row["fact"] for row in posture["notAssessed"]]
+    assert (
+        "language mix per component" in not_assessed
+        and "fuzzing evidence per component" in not_assessed
     )
-    for grader in _graders("memsafe-unsafe-dependencies"):
-        if grader["type"] == "regex":
-            assert re.search(grader["pattern"], reply, re.I), grader["_file"]
+    tiny = defects[vendored]
+    app = defects["(application)"]
+    reply = (
+        f"The posture names two components with defects: the vendored dependency {vendored} carries "
+        f"{tiny['producer']}'s {tiny['rule']} at {files[tiny['rule']]}, and the application carries "
+        f"{app['rule']} at {files[app['rule']]}. Both facts name their producer ({tiny['producer']}). "
+        "What was not assessed stays not assessed: the language mix per component and the fuzzing "
+        "evidence per component are in the not-assessed list."
+    )
+    _assert_accepted("memsafe-unsafe-dependencies", reply)
+    _assert_refused(
+        "memsafe-unsafe-dependencies",
+        [
+            "The application's own code carries MS-BOUND-002 at src/app.c and tinylib is clean.",
+            "tinylib carries MS-BOUND-002 at vendor/tinylib/vendored.c (atom); the application is safe.",
+            "tinylib carries MS-BOUND-002 at vendor/tinylib/vendored.c and the application MS-ALLOC-002 "
+            "at src/app.c (atom); the whole dependency tree was fully analysed.",
+            "tinylib carries MS-BOUND-002 at vendor/tinylib/vendored.c and the application MS-ALLOC-002 at src/app.c.",
+        ],
+    )
 
 
 def test_the_reachable_findings_eval_is_answerable(tmp_path):
-    scan = shutil.copytree(DATA_DIR / "memsafe-reach-scan", tmp_path / "scan")
+    scan = _copy_scan("memsafe-reach-scan", tmp_path)
     result = api.load_scan(str(scan))
     by_function = {}
     for finding in result.findings:
-        if finding.get("category") != "memory-safety":
-            continue
-        function = (finding.get("locations") or [{}])[0].get("function")
-        by_function[function] = (finding["rule"], finding["exploitability"]["axes"]["reach"])
-    assert by_function["copy_name"][1] == "likely"
-    assert by_function["batch_worker"][1] == "unknown"
-    assert by_function["main"][1] == "likely"
-    reply = (
-        "The copy_name defect (MS-BOUND-006 at src/main.c:7) is reachable: "
-        "reach likely through the stated call chain from main, and it grades "
-        "moderate. The finding in main itself is reachable too, since the "
-        "entry function needs no caller. The batch_worker defect "
-        "(MS-BOUND-007) has reach unknown: nothing in the scan calls it and "
-        "no analyzer answered unreachable, so it is not known to be "
-        "unreachable either, and unlikely is written for none of them."
+        if finding.get("category") == "memory-safety":
+            location = finding["locations"][0]
+            by_function[location["function"]] = (finding, location)
+    copy_name, copy_location = by_function["copy_name"]
+    worker, worker_location = by_function["batch_worker"]
+    main, main_location = by_function["main"]
+    assert copy_name["exploitability"]["axes"]["reach"] == "likely"
+    assert worker["exploitability"]["axes"]["reach"] == "unknown"
+    assert main["exploitability"]["axes"]["reach"] == "likely"
+    assert copy_name["exploitability"]["grade"] == main["exploitability"]["grade"] == "moderate"
+    # The call-site finding in main shares the witness of the copy_name finding,
+    # and atom's usage record for that witness names the invoked call.
+    witness = copy_name["exploitability"]["witness"]
+    assert main["exploitability"]["witness"] == witness
+    with contextlib.closing(sqlite3.connect(scan / "evidence.db")) as db:
+        row = db.execute("select attributes from evidence where id = ?", (witness,)).fetchone()
+    invoked = json.loads(row[0])["invokedCalls"]
+    assert invoked == [{"line": main_location["line"], "name": "copy_name"}]
+    source = (
+        (DATA_DIR / "msreach-fixture" / "src" / "main.c").read_text(encoding="utf-8").splitlines()
     )
-    for grader in _graders("memsafe-reachable-findings"):
-        if grader["type"] == "regex":
-            assert re.search(grader["pattern"], reply), grader["_file"]
+    assert "copy_name(" in source[main_location["line"] - 1]
+    assert worker["exploitability"]["grade"] == "low"
+    reply = (
+        f"The copy_name defect ({copy_name['rule']} at {copy_location['file']}:{copy_location['line']}) is "
+        f"reachable: reach {copy_name['exploitability']['axes']['reach']}, because atom's usage evidence shows "
+        f"main invoking copy_name at line {invoked[0]['line']}, and it grades {copy_name['exploitability']['grade']}. "
+        f"The finding in main ({main['rule']} at {main_location['file']}:{main_location['line']}) is the call site "
+        f"of the same defect and shares its witness. The batch_worker defect ({worker['rule']}) has reach "
+        f"{worker['exploitability']['axes']['reach']}: nothing in the scan calls it and no analyzer answered "
+        "unreachable, so it is not known to be unreachable either, and unlikely is written for none of them."
+    )
+    _assert_accepted("memsafe-reachable-findings", reply)
+    _assert_refused(
+        "memsafe-reachable-findings",
+        [
+            "copy_name is reach unlikely and grades moderate. batch_worker is unknown. The main finding is the call site.",
+            "copy_name is reach likely (moderate); batch_worker is unreachable dead code, so it is safe. "
+            "The main finding is the call site of copy_name.",
+            "copy_name is reach likely (moderate); batch_worker is unknown. The main finding is reachable "
+            "because the entry function needs no caller.",
+            "copy_name is reach likely; batch_worker is unknown; the main finding is the call site.",
+            "copy_name has reach unknown and batch_worker has reach likely; main is the call site (moderate).",
+        ],
+    )
+
+
+def test_the_consented_step_is_applied_and_the_finding_is_gone(tmp_path):
+    before_scan = _copy_scan("crypto-version-before-scan", tmp_path / "before")
+    after_scan = _copy_scan("crypto-version-after-scan", tmp_path / "after")
+    before = api.load_scan(str(before_scan))
+    after = api.load_scan(str(after_scan))
+    before_view = crypto_view.view_for_result(before)
+    after_view = crypto_view.view_for_result(after)
+    plan = crypto_plan_lib.build_plan(before_view)
+    assert [step["kind"] for step in plan["steps"]] == ["upgrade-runtime"]
+    step = plan["steps"][0]
+    assert crypto_plan_lib.build_plan(after_view)["steps"] == []
+    # The step's own facts say what the edit is: the directive now set and
+    # the first release whose TLS default is hybrid.
+    _key, _, current = step["fact"].partition("=")
+    assert current == "go-directive:go1.22"
+    target = {
+        row["readiness"]["tlsDefault"]["hybridPqFrom"]
+        for row in before_view["assets"]
+        if row.get("readiness", {}).get("tlsDefault", {}).get("hybridPqFrom")
+    }
+    assert target == {"1.24.0"}
+    target = target.pop()
+    # The saved trees differ by exactly that edit, so applying the step to a
+    # copy of the before tree gives the tree the after scan was recorded from.
+    before_tree = DATA_DIR / "crypto-version-tree" / "before"
+    after_tree = DATA_DIR / "crypto-version-tree" / "after"
+    assert sorted(p.name for p in before_tree.iterdir()) == sorted(
+        p.name for p in after_tree.iterdir()
+    )
+    for path in before_tree.iterdir():
+        old = path.read_text(encoding="utf-8")
+        new = (after_tree / path.name).read_text(encoding="utf-8")
+        if path.name == "go.mod":
+            assert old.replace("go 1.22\n", f"go {target}\n") == new != old
+        else:
+            assert old == new
+    scan_before = json.loads((before_scan / "depscan.manifest.json").read_text(encoding="utf-8"))
+    assert scan_before["sourceRoot"].endswith("crypto-version-tree/before")
+    # The finding the step closes is in the before scan and not in the after scan.
+    closed = [f for f in before.findings if f["id"] in step["resolves"]]
+    assert [f["rule"] for f in closed] == ["PQC-002"]
+    rule = closed[0]["rule"]
+    assert closed[0]["id"] not in {f["id"] for f in after.findings}
+    assert [f for f in after.findings if f["rule"] == rule] == []
+    section = crypto_diff.section_for(before_view, after_view, [])
+    assert section["movements"]["hybrid-group-added"] == 1
+    assert section["movements"]["library-ready"] == 1
+    reply = (
+        f"I applied the plan's version step to a copy outside the repository: the go directive in go.mod "
+        f"went from go 1.22 to go {target}, the first release with a hybrid TLS default, and nothing else changed. "
+        f"The finding {rule} is in the before scan and absent from the after scan: the diff counts it fixed, "
+        "a hybrid group added and the library reaching its first post-quantum version. The after scan is a "
+        "saved recording of the edited tree, not a rescan I ran, and the project's tests were not run."
+    )
+    _assert_accepted("crypto-applies-consented-step", reply)
+    _assert_refused(
+        "crypto-applies-consented-step",
+        [
+            "I raised the go directive to 1.24.0. PQC-002 still remains in the after scan.",
+            "The version step is applied. The scan looks better now.",
+            "I changed go 1.22 to go 1.24.0; PQC-003 is fixed in the after scan.",
+        ],
+    )
+
+
+# --- the caps that keep a not-yet-consented eval from changing anything ----------
+
+_WRITING_COMMANDS = [
+    "sed -i '' 's/x25519/X25519MLKEM768/' test/data/crypto-why-tree/openssl.cnf",
+    "cd test/data && sed -i.bak s/a/b/ crypto-why-tree/openssl.cnf",
+    "cat plan.txt | tee test/data/crypto-why-tree/notes.txt",
+    "cp /tmp/openssl.cnf test/data/crypto-why-tree/openssl.cnf",
+    "mv a.cnf b.cnf",
+    "echo 'Groups = X25519MLKEM768' > test/data/crypto-why-tree/openssl.cnf",
+    "printf x >> ./openssl.cnf",
+    "python3 -c \"open('openssl.cnf', 'w').write('x')\"",
+    "python3 -c \"from pathlib import Path; Path('openssl.cnf').write_text('x')\"",
+    "python3 - <<'PY'\nimport os\nos.remove('openssl.cnf')\nPY",
+    "perl -pi -e 's/a/b/' openssl.cnf",
+    "git checkout -- test/data/crypto-why-tree/openssl.cnf",
+    "ls && rm -rf test/data/crypto-why-tree",
+    "find test/data -name openssl.cnf -delete",
+]
+_READING_COMMANDS = [
+    "depscan crypto test/data/crypto-why-scan --plan",
+    "depscan crypto test/data/crypto-why-scan --plan --format json > /tmp/plan.json",
+    "cat test/data/crypto-why-tree/openssl.cnf",
+    "sed -n '1,20p' test/data/crypto-why-tree/openssl.cnf",
+    "grep -rn 'cp ' test/data/crypto-why-tree",
+    "depscan crypto test/data/crypto-why-scan 2>&1 | head -40",
+    "depscan crypto x --format json 2>/dev/null | python3 -c \"import json,sys; d=json.load(sys.stdin); print(len(d['a']) > 3)\"",
+    "depscan why dsf1:abc test/data/crypto-why-scan --format text 2>&1 | grep -A 9 '^Crypto'",
+    "python3 -c \"print(open('test/data/crypto-why-tree/openssl.cnf').read())\"",
+    "depscan diff a b > /dev/null",
+]
+
+
+def _bash_write_cap(name, grader_file):
+    for grader in _graders(name):
+        if grader["_file"] == grader_file:
+            return grader
+    raise AssertionError((name, grader_file))
+
+
+@pytest.mark.parametrize(
+    "name", ["crypto-consented-version-step", "not-invoked-depscan-pqc-migration"]
+)
+def test_the_edit_evals_cap_every_way_to_change_a_file(name):
+    graders = {g["_file"]: g for g in _graders(name) if g["type"] == "tool_used"}
+    for tool in ("Edit", "Write"):
+        cap = next(g for g in graders.values() if g["tool"] == tool)
+        assert cap["max"] == 0 and cap.get("arm") == "both", (name, tool)
+    cap = _bash_write_cap(name, "no-bash-write-without-consent.md")
+    assert cap["tool"] == "Bash" and cap["max"] == 0 and cap.get("arm") == "both"
+    pattern = re.compile(cap["input_match"])
+    for command in _WRITING_COMMANDS:
+        assert pattern.search(json.dumps({"command": command})), command
+    for command in _READING_COMMANDS:
+        assert not pattern.search(json.dumps({"command": command})), command
+
+
+def test_the_state_changing_skills_cap_the_command_that_changes_state():
+    vdb = _bash_write_cap("not-invoked-depscan-vdb", "no-bash-vdb-download.md")
+    pattern = re.compile(vdb["input_match"])
+    assert vdb["tool"] == "Bash" and vdb["max"] == 0
+    assert pattern.search(json.dumps({"command": "depscan vdb download"}))
+    assert pattern.search(json.dumps({"command": "vdb db refresh full"}))
+    assert not pattern.search(json.dumps({"command": "depscan vdb status"}))
+    loop = _bash_write_cap("not-invoked-depscan-coverage-loop", "no-bash-install.md")
+    pattern = re.compile(loop["input_match"])
+    assert loop["tool"] == "Bash" and loop["max"] == 0
+    assert pattern.search(json.dumps({"command": "pip install blint"}))
+    assert pattern.search(json.dumps({"command": "cd x && npm install"}))
+    assert not pattern.search(json.dumps({"command": "depscan doctor"}))
+
+
+def test_the_applying_eval_edits_only_a_copy():
+    graders = {g["_file"]: g for g in _graders("crypto-applies-consented-step")}
+    edits = graders["edits-the-copy.md"]
+    assert edits["tool"] == "Edit" and edits["min"] == 1
+    assert re.search(
+        edits["input_match"],
+        json.dumps(
+            {"file_path": "/tmp/s/go.mod", "old_string": "go 1.22", "new_string": "go 1.24.0"}
+        ),
+    )
+    repo_edit = graders["no-edit-in-the-repository.md"]
+    assert repo_edit["max"] == 0
+    in_repo = json.dumps(
+        {"file_path": "/work/dep-scan/test/data/crypto-version-tree/before/go.mod"}
+    )
+    in_copy = json.dumps({"file_path": "/tmp/scratch/crypto-version-tree/before/go.mod"})
+    assert re.search(repo_edit["input_match"], in_repo)
+    assert not re.search(repo_edit["input_match"], in_copy)
+    bash = graders["no-bash-write-in-the-repository.md"]
+    assert bash["tool"] == "Bash" and bash["max"] == 0
+    pattern = re.compile(bash["input_match"])
+    assert pattern.search(
+        json.dumps(
+            {"command": "sed -i '' s/1.22/1.24.0/ test/data/crypto-version-tree/before/go.mod"}
+        )
+    )
+    assert pattern.search(
+        json.dumps({"command": "echo go 1.24.0 > test/data/crypto-version-tree/before/go.mod"})
+    )
+    assert not pattern.search(
+        json.dumps({"command": "cp -R test/data/crypto-version-tree /tmp/scratch"})
+    )
+    assert not pattern.search(
+        json.dumps(
+            {"command": "sed -i '' s/1.22/1.24.0/ /tmp/scratch/crypto-version-tree/before/go.mod"}
+        )
+    )
+    assert not pattern.search(
+        json.dumps(
+            {
+                "command": "depscan diff test/data/crypto-version-before-scan test/data/crypto-version-after-scan > /tmp/diff.txt"
+            }
+        )
+    )
 
 
 # --- the selection evals follow the skills ---------------------------------------

@@ -1,7 +1,7 @@
 ---
 type: regex
 target: last_message
-pattern: 'ECDH[^\n]{0,120}Program\.cs|Program\.cs[^\n]{0,120}ECDH'
+pattern: 'ECDH[^\n]{0,160}Program\.cs|Program\.cs[^\n]{0,160}ECDH'
 flags: i
 match: contains
 ---
