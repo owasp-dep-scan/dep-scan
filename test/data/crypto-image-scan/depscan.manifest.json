@@ -1,12 +1,12 @@
 {
   "layoutVersion": "3.2",
   "depscanVersion": "7.0.0b4",
-  "startUtc": "2026-12-18T18:23:57.286079Z",
-  "endUtc": "2026-12-18T18:23:59.002824Z",
+  "startUtc": "2026-12-19T00:22:19.736270Z",
+  "endUtc": "2026-12-19T00:22:21.270633Z",
   "inputs": [
     {
-      "type": "image",
-      "path": "openssl-image-fixture"
+      "type": "dir",
+      "path": "openssl-3.4.tar"
     }
   ],
   "stages": [
@@ -27,7 +27,12 @@
       "status": "completed",
       "capabilities": [],
       "projectType": "docker",
-      "outputs": []
+      "outputs": [
+        {
+          "file": "sbom-docker.cdx.json",
+          "status": "completed"
+        }
+      ]
     },
     {
       "name": "licenses",
@@ -58,7 +63,12 @@
       "projectType": "docker",
       "reason": "reachability analysis is off",
       "analyzers": [],
-      "outputs": []
+      "outputs": [
+        {
+          "file": "evidence.db",
+          "status": "completed"
+        }
+      ]
     },
     {
       "name": "crypto",
@@ -183,23 +193,23 @@
       "path": "depscan.findings.json",
       "role": "findings",
       "producer": "dep-scan",
-      "sha256": "1a1de511f0bc6f208c50a6acd5ecd87725c62e22ff5d9b90fb89e98c9568d012",
-      "size": 414327
+      "sha256": "b2581e0a9b10f879730085860a804ecb577a93661456e4b444bbc2fc6d9316c1",
+      "size": 20058
     },
     {
       "path": "evidence.db",
       "role": "evidence",
       "producer": "dep-scan",
-      "sha256": "df91688a6d0314e205980ee3472d1a5ef0090c6e44ec9bf3056d96f5b5148837",
-      "size": 380928
+      "sha256": "74a5e9211bcd9f9a02c9bebdf4e7e1efaf01e59132d8b63176999f6a7a2053c2",
+      "size": 151552
     },
     {
       "path": "sbom-docker.cdx.json",
       "role": "bom",
       "producer": "cdxgen",
       "projectType": "docker",
-      "sha256": "438e3272dfa23f3cbd6a552b990358c6b2edd094b32f1271d5708b260b100c23",
-      "size": 11176
+      "sha256": "52a45dc81ab663c1a9e12babbaf70454292e7c9e45cb938a8129994fe93b84b2",
+      "size": 8270
     }
   ],
   "database": {
@@ -213,7 +223,7 @@
         "present": []
       },
       "createdUtc": "2026-12-16T16:42:06+00:00",
-      "ageHours": 49.7,
+      "ageHours": 55.7,
       "stale": true,
       "maxAgeHours": 48,
       "cveDataCount": 10908950,
@@ -238,7 +248,7 @@
       "status": "completed",
       "capability": "crypto",
       "projectType": "docker",
-      "findingCount": 4,
+      "findingCount": 2,
       "targets": []
     },
     {
@@ -247,8 +257,7 @@
       "projectType": "docker",
       "recordCount": 3,
       "targets": [
-        "sbom-docker.cdx.json",
-        "sbom-docker.cdx.json.introspection.json"
+        "sbom-docker.cdx.json"
       ]
     },
     {
@@ -256,7 +265,7 @@
       "status": "completed",
       "capability": "crypto",
       "projectType": "docker",
-      "findingCount": 4,
+      "findingCount": 2,
       "run": {
         "producers": {
           "cdxgen": {
@@ -282,7 +291,7 @@
       "status": "completed",
       "capability": "vulnerabilities",
       "projectType": "docker",
-      "findingCount": 143,
+      "findingCount": 6,
       "targets": [
         "sbom-docker.cdx.json"
       ]
@@ -305,7 +314,7 @@
     },
     {
       "name": "atom-tools",
-      "path": "~/work/owasp/dep-scan-p38/.venv/bin/atom-tools",
+      "path": "atom-tools",
       "version": "1.0.5",
       "source": "path",
       "reason": null
@@ -326,7 +335,7 @@
     },
     {
       "name": "python",
-      "path": "~/work/owasp/dep-scan-p38/.venv/bin/python",
+      "path": "python",
       "version": "3.15.0",
       "source": "runtime",
       "reason": null
@@ -714,5 +723,5 @@
     "source": "bundled",
     "sha256": "8df7e27d1f6d5c4fed8ce52dd65214b4089aa46b79b19b0b325773d2e3b4f9bd"
   },
-  "handle": "sc-4b89cdb5a2ea"
+  "handle": "sc-5bddc92d307b"
 }

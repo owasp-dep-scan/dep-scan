@@ -1,8 +1,8 @@
 {
   "layoutVersion": "3.2",
   "depscanVersion": "7.0.0b4",
-  "startUtc": "2026-12-18T18:29:07.443333Z",
-  "endUtc": "2026-12-18T18:29:11.352358Z",
+  "startUtc": "2026-12-19T00:28:00.482210Z",
+  "endUtc": "2026-12-19T00:28:04.279833Z",
   "inputs": [
     {
       "type": "dir",
@@ -33,7 +33,12 @@
       ],
       "projectType": "universal",
       "reason": "the type produced no BOM or packages to scan",
-      "outputs": []
+      "outputs": [
+        {
+          "file": "sbom-universal.cdx.json",
+          "status": "completed"
+        }
+      ]
     },
     {
       "name": "memory-safety",
@@ -135,7 +140,7 @@
       "path": "evidence.db",
       "role": "evidence",
       "producer": "dep-scan",
-      "sha256": "f088fb3107f5a0366b87f1fb12c3bad78c1d08323ab0d02d0f570bcc1abeaa6a",
+      "sha256": "5d7cbbb9a449daf4b60bd24e8e6d56f79f4fb3d322e80e64d28e2a46d66beecf",
       "size": 159744
     },
     {
@@ -143,8 +148,8 @@
       "role": "bom",
       "producer": "cdxgen",
       "projectType": "universal",
-      "sha256": "66e60c1ae6ba26d5fd4b8a0df1e47accb799cb71de13192cadfaa93ca07dbfd7",
-      "size": 2308
+      "sha256": "f5243c044e96baa4ef04caac6a30520a1d7eae1946c5ec71db4be26ec2e438a6",
+      "size": 2310
     }
   ],
   "database": {
@@ -158,7 +163,7 @@
         "present": []
       },
       "createdUtc": "2026-12-16T16:42:06+00:00",
-      "ageHours": 49.8,
+      "ageHours": 55.8,
       "stale": true,
       "maxAgeHours": 48,
       "cveDataCount": 10908950,
@@ -194,7 +199,7 @@
       "run": {
         "atomRuns": [
           {
-            "inputName": "msreach-tree",
+            "inputName": "msreach-fixture",
             "language": "c",
             "budgetMs": 1200000,
             "findings": "analysis/memory-safety/universal/root/c-root-memory-safety.json",
@@ -232,7 +237,7 @@
             "directory": "the scan root",
             "compileCommands": "none, --auto-defines",
             "usages": {
-              "command": "atom usages -l c --reuse-atom --no-build-tools -o analysis/memory-safety/universal/root/c-root.atom -s analysis/memory-safety/universal/root/c-root-usages.slices.json --also-callsites analysis/memory-safety/universal/root/c-root-callsites.slices.json --cache-dir analysis/memory-safety/universal/root/c-root-usages-cache msreach-tree",
+              "command": "atom usages -l c --reuse-atom --no-build-tools -o analysis/memory-safety/universal/root/c-root.atom -s analysis/memory-safety/universal/root/c-root-usages.slices.json --also-callsites analysis/memory-safety/universal/root/c-root-callsites.slices.json --cache-dir analysis/memory-safety/universal/root/c-root-usages-cache msreach-fixture",
               "usages": "analysis/memory-safety/universal/root/c-root-usages.slices.json",
               "callsites": "analysis/memory-safety/universal/root/c-root-callsites.slices.json",
               "exitCode": 0,
@@ -267,7 +272,7 @@
     },
     {
       "name": "atom-tools",
-      "path": "~/work/owasp/dep-scan-p38/.venv/bin/atom-tools",
+      "path": "atom-tools",
       "version": "1.0.5",
       "source": "path",
       "reason": null
@@ -288,7 +293,7 @@
     },
     {
       "name": "python",
-      "path": "~/work/owasp/dep-scan-p38/.venv/bin/python",
+      "path": "python",
       "version": "3.15.0",
       "source": "runtime",
       "reason": null
@@ -671,11 +676,11 @@
       ]
     }
   ],
-  "sourceRoot": "../msreach-tree",
+  "sourceRoot": "../msreach-fixture",
   "decisions": null,
   "focusRules": {
     "source": "bundled",
     "sha256": "8df7e27d1f6d5c4fed8ce52dd65214b4089aa46b79b19b0b325773d2e3b4f9bd"
   },
-  "handle": "sc-6d4f1a182ea2"
+  "handle": "sc-f2bf15be207c"
 }

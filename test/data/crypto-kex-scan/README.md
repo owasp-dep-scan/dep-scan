@@ -22,5 +22,7 @@ Cut to what the readers use: the analysis reports, the VDR, SARIF, HTML and
 text reports are not kept, and the manifest's file list and stage outputs
 name only files that are present. The recording machine's paths are
 replaced: the scanned tree is named `kex-fixture`, the manifest's `inputs`
-spell it, and the JDK toolchain path is a placeholder. The manifest's
+and `sourceRoot` name that directory beside this one, the tool list names
+commands without the recording machine's checkout, and the JDK toolchain
+path is a placeholder. The manifest's
 digests are computed over the files as kept.

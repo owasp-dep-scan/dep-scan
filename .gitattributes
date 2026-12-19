@@ -27,5 +27,7 @@ test/data/crypto-progress/** -text
 test/data/crypto-why-scan/** -text
 test/data/crypto-image-scan/** -text
 test/data/crypto-kex-scan/** -text
+test/data/crypto-version-before-scan/** -text
+test/data/crypto-version-after-scan/** -text
 test/data/memsafe-deps-scan/** -text
 test/data/memsafe-reach-scan/** -text

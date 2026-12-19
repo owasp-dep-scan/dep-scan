@@ -20,6 +20,6 @@ Kept as written: `depscan.manifest.json`, `depscan.findings.json` and
 input BOM is the fixture beside it). Cut to what the readers use: the
 analysis reports, SARIF, HTML and text reports are not kept, and the
 manifest's file list and stage outputs name only files that are present.
-The recording machine's paths are replaced: the input BOM is named
-`msv-bom.json`, and the manifest's `inputs` spell it. The manifest's
+The recording machine's paths are replaced: the manifest's `inputs` spell the
+input BOM as `../msv-fixture/bom.json`, the file beside this directory. The manifest's
 digests are computed over the files as kept.
