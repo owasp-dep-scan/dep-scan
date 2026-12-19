@@ -22,7 +22,10 @@ against the recorded scans in this repository, so you can follow the page
 before pointing it at your own scan. Each block writes under `WORK`, a
 scratch directory you can point somewhere else by exporting `WORK`, and
 `cd`s to the repository root; `DEPSCAN_REPO` names it from anywhere else.
-The sample output shown is the command's own output over those scans.
+The sample output shown is the command's own output over those scans, and
+the page's test runs every block and compares each sample with the block's
+whole output, line for line (on Linux and macOS with bash, on Windows with
+the bash of Git for Windows).
 
 ## Who does what
 
