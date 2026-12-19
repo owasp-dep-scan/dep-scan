@@ -1,0 +1,23 @@
+packages/analysis-lib/src/analysis_lib/findings/crypto_convert.py
+  s_7318da1b9edd46::t_0410aafb722d21 52-61,157,162,251,258-261,264-267,269-273,403-405,472-482,492-502,579,586-588,635
+packages/analysis-lib/tests/test_cdx_audit_adapter.py
+  s_7318da1b9edd46::t_477f352f92b6f9 582-646
+packages/analysis-lib/tests/test_crypto_convert.py
+  s_7318da1b9edd46::t_2e0275df35fef1 28,155,562-749
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "289ad3d64541e715dfff7c15b5d6fbaed532abe0",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
