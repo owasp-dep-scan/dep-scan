@@ -1,0 +1,23 @@
+agent-plugin/README.md
+  s_7318da1b9edd46::t_f00aa55741b24f 3,9-10,22
+agent-plugin/agents/crypto-migration-planner.md
+  s_7318da1b9edd46::t_22118ad269bc7e 4,18-21,31-38,50-51
+test/test_mcp_docs.py
+  s_7318da1b9edd46::t_3b7256df36d4ed 87-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cb0c7e61fa791fadf5b37328b859bfdcd11e73c1",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
