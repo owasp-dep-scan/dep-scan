@@ -1,0 +1,41 @@
+agent-plugin/agents/crypto-migration-planner.md
+  s_7318da1b9edd46::t_3177c993379205 64
+agent-plugin/skills/depscan-crypto/SKILL.md
+  s_7318da1b9edd46::t_69f1787f9142cf 105-108
+agent-plugin/skills/depscan-pqc-migration/SKILL.md
+  s_7318da1b9edd46::t_75d58fdf10d082 90-96
+depscan/api.py
+  s_7318da1b9edd46::t_b468cc9be1c9bb 1600
+depscan/lib/crypto_plan.py
+  s_7318da1b9edd46::t_83993b5a51f245 4,6-7,35-36,47,57,212-221,606-662
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_cae5ea4122d705 1863
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_317fa5f1b136da 2042,2045
+documentation/docs/integrate/mcp.mdx
+  s_7318da1b9edd46::t_b8e41a47749a32 179
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_bb1f136f8f7e4f 202,246
+packages/analysis-lib/src/analysis_lib/findings/schemas.py
+  s_7318da1b9edd46::t_3a377ab5c34233 86
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto-plan.schema.json
+  s_7318da1b9edd46::t_ed3fcb3df8319d 5,142-143
+test/test_crypto_assess_step.py
+  s_7318da1b9edd46::t_880300732c1a04 1-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "088c16a9ce5b97aaab889b628ee7bc0ee714dfd3",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
