@@ -22,6 +22,9 @@ not already in context. This skill is the half that changes the project.
 | --- | --- | --- |
 | cdxgen command | `${user_config.cdxgen_cmd}` | the `cdxgen` on `PATH` |
 
+A set cdxgen command is exported as `CDXGEN_CMD` on the scan command, the
+variable dep-scan reads; leave it out when the setting is empty.
+
 ## 1. Read or run the scan
 
 A scan that already exists is read, never repeated. Look for the scan
@@ -44,10 +47,14 @@ To produce a scan, run it with the crypto check on and write it to a fresh
 reports directory (never over a finished scan):
 
 ```bash
-cdxgen_cmd="${user_config.cdxgen_cmd}"
-depscan scan /absolute/path/to/project --checks crypto --no-banner \
+CDXGEN_CMD="${user_config.cdxgen_cmd}" CDXGEN_SECURE_MODE=true \
+  depscan scan /absolute/path/to/project --checks crypto --no-banner \
   -o /absolute/path/to/fresh-reports
 ```
+
+With no cdxgen command set, drop the `CDXGEN_CMD=...` part and keep
+`CDXGEN_SECURE_MODE=true`; drop that too only for a project the user has
+vouched for.
 
 A language whose producer did not run is not assessed. Say so per language;
 "not assessed" is never "none found", and a language the scan could not read
@@ -109,7 +116,8 @@ under the same action) stays a proposal: say so, and do not call it done.
 Rescan into a fresh reports directory and compare:
 
 ```bash
-depscan scan /absolute/path/to/project --checks crypto --no-banner \
+CDXGEN_CMD="${user_config.cdxgen_cmd}" CDXGEN_SECURE_MODE=true \
+  depscan scan /absolute/path/to/project --checks crypto --no-banner \
   -o /absolute/path/to/fresh-reports
 depscan diff /absolute/path/to/baseline-reports /absolute/path/to/fresh-reports --format json
 depscan crypto /absolute/path/to/fresh-reports --since /absolute/path/to/baseline-reports

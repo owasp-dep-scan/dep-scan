@@ -90,11 +90,11 @@ The check never runs the project's build system and never reads the
 project's own `atom.json`; atom's `--fetch-deps`, the build tools and a
 CMake configure step would run project tooling and need the user's
 consent. Without atom on the PATH, naming the check exits 4 with the
-reason. Running atom directly is for what the check does not do: a project
-the user wants analysed with options dep-scan does not pass. `atom
---help` lists the commands in its usage line; an atom without
-`memory-safety` there is too old, and the analysis stays not assessed
-until the user chooses to upgrade it.
+reason. When the user wants options dep-scan does not pass, or asks
+for a run of atom itself, ask first and say what would run; do not start
+atom yourself. An atom without `memory-safety` in its usage line (`atom
+--help`) is too old, and the analysis stays not assessed until the user
+chooses to upgrade it.
 
 The unsafe boundaries of Go, Rust and Kotlin are read from the reports
 golem, rusi and kosi write during the scan's BOM step: golem runs inside

@@ -18,9 +18,14 @@ For a scan the user has not produced yet, run dep-scan with the crypto
 check:
 
 ```bash
-depscan scan /absolute/path/to/project --checks crypto --no-banner \
+CDXGEN_SECURE_MODE=true depscan scan /absolute/path/to/project --checks crypto --no-banner \
   -o /absolute/path/to/fresh-reports
 ```
+
+`CDXGEN_SECURE_MODE=true` keeps cdxgen from running package managers or
+builds in a project the user has not vouched for. A configured cdxgen
+command (`${user_config.cdxgen_cmd}`, when set) goes in front as
+`CDXGEN_CMD=...`, the variable dep-scan reads.
 
 cdxgen is needed for the crypto check; the language producers are optional,
 and a language whose producer is missing is reported as not assessed. When

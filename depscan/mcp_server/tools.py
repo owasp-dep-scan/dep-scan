@@ -1100,6 +1100,27 @@ def list_crypto_tool(args, roots, allow_scans=False, allow_propose=False):
     return document, items, scan_dir
 
 
+def _refuse_a_workspace(scan_dir: str) -> None:
+    """The plan is built from one scan; a workspace directory holds several,
+    so the refusal says what the verb says: plan each scan directory."""
+    if not os.path.isdir(scan_dir) or os.path.isfile(
+        os.path.join(scan_dir, "depscan.manifest.json")
+    ):
+        return
+    inside = sorted(
+        entry
+        for entry in os.listdir(scan_dir)
+        if os.path.isfile(os.path.join(scan_dir, entry, "depscan.manifest.json"))
+    )
+    if inside:
+        count = len(inside)
+        raise ToolError(
+            f"the plan is built from one scan, and {json_path(scan_dir)} is a workspace "
+            f"directory that holds {count} scan director{'y' if count == 1 else 'ies'} "
+            f"({', '.join(inside[:5])}); call crypto_plan on each scan directory"
+        )
+
+
 def crypto_plan_tool(args, roots, allow_scans=False, allow_propose=False):
     """One page of the scan's migration plan: the steps `depscan crypto
     --plan` builds, through the same function the verb path uses, with the
@@ -1115,6 +1136,7 @@ def crypto_plan_tool(args, roots, allow_scans=False, allow_propose=False):
     them; the tool never applies a step and never returns key material."""
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
+    _refuse_a_workspace(scan_dir)
     result = _loaded_scan(scan_dir, roots)
     from depscan.lib import crypto_view
 
