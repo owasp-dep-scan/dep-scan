@@ -17,11 +17,9 @@ kosi's `ecb-mode` and `weak-digest`, and dosai's
 finding with the audit rule CBS-001 (an engine rule and an audit rule) and
 PQC-006 with CBC-005 (two audit rules, one of which lists no standards).
 
-PQC-012 (a module configured with `tlsauth=pq` on a Go 1.26 toolchain) is not
-in the scan. The rule needs cdxgen to record the resolved toolchain, which it
-does only when `go list` loads the module, and every Go 1.26 release up to
-1.26.12 refuses a `go.mod` that names `tlsauth` ("unknown godebug"), so no
-source tree can trigger it with a real toolchain.
+PQC-012 (a module configured with `tlsauth=pq` on a Go 1.26 toolchain) is
+not in this scan; it has its own, `../crypto-pqc012-scan`, because it needs a
+module whose `go.mod` names `tlsauth` and a Go 1.26 toolchain on the PATH.
 
 Kept as written: `depscan.manifest.json`, `depscan.findings.json`,
 `depscan.cbom.json`, `sbom-universal.cdx.json` and `evidence.db` (vacuumed).
