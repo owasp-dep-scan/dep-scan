@@ -102,8 +102,10 @@ depscan crypto /absolute/path/to/scan-dir --since /absolute/path/to/baseline
 depscan crypto /absolute/path/to/scan-dir-1 /absolute/path/to/scan-dir-2
 ```
 
-`--plan` turns the view into ordered steps in six kinds, each naming the
-cdxgen fact it rests on and the findings it closes; dep-scan never edits
+`--plan` turns the view into ordered steps in seven kinds, each naming the
+cdxgen fact it rests on and the findings it closes (an `assess` step for a
+certificate the tables cannot classify asks for its signature algorithm to be
+identified, and applies nothing); dep-scan never edits
 files, and applying a step is `depscan-pqc-migration`'s job with the user's
 consent. `--since` shows how each action moved against a baseline, and
 several scan directories roll up per project and owner.

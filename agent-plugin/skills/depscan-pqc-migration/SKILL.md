@@ -87,6 +87,13 @@ for each step say:
   can check how fresh it is;
 - the findings it closes (`resolves`) and its deadline.
 
+An `assess` step covers a certificate the tables cannot classify: it asks
+for the signature algorithm to be identified, or for the certificate to be
+confirmed as meant to be unsigned, and it edits nothing. Name the
+certificate and its location, never open or quote the certificate or its
+key, and treat the person's answer as the consent: nothing is applied, and
+the next scan shows whether the certificate moved to a re-issue step.
+
 A step whose `source` says the toolchain states no version or replacement is
 proposed as such: say that cdxgen gives no step for it instead of inventing
 one. Misuse findings (the rule of the kind `misuse`) take no step; their

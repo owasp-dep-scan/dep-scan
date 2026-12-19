@@ -1860,6 +1860,7 @@ def _finish_asset_row(
                 ("isCA", "cdx:crypto:isCA"),
                 ("selfSigned", "cdx:crypto:selfSigned"),
                 ("signatureAlgorithm", "cdx:crypto:signatureAlgorithm"),
+                ("signatureAlgorithmOid", "cdx:crypto:signatureAlgorithmOid"),
                 ("publicKeyAlgorithmOid", "cdx:crypto:publicKeyAlgorithmOid"),
                 ("fingerprint", "cdx:crypto:fingerprint"),
                 ("notValidAfter", "notValidAfter"),

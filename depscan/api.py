@@ -1597,7 +1597,7 @@ def crypto_plan(
     policy: str = "nist-ir-8547",
 ) -> Dict[str, Any]:
     """Build the post-quantum migration plan of ``result``: ordered steps in
-    six kinds, each naming the cdxgen fact it rests on and the findings it
+    seven kinds, each naming the cdxgen fact it rests on and the findings it
     closes, with the conflicts between steps and what no step covers. The
     plan is built from the same view :func:`crypto` returns, so the two
     never disagree about a fact, and it validates against the published

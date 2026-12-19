@@ -61,7 +61,7 @@ using it).
    when the caller names the CNSA 2.0 profile, so the plan states how the
    steps differ under it.
 4. Rank and report the way the plan ranks, and never reorder by gut feeling:
-   the guidance's order inside the six kinds, key establishment on exposed
+   the guidance's order inside the seven kinds, key establishment on exposed
    paths first, then long-lived signatures, then the rest.
 
 ## Report
