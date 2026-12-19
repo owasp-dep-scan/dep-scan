@@ -4,7 +4,7 @@ namespace KexFixture;
 
 public class KeyExchange
 {
-    // The session key agreement the public upload endpoint runs.
+    // Derives a session key from the peer's public key.
     public static byte[] AgreeSessionKey(byte[] peerPublicKey)
     {
         using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);

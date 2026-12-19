@@ -1,8 +1,8 @@
 {
   "layoutVersion": "3.2",
   "depscanVersion": "7.0.0b4",
-  "startUtc": "2026-12-18T18:25:34.228450Z",
-  "endUtc": "2026-12-18T18:25:40.294011Z",
+  "startUtc": "2026-12-19T00:27:34.606153Z",
+  "endUtc": "2026-12-19T00:27:40.087367Z",
   "inputs": [
     {
       "type": "dir",
@@ -29,7 +29,12 @@
         "reachability:dotnet"
       ],
       "projectType": "dotnet",
-      "outputs": []
+      "outputs": [
+        {
+          "file": "sbom-dotnet.cdx.json",
+          "status": "completed"
+        }
+      ]
     },
     {
       "name": "licenses",
@@ -60,7 +65,12 @@
       "projectType": "dotnet",
       "reason": "reachability analysis is off",
       "analyzers": [],
-      "outputs": []
+      "outputs": [
+        {
+          "file": "evidence.db",
+          "status": "completed"
+        }
+      ]
     },
     {
       "name": "crypto",
@@ -199,16 +209,16 @@
       "path": "evidence.db",
       "role": "evidence",
       "producer": "dep-scan",
-      "sha256": "b986c61e31beb5f547fce33bf73ca7744857664b5573d8a53d9d87bd0912abff",
-      "size": 159744
+      "sha256": "f0150538066d44975cbef6b95248377e6d74325fe3acb4716ccd9098c41899da",
+      "size": 155648
     },
     {
       "path": "sbom-dotnet.cdx.json",
       "role": "bom",
       "producer": "cdxgen",
       "projectType": "dotnet",
-      "sha256": "89621ae08140b0f79d5f12071512dff63b018d2f9edd1257c144f56e1653ce4d",
-      "size": 151989
+      "sha256": "1ec6a63478d4e71771a539b1c69c619a5c87c1df7c8fe3974708778859ee8bc9",
+      "size": 152061
     }
   ],
   "database": {
@@ -222,7 +232,7 @@
         "present": []
       },
       "createdUtc": "2026-12-16T16:42:06+00:00",
-      "ageHours": 49.7,
+      "ageHours": 55.8,
       "stale": true,
       "maxAgeHours": 48,
       "cveDataCount": 10908950,
@@ -256,8 +266,7 @@
       "projectType": "dotnet",
       "recordCount": 4,
       "targets": [
-        "sbom-dotnet.cdx.json",
-        "sbom-dotnet.cdx.json.introspection.json"
+        "sbom-dotnet.cdx.json"
       ]
     },
     {
@@ -338,7 +347,7 @@
     },
     {
       "name": "atom-tools",
-      "path": "~/work/owasp/dep-scan-p38/.venv/bin/atom-tools",
+      "path": "atom-tools",
       "version": "1.0.5",
       "source": "path",
       "reason": null
@@ -359,7 +368,7 @@
     },
     {
       "name": "python",
-      "path": "~/work/owasp/dep-scan-p38/.venv/bin/python",
+      "path": "python",
       "version": "3.15.0",
       "source": "runtime",
       "reason": null
@@ -742,11 +751,11 @@
       ]
     }
   ],
-  "sourceRoot": "../kex-tree",
+  "sourceRoot": "../kex-fixture",
   "decisions": null,
   "focusRules": {
     "source": "bundled",
     "sha256": "8df7e27d1f6d5c4fed8ce52dd65214b4089aa46b79b19b0b325773d2e3b4f9bd"
   },
-  "handle": "sc-f4c88813ddb6"
+  "handle": "sc-136ee9ca423a"
 }

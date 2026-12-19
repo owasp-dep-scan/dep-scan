@@ -20,5 +20,7 @@ Kept as written: `depscan.manifest.json`, `depscan.findings.json`,
 readers use: the analysis reports, the slices, SARIF, HTML and text reports
 are not kept, and the manifest's file list and stage outputs name only
 files that are present. The recording machine's paths are replaced: the
-scanned tree is named `msreach-fixture`, and the manifest's `inputs` spell
-it. The manifest's digests are computed over the files as kept.
+scanned tree is named `msreach-fixture`, and the manifest's `inputs` and
+`sourceRoot` name that directory beside this one. The tool list in the
+manifest and the evidence store names commands without the recording
+machine's checkout. The manifest's digests are computed over the files as kept.
