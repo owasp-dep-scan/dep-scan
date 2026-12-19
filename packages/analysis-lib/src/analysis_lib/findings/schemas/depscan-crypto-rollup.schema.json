@@ -47,16 +47,17 @@
         "actions": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["inventory", "tls", "ca", "resign", "update", "triage"],
+          "required": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"],
           "properties": {
             "inventory": {"type": "integer", "minimum": 0},
             "tls": {"type": "integer", "minimum": 0},
             "ca": {"type": "integer", "minimum": 0},
             "resign": {"type": "integer", "minimum": 0},
             "update": {"type": "integer", "minimum": 0},
-            "triage": {"type": "integer", "minimum": 0}
+            "triage": {"type": "integer", "minimum": 0},
+            "unassessed": {"type": "integer", "minimum": 0}
           },
-          "description": "The rows under each of the six actions, per asset identity, in this project."
+          "description": "The rows under each of the actions, per asset identity, in this project."
         },
         "oldestOpen": {
           "oneOf": [

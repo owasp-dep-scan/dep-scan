@@ -43,7 +43,7 @@
     },
     "crypto": {
       "$ref": "depscan-crypto.schema.json",
-      "description": "The post-quantum migration view document: the scan's crypto asset uses and dependency readiness rows laid out under the six actions, with the project context, coverage and not-assessed list. Facts only, never a score."
+      "description": "The post-quantum migration view document: the scan's crypto asset uses and dependency readiness rows laid out under the actions, with the project context, coverage and not-assessed list. Facts only, never a score."
     }
   },
   "$defs": {

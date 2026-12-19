@@ -143,8 +143,8 @@
         },
         "pqc_action": {
           "type": "string",
-          "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
-          "description": "Matches migration findings by the post-quantum migration action they sit under, the six ids of the advisory's actions in cdxgen's migration view: a TLS finding under tls, a classical CA under ca, a long-lived signing key under resign, a library below its first post-quantum version under update, and what cannot be upgraded under triage. The action is the one the asset sits under by cdxgen's placement rules, the same the crypto view shows before it adds the project's non_upgradable entries; a finding about an asset the rules place nowhere carries its rule's action. Misuse findings carry no action and never match."
+          "enum": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"],
+          "description": "Matches migration findings by the post-quantum migration action they sit under, the ids of the advisory's actions in cdxgen's migration view: a TLS finding under tls, a classical CA under ca, a long-lived signing key under resign, a library below its first post-quantum version under update, what cannot be upgraded under triage, and a certificate whose signature no algorithm table classifies under unassessed. The action is the one the asset sits under by cdxgen's placement rules, the same the crypto view shows before it adds the project's non_upgradable entries; a finding about an asset the rules place nowhere carries its rule's action. Misuse findings carry no action and never match."
         },
         "pq_ready_from": {
           "type": "string",

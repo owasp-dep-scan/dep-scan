@@ -1472,15 +1472,16 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     SelectorKey(
         name="pqc_action",
         type="string",
-        values=("inventory", "tls", "ca", "resign", "update", "triage"),
+        values=("inventory", "tls", "ca", "resign", "update", "triage", "unassessed"),
         reads="the crypto:pqc-action property of the finding",
         match=SelectorMatch(kind="fact", fact="pqc_action"),
         description=(
             "Matches migration findings by the post-quantum migration action they sit "
-            "under, the six ids of the advisory's actions in cdxgen's migration view: "
+            "under, the ids of the advisory's actions in cdxgen's migration view: "
             "a TLS finding under tls, a classical CA under ca, a long-lived signing key "
             "under resign, a library below its first post-quantum version under update, "
-            "and what cannot be upgraded under triage. The action is the one the asset "
+            "what cannot be upgraded under triage, and a certificate whose signature "
+            "no algorithm table classifies under unassessed. The action is the one the asset "
             "sits under by cdxgen's placement rules, the same the crypto view shows "
             "before it adds the project's non_upgradable entries; a finding about an "
             "asset the rules place nowhere carries its rule's action. Misuse findings "

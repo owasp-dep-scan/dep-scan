@@ -2029,9 +2029,9 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "dependency readiness rows (the first post-quantum library version, "
         "the TLS default at the installed version, the SSH default), the "
         "crypto findings, and the explicit not-assessed list, each paged "
-        "by the same cursor with its own total, under the six action "
-        "summaries. Pass action (inventory, tls, ca, resign, update or "
-        "triage) to list only the assets, dependencies and findings under "
+        "by the same cursor with its own total, under the action "
+        "summaries. Pass action (inventory, tls, ca, resign, update, triage or "
+        "unassessed) to list only the assets, dependencies and findings under "
         "one action; the not-assessed list stays whole. Facts only, never a "
         "score. Pass nextCursor from the previous page to read on.",
         list_crypto_tool,

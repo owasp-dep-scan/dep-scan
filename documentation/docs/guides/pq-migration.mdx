@@ -11,8 +11,9 @@ Post-Quantum](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immed
 whose six actions are inventory first, then TLS, then certificate
 authorities, then the certificates and signing keys, then software
 updates, and finally what cannot be upgraded. dep-scan lays a scan out
-under those same six actions, and this page follows them with the command
-for each one. The reference for every option and every fact the view
+under those same six actions, and a seventh group beside them, `unassessed`,
+for the certificates whose signature no algorithm table can classify. This
+page follows the actions with the command for each one. The reference for every option and every fact the view
 shows is [Cryptography](../targets/crypto); this page does not repeat it.
 
 You need `depscan` and `cdxgen` on the PATH; the language producers
@@ -57,6 +58,7 @@ ca: 1 item(s)
 resign: 3 item(s)
 update: 2 item(s)
 triage: 0 item(s)
+unassessed: 0 item(s)
 ```
 
 The inventory action is every use the producers reported, per language and

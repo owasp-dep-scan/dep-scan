@@ -189,7 +189,8 @@
                     "ca",
                     "resign",
                     "update",
-                    "triage"
+                    "triage",
+                    "unassessed"
                   ]
                 },
                 "description": "The migration actions the view places this asset under, in cdxgen's ids and order."

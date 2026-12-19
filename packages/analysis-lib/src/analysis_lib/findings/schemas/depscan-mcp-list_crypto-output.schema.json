@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:mcp-list_crypto-output:1",
   "title": "dep-scan mcp list_crypto output",
-  "description": "The document the list_crypto tool of `depscan mcp` returns: one page of the scan's post-quantum migration view: the crypto asset uses, the dependency readiness rows, the crypto findings and the explicit not-assessed list, each paged by the same cursor so that a row appears on exactly one page, with nextCursor when more rows of any list remain. The six action summaries (id, title, count) are complete on every page and are not paged rows. A page is cut to fewer rows than the limit when that many would not fit the response budget; when even one row would not, the answer is the spill envelope with the file the page was written to and the number of rows in it. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them. The view is facts with their producers, never a score.",
+  "description": "The document the list_crypto tool of `depscan mcp` returns: one page of the scan's post-quantum migration view: the crypto asset uses, the dependency readiness rows, the crypto findings and the explicit not-assessed list, each paged by the same cursor so that a row appears on exactly one page, with nextCursor when more rows of any list remain. The action summaries (id, title, count) are complete on every page and are not paged rows. A page is cut to fewer rows than the limit when that many would not fit the response budget; when even one row would not, the answer is the spill envelope with the file the page was written to and the number of rows in it. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them. The view is facts with their producers, never a score.",
   "oneOf": [
     {
       "title": "one page of crypto rows",
@@ -48,11 +48,11 @@
         "actions": {
           "type": "array",
           "items": {"$ref": "#/$defs/actionSummary"},
-          "description": "The six migration actions with their item counts, complete on every page. The rows under an action are its assets and dependencies in the paged lists, by each row's actions."
+          "description": "The migration actions with their item counts, complete on every page. The rows under an action are its assets and dependencies in the paged lists, by each row's actions."
         },
         "action": {
           "type": "string",
-          "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
+          "enum": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"],
           "description": "The action the lists were filtered to; present only when the call named one."
         },
         "policy": {
@@ -163,7 +163,7 @@
       "additionalProperties": false,
       "required": ["id", "title", "count"],
       "properties": {
-        "id": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"], "description": "The action id, as cdxgen's migration view spells it."},
+        "id": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"], "description": "The action id, as cdxgen's migration view spells it."},
         "title": {"type": "string", "description": "The action title, as cdxgen spells it."},
         "count": {"type": "integer", "minimum": 0, "description": "The asset uses and dependency rows under this action across every page."}
       },

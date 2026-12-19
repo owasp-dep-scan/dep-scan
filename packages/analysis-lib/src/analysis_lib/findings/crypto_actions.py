@@ -1,4 +1,4 @@
-"""The six post-quantum migration actions, and which action an item is in.
+"""The post-quantum migration actions, and which action an item is in.
 
 The ids and titles are cdxgen's: ``PQC_MIGRATION_ACTIONS`` and
 ``PQC_RULE_ACTIONS`` in cdxgen's ``lib/inventory/pqcView.js``, the view
@@ -19,7 +19,14 @@ that is not ``inventory``, the primary action a finding carries.
 
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
-#: The six actions in the advisory's order: (id, title, detail), as
+from analysis_lib.findings.crypto_oids import (
+    is_classical_key_oid,
+    is_classical_signature_oid,
+    is_post_quantum_oid,
+)
+
+#: The six actions of the advisory in its order, then the group of
+#: certificates the algorithm tables cannot assess: (id, title, detail), as
 #: cdxgen's ``PQC_MIGRATION_ACTIONS`` spells them.
 ACTIONS = (
     ("inventory", "1. Inventory", "what cryptography is used, where, and what was not assessed"),
@@ -47,6 +54,11 @@ ACTIONS = (
         "triage",
         "6. Triage what cannot be upgraded",
         "remaining quantum-vulnerable key establishment outside TLS",
+    ),
+    (
+        "unassessed",
+        "7. Certificates the algorithm tables cannot assess",
+        "certificates whose signature algorithm no table classifies, or that state no signature at all",
     ),
 )
 
@@ -131,6 +143,32 @@ def _text(facts: Mapping[str, Any], key: str) -> str:
     return str(value).strip() if value is not None else ""
 
 
+def _normal_oid(value: str) -> str:
+    """A dotted OID without padding zeros, the spelling the tables list."""
+    if not value or not all(arc.isdigit() for arc in value.split(".")):
+        return value
+    return ".".join(arc.lstrip("0") or "0" for arc in value.split("."))
+
+
+def _certificate_actions(facts: Mapping[str, Any]) -> List[str]:
+    """The actions a certificate sits under, from its signature OID, as
+    cdxgen's ``pqcMigrationGroups`` places it: ``ca`` and, when it is valid
+    past 2030 or states no end, ``resign`` for a classical signature; ``ca``
+    alone for a post-quantum signature over a classical public key, which is
+    a certificate to re-key; and ``unassessed`` for a signature OID no table
+    classifies or no signature at all."""
+    signature = _normal_oid(_text(facts, "cdx:crypto:signatureAlgorithmOid"))
+    if signature and is_classical_signature_oid(signature):
+        validity = _text(facts, "notValidAfter")
+        if not validity or validity >= "2031-01-01":
+            return ["ca", "resign"]
+        return ["ca"]
+    if signature and is_post_quantum_oid(signature):
+        key = _normal_oid(_text(facts, "cdx:crypto:publicKeyAlgorithmOid"))
+        return ["ca"] if key and is_classical_key_oid(key) else []
+    return ["unassessed"]
+
+
 def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
     """The actions one crypto asset sits under, in advisory order, from
     the facts cdxgen wrote about it (its CBOM properties and asset kind).
@@ -139,12 +177,14 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
     kind from its identity: algorithm, certificate, protocol or a key
     material kind), ``assetType``, ``cdx:crypto:pqc:class``,
     ``cdx:crypto:pqc:hybridConstituent``, ``cdx:crypto:tls:effectiveKeyExchange``,
-    ``cdx:crypto:tls:configuredHybridPq``, ``cdx:crypto:tls:defaultKeyExchange``
-    and ``cdx:crypto:ssh:effectiveKeyExchange``. Every crypto asset sits
+    ``cdx:crypto:tls:configuredHybridPq``, ``cdx:crypto:tls:defaultKeyExchange``,
+    ``cdx:crypto:ssh:effectiveKeyExchange`` and, for a certificate,
+    ``cdx:crypto:signatureAlgorithmOid`` and ``cdx:crypto:publicKeyAlgorithmOid``. Every crypto asset sits
     under ``inventory``; the rest follow cdxgen's grouping: a classical
-    TLS endpoint under ``tls``, a classical certificate under ``ca`` and,
-    when its validity reaches past 2030 or is unstated, under ``resign``
-    too, a quantum-vulnerable signature under ``resign``, and remaining
+    TLS endpoint under ``tls``, a certificate with a classical signature under
+    ``ca`` and, when its validity reaches past 2030 or is unstated, under
+    ``resign`` too (see :func:`_certificate_actions` for the post-quantum
+    and unassessed cases), a quantum-vulnerable signature under ``resign``, and remaining
     quantum-vulnerable key establishment outside TLS under ``triage``.
     A hybrid constituent is not triage: its classical half is in use
     only inside a hybrid combiner.
@@ -154,11 +194,8 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
     kind = _text(facts, "kind").lower() or _text(facts, "assetType").lower()
     klass = _text(facts, "cdx:crypto:pqc:class")
     protocol = _text(facts, "protocol").lower()
-    if kind == "certificate" and not _text(facts, "postQuantumCertificate"):
-        actions.append("ca")
-        validity = _text(facts, "notValidAfter")
-        if not validity or validity >= "2031-01-01":
-            actions.append("resign")
+    if kind == "certificate":
+        actions.extend(_certificate_actions(facts))
     if klass in _SIGNATURE_CLASSES:
         actions.append("resign")
     material_type = _text(facts, "materialType").lower()

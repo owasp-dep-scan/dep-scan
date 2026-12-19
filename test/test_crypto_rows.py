@@ -390,6 +390,9 @@ _CBOMS = [
     ),
     pytest.param(os.path.join(READINESS, "keys-js", "keys-js.cbom.json"), id="keys-js"),
     pytest.param(os.path.join(READINESS, "keys-files", "keys-files.cbom.json"), id="keys-files"),
+    pytest.param(
+        os.path.join(READINESS, "pq-certificate", "pq-certificate.cbom.json"), id="pq-certificate"
+    ),
 ]
 
 

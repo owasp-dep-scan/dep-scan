@@ -11,7 +11,9 @@ as not assessed with the reason.
 The six actions are the NSA advisory's, with cdxgen's ids and titles
 (:mod:`analysis_lib.findings.crypto_actions`, from cdxgen's
 ``lib/inventory/pqcView.js``): ``inventory``, ``tls``, ``ca``,
-``resign``, ``update`` and ``triage``. An asset sits under every action
+``resign``, ``update`` and ``triage``. A seventh group, ``unassessed``,
+holds the certificates whose signature algorithm no table classifies or
+that state no signature. An asset sits under every action
 cdxgen groups it under; counts are per asset identity and are never
 summed across producers. There is no readiness number anywhere: the
 view names algorithms, places, reach, classes, deadlines and the next
@@ -1279,7 +1281,103 @@ def _document_facts(
                     facts["cdx:crypto:pqc:class"] = klass
                     facts["_algorithmRefClass"] = klass
                     break
+    if _text(crypto.get("assetType")) == "certificate":
+        _derive_certificate_oids(facts, cert_props, by_ref)
     return facts
+
+
+_OID_PATTERN = re.compile(r"^[0-9]+(\.[0-9]+)+$")
+_OID_IN_REF_PATTERN = re.compile(r"@([0-9]+(?:\.[0-9]+)+)(?:-[^/@]*)?$")
+
+
+def _normal_oid(value: Any) -> Optional[str]:
+    """A dotted OID without padding zeros in its arcs, or None when the
+    value is no dotted OID, the spelling cdxgen's algorithm tables list."""
+    text = _text(value)
+    if not text or not _OID_PATTERN.match(text):
+        return None
+    return ".".join(arc.lstrip("0") or "0" for arc in text.split("."))
+
+
+def _asset_type_name(value: Any) -> str:
+    return re.sub(r"[-_]", "", str(value or "")).lower()
+
+
+def _oid_from_ref(
+    ref: Optional[str], by_ref: Dict[str, Dict[str, Any]], for_signature: bool = False
+) -> Optional[str]:
+    """The OID a certificate's reference names, as cdxgen's
+    ``oidFromRef`` in ``certificateDerivedProps.js`` reads it: the OID of
+    the component the reference resolves to, one hop through its
+    ``algorithmRef`` when it states none, and the OID inside a
+    ``crypto/algorithm/<name>@<oid>`` reference the BOM does not carry. A
+    signature OID comes only from an algorithm asset, never from a key."""
+    if not ref:
+        return None
+    target = by_ref.get(ref)
+    target_crypto = _dict(_dict(target).get("cryptoProperties"))
+    if for_signature and target:
+        asset_type = _asset_type_name(target_crypto.get("assetType"))
+        if asset_type and asset_type != "algorithm":
+            return None
+    oid = _normal_oid(target_crypto.get("oid"))
+    if oid:
+        return oid
+    material = _dict(target_crypto.get("relatedCryptoMaterialProperties"))
+    algorithm_ref = _text(material.get("algorithmRef"))
+    if algorithm_ref and algorithm_ref != ref:
+        hop_crypto = _dict(_dict(by_ref.get(algorithm_ref)).get("cryptoProperties"))
+        hop = _normal_oid(hop_crypto.get("oid"))
+        if hop:
+            return hop
+        found = _OID_IN_REF_PATTERN.search(algorithm_ref)
+        if found:
+            return _normal_oid(found.group(1))
+    found = _OID_IN_REF_PATTERN.search(ref)
+    return _normal_oid(found.group(1)) if found else None
+
+
+def _related_asset_ref(cert_props: Dict[str, Any], wanted: str) -> Optional[str]:
+    for related in _list(cert_props.get("relatedCryptographicAssets")):
+        if (
+            isinstance(related, dict)
+            and _asset_type_name(related.get("type")) == wanted
+            and _text(related.get("ref"))
+        ):
+            return _text(related.get("ref"))
+    return None
+
+
+def _derive_certificate_oids(
+    facts: Dict[str, Any], cert_props: Dict[str, Any], by_ref: Dict[str, Dict[str, Any]]
+) -> None:
+    """Complete the signature and public key OIDs of a certificate the way
+    cdxgen's ``effectiveCertificateProperty`` does. A stated property wins
+    (the first non-blank one, in normal spelling); otherwise the OID comes
+    from the related ``algorithm`` or ``publicKey`` asset, or from the
+    deprecated ``signatureAlgorithmRef`` and ``subjectPublicKeyRef``."""
+    for name in ("cdx:crypto:signatureAlgorithmOid", "cdx:crypto:publicKeyAlgorithmOid"):
+        stated = facts.get(name)
+        if isinstance(stated, list):
+            stated = next((value for value in stated if _text(value)), None)
+        stated_text = _text(stated)
+        if stated_text:
+            facts[name] = _normal_oid(stated_text) or stated_text
+        else:
+            facts.pop(name, None)
+    if "cdx:crypto:signatureAlgorithmOid" not in facts:
+        signature_ref = _related_asset_ref(cert_props, "algorithm") or _text(
+            cert_props.get("signatureAlgorithmRef")
+        )
+        oid = _oid_from_ref(signature_ref, by_ref, for_signature=True)
+        if oid:
+            facts["cdx:crypto:signatureAlgorithmOid"] = oid
+    if "cdx:crypto:publicKeyAlgorithmOid" not in facts:
+        oid = _oid_from_ref(_related_asset_ref(cert_props, "publickey"), by_ref) or _oid_from_ref(
+            _text(cert_props.get("subjectPublicKeyRef")), by_ref
+        )
+        if oid:
+            facts["cdx:crypto:publicKeyAlgorithmOid"] = oid
 
 
 #: The facts that describe an asset identity itself, whichever use of it
@@ -1853,8 +1951,6 @@ def _finish_asset_row(
         action_facts.setdefault("kind", row["kind"])
     if protocol:
         action_facts.setdefault("protocol", protocol)
-    if row.get("kind") == "certificate" and _post_quantum_certificate(facts, documents):
-        action_facts["postQuantumCertificate"] = "true"
     if refs and _reached_from_tls(refs, documents):
         action_facts["tlsReachable"] = "true"
     actions = actions_for_asset(action_facts)
@@ -1953,55 +2049,6 @@ def _reached_from_tls(refs: List[str], documents: List[Dict[str, Any]]) -> bool:
         )
         if any(ref.split("#")[-1] in wanted for ref in reached):
             return True
-    return False
-
-
-def _post_quantum_certificate(facts: Dict[str, Any], documents: List[Dict[str, Any]]) -> bool:
-    """Whether a certificate is signed with a post-quantum algorithm, read
-    from its signature algorithm component in the documents when one
-    exists: a quantum-vulnerable class says classical, a post-quantum
-    family without such a class says post-quantum."""
-    signature_oid = _text(facts.get("cdx:crypto:signatureAlgorithmOid"))
-    signature_ref = _text(facts.get("cdx:crypto:signatureAlgorithmRef"))
-    if not signature_oid and not signature_ref:
-        return False
-    for document in documents:
-        for component in _flatten_components(document):
-            crypto = component.get("cryptoProperties")
-            if not isinstance(crypto, dict):
-                continue
-            oid = _text(crypto.get("oid"))
-            ref = _text(component.get("bom-ref"))
-            if not (
-                (signature_ref and ref == signature_ref)
-                or (signature_oid and oid == signature_oid)
-            ):
-                continue
-            props = _component_properties(component)
-            klass = _first(props, "cdx:crypto:pqc:class") or ""
-            if klass:
-                return "quantum-vulnerable" not in klass and klass not in (
-                    "below-minimum-strength",
-                    "dsa-generation-not-approved",
-                )
-            algorithm = crypto.get("algorithmProperties")
-            family = (
-                str((algorithm or {}).get("algorithmFamily") or "")
-                if isinstance(algorithm, dict)
-                else ""
-            )
-            name = str(component.get("name") or "")
-            return any(
-                token in (family + " " + name).upper()
-                for token in ("ML-DSA", "SLH-DSA", "ML-KEM", "FALCON")
-            )
-    # No algorithm component in the documents: the NIST CSOR signature
-    # arc assigns 2.16.840.1.101.3.4.3.17 and above to ML-DSA and SLH-DSA.
-    if signature_oid and signature_oid.startswith("2.16.840.1.101.3.4.3."):
-        try:
-            return int(signature_oid.rsplit(".", 1)[1]) >= 17
-        except ValueError:
-            return False
     return False
 
 
@@ -2525,7 +2572,7 @@ def view(
     decisions_problem: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The crypto view document of one scan: asset uses and dependency
-    readiness rows laid out under the six actions, the findings about
+    readiness rows laid out under the migration actions, the findings about
     them, the project context they were ranked with, coverage per
     language, and the explicit not-assessed list. No score anywhere."""
     held_records = list(records or [])

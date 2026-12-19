@@ -1580,7 +1580,7 @@ def crypto(
 ) -> Dict[str, Any]:
     """Build the post-quantum migration view document for ``result``: the
     scan's crypto asset uses and dependency readiness rows laid out under
-    the six actions, with the project context, coverage and not-assessed
+    the migration actions, with the project context, coverage and not-assessed
     list. The document validates against the published ``depscan-crypto``
     schema. The comparison against a baseline lives in the
     ``depscan crypto --since`` verb, which matches uses on the asset

@@ -117,3 +117,9 @@ recorded (`oci:image:RepoTag`) names the base image in both views.
   in a directory named `tls-config-image`. The two protocol assets carry
   `configSource` `openssl-cnf` and `nginx`, and the OS packages carry the
   classical default with `hybridPqFrom` 3.5.0. (cdxgen master 13.11.0.)
+- `mtc-reported/`: the reduced CBOM posted in cdxgen#5088, copied unchanged
+  from cdxgen's `test/data/cbom-mtc-reported.cdx.json` (cdxgen master at
+  6bbe35e7). Two certificates sit in it whose signature the algorithm tables
+  cannot assess, a Merkle tree certificate proof (`id-alg-mtcProof`) and an
+  unsigned one (`id-alg-unsigned`, RFC 9925), the case of cdxgen#5089: both
+  belong under `unassessed`, and neither under `ca` or `resign`.
