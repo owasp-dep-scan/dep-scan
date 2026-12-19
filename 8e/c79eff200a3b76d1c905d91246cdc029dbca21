@@ -1,0 +1,21 @@
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_e64788557ceb83 1103-1123,1139
+test/test_mcp_tools.py
+  s_7318da1b9edd46::t_0add9cc91f07a3 4056-4066
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8ec79eff200a3b76d1c905d91246cdc029dbca21",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
