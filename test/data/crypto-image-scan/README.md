@@ -20,9 +20,8 @@ that ships openssl 3.5.0 or later", whose fact is
 
 The manifest is what dep-scan wrote, so it validates against the manifest
 schema and every MCP tool reads it. dep-scan records the scanned archive as
-an input of type `dir` (it does not tell an archive from a directory there),
-which the schema allows; the path is spelled relative to the recording
-(`openssl-3.4.tar`) instead of the scratch directory.
+an input of type `file` with its SHA-256 digest; the path is spelled relative
+to the recording (`openssl-3.4.tar`) instead of the scratch directory.
 
 Cut to what the readers use: `depscan.manifest.json`,
 `depscan.findings.json`, `evidence.db` (vacuumed) and `sbom-docker.cdx.json`
@@ -33,8 +32,8 @@ list and stage outputs name only files that are present. The scan wrote no
 store and the BOM document, which is what the view and the plan read.
 Nothing inside the kept documents was edited: only machine paths were
 replaced (the recording machine's home directory by `~`, the virtual
-environment's `bin` directory by the bare command name, and the scratch
-directory by the archive name), and the manifest digests and sizes were
+environment's `bin` directory and the blint package directory by the bare
+command name, and the scratch directory by the archive name), and the manifest digests and sizes were
 recomputed over the files as kept.
 
 The image carries one package so that the scan stays small. The findings

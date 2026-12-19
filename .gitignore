@@ -49,6 +49,7 @@ parts/
 sdist/
 var/
 !test/data/crypto-pq-readiness/*/rootfs/var/
+!test/data/crypto-image-fixture/rootfs/var/
 wheels/
 pip-wheel-metadata/
 share/python-wheels/

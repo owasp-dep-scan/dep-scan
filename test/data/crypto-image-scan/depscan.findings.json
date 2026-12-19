@@ -611,6 +611,10 @@
           "value": "libssl3 uses classical key exchange by default; 3.5.0 is the first version with a hybrid default"
         },
         {
+          "name": "cdx-audit:description",
+          "value": "The component's TLS library or runtime offers no post-quantum key exchange by default, and the data file records a release of the same library that does. A version bump, or removing the setting recorded in cdx:crypto:tls:defaultOverride, turns the hybrid group on. A pre-standard hybrid default is reported by PQC-005 instead. The metadata component is read as well as components[], and a bom-ref present in both is reported once."
+        },
+        {
           "name": "crypto:standards",
           "value": "nist-ir-8547 (Section 4.2: transition to quantum-resistant algorithms for key establishment)"
         },
@@ -702,6 +706,10 @@
         {
           "name": "cdx-audit:message",
           "value": "openssl uses classical key exchange by default; 3.5.0 is the first version with a hybrid default"
+        },
+        {
+          "name": "cdx-audit:description",
+          "value": "The component's TLS library or runtime offers no post-quantum key exchange by default, and the data file records a release of the same library that does. A version bump, or removing the setting recorded in cdx:crypto:tls:defaultOverride, turns the hybrid group on. A pre-standard hybrid default is reported by PQC-005 instead. The metadata component is read as well as components[], and a bom-ref present in both is reported once."
         },
         {
           "name": "crypto:standards",
