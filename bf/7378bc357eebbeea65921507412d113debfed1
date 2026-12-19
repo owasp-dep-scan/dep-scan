@@ -1,0 +1,19 @@
+test/test_crypto_diff.py
+  s_4103536ba0bfe0::t_f8adad83e7f709 1483-1489,1493,1495-1501,1505-1508
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bf7378bc357eebbeea65921507412d113debfed1",
+  "prompts": {},
+  "sessions": {
+    "s_4103536ba0bfe0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5042ca09-950d-4459-9876-d8af3a8c84cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

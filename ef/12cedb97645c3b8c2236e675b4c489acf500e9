@@ -1,0 +1,23 @@
+documentation/docs/guides/memory-safety.mdx
+  s_7318da1b9edd46::t_0f188b172f2fd9 82,102-110,114-115,140-167
+documentation/docs/guides/pq-migration.mdx
+  s_7318da1b9edd46::t_5bc7f20d3fba22 72,77-79,82-86,151,189,203-230,314,321-322,345
+test/test_crypto_diff.py
+  s_7318da1b9edd46::t_883183b5e869d8 15,1480-1538,1542-1557,1568,1572-1578,1580-1588,1594-1595,1598-1619,1631-1688
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ef12cedb97645c3b8c2236e675b4c489acf500e9",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+test/test_why_crypto.py
+  s_3d7d6a983c65b1::t_376ea95ab6529f 74,91,114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fcfb6ba054fb22895026d8946d1f7baa09fd6088",
+  "prompts": {},
+  "sessions": {
+    "s_3d7d6a983c65b1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_55524da7-87f9-47b9-8dd8-484a3146db9d",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

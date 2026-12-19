@@ -1,0 +1,35 @@
+test/data/crypto-kex-scan/README.md
+  s_7318da1b9edd46::t_0e5ad0d00c8ceb 25-27
+test/data/crypto-kex-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_ff3ac9b9a1bf9e 4-5,32-37,68-73,212-213,220-221,235,269,350,371,754,760
+test/data/crypto-kex-scan/sbom-dotnet.cdx.json
+  s_7318da1b9edd46::t_5455601c8dbbef 1
+test/data/kex-fixture/Program.cs
+  s_7318da1b9edd46::t_961b13e588a143 7
+test/data/memsafe-deps-scan/README.md
+  s_7318da1b9edd46::t_e30815f9d8932c 23-24
+test/data/memsafe-deps-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_6073bcb7456d3d 4-5,63-68,203-204,218,354,375,763
+test/data/memsafe-reach-scan/README.md
+  s_7318da1b9edd46::t_012537b5ed6306 23-26
+test/data/memsafe-reach-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_01add592d72e85 4-5,36-41,143,151-152,166,202,240,275,296,679,685
+test/data/memsafe-reach-scan/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_2f746849d2cf14 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1f22d14b41e7851f913a062484e8de2bfb726d8c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+depscan/lib/why_crypto.py
+  s_7318da1b9edd46::t_1c3095bcf9ee44 3-20,23-43,48-54,58-88,92-93,98-103,108-109,116-117,120,124-127,129-135,138-150,153
+  s_7318da1b9edd46::t_5f427fcb23060a 157,159
+depscan/lib/why.py
+  s_7318da1b9edd46::t_593a0ad944b46f 43,827-829
+depscan/lib/why_render.py
+  s_7318da1b9edd46::t_4ff759008ec4fd 10,32-55,87-89,91-97,99-103,106,108-111,113-125,293,859,861
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_7318da1b9edd46::t_756597784974fb 1569,1571,1582,1600,1630,1634,1645,1649,1657-1699
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c810a378c1f38e80667f80ec7a622a30b3533bc4",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

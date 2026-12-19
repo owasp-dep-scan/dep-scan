@@ -1,0 +1,33 @@
+documentation/docs/integrate/mcp.mdx
+  s_3d7d6a983c65b1::t_88b0222e147315 3
+packages/analysis-lib/tests/test_findings_schema.py
+  s_3d7d6a983c65b1::t_444ec5f3b0bf76 118-119
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-crypto_plan-output.schema.json
+  s_3d7d6a983c65b1::t_3e2626221a836e 30,38,46
+documentation/docs/lessons/08-agent-workflow.mdx
+  s_3d7d6a983c65b1::t_fe49986fcbc848 101,104-105
+  s_3d7d6a983c65b1::t_0ba8de40f8cb7f 131
+packages/analysis-lib/tests/test_mcp_schemas.py
+  s_3d7d6a983c65b1::t_e7c7a7a5d5d956 3-4,20
+  s_3d7d6a983c65b1::t_08e778b837523d 37
+documentation/lessons/08-agent-workflow/expect.txt
+  s_3d7d6a983c65b1::t_a04c4ad4b2a95a 1
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_3d7d6a983c65b1::t_b8fd75fa0abddd 242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0e42c101be4446fc15e9b79b4eede323721e60d8",
+  "prompts": {},
+  "sessions": {
+    "s_3d7d6a983c65b1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_55524da7-87f9-47b9-8dd8-484a3146db9d",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

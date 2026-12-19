@@ -1,0 +1,66 @@
+test/test_why_crypto.py
+  s_7318da1b9edd46::t_31d51b135d6896 5-16,21,23-24,28-30,34-35,51-54,63-86,88-90,92-94,99-121,129,143,145,150,153-180,183-203,205,207,210-224,226-367,372,377-420,423,427-432,438,441-482,487
+  s_7318da1b9edd46::t_a581c5b34edc85 4,483-486,488-517
+test/data/crypto-why-rules-scan/README.md
+  s_7318da1b9edd46::t_e1edc383d3f9d4 1-35
+test/data/crypto-why-rules-scan/depscan.cbom.json
+  s_7318da1b9edd46::t_31222bcb794326 1-1035
+test/data/crypto-why-rules-scan/depscan.findings.json
+  s_7318da1b9edd46::t_ab1ef114c8d4e9 1-1236
+test/data/crypto-why-rules-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_e8b062453e8024 1-875
+test/data/crypto-why-rules-scan/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_4688f0ccaea14e 1
+test/data/crypto-why-rules-tree/Cargo.toml
+  s_7318da1b9edd46::t_91baed40382789 1-9
+test/data/crypto-why-rules-tree/CryptoFixture.csproj
+  s_7318da1b9edd46::t_ef86a30a6e2fd4 1-10
+test/data/crypto-why-rules-tree/Hashing.cs
+  s_7318da1b9edd46::t_ca57e65892351e 1-20
+test/data/crypto-why-rules-tree/README.md
+  s_7318da1b9edd46::t_413e92b3889013 1-31
+test/data/crypto-why-rules-tree/build.gradle.kts
+  s_7318da1b9edd46::t_4cd5a546a58d72 1-20
+test/data/crypto-why-rules-tree/certs/ca.crt
+  s_7318da1b9edd46::t_f583a63905502d 1-20
+test/data/crypto-why-rules-tree/certs/expired.crt
+  s_7318da1b9edd46::t_acf565c37bdf2b 1-19
+test/data/crypto-why-rules-tree/go.mod
+  s_7318da1b9edd46::t_d1e943857daf02 1-3
+test/data/crypto-why-rules-tree/kotlin/src/main/kotlin/demo/Crypto.kt
+  s_7318da1b9edd46::t_aa4ca0b786435d 1-26
+test/data/crypto-why-rules-tree/main.go
+  s_7318da1b9edd46::t_0762d47b5a3031 1-40
+test/data/crypto-why-rules-tree/openssl.cnf
+  s_7318da1b9edd46::t_badd01d315e9ac 1-12
+test/data/crypto-why-rules-tree/settings.gradle.kts
+  s_7318da1b9edd46::t_e15b1c8b05b2f9 1
+test/data/crypto-why-rules-tree/src/lib.rs
+  s_7318da1b9edd46::t_b59e3ea722d788 1-6
+test/data/crypto-why-scan/README.md
+  s_7318da1b9edd46::t_10ebeb75b53504 21-25
+test/data/crypto-why-scan/depscan.cbom.json
+  s_7318da1b9edd46::t_388a045d259f0a 20,24,164,713,717,731-732,737,757-760,777-780,787,819,823,851,883,887,1000
+test/data/crypto-why-scan/depscan.findings.json
+  s_7318da1b9edd46::t_03c4dc7446cb3a 4,6-8,17-19,22,24,30,40,44,50-53,56-116,142-145,148,150-152,164,170,180,184,192,218,284-287,406-409,496-499,534,560,562,571,602-605
+test/data/crypto-why-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_19e47438b9d743 4-5,35-40,71-76,204-205,211-212,218-219,226-227,241,273,275,291,362,383-384,772
+test/data/crypto-why-scan/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_150bc05f751d2c 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "42947ff7136f3141538c1dc4666be66f0f2cfab4",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

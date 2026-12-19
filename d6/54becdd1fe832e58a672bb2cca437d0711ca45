@@ -1,0 +1,59 @@
+depscan/api.py
+  s_7318da1b9edd46::t_c37cc53088ebe1 1583
+depscan/commands/crypto.py
+  s_7318da1b9edd46::t_ffc169a700255d 109,127
+depscan/lib/crypto_view.py
+  s_7318da1b9edd46::t_c8dc8698017e43 14-16,1284-1285,1289-1382,2575
+depscan/lib/html_report_templates/report.html.j2
+  s_7318da1b9edd46::t_58f4567d7f5012 581
+depscan/mcp_server/tools.py
+  s_7318da1b9edd46::t_a344586c217df9 2032-2034
+documentation/docs/guides/pq-migration.mdx
+  s_7318da1b9edd46::t_e9313bc874d2c3 14-16,61
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_7318da1b9edd46::t_a8c99ac73ca180 1475,1480,1483-1484
+packages/analysis-lib/src/analysis_lib/findings/crypto_actions.py
+  s_7318da1b9edd46::t_928704269c49b8 1,22-29,58-62,146-171,180-182,184-187,197-198
+packages/analysis-lib/src/analysis_lib/findings/crypto_oids.py
+  s_7318da1b9edd46::t_c5edc6a5d5b8bb 1-115
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto-plan.schema.json
+  s_7318da1b9edd46::t_d3a5d956921651 192-193
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto-rollup.schema.json
+  s_7318da1b9edd46::t_97328e823e2b55 50,57-58,60
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto.schema.json
+  s_7318da1b9edd46::t_e34618ffb39f2e 5,26,110,117-118,149,181,244,266
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  s_7318da1b9edd46::t_be816009cc7159 306-307
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_crypto-input.schema.json
+  s_7318da1b9edd46::t_c827823641b64f 28-29
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_crypto-output.schema.json
+  s_7318da1b9edd46::t_6ad39788b1f52d 5,51,55,166
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  s_7318da1b9edd46::t_7080ad50485491 146-147
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-report-output.schema.json
+  s_7318da1b9edd46::t_457fe72f00a358 46
+test/data/crypto-pq-readiness/README.md
+  s_7318da1b9edd46::t_8e55f541b0fcac 120-125
+test/data/crypto-pq-readiness/mtc-reported/mtc-reported.cbom.json
+  s_7318da1b9edd46::t_52d658c47e4eb3 1-289
+test/test_crypto_rows.py
+  s_7318da1b9edd46::t_fe0f4782aecd32 393-395
+test/test_crypto_unassessed.py
+  s_7318da1b9edd46::t_92b569f06a4add 1-296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d654becdd1fe832e58a672bb2cca437d0711ca45",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

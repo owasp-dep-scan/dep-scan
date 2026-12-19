@@ -1,0 +1,21 @@
+documentation/docs/integrate/agent-skills-toolchain.mdx
+  s_3d7d6a983c65b1::t_83d5f56d479d9c 55,80-89
+documentation/docs/integrate/agent-plugin.mdx
+  s_3d7d6a983c65b1::t_8095b6ec1c222b 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "20fce1eaf9a9d61e18eda7fcfa129f40b9c3b40e",
+  "prompts": {},
+  "sessions": {
+    "s_3d7d6a983c65b1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_55524da7-87f9-47b9-8dd8-484a3146db9d",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
