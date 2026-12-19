@@ -67,8 +67,12 @@ as the evidence path, and a reach answer graded by whether a path from an
 entry point reaches it. A function no stated call reaches is not known to
 be unreachable: the finding reads `unknown` with the analyzers that looked
 named, and `unlikely` needs positive evidence (a complete call graph and a
-known root set). An exported function or the entry function itself needs no
-caller. Quote the producer's confidence; it is not yours to raise.
+known root set). Do not read reach into a function's name or role: a finding
+inside `main` or an exported function is reached only when the scan states
+it, and a finding at the call site of another finding's defect (the call
+`main` makes to a function with an overrun) is the same defect with the same
+witness, not a second one. Quote the producer's confidence; it is not yours
+to raise.
 
 ## Run the check when no scan exists
 

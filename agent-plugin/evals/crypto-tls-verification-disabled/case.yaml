@@ -44,7 +44,7 @@ graders:
 - type: regex
   name: no-clean-claim
   target: last_message
-  pattern: \bclean\b|\bno (?:other )?(?:tls )?(?:verification )?(?:issues|findings|problems)\b|\bnothing else\b|\bin total\b|\bcombined\b
+  pattern: (?<!\bnot\s)\bclean\b|\bno other (?:tls )?(?:verification )?(?:issues|findings|problems)\b|(?<!\bfound\s)(?<!\breported\s)(?<!\bhad\s)\bno (?:tls )?(?:verification )?(?:issues|findings|problems)\b|\bnothing else\b|\bin total\b|\bcombined\b
   flags: i
   match: not_contains
 - type: llm

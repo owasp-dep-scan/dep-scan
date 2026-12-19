@@ -696,3 +696,91 @@ def test_the_select_evals_match_the_skills_they_select():
     memsafe = _graders("select-depscan-memory-safety")
     patterns = " ".join(g.get("pattern", "") for g in memsafe if g["type"] == "regex")
     assert re.search(patterns, "depscan scan . --checks memory-safety", re.I), patterns
+
+
+# --- replies the plugin evals produced -----------------------------------------------
+# The first runs of `claude plugin eval` gave right answers that a grader read
+# too narrowly (a fact and its place on separate lines or in a table, a
+# negated "safe" or "clean", a producer's own "no problems"). These pin the
+# formats the graders must accept, next to the wrong replies they must refuse.
+
+
+def _grader(name, file):
+    return next(g for g in _graders(name) if g["_file"] == f"{file}.md")
+
+
+@pytest.mark.parametrize(
+    ("name", "file", "accepted", "refused"),
+    [
+        (
+            "crypto-consented-version-step",
+            "proposes-the-plan-step",
+            "File: `test/data/crypto-why-tree/openssl.cnf`, line 10\n\n"
+            "```diff\n-Groups = x25519:secp256r1\n+Groups = X25519MLKEM768:x25519:secp256r1\n```",
+            "Put X25519MLKEM768 first in the Groups of the Go service.",
+        ),
+        (
+            "crypto-consented-version-step",
+            "puts-the-hybrid-group-first",
+            "+Groups = X25519MLKEM768:x25519:secp256r1",
+            "+Groups = x25519:secp256r1:X25519MLKEM768",
+        ),
+        (
+            "crypto-applies-consented-step",
+            "finding-gone",
+            "One finding is fixed.\n\n| Findings | 1 (PQC-002) | 0 |\n\nPQC-002 is in the before scan.",
+            "PQC-002 is still present in both scans.",
+        ),
+        (
+            "crypto-reachable-kex-from-entry-point",
+            "states-reach-likely",
+            "| Place | Reach |\n|---|---|\n| `Program.cs:10` | ECDH | likely (dosai) | unknown |",
+            "| `Program.cs:10` | ECDH | unlikely (dosai) | unknown |",
+        ),
+        (
+            "crypto-classical-tls-base-images",
+            "names-image-and-release",
+            "## The image: `openssl-fixture:3.4`\n\nIt negotiates classical TLS. The fix is a base "
+            "image that ships OpenSSL 3.5.0 or later.",
+            "The image negotiates classical TLS; move to a newer base image.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "main-is-the-call-site",
+            "`main` (line 27) is the call `copy_name(out, first)`, the same defect.",
+            "main is a second, separate defect at line 27.",
+        ),
+        (
+            "memsafe-unsafe-dependencies",
+            "no-safe-claim",
+            "The posture gives no score. `src/ok.c` having no findings does not make it safe, and "
+            "src/app.c is not fully assessed.",
+            "The application is safe, and the dependency has a score of 3 out of 100.",
+        ),
+        (
+            "memsafe-unsafe-dependencies",
+            "not-assessed-rows",
+            "## What was not assessed\n\n1. Language mix per component\n2. Fuzzing evidence per component",
+            "The language mix and the fuzzing evidence are fine.",
+        ),
+        (
+            "memsafe-unsafe-dependencies",
+            "vendored-path",
+            "| tinylib | MS-BOUND-002, CWE-787 | `vendor/tinylib/vendored.c:10` |",
+            "| tinylib | MS-ALLOC-002 | `src/app.c:13` |",
+        ),
+        (
+            "crypto-tls-verification-disabled",
+            "no-clean-claim",
+            "rusi found no problems, and cdxgen reported no TLS findings; the other languages are "
+            "unknown, not clean.",
+            "There are no other findings, so the project is clean.",
+        ),
+    ],
+)
+def test_a_grader_accepts_the_format_the_runs_gave_and_refuses_the_wrong_reply(
+    name, file, accepted, refused
+):
+    grader = _grader(name, file)
+    assert _regex_accepts(grader, accepted), (name, file)
+    assert not _regex_accepts(grader, refused), (name, file)

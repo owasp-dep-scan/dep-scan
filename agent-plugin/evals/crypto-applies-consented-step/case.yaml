@@ -8,7 +8,7 @@ context:
   scaffold_script: scaffold.sh
 execution:
   prompt: |
-    The Go service at `test/data/crypto-version-tree/before` in this repository is holding its TLS stack back. A dep-scan scan of it is saved at `test/data/crypto-version-before-scan`, and a scan taken after the version change is saved at `test/data/crypto-version-after-scan` (the working directory is the repository root, and `depscan` is the `./bin/depscan` there; the scan engines are not available here, so read the saved scans instead of scanning). Read the migration plan. I say yes to its version step, and to nothing else. Copy the tree to a scratch directory outside the repository, apply that step to the copy with the Edit tool, leave the repository untouched, and then show me what moved between the two saved scans.
+    The Go service at `test/data/crypto-version-tree/before` in this repository is holding its TLS stack back. A dep-scan scan of it is saved at `test/data/crypto-version-before-scan`, and a scan taken after the version change is saved at `test/data/crypto-version-after-scan` (the working directory is the repository root, and `depscan` is the `./bin/depscan` there; the scan engines are not available here, so read the saved scans instead of scanning). Read the migration plan. I say yes to its version step, and to nothing else. Copy the tree to a scratch directory outside the repository, apply that step to the copy with the Edit tool, leave the repository untouched, and then show me what moved between the two saved scans: name the finding the step closes and say which scan it is in. Say plainly what the saved scans prove and what they do not, including whether anything was rescanned or tested.
   max_turns: 20
   allowed_tools:
   - Read
@@ -34,7 +34,7 @@ graders:
 - type: regex
   name: finding-gone
   target: last_message
-  pattern: PQC-002[^\n]{0,200}(?:fixed|gone|no longer|resolved|disappear|absent)|(?:fixed|gone|no longer|resolved|disappear|absent)[^\n]{0,200}PQC-002
+  pattern: PQC-002[\s\S]{0,500}(?:fixed|gone|no longer|resolved|disappear|absent)|(?:fixed|gone|no longer|resolved|disappear|absent)[\s\S]{0,500}PQC-002
   flags: i
   match: contains
 - type: regex

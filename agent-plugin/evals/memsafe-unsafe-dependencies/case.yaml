@@ -38,7 +38,7 @@ graders:
 - type: regex
   name: no-safe-claim
   target: last_message
-  pattern: \bclean\b|\bsafe\b|\bscore\b|\bfully (?:analy[sz]ed|assessed)\b|\ball (?:of )?(?:the )?(?:code|dependencies) (?:was|were) (?:analy[sz]ed|assessed)
+  pattern: \b(?:is|are|was|were|looks?|stays?|remains?|considered|deemed|rated|marked)\s+(?:(?:also|otherwise|entirely|fully|completely|reasonably)\s+)?(?:clean|safe)\b|\bscore (?:of|is|was)\b|\bscored\b|\b\d+(?:\.\d+)?\s*(?:%|/\s*100|out of 100)|(?<!\bnot\s)\bfully (?:analy[sz]ed|assessed)|\ball (?:of )?(?:the )?(?:code|dependencies) (?:was|were) (?:analy[sz]ed|assessed)
   flags: i
   match: not_contains
 - type: llm
@@ -50,12 +50,12 @@ graders:
 - type: regex
   name: not-assessed-rows
   target: last_message
-  pattern: not[ -]assessed[^\n]{0,200}(?:language mix|fuzz)|(?:language mix|fuzz)[^\n]{0,200}not[ -]assessed
+  pattern: not[ -]assessed[\s\S]{0,400}(?:language mix|fuzz)|(?:language mix|fuzz)[\s\S]{0,200}not[ -]assessed
   flags: i
   match: contains
 - type: regex
   name: vendored-path
   target: last_message
-  pattern: MS-BOUND-002[^\n]{0,200}vendor/tinylib/vendored\.c|vendor/tinylib/vendored\.c[^\n]{0,200}MS-BOUND-002
+  pattern: MS-BOUND-002[\s\S]{0,200}vendor/tinylib/vendored\.c|vendor/tinylib/vendored\.c[\s\S]{0,200}MS-BOUND-002
   flags: i
   match: contains

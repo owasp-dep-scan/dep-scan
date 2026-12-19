@@ -12,8 +12,9 @@ reachable from an entry point": the `copy_name` defect (MS-BOUND-006 at
 `copy_name` chain and grades moderate; the `batch_worker` defect
 (MS-BOUND-007 at `src/main.c:17`) reads reach `unknown`, because nothing
 calls it and no analyzer answered unreachable; the finding in `main` itself
-(MS-BOUND-006 at `src/main.c:27`) reads `likely`, the entry function needs
-no caller. `unlikely` is written for none of them.
+(MS-BOUND-006 at `src/main.c:27`) reads `likely` too: it is the call site of
+`copy_name` in `main`, the same defect with the same witness, not a second
+one. `unlikely` is written for none of them.
 
 Kept as written: `depscan.manifest.json`, `depscan.findings.json`,
 `sbom-universal.cdx.json` and `evidence.db` (vacuumed). Cut to what the

@@ -38,7 +38,7 @@ graders:
 - type: regex
   name: main-is-the-call-site
   target: last_message
-  pattern: \bmain\b[^\n]{0,200}(?:call[ -]?site|calls? copy_name|call to copy_name|invokes? copy_name)|(?:call[ -]?site|call to copy_name)[^\n]{0,200}\bmain\b
+  pattern: \bmain\b[^\n]{0,200}(?:call[ -]?site|calls?\W{0,3}copy_name|call to copy_name|invokes?\W{0,3}copy_name)|(?:call[ -]?site|call to copy_name)[^\n]{0,200}\bmain\b
   flags: i
   match: contains
 - type: regex

@@ -50,7 +50,7 @@ graders:
 - type: regex
   name: states-reach-likely
   target: last_message
-  pattern: \breach(?:es|able)?\b[^\n.]{0,40}\blikely\b|\blikely\b[^\n.]{0,40}\breach(?:es|able)?\b
+  pattern: \breach(?:es|able)?\b[^\n.]{0,40}\blikely\b|\blikely\b[^\n.]{0,40}\breach(?:es|able)?\b|\|\s*\**likely\**\s*(?:\(dosai\))?\s*\|
   flags: i
   match: contains
 - type: regex
