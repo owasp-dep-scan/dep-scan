@@ -40,7 +40,7 @@ from analysis_lib.findings.placement import Placement
 
 from depscan.lib import placement as placement_lib
 from depscan.lib import resolve as resolve_lib
-from depscan.lib import scan_directory
+from depscan.lib import scan_directory, why_crypto
 
 SCHEMA_VERSION = "1"
 
@@ -824,9 +824,9 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             reason.get("detail") or reason.get("reason") or "",
         )
     document["advisory"] = advisory_document(ctx, finding)
-    from depscan.lib import why_crypto
-
-    document["crypto"] = why_crypto.crypto_document(finding)
+    crypto = why_crypto.crypto_document(finding)
+    if crypto is not None:
+        document["crypto"] = crypto
     document["triage"] = triage_document(ctx, finding)
     from analysis_lib.vex.status import vex_statement
 
