@@ -84,3 +84,32 @@ def test_every_mcp_tool_the_plugin_names_is_registered():
             if name not in names:
                 unknown.setdefault(name, []).append(str(path.relative_to(ROOT)))
     assert not unknown
+
+
+def _frontmatter(path):
+    import yaml
+
+    text = path.read_text(encoding="utf-8")
+    return yaml.safe_load(text.split("---", 2)[1])
+
+
+def test_the_planner_can_call_the_tools_its_steps_name_and_cannot_edit():
+    path = PLUGIN / "agents" / "crypto-migration-planner.md"
+    data = _frontmatter(path)
+    allowed = [item.strip() for item in data["tools"].split(",")]
+    assert "mcp__plugin_depscan_depscan__*" in allowed
+    assert {"Write", "Edit", "NotebookEdit"} <= {
+        item.strip() for item in data["disallowedTools"].split(",")
+    }
+    body = path.read_text(encoding="utf-8")
+    for name in ("use_scan", "list_crypto", "crypto_plan"):
+        assert f"`{name}`" in body and name in registered()
+
+
+def test_the_readme_lists_every_agent_and_skill_count():
+    readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    for agent in sorted((PLUGIN / "agents").glob("*.md")):
+        assert f"agents/{agent.name}" in readme, agent.name
+    skills = len([d for d in (PLUGIN / "skills").iterdir() if d.is_dir()])
+    words = {14: "fourteen", 15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen"}
+    assert f"the {words[skills]} dep-scan skills" in readme
