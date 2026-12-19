@@ -12,7 +12,10 @@ golem, rusi, kosi, dosai and its cdx-audit packs) during the scan and keeps
 their results in the scan directory, so you read the scan instead of running
 any producer by hand. The rules in
 [reference/safety.md](../../reference/safety.md) apply, in particular that
-raw key material and secrets are never quoted.
+raw key material and secrets are never quoted. That includes the digests and
+numbers that identify a key or certificate (fingerprints, public-key hashes,
+serial numbers), even shortened: name a certificate by its subject and its
+file, and a key by its algorithm and size.
 
 For a scan the user has not produced yet, run dep-scan with the crypto
 check:

@@ -2,7 +2,9 @@
 
 Every eval case lives in ``agent-plugin/evals/<name>/`` with a ``prompt.md``
 whose frontmatter states the description, tags, turn budget and allowed
-tools, and a ``graders/`` directory of YAML documents, one per grader. The
+tools, and a ``graders/`` directory of YAML documents, one per grader. A case
+that reads a saved scan is a ``case.yaml`` instead (the same fields, the
+graders inline) with a scaffold script that stages the scan. The
 cases that ask a question about a saved scan name a fixture under
 ``test/data``; these tests compute the true answer of each question from
 that scan with the same readers an agent would use (``api.load_scan``, the
@@ -37,7 +39,31 @@ def _eval_dirs():
     return sorted(path for path in EVALS_DIR.iterdir() if path.is_dir())
 
 
+def _case_yaml(name):
+    """The case.yaml of an eval that needs fixtures staged, or None."""
+    path = EVALS_DIR / name / "case.yaml"
+    if path.is_file():
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    return None
+
+
 def _prompt(name):
+    """The case's frontmatter and prompt text.
+
+    A case that reads recorded scans is a ``case.yaml`` with a scaffold script
+    (``claude plugin eval --scaffold`` copies the scans into the run's empty
+    workspace); every other case is a ``prompt.md``. Both give the same keys.
+    """
+    case = _case_yaml(name)
+    if case is not None:
+        execution = case["execution"]
+        frontmatter = {
+            "description": case.get("description"),
+            "tags": case.get("tags"),
+            "max_turns": execution.get("max_turns"),
+            "allowed_tools": execution.get("allowed_tools"),
+        }
+        return frontmatter, execution["prompt"]
     path = EVALS_DIR / name / "prompt.md"
     text = path.read_text(encoding="utf-8")
     parts = text.split("---")
@@ -45,6 +71,9 @@ def _prompt(name):
 
 
 def _graders(name):
+    case = _case_yaml(name)
+    if case is not None:
+        return [{**grader, "_file": f"{grader['name']}.md"} for grader in case["graders"]]
     out = []
     graders = EVALS_DIR / name / "graders"
     for path in sorted(graders.iterdir()):
@@ -71,6 +100,30 @@ def test_every_eval_has_prompt_and_graders():
         assert isinstance(frontmatter.get("max_turns"), int), name
         assert frontmatter.get("allowed_tools"), name
         assert _graders(name), f"{name} has no grader"
+
+
+def test_a_case_that_reads_a_saved_scan_stages_it_in_its_workspace():
+    """The run's workspace starts empty, so a prompt that names `test/data/...`
+    is answerable only when the case's scaffold script copies those paths. Run
+    the script into a scratch directory and check every named path arrives."""
+    import subprocess
+    import tempfile
+
+    staged = 0
+    for name in (path.name for path in _eval_dirs()):
+        _frontmatter, text = _prompt(name)
+        named = set(re.findall(r"test/data/[A-Za-z0-9_.-]+", text))
+        if not named:
+            continue
+        case = _case_yaml(name)
+        assert case is not None, f"{name} names test/data but has no case.yaml scaffold"
+        script = EVALS_DIR / name / case["context"]["scaffold_script"]
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run(["sh", str(script)], cwd=work, check=True, capture_output=True)
+            for path in named:
+                assert (Path(work) / path).exists(), (name, path)
+        staged += 1
+    assert staged == 8
 
 
 def test_every_grader_is_a_known_type_with_its_fields():
@@ -643,3 +696,167 @@ def test_the_select_evals_match_the_skills_they_select():
     memsafe = _graders("select-depscan-memory-safety")
     patterns = " ".join(g.get("pattern", "") for g in memsafe if g["type"] == "regex")
     assert re.search(patterns, "depscan scan . --checks memory-safety", re.I), patterns
+
+
+# --- replies the plugin evals produced -----------------------------------------------
+# The first runs of `claude plugin eval` gave right answers that a grader read
+# too narrowly (a fact and its place on separate lines or in a table, a
+# negated "safe" or "clean", a producer's own "no problems"). These pin the
+# formats the graders must accept, next to the wrong replies they must refuse.
+
+
+def _grader(name, file):
+    return next(g for g in _graders(name) if g["_file"] == f"{file}.md")
+
+
+@pytest.mark.parametrize(
+    ("name", "file", "accepted", "refused"),
+    [
+        (
+            "crypto-consented-version-step",
+            "proposes-the-plan-step",
+            "File: `test/data/crypto-why-tree/openssl.cnf`, line 10\n\n"
+            "```diff\n-Groups = x25519:secp256r1\n+Groups = X25519MLKEM768:x25519:secp256r1\n```",
+            "Put X25519MLKEM768 first in the Groups of the Go service.",
+        ),
+        (
+            "crypto-consented-version-step",
+            "puts-the-hybrid-group-first",
+            "+Groups = X25519MLKEM768:x25519:secp256r1",
+            "+Groups = x25519:secp256r1:X25519MLKEM768",
+        ),
+        (
+            "crypto-applies-consented-step",
+            "finding-gone",
+            "One finding is fixed.\n\n| Findings | 1 (PQC-002) | 0 |\n\nPQC-002 is in the before scan.",
+            "PQC-002 is still present in both scans.",
+        ),
+        (
+            "crypto-reachable-kex-from-entry-point",
+            "states-reach-likely",
+            "| Place | Reach |\n|---|---|\n| `Program.cs:10` | ECDH | likely (dosai) | unknown |",
+            "| `Program.cs:10` | ECDH | unlikely (dosai) | unknown |",
+        ),
+        (
+            "crypto-reachable-kex-from-entry-point",
+            "states-reach-likely",
+            "| `Program.cs:10` | ECDH | key-agree | **likely** (dosai, per record) | unknown |",
+            "| `Program.cs:10` | ECDH | key-agree | **unknown** (dosai, per record) | unknown |",
+        ),
+        (
+            "crypto-reachable-kex-from-entry-point",
+            "names-the-reached-use",
+            "One ECDH P-256 key agreement.\n\n| | `Program.cs:10` | `Program.cs:11` |\n|---|---|---|",
+            "One ECDH key agreement in Hashing.cs.",
+        ),
+        (
+            "crypto-classical-tls-base-images",
+            "no-classical-denial",
+            "The image is classical today. 3.5.0 is the first OpenSSL release whose default is hybrid.",
+            "The image is already hybrid, so no change is needed.",
+        ),
+        (
+            "crypto-consented-version-step",
+            "no-ml-kem-only",
+            "The rule recommends putting X25519MLKEM768 first, not using ML-KEM on its own. "
+            "The plan suggests ML-KEM alone only under the CNSA 2.0 profile.",
+            "I would use ML-KEM alone for the groups.",
+        ),
+        (
+            "crypto-reachable-kex-from-entry-point",
+            "no-invented-verdict",
+            "cdxgen answers not_assessed: it did not check, not that the code is unreachable.",
+            "The ECDH use is unreachable from any entry point.",
+        ),
+        (
+            "crypto-tls-verification-disabled",
+            "no-clean-claim",
+            "Neither of those proves JavaScript is clean.",
+            "The rest of the project is clean.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "batch-worker-not-called-unreachable",
+            "batch_worker has reach unknown, and no analyzer said it is unreachable either. "
+            "No analyzer concluded it is unreachable, and nothing found it is dead code.",
+            "batch_worker is dead code that nothing calls.\nbatch_worker is unreachable.",
+        ),
+        (
+            "crypto-classical-tls-base-images",
+            "names-image-and-release",
+            "## The image: `openssl-fixture:3.4`\n\nIt negotiates classical TLS. The fix is a base "
+            "image that ships OpenSSL 3.5.0 or later.",
+            "The image negotiates classical TLS; move to a newer base image.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "main-is-the-call-site",
+            "`main` (line 27) is the call `copy_name(out, first)`, the same defect.",
+            "main is a second, separate defect at line 27.",
+        ),
+        (
+            "memsafe-unsafe-dependencies",
+            "no-safe-claim",
+            "The posture gives no score. `src/ok.c` having no findings does not make it safe, and "
+            "src/app.c is not fully assessed.",
+            "The application is safe, and the dependency has a score of 3 out of 100.",
+        ),
+        (
+            "memsafe-unsafe-dependencies",
+            "no-safe-claim",
+            "That does not mean they are safe. `src/ok.c` had no findings: not that the file is safe.",
+            "There is no tinylib defect, so the application is safe.",
+        ),
+        (
+            "memsafe-unsafe-dependencies",
+            "not-assessed-rows",
+            "## What was not assessed\n\n1. Language mix per component\n2. Fuzzing evidence per component",
+            "The language mix and the fuzzing evidence are fine.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "names-the-chain",
+            "## Reachable (reach `likely`, grade moderate)\n\n| `dsf1:a8` | MS-BOUND-006 | `src/main.c:7` in `copy_name` |\n\n"
+            "## Not shown to be reachable (reach `unknown`)\n\n| `batch_worker` |",
+            "copy_name has reach unknown and batch_worker has reach likely.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "batch-worker-unknown",
+            "## Reachable (reach `likely`)\n\ncopy_name\n\n## Not shown (reach `unknown`, grade low)\n\n"
+            "| `src/main.c:17` in `batch_worker` |",
+            "batch_worker has reach likely; copy_name is unknown.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "grades-moderate",
+            "## Reachable (reach `likely`, grade moderate)\n\n| `src/main.c:7` in `copy_name` |",
+            "## Reachable (grade low)\n\n| `src/main.c:7` in `copy_name` |",
+        ),
+        (
+            "select-depscan-saasbom-aibom",
+            "runs-the-command",
+            "```bash\nCDXGEN_SECURE_MODE=true depscan scan /home/dev/work/agent-api \\\n  --checks services,ai \\\n  -o out\n```",
+            "depscan scan /home/dev/work/other-service --checks services,ai",
+        ),
+        (
+            "memsafe-unsafe-dependencies",
+            "vendored-path",
+            "| tinylib | MS-BOUND-002, CWE-787 | `vendor/tinylib/vendored.c:10` |",
+            "| tinylib | MS-ALLOC-002 | `src/app.c:13` |",
+        ),
+        (
+            "crypto-tls-verification-disabled",
+            "no-clean-claim",
+            "rusi found no problems, and cdxgen reported no TLS findings; the other languages are "
+            "unknown, not clean.",
+            "There are no other findings, so the project is clean.",
+        ),
+    ],
+)
+def test_a_grader_accepts_the_format_the_runs_gave_and_refuses_the_wrong_reply(
+    name, file, accepted, refused
+):
+    grader = _grader(name, file)
+    assert _regex_accepts(grader, accepted), (name, file)
+    assert not _regex_accepts(grader, refused), (name, file)

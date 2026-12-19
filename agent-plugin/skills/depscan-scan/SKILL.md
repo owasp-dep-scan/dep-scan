@@ -116,6 +116,11 @@ Exit codes to branch on:
   lacks or what was not assessed, and suggest
   `/depscan:depscan-coverage-loop` to the user.
 
+Findings alone never change the exit code: a scan that finds critical
+vulnerabilities still exits 0 unless the run has expectations (a decisions
+file's `[[expect]]` or `[[require]]` entries, or `--fail-on`). A script that
+must stop on findings needs one of those.
+
 In CI, add `--fail-on-error`: without it a failed inventory degrades to
 exit 0 with an empty result. `--debug` adds the debug log (for cdxgen too)
 when a run goes wrong.
