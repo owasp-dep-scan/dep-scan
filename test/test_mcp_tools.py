@@ -4053,3 +4053,14 @@ def test_crypto_plan_spills_a_page_over_the_budget_and_names_the_next_page(
     spilled = json.loads(Path(envelope["file"]).read_text(encoding="utf-8"))
     assert spilled["steps"] and spilled.get("nextCursor")
 
+
+def test_crypto_plan_on_a_workspace_directory_says_to_plan_each_scan(open_session, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    shutil.copytree(DATA_DIR / "crypto-why-scan", workspace / "one")
+
+    async def scenario(session):
+        return await call_error(session, "crypto_plan", {"scan_dir": str(workspace)})
+
+    message = drive(open_session, scenario, (tmp_path,))
+    assert "workspace" in message and "each scan directory" in message
