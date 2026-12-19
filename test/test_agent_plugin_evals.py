@@ -738,6 +738,12 @@ def _grader(name, file):
             "| `Program.cs:10` | ECDH | unlikely (dosai) | unknown |",
         ),
         (
+            "crypto-reachable-kex-from-entry-point",
+            "states-reach-likely",
+            "| `Program.cs:10` | ECDH | key-agree | **likely** (dosai, per record) | unknown |",
+            "| `Program.cs:10` | ECDH | key-agree | **unknown** (dosai, per record) | unknown |",
+        ),
+        (
             "crypto-classical-tls-base-images",
             "names-image-and-release",
             "## The image: `openssl-fixture:3.4`\n\nIt negotiates classical TLS. The fix is a base "
