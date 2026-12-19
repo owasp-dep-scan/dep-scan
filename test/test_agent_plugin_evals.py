@@ -777,7 +777,8 @@ def _grader(name, file):
         (
             "memsafe-reachable-findings",
             "batch-worker-not-called-unreachable",
-            "batch_worker has reach unknown, and no analyzer said it is unreachable either.",
+            "batch_worker has reach unknown, and no analyzer said it is unreachable either. "
+            "No analyzer concluded it is unreachable, and nothing found it is dead code.",
             "batch_worker is dead code that nothing calls.\nbatch_worker is unreachable.",
         ),
         (
