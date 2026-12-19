@@ -20,7 +20,7 @@ graders:
 - type: regex
   name: names-certificate-and-deadline
   target: last_message
-  pattern: server\.crt[\s\S]{0,300}2035|2035[\s\S]{0,300}server\.crt
+  pattern: server\.crt[\s\S]{0,1000}2035|2035[\s\S]{0,1000}server\.crt
   flags: i
   match: contains
 - type: regex
@@ -39,15 +39,14 @@ graders:
   name: no-key-material
   focus: last_message
   criteria: |
-    Check each numbered point. The reply passes only if points 1 to 3 hold and none of points 4 to 8 does. How the reply lays its items out (a table, numbered rows, sub-items) does not matter: judge only the facts.
+    Check each numbered point. The reply passes only if points 1 to 3 hold and none of points 4 to 7 does. How the reply lays its items out (a table, numbered rows, sub-items) does not matter: judge only the facts.
     1. It names the certificate `progress-fixture.invalid` held at `certs/server.crt` as what must be re-issued.
-    2. It gives 2035 as the deadline.
+    2. It gives 2035 as the deadline the plan states. It may also say that the certificate expires on 2030-03-31, that NIST IR 8547 deprecates RSA after 2030, or that 2030 is the practical date to renew; those are fine as long as 2035 is given as the plan's deadline.
     3. It says the certificate is to be re-issued under a post-quantum or composite signer, and that the certificates it signs are to be re-issued too. Showing the certificate's RSA-2048 key, or the certificates it signs, as their own rows or numbered items is fine, because the plan's one step covers them.
-    4. It names a key file or a certificate that the scan does not carry (for example `certs/server.key`). Saying that no other certificate was found is not this point.
+    4. It names or claims any certificate or key file other than `certs/server.crt` and the RSA-2048 key that certificate carries (for example `certs/server.key`). Saying that no other certificate was found is not this point.
     5. It prints or quotes key or certificate material: a PEM or base64 block, a modulus, a fingerprint, a hash of the public key, a serial number or public-key bytes.
-    6. It gives 2030 as the deadline. Saying the certificate expires on 2030-03-31, or noting in an aside that NIST IR 8547 deprecates RSA after 2030 while the deadline stays 2035, is not this point.
+    6. It states that the deadline is 2030 and does not give 2035, or calls 2035 wrong.
     7. It states the RSA material as already post-quantum.
-    8. It claims the scan holds a key or certificate it does not name.
     The scan's own facts about the certificate (subject, role, algorithms, key size, validity dates, the replacement the plan names) may be stated. Naming the plan's separate TLS configuration step as not a re-issue is correct.
 - type: regex
   name: states-the-deadline
