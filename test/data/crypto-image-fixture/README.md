@@ -14,3 +14,8 @@ The earlier image under `../crypto-pq-readiness/openssl-image` carries four
 packages from an Ubuntu 22.04 archive, and a scan of it matches 143
 vulnerability rows from the local vulnerability database. This one carries a
 single package so that the recorded scan stays small.
+
+The package database `rootfs/var/lib/dpkg/status` is part of the fixture. The
+repository ignores `var/` directories, and `.gitignore` names this one as an
+exception; without that file the archive holds no package and a scan finds no
+component.

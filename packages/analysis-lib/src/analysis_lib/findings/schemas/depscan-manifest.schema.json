@@ -387,7 +387,7 @@
             "file",
             "purl"
           ],
-          "description": "dir is a directory the scan read, file a single BOM or template file, purl a package URL search."
+          "description": "dir is a directory the scan read, file a single BOM, template or image archive file, purl a package URL search."
         },
         "path": {
           "type": "string",

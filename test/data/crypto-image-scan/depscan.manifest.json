@@ -1,12 +1,13 @@
 {
   "layoutVersion": "3.2",
   "depscanVersion": "7.0.0b4",
-  "startUtc": "2026-12-19T00:22:19.736270Z",
-  "endUtc": "2026-12-19T00:22:21.270633Z",
+  "startUtc": "2026-12-19T09:30:58.246087Z",
+  "endUtc": "2026-12-19T09:31:00.617178Z",
   "inputs": [
     {
-      "type": "dir",
-      "path": "openssl-3.4.tar"
+      "type": "file",
+      "path": "openssl-3.4.tar",
+      "sha256": "cfff0d8a8403fdbacdbcb9a950ad558939b27c7b3f79975524e36e4ef37235b8"
     }
   ],
   "stages": [
@@ -193,23 +194,23 @@
       "path": "depscan.findings.json",
       "role": "findings",
       "producer": "dep-scan",
-      "sha256": "79eab3eebc44c39dd60e78d4dd7d2f22083ed1868364c70c28e2a984eea2dcac",
-      "size": 20436
+      "sha256": "082b0c630b7fe89e970b1164c48d6fc0fc903fb34eb304fc9cf4c5f03c4322a5",
+      "size": 21468
     },
     {
       "path": "evidence.db",
       "role": "evidence",
       "producer": "dep-scan",
-      "sha256": "74a5e9211bcd9f9a02c9bebdf4e7e1efaf01e59132d8b63176999f6a7a2053c2",
-      "size": 151552
+      "sha256": "be439a9a3467934125517f3636220c33a44ad5acecec3e5ca95489368e8faaf0",
+      "size": 155648
     },
     {
       "path": "sbom-docker.cdx.json",
       "role": "bom",
       "producer": "cdxgen",
       "projectType": "docker",
-      "sha256": "52a45dc81ab663c1a9e12babbaf70454292e7c9e45cb938a8129994fe93b84b2",
-      "size": 8270
+      "sha256": "feba5123e48977b896ae660d96702de6bac366105b4fa5812f5b6d7f0657f60b",
+      "size": 8249
     }
   ],
   "database": {
@@ -223,7 +224,7 @@
         "present": []
       },
       "createdUtc": "2026-12-16T16:42:06+00:00",
-      "ageHours": 55.7,
+      "ageHours": 64.8,
       "stale": true,
       "maxAgeHours": 48,
       "cveDataCount": 10908950,
@@ -426,11 +427,10 @@
     },
     {
       "name": "golem",
-      "path": "~/.local/share/depscan-tools/plugins-main/golem-darwin-arm64",
-      "version": "4.5.0",
-      "source": "env",
-      "reason": null,
-      "sourceEnv": "GOLEM_CMD"
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/golem/golem-darwin-arm64",
+      "version": "4.6.0",
+      "source": "plugins-dir",
+      "reason": null
     },
     {
       "name": "go",
@@ -441,11 +441,10 @@
     },
     {
       "name": "rusi",
-      "path": "~/.local/share/depscan-tools/plugins-main/rusi-darwin-arm64",
-      "version": "4.7.0",
-      "source": "env",
-      "reason": null,
-      "sourceEnv": "RUSI_CMD"
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/rusi/rusi-darwin-arm64",
+      "version": "4.6.0",
+      "source": "plugins-dir",
+      "reason": null
     },
     {
       "name": "dosai",
@@ -463,11 +462,10 @@
     },
     {
       "name": "kosi",
-      "path": "~/.local/share/depscan-tools/plugins-main/kosi-all.jar",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/kosi/kosi-darwin-arm64",
       "version": "4.5.0",
-      "source": "env",
-      "reason": null,
-      "sourceEnv": "KOSI_CMD"
+      "source": "plugins-dir",
+      "reason": null
     },
     {
       "name": "cdx-audit",
@@ -478,7 +476,7 @@
     },
     {
       "name": "blint",
-      "path": "~/.local/share/depscan-tools/blint/blint",
+      "path": "blint",
       "version": "4.1.1",
       "source": "library",
       "reason": null
@@ -723,5 +721,5 @@
     "source": "bundled",
     "sha256": "8df7e27d1f6d5c4fed8ce52dd65214b4089aa46b79b19b0b325773d2e3b4f9bd"
   },
-  "handle": "sc-5bddc92d307b"
+  "handle": "sc-35e243d04405"
 }

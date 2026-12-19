@@ -1,0 +1,93 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:494b725d49502dc8f072a119fd77290b02d3ae24f1f9d591431cbc22778f4368",
+      "category": "crypto",
+      "rule": "PQC-012",
+      "title": "Go module configured with tlsauth=pq that cannot honour it",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the audit ran offline and made no upstream requests"
+          },
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit ran offline and made no registry request, so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.11.0"
+      },
+      "components": [
+        "pkg:golang/example.com/pqc012fixture"
+      ],
+      "evidence": [
+        "{\"godebug\": \"tlsauth=pq\", \"resolvedToolchain\": \"1.26.12\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "PQC-012"
+        },
+        {
+          "name": "crypto:mitigation",
+          "value": "Move the project to go1.27.5, go1.28 or newer, and build it in FIPS mode only with GOFIPS140=v1.26.0, before enabling tlsauth=pq, or drop the setting until then."
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-pqc"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "The project states tlsauth=pq but resolves with 1.26.12, whose Go 1.26 line does not support the setting, so the program panics at startup"
+        },
+        {
+          "name": "cdx-audit:description",
+          "value": "The main module's godebug block states tlsauth=pq, which restricts TLS authentication to ML-DSA keys across the verified chain and disables TLS 1.2 and earlier (https://go.dev/doc/godebug). Go panics at startup with tlsauth=pq on the Go 1.26 line, which has no ML-DSA. The rule reads cdx:go:resolvedToolchain on the metadata component, so a go or toolchain directive alone, being only a lower bound, gives no finding. The FIPS 140-3 module a source build will link is chosen by GOFIPS140 at build time and is not visible in a source scan; GO-TLSAUTH-001 covers that case on binaries."
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "update"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-05e5290d03f4"
+      ]
+    }
+  ]
+}
