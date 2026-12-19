@@ -12,9 +12,11 @@ recordings by hand, never captured from this code's own output.
 """
 
 import csv
+import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1445,3 +1447,245 @@ def test_two_versions_of_one_library_in_a_project_are_two_readiness_rows():
     # And a second version appearing is an added row.
     grown = crypto_diff.compare_views(_synthetic(deps=[old["dependencies"][0]]), old)
     assert grown["added"]["count"] == 1
+
+
+# --- the guides: their commands run as written ---------------------------------------
+
+GUIDE_STANDINS = {
+    # The scan of a fixture takes every producer the check needs; the
+    # recorded scan of the same fixture is what this run reads instead, the
+    # one replacement the runner makes (the gate recipe's scan line is
+    # replaced the same way).
+    "pq-migration.mdx": os.path.join(os.path.dirname(__file__), "data", "crypto-rows-scan"),
+    "memory-safety.mdx": os.path.join(os.path.dirname(__file__), "data", "memsafe-reach-scan"),
+}
+
+GUIDES_DIR = os.path.join(os.path.dirname(__file__), "..", "documentation", "docs", "guides")
+
+
+def _guide_blocks(name):
+    """A guide page's fenced blocks, in order: each bash block paired with
+    the ```text block of sample output that follows it, when there is one."""
+    text = open(os.path.join(GUIDES_DIR, name), encoding="utf-8").read()
+    fenced = re.findall(r"```(bash|text)\n(.*?)```", text, re.S)
+    pairs = []
+    for language, body in fenced:
+        if language == "bash":
+            pairs.append([body, None])
+        elif pairs and pairs[-1][1] is None:
+            pairs[-1][1] = body
+    return pairs
+
+
+#: A redirection target or an output option's operand that cannot name a
+#: place inside the repository: a variable of the block, an absolute path
+#: or the null device.
+_SAFE_TARGET = re.compile(r"^[\"']?(?:\$|/|&)")
+
+
+def _writes_inside_the_repository(block):
+    """The operands of a block's redirections and output options that are
+    neither a variable nor an absolute path. The heredoc bodies of a block
+    are program text, not commands, so they are skipped."""
+    refused = []
+    heredoc_end = None
+    for line in block.splitlines():
+        if heredoc_end:
+            if line.strip() == heredoc_end:
+                heredoc_end = None
+            continue
+        opener = re.search(r"<<-?\s*['\"]?(\w+)['\"]?", line)
+        targets = re.findall(r"(?:^|\s)\d?>>?\s*(\S+)", line)
+        targets += re.findall(r"(?:^|\s)(?:-o|--out|--output)(?:\s+|=)(\S+)", line)
+        refused += [target for target in targets if not _SAFE_TARGET.match(target)]
+        if opener:
+            heredoc_end = opener.group(1)
+    return refused
+
+
+def _repository_state(root):
+    """What a block could have changed in the repository: the porcelain
+    status (tracked changes and untracked files) and the digest of the diff
+    of tracked files."""
+    status = subprocess.run(
+        ["git", "status", "--porcelain=v1", "--untracked-files=all"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    diff = subprocess.run(["git", "diff"], cwd=root, capture_output=True, check=True).stdout
+    return status, hashlib.sha256(diff).hexdigest()
+
+
+def _bash_for_guides():
+    """The bash the guide blocks run in. On Windows it is the bash of Git for
+    Windows, found beside git, and never the WSL launcher that
+    ``C:\\Windows\\System32\\bash.exe`` is."""
+    if sys.platform != "win32":
+        return shutil.which("bash")
+    git = shutil.which("git") or ""
+    if not git:
+        return None
+    git_root = Path(git).parent.parent
+    for candidate in (
+        git_root / "bin" / "bash.exe",
+        git_root / "usr" / "bin" / "bash.exe",
+    ):
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
+def _run_guide_block(tmp_path, block, standin):
+    """Run one block of a guide as written, with `bash -e`, from the
+    repository root: a command that fails fails the block, and the block's
+    output is what the page's quoted sample must match line for line. The
+    scan line, when the block carries one, is replaced by a shell line that
+    places the recorded stand-in scan where the scan would write, so the
+    reading commands after it run on real producer output. The shell does
+    the placement and expands the block's own variables, so a path that only
+    makes sense expanded never turns into a literal directory name.
+
+    No block may write inside the repository: an operand that is a relative
+    literal is refused before anything runs (and a scan's ``-o`` must be a
+    variable or an absolute path), ``WORK`` is a directory of the test, and
+    the repository's status and diff are compared before and after."""
+    refused = _writes_inside_the_repository(block)
+    assert not refused, (
+        f"a guide block must write under a variable of its block or an absolute path, "
+        f"not {refused}: a relative literal would write inside the repository"
+    )
+    lines = []
+    for line in block.splitlines():
+        if line.startswith("depscan scan "):
+            out = re.search(r'-o\s+("[^"]*"|\'[^\']*\'|\S+)', line)
+            assert out, line
+            operand = out.group(1)
+            lines.append(
+                f"echo 'the recorded scan of the same fixture stands in for: {line.strip()}'"
+            )
+            lines.append(
+                f'mkdir -p "$(dirname {operand})" && rm -rf {operand} && cp -R "{Path(standin).as_posix()}" {operand}'
+            )
+        else:
+            lines.append(line)
+    # `depscan` and `python3` are shell functions that start this
+    # environment's interpreter, so the block runs on any bash (Git for
+    # Windows included) without script shims whose path syntax differs.
+    python = Path(sys.executable).as_posix()
+    preamble = (
+        f'depscan() {{ "{python}" -c "from depscan.cli import main; main()" "$@"; }}\n'
+        f'python3() {{ "{python}" "$@"; }}\n'
+    )
+    script = preamble + "\n".join(lines) + "\n"
+    work = tmp_path / "guide-work"
+    work.mkdir(exist_ok=True)
+    root = os.getcwd()
+    env = dict(os.environ, DEPSCAN_REPO=Path(root).as_posix(), WORK=work.as_posix())
+    bash = _bash_for_guides()
+    assert bash is not None, "no bash to run the guide blocks in"
+    before = _repository_state(root)
+    completed = subprocess.run(
+        [bash, "-e", "-c", script],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert _repository_state(root) == before, "a guide block changed the repository"
+    return completed
+
+
+_STAND_IN_NOTE = "the recorded scan of the same fixture stands in for: "
+
+
+def _sample_matches(quoted, printed):
+    """Whether a page's quoted sample is the block's whole output, line for
+    line and in order (blank lines and the runner's own note aside)."""
+    wanted = [line.rstrip() for line in quoted.splitlines() if line.strip()]
+    got = [
+        line.rstrip()
+        for line in printed.splitlines()
+        if line.strip() and not line.startswith(_STAND_IN_NOTE)
+    ]
+    return wanted == got
+
+
+needs_guide_bash = pytest.mark.skipif(
+    _bash_for_guides() is None,
+    reason="the guide blocks are bash scripts; Windows runs them with the bash of Git for Windows",
+)
+
+
+@needs_guide_bash
+@pytest.mark.parametrize("name", sorted(GUIDE_STANDINS))
+def test_every_command_of_a_guide_runs_and_says_what_the_page_quotes(tmp_path, name):
+    pairs = _guide_blocks(name)
+    assert pairs, f"{name} carries no command"
+    for index, (block, quoted) in enumerate(pairs):
+        completed = _run_guide_block(tmp_path, block, GUIDE_STANDINS[name])
+        assert completed.returncode == 0, (
+            f"{name} block {index} failed:\n{completed.stdout[-800:]}\n{completed.stderr[-800:]}"
+        )
+        if not quoted:
+            continue
+        assert _sample_matches(quoted, completed.stdout), (
+            f"{name} block {index} prints something other than the page quotes (whole lines, in order, "
+            f"nothing left out):\n--- quoted\n{quoted}\n--- printed\n{completed.stdout}"
+        )
+
+
+# --- the runner holds the guides to what they claim ----------------------------------
+
+
+def test_the_sample_must_be_the_whole_output_line_for_line():
+    printed = "tls: 0 item(s)\nca: 1 item(s)\n32\n"
+    assert _sample_matches("tls: 0 item(s)\nca: 1 item(s)\n32\n", printed)
+    # A substring of a line, a changed count, a swapped order and a line
+    # left out are each refused.
+    assert not _sample_matches("tls: 0 item(s)\nca: 1 item(s)\n2\n", printed)
+    assert not _sample_matches("ca: 1 item(s)\ntls: 0 item(s)\n32\n", printed)
+    assert not _sample_matches("tls: 0 item(s)\n32\n", printed)
+    assert not _sample_matches("tls: 0 item(s)\nca: 1 item(s)\n32\nextra\n", printed)
+    # The runner's own note about the stand-in scan is not part of the output.
+    assert _sample_matches("32\n", _STAND_IN_NOTE + "depscan scan x\n32\n")
+
+
+def test_a_block_that_writes_inside_the_repository_is_refused():
+    assert _writes_inside_the_repository("depscan report s --format json > out.json\n") == [
+        "out.json"
+    ]
+    assert _writes_inside_the_repository("depscan crypto s --export csv -o inventory.csv\n") == [
+        "inventory.csv"
+    ]
+    assert _writes_inside_the_repository("depscan scan t -o scans/out\n") == ["scans/out"]
+    ok = (
+        'WORK="${WORK:-/tmp/depscan-guides}"\n'
+        'depscan crypto s --format json > "$WORK/view.json"\n'
+        'depscan crypto s --export csv -o "$WORK/inventory.csv"\n'
+        "depscan why x s --format text 2>/dev/null | head -3\n"
+        "python3 - \"$WORK/view.json\" <<'PY'\n"
+        "import sys\n"
+        "print(1 > 0 and open(sys.argv[1]).read() > '')\n"
+        "PY\n"
+    )
+    assert _writes_inside_the_repository(ok) == []
+
+
+@needs_guide_bash
+def test_a_block_that_changes_the_repository_fails_even_when_the_text_hides_it(tmp_path):
+    stray = Path(os.getcwd()) / "guide-runner-stray-file.txt"
+    block = "python3 -c \"open('guide-runner-stray-file.txt', 'w').write('x')\"\n"
+    try:
+        with pytest.raises(AssertionError, match="changed the repository"):
+            _run_guide_block(tmp_path, block, GUIDE_STANDINS["pq-migration.mdx"])
+        assert stray.exists(), "the block did not run, so the check proved nothing"
+    finally:
+        stray.unlink(missing_ok=True)
+    with pytest.raises(AssertionError, match="absolute path"):
+        _run_guide_block(
+            tmp_path, "echo x > guide-runner-stray-file.txt\n", GUIDE_STANDINS["pq-migration.mdx"]
+        )
+    assert not stray.exists()

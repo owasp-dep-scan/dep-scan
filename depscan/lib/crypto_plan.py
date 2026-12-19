@@ -1,9 +1,10 @@
 """The migration plan of a saved crypto scan: ordered steps, not a list.
 
 ``depscan crypto --plan`` turns the migration view's rows into steps a
-team can apply: six kinds in the order the guidance ranks them (move the
+team can apply: seven kinds in the order the guidance ranks them (move the
 runtime or base image, then the library, then the setting, then the code,
-then re-issue what signs, and isolate what cannot move). Inside a kind a
+then re-issue what signs, isolate what cannot move, and last assess the
+certificates whose signature algorithm no table classifies). Inside a kind a
 step that closes more findings comes first, then the step whose rows the
 view ranks first: key establishment ahead of signatures while the data
 must stay secret past the deadline, proven exposure and reach ahead of
@@ -31,6 +32,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from rich.markup import escape
 
+from analysis_lib.findings.crypto_oids import is_no_signature_oid
+
 from depscan.lib import crypto_view
 
 #: The step kinds, in the rank order the migration plan gives them.
@@ -41,6 +44,7 @@ KINDS = (
     "change-code",
     "re-issue",
     "isolate",
+    "assess",
 )
 
 _KIND_TITLES = {
@@ -50,6 +54,7 @@ _KIND_TITLES = {
     "change-code": "Change code",
     "re-issue": "Re-issue a key or certificate",
     "isolate": "Isolate and monitor",
+    "assess": "Assess a certificate the algorithm tables cannot classify",
 }
 
 #: The group a change-setting step adds to a classical TLS configuration,
@@ -204,6 +209,16 @@ def build_plan(view_document: Dict[str, Any]) -> Dict[str, Any]:
         if row.get("policySelected") is False:
             continue
         actions = row.get("actions") or []
+        if row.get("kind") == "certificate" and "unassessed" in actions:
+            place = _row_file(row) or str(row.get("name") or "")
+            collector.add(
+                "assess",
+                f"assess:{place}:{row.get('name') or ''}:{_identity(row)}",
+                {},
+                row,
+                _render_assess,
+                {"file": _row_file(row)},
+            )
         if "ca" not in actions and "resign" not in actions:
             continue
         if row.get("keyOrigin") in _CODE_KEY_ORIGINS:
@@ -584,6 +599,63 @@ def _render_reissue(group: _Group) -> Dict[str, Any]:
         "detail": detail,
         "fact": fact,
         "source": source,
+        "command": command,
+    }
+
+
+def _render_assess(group: _Group) -> Dict[str, Any]:
+    """The step for a certificate the algorithm tables cannot classify.
+    It asks the reader to find out which signature algorithm the certificate
+    carries, or to confirm that it is meant to be unsigned, and to rescan.
+    It names the certificate and where it sits, never reads or shows its key
+    material, and applies nothing."""
+    row = group.rows[0]
+    name = str(row.get("name") or group.meta.get("file") or "certificate")
+    file = str(group.meta.get("file") or "")
+    where = f" ({file})" if file and file != name else ""
+    oid = str((row.get("certificate") or {}).get("signatureAlgorithmOid") or "")
+    if not oid:
+        reason = "the BOM names no signature algorithm for it"
+        command = (
+            f"find out which signature algorithm the certificate {name}{where} carries, from the "
+            "certificate's own signature algorithm field or from the tool that wrote the BOM, "
+            "then rescan with a producer that states it; if the certificate is meant to be "
+            "unsigned, record that decision instead"
+        )
+        title = f"Identify the signature algorithm of the certificate {name}{where}"
+        fact = "cdx:crypto:signatureAlgorithmOid=(not stated)"
+    elif is_no_signature_oid(oid):
+        reason = f"it states signature algorithm {oid}, which means it carries no signature"
+        command = (
+            f"confirm that the certificate {name}{where} is meant to be unsigned (a trust anchor "
+            "or a certificate trusted by another means); if it is not, re-issue it under a "
+            "signer, then rescan"
+        )
+        title = f"Confirm the certificate {name}{where} is meant to be unsigned"
+        fact = f"cdx:crypto:signatureAlgorithmOid={oid}"
+    else:
+        reason = f"it states signature algorithm {oid}, which no algorithm table classifies"
+        command = (
+            f"identify the signature algorithm that OID {oid} names for the certificate "
+            f"{name}{where}, from the issuer's documentation or the OID registry; a classical "
+            "algorithm makes it a certificate to re-issue, a post-quantum one needs no change; "
+            "then rescan"
+        )
+        title = f"Identify the signature algorithm {oid} of the certificate {name}{where}"
+        fact = f"cdx:crypto:signatureAlgorithmOid={oid}"
+    detail = (
+        f"{name}{where} is neither a certificate to re-issue nor a post-quantum one: {reason}"
+        "; the plan can make no re-issue step for it until the algorithm is known"
+    )
+    return {
+        "title": title,
+        "detail": detail,
+        "fact": fact,
+        "source": (
+            "cdxgen's classical, no-signature and post-quantum signature OID tables "
+            "(cdxgen#5089) read against the certificate's signature algorithm OID; "
+            "dep-scan reads no key material and applies nothing"
+        ),
         "command": command,
     }
 

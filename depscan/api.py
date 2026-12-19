@@ -1580,7 +1580,7 @@ def crypto(
 ) -> Dict[str, Any]:
     """Build the post-quantum migration view document for ``result``: the
     scan's crypto asset uses and dependency readiness rows laid out under
-    the six actions, with the project context, coverage and not-assessed
+    the migration actions, with the project context, coverage and not-assessed
     list. The document validates against the published ``depscan-crypto``
     schema. The comparison against a baseline lives in the
     ``depscan crypto --since`` verb, which matches uses on the asset
@@ -1597,7 +1597,7 @@ def crypto_plan(
     policy: str = "nist-ir-8547",
 ) -> Dict[str, Any]:
     """Build the post-quantum migration plan of ``result``: ordered steps in
-    six kinds, each naming the cdxgen fact it rests on and the findings it
+    seven kinds, each naming the cdxgen fact it rests on and the findings it
     closes, with the conflicts between steps and what no step covers. The
     plan is built from the same view :func:`crypto` returns, so the two
     never disagree about a fact, and it validates against the published

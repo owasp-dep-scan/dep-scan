@@ -1,0 +1,404 @@
+---
+title: "Post-quantum migration with dep-scan"
+sidebar_position: 1
+---
+
+# Post-quantum migration with dep-scan
+
+This guide walks a post-quantum migration the way the advisory orders it:
+on 2 December 2026 the NSA published [Immediate Actions to Push Toward
+Post-Quantum](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF),
+whose six actions are inventory first, then TLS, then certificate
+authorities, then the certificates and signing keys, then software
+updates, and finally what cannot be upgraded. dep-scan lays a scan out
+under those same six actions, and a seventh group beside them, `unassessed`,
+for the certificates whose signature no algorithm table can classify. This
+page follows the actions with the command for each one. The reference for every option and every fact the view
+shows is [Cryptography](../targets/crypto); this page does not repeat it.
+
+You need `depscan` and `cdxgen` on the PATH; the language producers
+(golem, rusi, kosi, dosai) are optional, and a language whose producer is
+missing is reported as not assessed. Every command below runs as written
+against the recorded scans in this repository, so you can follow the page
+before pointing it at your own scan. Each block writes under `WORK`, a
+scratch directory you can point somewhere else by exporting `WORK`, and
+`cd`s to the repository root; `DEPSCAN_REPO` names it from anywhere else.
+The sample output shown is the command's own output over those scans, and
+the page's test runs every block and compares each sample with the block's
+whole output, line for line (on Linux and macOS with bash, on Windows with
+the bash of Git for Windows).
+
+## Who does what
+
+| Persona | Reads | Decides |
+| --- | --- | --- |
+| Developer | the view for the files they own, `depscan why` for each finding, the diff in a pull request | the code and configuration changes |
+| Security analyst | the whole view, the plan, `--since` against the baseline | the order, the owners, the deadlines, the triage decisions |
+| Platform team | the base-image and runtime steps, the roll-up over every scan | the image and runtime upgrades |
+| Agent user | the `depscan-crypto` skill for reading, the `depscan-pqc-migration` skill for the loop that edits | each step the agent proposes, before it is applied |
+
+## 1. Inventory: what cryptography does the scan hold
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-rows-scan --format json > "$WORK/view.json"
+python3 - "$WORK/view.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for action in d["actions"]:
+    print(f"{action['id']}: {action['count']} item(s)")
+PY
+```
+
+```text
+inventory: 29 item(s)
+tls: 0 item(s)
+ca: 1 item(s)
+resign: 3 item(s)
+update: 2 item(s)
+triage: 0 item(s)
+unassessed: 0 item(s)
+```
+
+The inventory action is every use the producers reported, per language and
+per producer; the other actions hold what asks for work. A language no
+producer read is stated in the view's `notAssessed` rows, and it is never
+"no crypto":
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-rows-scan --format json > "$WORK/view.json"
+python3 - "$WORK/view.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for row in d["notAssessed"]:
+    print("not assessed:", row["fact"])
+PY
+```
+
+```text
+not assessed: crypto coverage (java)
+not assessed: crypto coverage (kotlin)
+not assessed: crypto coverage (python)
+```
+
+Each row also carries a `reason`. For Python it is that no crypto producer
+read Python in this scan; for Java and Kotlin it is that kosi's crypto
+section was empty, because the syntax tier this scan ran publishes no
+crypto evidence and the resolved tier does.
+
+The one row per use, with the component, function, key size and owner
+columns the federal inventory memos ask for, is the export:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-rows-scan --export csv -o "$WORK/inventory.csv"
+grep -c "" "$WORK/inventory.csv"
+```
+
+```text
+32
+```
+
+## 2. TLS: which stacks still negotiate classical key exchange
+
+A service speaks for its runtime: a stack whose default is classical is
+one item under the TLS action, and the step is the version whose default
+turns hybrid. For a container image the step is one move of the base
+image:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-image-scan --plan --format json > "$WORK/plan.json"
+python3 - "$WORK/plan.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for step in d["steps"]:
+    print(f"{step['kind']}: {step['command']}")
+PY
+```
+
+```text
+upgrade-runtime: move the base image openssl-fixture:3.4 to one that ships openssl 3.5.0 or later
+```
+
+The fact under the step is the one cdxgen states
+(`cdx:crypto:tls:hybridPqFrom=3.5.0`), and a configuration that pins
+classical groups is a setting step instead, under [the migration
+plan](../targets/crypto#the-migration-plan) in the reference.
+
+## 3. Certificate authorities: what is valid past the transition
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-rows-scan --action ca --format json > "$WORK/ca.json"
+python3 - "$WORK/ca.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for row in d["assets"]:
+    print(f"{row['kind']}: {row['name']} at {(row.get('locations') or [{}])[0].get('file')}")
+PY
+```
+
+```text
+certificate: p32-fixture.invalid at certs/server.crt
+```
+
+The certificate row carries the place and the trust role; the IR 8547 class
+and the deadline it inherits sit on the algorithm rows the certificate was
+issued with, and the resign action ranks by them. A certificate whose
+algorithm rows carry no class is the one with nothing to move.
+
+## 4. Re-issue certificates and re-sign software: what moves first
+
+The resign action holds the keys and certificates whose algorithms carry
+the IR 8547 deadlines, ranked by them; the plan turns them into re-issue
+steps. The deadlines are the answer to "what moves first":
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-progress/tls-baseline --plan --format json > "$WORK/plan.json"
+python3 - "$WORK/plan.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for step in d["steps"]:
+    if step["kind"] == "re-issue":
+        print(f"{step['title']} by {step.get('deadline')}")
+PY
+```
+
+```text
+Re-issue the certificate progress-fixture.invalid (certs/server.crt) by 2035
+```
+
+The certificate's step covers the key pair it was issued with; a key with
+no certificate gets a re-issue step of its own, and both name the files
+and the algorithms, never the material itself.
+
+A step names the file and the algorithm, never the material itself, and
+applying it is a person's job (or an agent's with consent, under
+`depscan-pqc-migration`).
+
+## 5. Update software: the version bumps and the one-line edits
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-why-scan --plan --format markdown > "$WORK/plan.md"
+grep "step-001" "$WORK/plan.md"
+```
+
+```text
+- **step-001: Raise the go directive in go.mod to 1.24.0 or later** (closes 2 finding(s))
+```
+
+The Markdown file is the ticket text: every step with its command, the
+cdxgen fact it rests on and the findings it closes. The JSON document
+carries the same steps with their `fact` and `source`, so a reviewer can
+check how fresh each fact is.
+
+## 6. Triage: what cannot be upgraded
+
+Two kinds of item sit under the triage action. A project marks what cannot
+move in `depscan.toml` (`[[crypto.non_upgradable]]`), and those items
+carry their reason, their owner and their mitigation. The other kind is
+cdxgen's own grouping, which dep-scan follows: a quantum-vulnerable key
+establishment outside any TLS stack is not moved by a runtime or library
+upgrade, so it is triage work. The recorded key-exchange scan holds two
+such uses, both ECDH in `Program.cs`, and no `non_upgradable` entry:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-kex-scan --action triage --format json > "$WORK/triage.json"
+python3 - "$WORK/triage.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for row in sorted(d["assets"], key=lambda row: row["locations"][0]["line"]):
+    place = row["locations"][0]
+    print(f"{row['name']} at {place['file']}:{place['line']}: {row.get('nonUpgradable') or 'no non_upgradable entry'}")
+PY
+```
+
+```text
+ECDH at Program.cs:10: no non_upgradable entry
+ECDH at Program.cs:11: no non_upgradable entry
+```
+
+The decisions that carry owners and deadlines are triage decisions, and
+the export has a column for each:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-rows-scan --export csv > "$WORK/inventory.csv"
+head -1 "$WORK/inventory.csv" | tr ',' '\n' | grep -n -E "owner|mitigation|due|decision"
+```
+
+```text
+20:owner
+21:mitigation
+22:decision
+23:due
+24:overdue
+```
+
+## The loops
+
+The developer's loop, around one change: read the finding, make the
+change the view's step states, and let the gate speak in the pull
+request. The gate recipe and the `scripts/crypto-gate.py` policy live in
+[the cryptography page](../targets/crypto#a-gate-for-the-crypto-inventory); it fails a
+pull request on a new quantum-vulnerable key exchange, a removed hybrid
+group and a post-quantum key replaced by a classical one, and it fails
+when it cannot judge:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan diff test/data/crypto-progress/tls-baseline test/data/crypto-progress/tls-hybrid --format json --limit 0 > "$WORK/diff.json"
+python3 - "$WORK/diff.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))["crypto"]
+for name, value in sorted((d.get("movements") or {}).items()):
+    print(f"movement {name}: {value}")
+PY
+```
+
+```text
+movement classical-kex-removed: 1
+movement hybrid-group-added: 1
+movement re-issued: 2
+```
+
+The analyst's loop, every sprint: refresh the scan, read the plan, work
+the top of it, and show the movement against the baseline:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-progress/tls-hybrid --since test/data/crypto-progress/tls-baseline --format json > "$WORK/since.json"
+python3 - "$WORK/since.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))["since"]
+print(f"available: {d['available']}; matched {d['matched']} uses")
+for name, value in sorted((d.get("movements") or {}).items()):
+    print(f"movement {name}: {value}")
+PY
+```
+
+```text
+available: True; matched 6 uses
+movement classical-kex-removed: 1
+movement hybrid-group-added: 1
+movement re-issued: 2
+```
+
+A use whose facts moved is matched, so it states its movement instead of
+counting as added and removed; the per-action `added` and `removed` counts
+hold the uses that are new or gone.
+
+The platform team's loop, across the portfolio: one scan directory per
+project, and the roll-up over them:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-progress/tls-baseline test/data/crypto-progress/tls-hybrid --format json > "$WORK/rollup.json"
+python3 - "$WORK/rollup.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for row in d["projects"]:
+    print(
+        f"project {row.get('project') or '(unnamed)'}: next deadline {row.get('nextDeadline')}, "
+        f"{row['actions'].get('resign', 0)} under resign, {row['actions'].get('tls', 0)} under tls"
+    )
+PY
+```
+
+```text
+project (unnamed): next deadline 2035, 2 under resign, 1 under tls
+project (unnamed): next deadline 2035, 3 under resign, 0 under tls
+```
+
+Two projects here record no project name (a `[crypto]` table names one),
+so the rows are told apart by their counts; the roll-up never sums them.
+
+The agent user's loop: the `depscan-crypto` skill reads and explains, the
+`depscan-pqc-migration` skill proposes a step, applies it after a yes for
+that step, runs the project's tests and shows the diff. Through the MCP
+server the same reads are the `list_crypto` and `crypto_plan` tools, one
+page at a time under a size bound:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan why "$(python3 -c "
+import json
+d = json.load(open('test/data/crypto-why-scan/depscan.findings.json'))
+print(next(f['id'] for f in d['findings'] if f.get('category') == 'crypto' and f['rule'] == 'PQC-001'))
+")" test/data/crypto-why-scan --format text 2>/dev/null | grep -A 9 "^Crypto"
+```
+
+```text
+Crypto
+  kind migration
+  ECDH establishes keys with a quantum-vulnerable algorithm in a project that uses TLS
+  class quantum-vulnerable-key-establishment
+  transition: Deprecated after 2030; disallowed after 2035
+  used here as: key-agree
+  replaces with: ML-KEM-768
+  the rule's mitigation: Replace the key agreement with ML-KEM-768, and move TLS to a stack whose default includes X25519MLKEM768: the cdx:crypto:tls:hybridPqFrom property of the TLS library names the first version with a hybrid default.
+  the class comes from: NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength
+  the rule cites: nist-ir-8547 (Table 4: quantum-vulnerable key-establishment schemes)
+```
+
+## Follow it on the polyglot fixture
+
+The fixture `contrib/corpus/fixtures/crypto-polyglot-fixture` holds a
+Java, Python, Go, Rust, .NET and JavaScript service beside a certificate
+directory. Scan it as [the cryptography page](../targets/crypto) shows:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK/scans"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan scan contrib/corpus/fixtures/crypto-polyglot-fixture --profile research --checks crypto --offline --no-banner -o "$WORK/scans/polyglot"
+```
+
+and read it with the same commands as above, pointing `depscan crypto` at
+`"$WORK/scans/polyglot"` instead of a recorded directory. The recorded
+scan this repository carries of the same fixture is
+`test/data/crypto-rows-scan`, which is what the blocks above read.
+
+## Glossary
+
+**Harvest now, decrypt later.** The attack that records ciphertext today
+to break its key exchange when a quantum computer can, which is why key
+establishment on a path that carries long-lived data moves first.
+
+**Hybrid key exchange.** A TLS key exchange that runs a classical group
+and a post-quantum one together (for example X25519 with ML-KEM-768, the
+group name `X25519MLKEM768`), so the connection stays secure if either
+half holds.
+
+**ML-KEM and ML-DSA parameter sets.** The NIST post-quantum standards:
+ML-KEM (FIPS 203) for key establishment, in the 512, 768 and 1024
+parameter sets, and ML-DSA (FIPS 204) for signatures, in the 44, 65 and
+87 parameter sets. The number is roughly the security strength class.
+
+**NIST IR 8547.** The NIST report, final since October 2026, that
+deprecates every quantum-vulnerable public-key algorithm after 2030 and
+disallows it after 2035, at every key size. Its classes
+(`quantum-vulnerable-key-establishment`, `quantum-vulnerable-signature`
+and the rest) and dates are what dep-scan shows, as cdxgen assigns them.
+
+**CNSA 2.0.** The NSA's suite B successor for national security systems,
+which buys only post-quantum products from 2027 and sets its own
+algorithm list; dep-scan shows an asset's CNSA status beside its IR 8547
+class, and `--policy cnsa-2.0` ranks and selects by it.

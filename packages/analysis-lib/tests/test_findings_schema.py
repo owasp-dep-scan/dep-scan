@@ -115,6 +115,8 @@ def test_schema_names():
         "depscan-mcp-list_memory_safety-output",
         "depscan-mcp-list_crypto-input",
         "depscan-mcp-list_crypto-output",
+        "depscan-mcp-crypto_plan-input",
+        "depscan-mcp-crypto_plan-output",
         "depscan-mcp-list_projects-input",
         "depscan-mcp-list_projects-output",
         "depscan-mcp-get_evidence-input",

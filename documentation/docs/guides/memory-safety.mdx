@@ -1,0 +1,217 @@
+---
+title: "Memory safety with dep-scan"
+sidebar_position: 2
+---
+
+# Memory safety with dep-scan
+
+This guide answers the four questions a memory-safety review asks of a
+codebase: where the memory-unsafe code is, which of it a producer
+analysed, which defects an entry point reaches, and what protects the
+shipped binaries. dep-scan reports all of them as facts with the producer
+of each behind them, and this page reads them from saved scans. The
+reference for every option is [Memory safety](../targets/memory-safety);
+this page does not repeat it.
+
+You need `depscan`, and `atom` on the PATH for the C and C++ check. Every
+command below runs as written against the recorded scans in this
+repository; each block writes under `WORK`, a scratch directory you can
+point somewhere else by exporting `WORK`, and `cd`s to the repository
+root (`DEPSCAN_REPO` names it from anywhere else). The sample output is
+the command's own output over those scans, and the page's test runs every
+block and compares each sample with the block's whole output, line for line
+(on Linux and macOS with bash, on Windows with the bash of Git for Windows).
+
+## The posture view
+
+The posture view is the one answer to "where is our memory-unsafe code and
+what protects it": per component the defects and the unsafe boundaries
+with their producers, per binary the coverage and the hardening, and the
+explicit not-assessed list. `depscan report --format json` carries it as
+`memorySafety`:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan report test/data/memsafe-deps-scan --format json > "$WORK/report.json"
+python3 - "$WORK/report.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))["memorySafety"]
+for component in d["components"]:
+    facts = [fact["fact"] for fact in component.get("facts") or []]
+    print(f"{component.get('purl') or component.get('component')}: {', '.join(facts)}")
+PY
+```
+
+```text
+(application): defect
+pkg:generic/example/tinylib@1.0.0: defect
+```
+
+There is no score and no ranking anywhere in the view, and a caption or a
+table that reads as clean always names the analysis it rests on.
+
+## Which dependencies carry memory-unsafe code
+
+The component above the application's is the vendored dependency: its
+defect is atom's MS-BOUND-002 in `vendor/tinylib/vendored.c`, attributed
+to `pkg:generic/example/tinylib@1.0.0` through the BOM's
+`cdx:vendored:path`. The finding says so:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan report test/data/memsafe-deps-scan --format json > "$WORK/report.json"
+python3 - "$WORK/report.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for finding in d["findings"]:
+    if finding.get("category") != "memory-safety":
+        continue
+    loc = (finding.get("locations") or [{}])[0]
+    print(f"{finding['rule']} at {loc.get('file')}:{loc.get('line')} -> {', '.join(finding.get('components') or ['the application'])}")
+PY
+```
+
+```text
+MS-ALLOC-002 at src/app.c:13 -> the application
+MS-BOUND-002 at vendor/tinylib/vendored.c:10 -> pkg:generic/example/tinylib@1.0.0
+```
+
+Which of the dependency's code was actually analysed is the other half of
+the question, and the posture answers it explicitly: the rule ids that
+ran, the functions analysed of the functions known, and the not-assessed
+rows. For this scan the posture lists three:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan report test/data/memsafe-deps-scan --format json > "$WORK/report.json"
+python3 - "$WORK/report.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))["memorySafety"]
+for row in d["notAssessed"]:
+    print(f"not assessed: {row['fact']} ({row.get('reason', '')})")
+PY
+```
+
+```text
+not assessed: memory-safety coverage (src/app.c: partial (6 problem nodes, 0 preprocessor problems: Syntax error (line 298)))
+not assessed: language mix per component (cdxgen does not report the lines per language per component yet)
+not assessed: fuzzing evidence per component (cdxgen does not report fuzz harnesses or OSS-Fuzz membership yet)
+```
+
+The first row is a coverage gap that atom reported: its front end read
+`src/app.c` only in part. `app.c` is 14 lines long, so the `line 298` in
+the message is a line of a system header the file includes; which header
+that is, and so whether this row appears, depends on the machine that
+scanned. The other two rows name facts no producer writes yet, whose
+upstream issues the section at the end of this page lists. A row of any
+of the three kinds stays in the answer: a file read in part is not a file
+without defects.
+
+## Which defects an entry point reaches
+
+A defect's reach answer is graded by whether a path from an entry point
+reaches it. `likely` needs a call the producer states from a function
+that is reached; a function nothing calls is `unknown`, never unreachable, because `unlikely` needs positive
+evidence (a complete call graph and a known root set):
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan report test/data/memsafe-reach-scan --format json > "$WORK/report.json"
+python3 - "$WORK/report.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for finding in d["findings"]:
+    if finding.get("category") != "memory-safety":
+        continue
+    axes = (finding.get("exploitability") or {}).get("axes") or {}
+    loc = (finding.get("locations") or [{}])[0]
+    print(f"{finding['rule']} in {loc.get('function')}: reach {axes.get('reach')}, grade {(finding.get('exploitability') or {}).get('grade')}")
+PY
+```
+
+```text
+MS-BOUND-006 in copy_name: reach likely, grade moderate
+MS-BOUND-007 in batch_worker: reach unknown, grade low
+MS-BOUND-006 in main: reach likely, grade moderate
+```
+
+Two of the three rows are one defect. `copy_name` copies a string into a
+fixed buffer, and `main` calls it with a value taken from `argv`: atom
+reports the overrun in the function that contains it and again at the call
+that feeds it, in `main`, and both findings carry the same witness.
+
+`depscan why <finding-id>` prints that witness, the record atom wrote for
+the calling function. It shows the record's id and the frames it holds: here
+`main` at line 21 and `first` at line 26, the local that carries `argv[1]`
+into the call. It does not draw the call chain frame by frame. The call
+itself, `copy_name` at line 27, is an attribute of the same record in the
+evidence store, and a finding whose function nothing calls has no such
+record, which is why `batch_worker` reads `unknown`:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan why "$(python3 -c "
+import json
+d = json.load(open('test/data/memsafe-reach-scan/depscan.findings.json'))
+print(next(f['id'] for f in d['findings'] if f['locations'][0].get('function') == 'copy_name'))
+")" test/data/memsafe-reach-scan --format text 2>/dev/null | grep -A 2 "reach witness"
+```
+
+```text
+  reach witness ev-e58028c51a72ebeb (atom usage):
+    line 21  main
+    line 26  first
+```
+
+## Run the check
+
+A tree nobody has scanned yet runs the C and C++ check once and the
+posture reads what it wrote:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK/scans"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan scan test/data/msreach-fixture --checks memory-safety --offline --no-banner -o "$WORK/scans/msreach"
+```
+
+Use `-t cpp` for C++. The check never runs the project's build system;
+`--memory-safety-deps` adds the installed dependency directories that
+carry C or C++ sources (at most 25 packages over one shared budget, and a
+package the budget missed is a named cut, never a clean result); and
+`--memory-safety-min-confidence` moves the floor from `medium`. The
+analyzer entry in the manifest states what ran, and every file atom could
+not parse is a not-assessed entry, so a project atom could not read is
+never reported as free of defects.
+
+## The binaries
+
+The posture's per-binary rows are blint's: the rule ids that ran over the
+binary, the functions analysed of the functions known, the not-assessed
+reasons and counts, and the hardening facts (pie, relro, nx, canary, CET)
+beside the descriptive properties (stripped, packed, signature). A binary
+whose coverage names no rule that ran is stated as not assessed in every
+surface, never as complete, and a binary no instruction model covers
+(today i386 and ARM32) records every function as not assessed for that
+reason. Running the binary check, and what blint can and cannot read, is
+[Binaries](../targets/binaries); the hardening findings join the
+memory-safety ones through the barrier axis
+([Memory safety](../targets/memory-safety#binary-hardening-in-the-meantime)).
+
+## What is not assessed and why
+
+The not-assessed list is part of the answer, not a footnote: a language
+no producer reads (the walk states a Zig file as having no analyzer under
+dep-scan's own name), a producer that did not run for a language the scan
+holds, a binary no rule ran over, a plugin pass that was skipped or timed
+out, a missing evidence store, and the facts no producer writes yet, each
+naming its upstream issue (the language mix per component, cdxgen#5000;
+the fuzzing evidence, cdxgen#5001; the native code inside a Python
+package, cdxgen#4999; the Swift, .NET, Python and JVM boundary
+inventories, cdxgen#5002, dosai#172, atom#443 and atom#444). An empty
+component table never reads as clean: say when the analysis did not
+complete or part of the code was not assessed.

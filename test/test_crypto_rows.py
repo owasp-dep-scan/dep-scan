@@ -390,6 +390,12 @@ _CBOMS = [
     ),
     pytest.param(os.path.join(READINESS, "keys-js", "keys-js.cbom.json"), id="keys-js"),
     pytest.param(os.path.join(READINESS, "keys-files", "keys-files.cbom.json"), id="keys-files"),
+    pytest.param(
+        os.path.join(READINESS, "pq-certificate", "pq-certificate.cbom.json"), id="pq-certificate"
+    ),
+    pytest.param(
+        os.path.join(READINESS, "mtc-reported", "mtc-reported.cbom.json"), id="mtc-reported"
+    ),
 ]
 
 
@@ -400,6 +406,22 @@ def test_the_view_places_the_same_assets_as_cdxgens_migration_view(cbom):
         document = json.load(handle)
     got = _view_names(crypto_view.view([], [], None, documents=[document]))
     assert {action: names for action, names in got.items()} == expected
+
+
+def test_two_keys_of_one_algorithm_are_two_inventory_rows_as_in_cdxgen():
+    """The two ML-DSA-44 public keys of the Merkle tree CBOM (cdxgen#5088)
+    share an algorithm OID and differ by fingerprint; each is its own row."""
+    cbom = os.path.join(READINESS, "mtc-reported", "mtc-reported.cbom.json")
+    expected = _cdxgen_groups(cbom)["inventory"]
+    with open(cbom, encoding="utf-8") as handle:
+        document = json.load(handle)
+    view = crypto_view.view([], [], None, documents=[document])
+    inventory = next(action for action in view["actions"] if action["id"] == "inventory")
+    keys = [row for row in inventory["items"] if row.get("kind") == "material"]
+    assert len(keys) == 2
+    assert len({row["identity"] for row in keys}) == 2
+    assert {row["name"] for row in inventory["items"]} == expected
+    assert len(inventory["items"]) == 7
 
 
 def test_the_full_scan_keeps_every_asset_cdxgen_places_under_each_action(recorded_scan):

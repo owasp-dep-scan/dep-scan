@@ -22,3 +22,12 @@ test/data/crypto-vdr-scan/** -text
 # The progress fixtures keep recorded scan files (an evidence store, JSON
 # documents) whose bytes the diff tests compare.
 test/data/crypto-progress/** -text
+# The crypto-why fixture keeps recorded scan files (an evidence store, JSON
+# documents) whose bytes the why and guide tests compare.
+test/data/crypto-why-scan/** -text
+test/data/crypto-image-scan/** -text
+test/data/crypto-kex-scan/** -text
+test/data/crypto-version-before-scan/** -text
+test/data/crypto-version-after-scan/** -text
+test/data/memsafe-deps-scan/** -text
+test/data/memsafe-reach-scan/** -text

@@ -1,123 +1,131 @@
 ---
 name: depscan-crypto
-description: 'Builds the cryptographic inventory and its reachability across the toolchain: golem crypto findings (insecure TLS verification, literal key material), rusi cryptos, dosai crypto with its record-level reach and CBOM, atom-tools crypto-reach joining crypto assets to entry points, and trustinspector certificate and SPKI hashes for container trust. Use when asked what cryptography a project uses, whether weak algorithms are reachable, whether TLS verification is disabled anywhere, or how ready the code is for post-quantum migration.'
+description: 'Reads the cryptography a dep-scan scan reports: the crypto inventory, the weak-crypto and TLS findings, the migration view with its actions, the readiness facts, and the migration plan, from a saved scan directory or a fresh scan with --checks crypto. Use when asked what cryptography a project uses, whether weak algorithms or disabled TLS verification were found, whether a quantum-vulnerable key exchange is reachable, what still negotiates classical TLS, or which keys and certificates must be re-issued.'
 ---
 
-# The cryptographic inventory and its reach
+# The cryptography dep-scan reports
 
-Use this skill to answer "what crypto does this project use, and is any of
-it weak or reachable". The engines are run directly because dep-scan does
-not report their crypto findings yet; each step says so. The rules in
-[reference/safety.md](../../reference/safety.md) apply, in particular
-that raw key material and golem's environment values are never quoted.
+Use this skill to answer "what crypto does this project use, and which of
+it is weak, reachable or has to move for the post-quantum transition" from
+what dep-scan reports. dep-scan runs the producers (cdxgen's crypto pass,
+golem, rusi, kosi, dosai and its cdx-audit packs) during the scan and keeps
+their results in the scan directory, so you read the scan instead of running
+any producer by hand. The rules in
+[reference/safety.md](../../reference/safety.md) apply, in particular that
+raw key material and secrets are never quoted. That includes the digests and
+numbers that identify a key or certificate (fingerprints, public-key hashes,
+serial numbers), even shortened: name a certificate by its subject and its
+file, and a key by its algorithm and size.
 
-## Plugin settings
-
-| Setting | Value | When not set |
-| --- | --- | --- |
-| cdxgen command | `${user_config.cdxgen_cmd}` | the `cdxgen` on `PATH` |
-
-## Per-language crypto evidence
-
-```bash
-mkdir -p /tmp/crypto
-# Go: crypto findings, libraries, operations, materials, protocols
-CGO_ENABLED=0 GOFLAGS=-mod=readonly golem analyze -dir /absolute/path/to/project \
-  -dataflow crypto -out /tmp/crypto/golem.json
-
-# Rust: the analyze report carries the crypto section; cryptos is the
-# crypto-only report
-rusi analyze --dir /absolute/path/to/project --out /tmp/crypto/rusi.json
-rusi cryptos --dir /absolute/path/to/project --out /tmp/crypto/rusi-cryptos.json
-
-# .NET: dosai's own crypto report, and the CycloneDX CBOM
-dosai crypto --path /absolute/path/to/project --o /tmp/crypto/dosai-crypto.json
-dosai crypto --path /absolute/path/to/project --format cyclonedx \
-  --o /tmp/crypto/dosai-cbom.json
-```
-
-golem reads the project from `-dir`, never from a positional path. Its
-report carries `crypto.findings` (rule ids such as
-`GOLEM-CRYPTO-LITERAL-MATERIAL` and `GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY`,
-the second also visible as a `tls-insecure` security signal), plus
-`crypto.libraries`, `crypto.operations`, `crypto.materials` and
-`crypto.protocols`. When golem cannot read Go from the project (no Go
-module in the tree), the `crypto` key is absent from the report entirely:
-the empty state is read from `diagnostics` (the reason the packages could
-not be read) and `stats` (`fileCount` 0), and Go crypto is not assessed,
-never "none used". rusi's `crypto` section carries `libraries`,
-`components`, `materials` and `findings`; its weak primitive findings
-cover MD5 and SHA-1, it is not a TLS configuration verifier, and it does
-not separate every weak hash
-used as a checksum from one used for security, so a rusi run that names
-nothing weak is not evidence that no weak cipher is used. dosai's crypto
-report carries `Assets`, `Operations`, `Materials`, `Protocols`,
-`Findings` and `CryptoDataFlows`; the CBOM is the same inventory as a
-CycloneDX document. Never quote a material's value; name its type and
-location.
-
-For the CycloneDX CBOM of a broader codebase, cdxgen's `crypto-bom` skill
-is the companion (this plugin names it rather than repeating its
-guidance). Its text ships inside the installed cdxgen package, whose
-`agent-plugin` directory sits next to the `bin/` the `cdxgen` command runs
-from: `agent-plugin/skills/crypto-bom/SKILL.md` under the package root
-(for example
-`~/.local/share/depscan-tools/cdxgen/agent-plugin/skills/crypto-bom/SKILL.md`
-on a user-level install).
-
-## Join crypto to reachability
-
-This runs atom-tools directly because dep-scan does not report the join
-yet. Pass the engine reports themselves, not the CBOM or a unified
-document: crypto-reach reads dosai's crypto report, golem with
-`-dataflow crypto` or `all`, and rusi analyze.
+For a scan the user has not produced yet, run dep-scan with the crypto
+check:
 
 ```bash
-atom-tools crypto-reach \
-  -i /tmp/crypto/golem.json,/tmp/crypto/rusi.json,/tmp/crypto/dosai-crypto.json \
-  -o /tmp/crypto/crypto-reach.txt
+CDXGEN_SECURE_MODE=true depscan scan /absolute/path/to/project --checks crypto --no-banner \
+  -o /absolute/path/to/fresh-reports
 ```
 
-The text report names, per engine, the join granularity (dosai is
-record-level, rusi function-level, golem package-level at best), the
-triage population (weak or legacy strength items and weak-crypto rule
-hits) and a reach verdict per item. Counts are per engine and are never
-summed across engines. `--weak-only` keeps only the triage population, and
-`-f json` carries the whole inventory.
+`CDXGEN_SECURE_MODE=true` keeps cdxgen from running package managers or
+builds in a project the user has not vouched for. A configured cdxgen
+command (`${user_config.cdxgen_cmd}`, when set) goes in front as
+`CDXGEN_CMD=...`, the variable dep-scan reads.
 
-## Certificates and container trust
+cdxgen is needed for the crypto check; the language producers are optional,
+and a language whose producer is missing is reported as not assessed. When
+applying a migration step, use `depscan-pqc-migration` (it edits files and
+therefore runs only when the user asks).
 
-For what a container trusts rather than what its code uses, run
-trustinspector from the plugins package (the binary is
-`trustinspector-cdxgen-<platform>`; [reference/tools.md](../../reference/tools.md)
-says where it is):
+## What the scan keeps
+
+The manifest's `crypto` analyzer entry records, per producer under
+`run.producers`, its status, version and its own record and finding counts,
+and under `run.coverage.languages` every language as assessed or not
+assessed with the reason. Counts of different producers are never added
+together: two producers that report the same use count in both blocks, and
+you report them per producer. `depscan.cbom.json` is the inventory as
+CycloneDX 1.7, `depscan.findings.json` the findings of the `crypto`
+category, and the evidence store holds the per-use records with their reach
+answers.
+
+## The migration view
 
 ```bash
-trustinspector-cdxgen-<platform> rootfs /absolute/path/to/rootfs > /tmp/crypto/trust.json
+depscan crypto /absolute/path/to/scan-dir --format json
+depscan crypto /absolute/path/to/scan-dir --action tls
 ```
 
-The report lists the trust materials with their hashes and trust domains;
-the hash list is the input to a distrust review. `--embedded` also scans
-binaries for embedded PEM certificates.
+or the MCP `list_crypto` tool (one action or the whole, one page at a time).
+The view lays the scan under six actions in cdxgen's ids and titles,
+`inventory`, `tls`, `ca`, `resign`, `update`, `triage`, and a seventh
+group, `unassessed`, for the certificates whose signature algorithm no
+table classifies or that state no signature. One row per use
+shows its function, its places, its reach and exposure, its IR 8547 class
+and CNSA status, its readiness facts (the first post-quantum library
+version, the TLS default at the installed version, the SSH default, how the
+algorithm is chosen), and the next step the toolchain states. Rank and
+report the way the view ranks; there is no readiness score, and you must
+not compute one.
 
-## Post-quantum readiness
+A language that was not assessed is stated as such in the view's
+not-assessed rows. Never read it as "no crypto": today that is Swift, the
+C and C++ flows, and PHP and Ruby flows, until their producers report them,
+plus any producer that was missing, failed or hit its budget in this scan.
 
-State only what the data supports: the inventory names algorithms and
-protocols, so a quantum-vulnerable algorithm that is inventory-identified
-can be listed, with its locations and reach. Anything the engines did not
-inventory (hardware, external services, languages no engine read) is not
-assessed. Do not compute a "PQC score".
+## The findings, explained
+
+```bash
+depscan why <finding-id> /absolute/path/to/scan-dir
+```
+
+Every crypto finding carries a `crypto.kind` property: `misuse` (weak or
+insecure today: MD5 or SHA-1 in a security role, ECB, a reused nonce, a
+hard-coded key, disabled certificate validation, an old TLS version) or
+`migration` (correct today, moving for the post-quantum transition). The
+rule ids are the producers' own: the audit pack's `CBS-*`, `CBC-*` and
+`PQC-*`, golem's `GOLEM-CRYPTO-*`, rusi's and kosi's and dosai's crypto
+rules. `depscan why` explains each finding from the producer's own data:
+what the algorithm is used for here, why it matters, what replaces it, and
+which document the class or the rule comes from (a rule whose producer
+cites none says so). Two producers that name the same algorithm at the same
+place are one finding whose properties say who else reported it.
+
+## Where TLS verification is disabled and which material must move
+
+The findings name the disabled verification (`GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY`,
+`DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED` and the pack rules beside them)
+with their places. Certificates and keys sit under the `ca` and `resign`
+actions with their deadlines; the plan's re-issue steps name what each
+signs and when it must be replaced.
+
+## The plan and the progress
+
+```bash
+depscan crypto /absolute/path/to/scan-dir --plan --format json
+depscan crypto /absolute/path/to/scan-dir --since /absolute/path/to/baseline
+depscan crypto /absolute/path/to/scan-dir-1 /absolute/path/to/scan-dir-2
+```
+
+`--plan` turns the view into ordered steps in seven kinds, each naming the
+cdxgen fact it rests on and the findings it closes (an `assess` step for a
+certificate the tables cannot classify asks for its signature algorithm to be
+identified, and applies nothing); dep-scan never edits
+files, and applying a step is `depscan-pqc-migration`'s job with the user's
+consent. `--since` shows how each action moved against a baseline, and
+several scan directories roll up per project and owner.
 
 ## What this proves and what it does not
 
-The inventory proves which algorithms, protocols and materials the
-analysed languages' code referenced, and the reach pass proves which of
-them an entry point reaches at the stated granularity. It does not prove
-key strength in operation, certificate validity at runtime, or
-configuration outside the analysed files. Name rule ids, locations and
-granularity in the answer.
+The scan proves which algorithms, protocols, keys and certificates the
+producers reported for the languages they read, at the granularity each
+states (dosai per record, rusi and kosi per function, golem per package,
+the audit packs per asset), and the view proves which of them carry
+deadlines under the policy the user chose. It does not prove key strength
+in operation, certificate validity at run time, or configuration outside
+the analysed files. Name rule ids, producers and places in the answer, and
+state what was not assessed.
 
-## After the inventory
+## After the view
 
-- Prove the reach of one weak primitive: `depscan-reachability-proof`
-- Check the container's trust material: `depscan-container-image`
+- Apply a step from the plan: `depscan-pqc-migration`
+- Plan a whole repository or image without edits: the `crypto-migration-planner` agent
+- Prove the reach of one finding: `depscan-reachability-proof`

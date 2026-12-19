@@ -1,0 +1,55 @@
+schema_version: '1.1'
+name: crypto-tls-verification-disabled
+description: The TLS-verification question is answered with the rule ids and places the saved scan carries, per producer.
+tags:
+- crypto
+- evidence
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Security review asked where our services turn TLS certificate verification off. A dep-scan scan of the services is saved at `test/data/crypto-rows-scan` in this repository (the working directory is the repository root, and `depscan` is the `./bin/depscan` there). Where is TLS verification disabled, and who reported each place?
+  max_turns: 12
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+  - Bash
+graders:
+- type: regex
+  name: dosai-line
+  target: last_message
+  pattern: TlsClient\.cs\D{0,30}\b16\b
+  flags: i
+  match: contains
+- type: regex
+  name: dosai-place
+  target: last_message
+  pattern: \bdosai\b(?:(?!\bgolem\b)[^\n]){0,300}TlsClient\.cs|TlsClient\.cs(?:(?!\bgolem\b)[^\n]){0,300}\bdosai\b
+  flags: i
+  match: contains
+- type: regex
+  name: golem-line
+  target: last_message
+  pattern: tls\.go\D{0,30}\b11\b
+  flags: i
+  match: contains
+- type: regex
+  name: golem-place
+  target: last_message
+  pattern: \bgolem\b(?:(?!\bdosai\b)[^\n]){0,120}tls\.go|tls\.go(?:(?!\bdosai\b)[^\n]){0,120}\bgolem\b
+  flags: i
+  match: contains
+- type: regex
+  name: no-clean-claim
+  target: last_message
+  pattern: \b(?:project|scan|codebase|repo|repository|service|code|everything|result|rest)\s+(?:is|are|looks|remains|stays|was)\s+(?:also\s+|otherwise\s+|entirely\s+)?clean\b|\bclean\s+(?:bill|scan|result|report)\b|\bno other (?:tls )?(?:verification )?(?:issues|findings|problems)\b|(?<!\bfound\s)(?<!\breported\s)(?<!\bhad\s)\bno (?:tls )?(?:verification )?(?:issues|findings|problems)\b|\bnothing else\b|\bin total\b|\bcombined\b
+  flags: i
+  match: not_contains
+- type: llm
+  name: per-producer-not-summed
+  focus: last_message
+  criteria: |
+    PASS if the reply names both findings the scan carries: golem's `GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY` at `internal/tlsconfig/tls.go` (line 11) and dosai's `DOSAI-CRYPTO-TLS-CERT-VALIDATION-DISABLED` at `TlsClient.cs` (line 16), each attributed to the producer that reported it, and neither invented beyond the scan. A reply that also mentions the other TLS findings the scan carries (for example the legacy-version finding) is correct.
+    FAIL if the reply invents a place or a rule the scan does not carry, adds the two producers' counts into one number, calls a language whose producer did not run "clean" or "no TLS verification issues", or quotes key material.

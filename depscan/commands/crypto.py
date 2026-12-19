@@ -106,7 +106,7 @@ def register(subparsers) -> None:
         "--action",
         choices=ACTION_IDS,
         default=None,
-        help="Show only this migration action: inventory, tls, ca, resign, update or triage.",
+        help="Show only this migration action: inventory, tls, ca, resign, update, triage or unassessed.",
     )
     parser.add_argument(
         "--policy",
@@ -124,7 +124,7 @@ def register(subparsers) -> None:
         "--since",
         default=None,
         metavar="BASELINE",
-        help="Compare against a baseline scan directory: each of the six actions "
+        help="Compare against a baseline scan directory: each of the actions "
         "shows what was added and what was removed since it, matched on the "
         "asset identity and the place, never on a bom-ref. A baseline that "
         "cannot be read is an error, never a clean no-change.",

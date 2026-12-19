@@ -52,7 +52,7 @@ installation and [the MCP server](../integrate/mcp) for the read tools.
 - Analyse an APK, AAB or IPA: `depscan-mobile-app` (blint `sbom --deep`,
   per-ABI review, the JNI join, entitlements and privacy manifests)
 - Review what a container trusts: trustinspector through the rootfs
-  steps of `depscan-container-image` and through `depscan-crypto`
+  steps of `depscan-container-image`
 
 ## "Are there memory-safety defects in our native code?"
 
@@ -77,13 +77,16 @@ installation and [the MCP server](../integrate/mcp) for the read tools.
 
 ## "What cryptography do we use, and is it ready for post-quantum?"
 
-- Inventory algorithms, protocols and key material per language:
-  `depscan-crypto` (golem's crypto findings, rusi's crypto report, dosai's
-  crypto report and CBOM, cdxgen's `crypto-bom` skill for the broader
-  CBOM)
-- Join the inventory to entry-point reachability: `depscan-crypto`
-  (atom-tools `crypto-reach` over the golem, rusi and dosai reports), and
-  trustinspector for the certificates a container trusts
+dep-scan's crypto check reports the inventory, the findings, the six-action
+migration view and the plan, so this question reads dep-scan's own output:
+
+- Read the view, the findings and why they matter: `depscan-crypto` (the
+  producers run inside the scan: cdxgen's crypto pass, golem, rusi, kosi,
+  dosai and the cdx-audit packs, whose results dep-scan keeps)
+- Draw up the plan for a whole repository or image without editing
+  anything: the `crypto-migration-planner` agent
+- Apply a step from the plan with the user's consent and show what moved:
+  `depscan-pqc-migration` (the editing half of the loop)
 
 ## "Is this document a valid disclosure?"
 

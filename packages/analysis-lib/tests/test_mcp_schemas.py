@@ -1,7 +1,7 @@
 """Tests for the published `depscan mcp` tool schemas.
 
-The forty-two files pin the twenty-one tools of the `depscan mcp` server:
-each tool's arguments and its result document, and a thirty-seventh holds the
+The forty-nine files pin the twenty-four tools of the `depscan mcp` server:
+each tool's arguments and its result document, and the forty-ninth holds the
 two fields every result carries. The sample documents here are
 built from the tool table and the committed scan-directory fixture, and
 validate against the output schemas through the published validation entry
@@ -17,7 +17,7 @@ from jsonschema import Draft202012Validator
 
 from analysis_lib.findings.schemas import load_schema, schema_names, validate
 
-#: The twenty-two tools, in the order the server registers them and the listing
+#: The twenty-four tools, in the order the server registers them and the listing
 #: carries their schemas: each tool's input schema, then its output schema.
 MCP_TOOL_NAMES = (
     "use_scan",
@@ -34,6 +34,7 @@ MCP_TOOL_NAMES = (
     "list_ai_components",
     "list_memory_safety",
     "list_crypto",
+    "crypto_plan",
     "list_projects",
     "get_evidence",
     "get_slices",

@@ -49,6 +49,16 @@ producer states one today, so no finding carries it yet. The scope a
 producer states for a use (golem's ``usageScope``, ``runtime`` or ``test``)
 rides as ``crypto:usage-scope``.
 
+What explains a rule. A finding carries the explanation facts of the rule
+its record came from as unattributed properties (``crypto:mitigation``,
+``crypto:standards``, ``crypto:recommendation``, ``cdx-audit:message`` and
+``cdx-audit:description``), kept first-wins like every other property. When
+several rules merge into one finding those values mix, so a merged finding
+also carries each rule's own values under ``crypto:rule:<rule>:<field>``
+(fields ``message``, ``description``, ``mitigation``, ``standards`` and
+``recommendation``), and a reader that explains the finding takes them from
+there, so no line is credited to a rule that did not state it.
+
 Every finding's coverage is ``assessed``: the analysis ran and reported.
 The records' coverage caveats (a producer that hit its budget, a report
 partly read) become coverage reasons, so a finding never reads as the
@@ -144,12 +154,12 @@ def crypto_kind_for_rule(rule: str) -> str:
 def audit_rules() -> List[str]:
     """Every audit rule id the shipped ``cbom-security`` pack carries, for
     the tests that walk the table against them."""
-    return [f"CBS-{n:03d}" for n in range(1, 9)] + [f"CBC-{n:03d}" for n in range(1, 14)]
+    return [f"CBS-{n:03d}" for n in range(1, 14)] + [f"CBC-{n:03d}" for n in range(1, 14)]
 
 
 def pqc_rules() -> List[str]:
     """Every rule id of the shipped ``cbom-pqc`` pack."""
-    return [f"PQC-{n:03d}" for n in range(1, 11)]
+    return [f"PQC-{n:03d}" for n in range(1, 13)]
 
 
 def _rule(record: Evidence) -> str:
@@ -238,8 +248,48 @@ _AUDIT_PROPERTIES = (
     ("cdx-audit:auditSeverity", "auditSeverity"),
     ("cdx-audit:auditScore", "auditScore"),
     ("cdx-audit:message", "message"),
+    ("cdx-audit:description", "description"),
     ("cdx-audit:bomRef", "bomRef"),
 )
+
+
+def _standards_map(standards: Dict[str, Any]) -> Dict[str, List[str]]:
+    """The rule's citations as the pack wrote them: each standard's name
+    and the entries it lists, in the pack's order. A standard with no entry
+    keeps an empty list, an entry that is empty is left out, and a standard
+    with no name is dropped."""
+    cited: Dict[str, List[str]] = {}
+    for name, entries in standards.items():
+        if isinstance(entries, (list, tuple)):
+            texts = [str(entry).strip() for entry in entries if str(entry).strip()]
+        elif entries in (None, ""):
+            texts = []
+        else:
+            texts = [str(entries).strip()]
+        label = str(name).strip()
+        if label:
+            cited[label] = texts
+    return cited
+
+
+def _standards_text(standards: Dict[str, Any]) -> str:
+    """The rule's citations as one string: each standard's name followed by
+    its entries in parentheses, joined with "; ", so a colon inside an entry
+    ("Table 4: x") never reads as the end of the standard's name and the
+    string splits into standards at the "; " outside the parentheses. A
+    standard with no entry is listed by name alone. The map itself is kept
+    beside the string by :func:`_standards_json`."""
+    parts = []
+    for label, texts in _standards_map(standards).items():
+        parts.append(f"{label} ({'; '.join(texts)})" if texts else label)
+    return "; ".join(parts)
+
+
+def _standards_json(standards: Dict[str, Any]) -> str:
+    """The standards map as JSON, the structured form of the flattened
+    ``crypto:standards`` text, for a reader that needs the standard and its
+    entries apart."""
+    return json.dumps(_standards_map(standards), ensure_ascii=False)
 
 
 #: The facts that describe an asset identity itself, whichever place a
@@ -333,12 +383,17 @@ def _properties(
     wanted = [
         ("crypto:rule-source", "ruleId" if "ruleId" in attributes else "id"),
         ("crypto:recommendation", "recommendation"),
+        ("crypto:mitigation", "mitigation"),
         ("crypto:non-security-use", "crypto:non-security-use"),
         ("crypto:usage-scope", "usageScope"),
         ("crypto:primitive", "primitive"),
         ("crypto:algorithm", "algorithm"),
         ("crypto:pqc-class", "cdx:crypto:pqc:class"),
         ("crypto:cnsa-status", "cdx:crypto:cnsa:status"),
+        ("crypto:pqc-replacement", "cdx:crypto:pqc:replacement"),
+        ("crypto:pqc-transition", "cdx:crypto:pqc:transition"),
+        ("crypto:pqc-source", "cdx:crypto:pqc:source"),
+        ("crypto:agility", "cdx:crypto:agility:algorithmSource"),
         (
             "crypto:effective-kex",
             "cdx:crypto:tls:effectiveKeyExchange"
@@ -349,6 +404,7 @@ def _properties(
     ]
     if record.producer.name == "cdx-audit":
         wanted.extend(_AUDIT_PROPERTIES)
+    standards = attributes.get("standards")
     for name, key in wanted:
         value = attributes.get(key)
         if value in (None, ""):
@@ -362,6 +418,12 @@ def _properties(
         if isinstance(value, list):
             value = ",".join(str(item) for item in value)
         properties.append(FindingProperty(name=name, value=str(value)))
+    standards_text = _standards_text(standards) if isinstance(standards, dict) else ""
+    if standards_text and isinstance(standards, dict):
+        properties.append(FindingProperty(name="crypto:standards", value=standards_text))
+        properties.append(
+            FindingProperty(name="crypto:standards-map", value=_standards_json(standards))
+        )
     if kind == "migration":
         # The asset's own placement first, by the same rules the view
         # applies, so a gate on the action counts what the view shows; the
@@ -385,6 +447,21 @@ def _asset_action(attributes: Dict[str, Any], assets: List[Asset]) -> Optional[s
         for part in identity.split(";"):
             if part.startswith("kind="):
                 facts.setdefault("kind", part[len("kind=") :])
+        if facts.get("kind") == "certificate":
+            evidence = attributes.get("evidence")
+            evidence = evidence if isinstance(evidence, dict) else {}
+            for fact, key in (
+                ("cdx:crypto:signatureAlgorithmOid", "signatureAlgorithmOid"),
+                ("cdx:crypto:publicKeyAlgorithmOid", "keyAlgorithmOid"),
+                ("notValidAfter", "notValidAfter"),
+            ):
+                if evidence.get(key):
+                    facts.setdefault(fact, evidence[key])
+            if not facts.get("cdx:crypto:signatureAlgorithmOid"):
+                # A certificate is placed by its signature OID. A record
+                # that states none says nothing about the certificate, and
+                # does not make it unassessed; the rule's action stands.
+                continue
         action = primary_action(facts)
         if action != "inventory":
             return action
@@ -428,6 +505,18 @@ def _fallback_id(record: Evidence, rule: str, purls: List[str], file: str, kind:
     return finding_fingerprint("crypto", rule, purls, file=file, symbols=symbols)
 
 
+#: The properties that explain a rule, and the field each is kept under in
+#: ``crypto:rule:<rule>:<field>`` when rules merge.
+_EXPLANATION_FIELDS = {
+    "cdx-audit:message": "message",
+    "cdx-audit:description": "description",
+    "crypto:mitigation": "mitigation",
+    "crypto:standards": "standards",
+    "crypto:standards-map": "standards-map",
+    "crypto:recommendation": "recommendation",
+}
+
+
 class _Merge:
     """What the converter remembers about one finding while records merge
     into it: the rules and the asset identities it covers."""
@@ -437,6 +526,17 @@ class _Merge:
         self.kind = kind
         self.has_file = has_file
         self.rules: List[str] = [rule]
+        #: The explanation properties of each rule's own records, by rule.
+        self.explanations: Dict[str, Dict[str, str]] = {}
+
+    def keep_explanation(self, rule: str, properties: List[FindingProperty]) -> None:
+        """Remember what the record of ``rule`` states about the rule, from
+        its own properties, before the merge mixes them."""
+        kept = self.explanations.setdefault(rule, {})
+        for prop in properties:
+            field = _EXPLANATION_FIELDS.get(prop.name)
+            if field and prop.value:
+                kept.setdefault(field, prop.value)
 
 
 def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[Finding]:
@@ -513,12 +613,16 @@ def findings_from_crypto_records(records: Optional[Iterable[Evidence]]) -> List[
             properties=properties,
         )
         merges[finding_id] = _Merge(finding, kind, bool(file), rule)
+        merges[finding_id].keep_explanation(rule, properties)
         order.append(finding_id)
     findings = []
     for finding_id in order:
         merged = merges[finding_id]
         if len(merged.rules) > 1:
             _set_property(merged.finding, "crypto:merged-rules", ",".join(merged.rules))
+            for rule in merged.rules:
+                for field, value in sorted((merged.explanations.get(rule) or {}).items()):
+                    _set_property(merged.finding, f"crypto:rule:{rule}:{field}", value)
         findings.append(merged.finding)
     return findings
 
@@ -565,6 +669,7 @@ def _merge(
     existing = merged.finding
     if rule not in merged.rules:
         merged.rules.append(rule)
+    merged.keep_explanation(rule, properties)
     merged_purls = sorted(set((existing.components or []) + purls))
     if merged_purls:
         existing.components = merged_purls

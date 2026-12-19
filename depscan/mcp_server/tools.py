@@ -1100,6 +1100,96 @@ def list_crypto_tool(args, roots, allow_scans=False, allow_propose=False):
     return document, items, scan_dir
 
 
+def _refuse_a_workspace(scan_dir: str) -> None:
+    """The plan is built from one scan; a workspace directory holds several,
+    so the refusal says what the verb says: plan each scan directory."""
+    if not os.path.isdir(scan_dir) or os.path.isfile(
+        os.path.join(scan_dir, "depscan.manifest.json")
+    ):
+        return
+    inside = sorted(
+        entry
+        for entry in os.listdir(scan_dir)
+        if os.path.isfile(os.path.join(scan_dir, entry, "depscan.manifest.json"))
+    )
+    if inside:
+        count = len(inside)
+        raise ToolError(
+            f"the plan is built from one scan, and {json_path(scan_dir)} is a workspace "
+            f"directory that holds {count} scan director{'y' if count == 1 else 'ies'} "
+            f"({', '.join(inside[:5])}); call crypto_plan on each scan directory"
+        )
+
+
+def crypto_plan_tool(args, roots, allow_scans=False, allow_propose=False):
+    """One page of the scan's migration plan: the steps `depscan crypto
+    --plan` builds, through the same function the verb path uses, with the
+    conflicts, the not-assessed rows and the outcome.
+
+    The plan is built once and validated against its published schema in
+    that function's code path; the CLI is never run and its text is never
+    parsed. The steps, the conflicts and the not-assessed rows page by the
+    same cursor, a row on exactly one page; the outcome, the inventory
+    counts, the misuse-findings note, the policy and the project are
+    complete on every page. A step names the cdxgen fact it rests on and
+    the findings it closes, as their ids, so a caller can ask why about
+    them; the tool never applies a step and never returns key material."""
+    del allow_scans, allow_propose
+    scan_dir = _confined(args, roots, "scan_dir")
+    _refuse_a_workspace(scan_dir)
+    result = _loaded_scan(scan_dir, roots)
+    from depscan.lib import crypto_view
+
+    policy = str(args.get("policy") or crypto_view.DEFAULT_POLICY)
+    if policy not in crypto_view.POLICIES:
+        raise ToolError(f"the policy {policy!r} is not one of {', '.join(crypto_view.POLICIES)}")
+    try:
+        plan = api.crypto_plan(result, policy=policy)
+    except api.ScanError as exc:
+        raise ToolError(str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - one failure becomes the tool's failure
+        message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+        raise ToolError(message) from exc
+    lists = {
+        "steps": plan.get("steps") or [],
+        "conflicts": plan.get("conflicts") or [],
+        "notAssessed": plan.get("notAssessed") or [],
+    }
+    offset = _page_offset(args)
+    size = _page_limit(args)
+    complete: Dict[str, Any] = {
+        "outcome": plan.get("outcome"),
+        "inventory": plan.get("inventory") or {},
+        "misuseFindings": plan.get("misuseFindings") or {"count": 0, "note": ""},
+        "policy": plan.get("policy") or policy,
+        "project": plan.get("project") or "",
+    }
+    if plan.get("scanDir"):
+        complete["scanDir"] = plan["scanDir"]
+    totals = {
+        "totalSteps": len(lists["steps"]),
+        "totalConflicts": len(lists["conflicts"]),
+        "totalNotAssessed": len(lists["notAssessed"]),
+    }
+    while True:
+        pages = {name: rows[offset : offset + size] for name, rows in lists.items()}
+        probe = {**pages, **complete, **totals, "scan": result.handle}
+        serialized = len(json.dumps(probe, separators=(",", ":")).encode("utf-8"))
+        if size == 1 or serialized <= TOOL_BUDGET_BYTES - _MEMORY_SAFETY_MARGIN:
+            break
+        size = max(1, size // 2)
+    document: Dict[str, Any] = {
+        **pages,
+        **complete,
+        **totals,
+        "scan": result.handle,
+    }
+    if any(offset + size < len(rows) for rows in lists.values()):
+        document["nextCursor"] = _encode_cursor(offset + size)
+    items = [row for name in lists for row in pages[name]]
+    return document, items, scan_dir
+
+
 def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     """The projects of a scan, one page at a time, with the repository
     units of a workspace scan.
@@ -1939,12 +2029,29 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
         "dependency readiness rows (the first post-quantum library version, "
         "the TLS default at the installed version, the SSH default), the "
         "crypto findings, and the explicit not-assessed list, each paged "
-        "by the same cursor with its own total, under the six action "
-        "summaries. Pass action (inventory, tls, ca, resign, update or "
-        "triage) to list only the assets, dependencies and findings under "
+        "by the same cursor with its own total, under the action "
+        "summaries. Pass action (inventory, tls, ca, resign, update, triage or "
+        "unassessed) to list only the assets, dependencies and findings under "
         "one action; the not-assessed list stays whole. Facts only, never a "
         "score. Pass nextCursor from the previous page to read on.",
         list_crypto_tool,
+    ),
+    _spec(
+        "crypto_plan",
+        "Return one page of the migration plan the `depscan crypto --plan` "
+        "verb builds for a dep-scan scan: ordered steps in seven kinds "
+        "(upgrade a runtime or base image, upgrade a library, change a "
+        "setting, change code, re-issue a key or certificate, isolate and "
+        "monitor, assess a certificate no algorithm table classifies), each naming the cdxgen fact it rests on and the findings "
+        "it closes by id, with the conflicts between steps and the rows no "
+        "step covers. The steps, the conflicts and the not-assessed rows "
+        "page by the same cursor; the outcome and the inventory counts are "
+        "complete on every page. The plan is never applied by this tool, "
+        "and dep-scan never edits files: a person, or an agent with the "
+        "user's consent, applies the steps and re-scans. Pass policy "
+        "(nist-ir-8547 or cnsa-2.0) for the profile the plan is built "
+        "under.",
+        crypto_plan_tool,
     ),
     _spec(
         "list_projects",

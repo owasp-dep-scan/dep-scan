@@ -1,0 +1,97 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:6c4ed497bd6b22315170e32b205b2474e5560d152aac097526b6cf9601523edb",
+      "category": "crypto",
+      "rule": "PQC-002",
+      "title": "TLS stack whose default is classical while a release with a hybrid default exists",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the audit ran offline and made no upstream requests"
+          },
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit ran offline and made no registry request, so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.11.0"
+      },
+      "components": [
+        "pkg:golang/example.com/versionstep"
+      ],
+      "evidence": [
+        "{\"defaultKeyExchange\": \"classical\", \"defaultOverride\": \"go-directive:go1.22\", \"hybridPqFrom\": \"1.24.0\", \"hybridPqSource\": \"go@>=1.24.0,<1.26.0\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "PQC-002"
+        },
+        {
+          "name": "crypto:mitigation",
+          "value": "Remove the go-directive:go1.22 setting, which keeps the hybrid group off, or update to 1.24.0 or later (go@>=1.24.0,<1.26.0). Hybrid key shares make the ClientHello larger than one 1,500-byte packet, so test any middlebox on the path that cannot reassemble a split ClientHello."
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-pqc"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "example.com/versionstep uses classical key exchange by default; 1.24.0 is the first version with a hybrid default"
+        },
+        {
+          "name": "crypto:standards",
+          "value": "nist-ir-8547 (Section 4.2: transition to quantum-resistant algorithms for key establishment)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"nist-ir-8547\": [\"Section 4.2: transition to quantum-resistant algorithms for key establishment\"]}"
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "tls"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-ec4023628725"
+      ]
+    }
+  ]
+}

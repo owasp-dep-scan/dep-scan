@@ -83,7 +83,7 @@ _SCHEMA_FILES = (
     # The document `depscan crypto` writes: the migration view of a scan.
     "depscan-crypto.schema.json",
     # The document `depscan crypto --plan` writes: the migration plan of a
-    # scan, six step kinds ranked the way the guidance ranks them.
+    # scan, seven step kinds ranked the way the guidance ranks them.
     "depscan-crypto-plan.schema.json",
     # The document `depscan crypto` writes for several scan directories:
     # the roll-up, counts per project and never summed across them.
@@ -137,6 +137,8 @@ _SCHEMA_FILES = (
     "depscan-mcp-list_memory_safety-output.schema.json",
     "depscan-mcp-list_crypto-input.schema.json",
     "depscan-mcp-list_crypto-output.schema.json",
+    "depscan-mcp-crypto_plan-input.schema.json",
+    "depscan-mcp-crypto_plan-output.schema.json",
     "depscan-mcp-list_projects-input.schema.json",
     "depscan-mcp-list_projects-output.schema.json",
     "depscan-mcp-get_evidence-input.schema.json",

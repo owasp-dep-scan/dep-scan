@@ -294,7 +294,7 @@ def input_entries(options: Dict[str, Any]) -> List[Dict[str, Any]]:
     if options.get("bom_dir"):
         add(_dir_input(str(options["bom_dir"])))
     if not (options.get("bom") or options.get("bom_dir") or options.get("search_purl")):
-        add(_dir_input(str(options.get("src_dir") or ".")))
+        add(_path_input(str(options.get("src_dir") or ".")))
     if options.get("custom_data"):
         custom = str(options["custom_data"])
         if os.path.isdir(custom):
@@ -322,6 +322,14 @@ def input_entries(options: Dict[str, Any]) -> List[Dict[str, Any]]:
         else:
             add({"type": "file", "path": template})
     return entries
+
+
+def _path_input(path: str) -> Dict[str, Any]:
+    """A scanned path: a file (a container image archive, for example) is
+    recorded as a file input with its digest, anything else as a directory."""
+    if os.path.isfile(path):
+        return {"type": "file", "path": path, "sha256": sha256_file(path)}
+    return _dir_input(path)
 
 
 def _dir_input(path: str) -> Dict[str, Any]:

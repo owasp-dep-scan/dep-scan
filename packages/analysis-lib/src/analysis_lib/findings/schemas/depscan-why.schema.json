@@ -1565,6 +1565,162 @@
               ],
               "additionalProperties": true
             },
+            "crypto": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The explanation of a finding of the crypto category, built from what the producers wrote: cdxgen's post-quantum facts, the audit pack rule's message, description, mitigation and citations, the producer's recommendation where it states one, and the CWE an engine states. Present only for findings of the crypto category; the key is absent from the document of every other category.",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "misuse",
+                    "migration"
+                  ]
+                },
+                "algorithm": {
+                  "type": "string",
+                  "description": "crypto:algorithm, the algorithm (or, for a certificate, the subject) the producer names."
+                },
+                "use": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "primitive": {
+                      "type": "string",
+                      "description": "crypto:primitive, the function the record states the algorithm serves here."
+                    }
+                  }
+                },
+                "matters": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "ruleMessage": {
+                      "type": "string",
+                      "description": "cdx-audit:message of the finding's own rule, the rule's statement of the problem."
+                    },
+                    "pqcClass": {
+                      "type": "string",
+                      "description": "crypto:pqc-class, the IR 8547 class cdxgen assigned the asset."
+                    },
+                    "cnsaStatus": {
+                      "type": "string",
+                      "description": "crypto:cnsa-status, the CNSA status cdxgen assigned the asset."
+                    },
+                    "transition": {
+                      "type": "string",
+                      "description": "crypto:pqc-transition, cdxgen's deprecated-after and disallowed-after dates."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "The producer's own title, carried when it states neither a rule message nor a post-quantum fact."
+                    }
+                  }
+                },
+                "replacement": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "migratesTo": {
+                      "type": "string",
+                      "description": "crypto:pqc-replacement, cdxgen's replacement algorithm or parameter set."
+                    },
+                    "recommendation": {
+                      "type": "string",
+                      "description": "crypto:recommendation of the finding's own rule, the producer's own recommendation."
+                    },
+                    "mitigation": {
+                      "type": "string",
+                      "description": "crypto:mitigation of the finding's own rule."
+                    }
+                  }
+                },
+                "agility": {
+                  "type": "string",
+                  "description": "crypto:agility, how the algorithm is chosen (hard-coded or configurable), as cdxgen's agility fact states it."
+                },
+                "citation": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "What the producer cites for the rule. A rule with no standards, CWE or class source carries only reason.",
+                  "properties": {
+                    "ruleStandards": {
+                      "type": "string",
+                      "description": "crypto:standards of the finding's own rule, each standard followed by its entries in parentheses and the standards joined with \"; \"."
+                    },
+                    "ruleStandardsMap": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "crypto:standards-map of the finding's own rule: each standard and the entries it lists, apart, as the producer wrote them."
+                    },
+                    "classSource": {
+                      "type": "string",
+                      "description": "crypto:pqc-source, cdxgen's cited source for the post-quantum class."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Stated when none of ruleStandards, cwe and classSource is: the producer lists no standards or CWE for this rule. It says nothing about the description or the message, which may name a document in prose."
+                    },
+                    "ruleDescription": {
+                      "type": "string",
+                      "description": "cdx-audit:description of the finding's own rule, the rule's description in the producer's words; it often names the documents the rule rests on."
+                    },
+                    "cwe": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The CWE ids the producer states for the finding (the finding's cwes)."
+                    }
+                  }
+                },
+                "otherRules": {
+                  "type": "array",
+                  "description": "The other rules merged into this finding, each with what that rule states about itself, read from the crypto:rule:<rule>:<field> properties.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "rule"
+                    ],
+                    "properties": {
+                      "rule": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "mitigation": {
+                        "type": "string"
+                      },
+                      "recommendation": {
+                        "type": "string"
+                      },
+                      "standards": {
+                        "type": "string"
+                      },
+                      "standardsMap": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "triage": {
               "type": "object",
               "additionalProperties": true,

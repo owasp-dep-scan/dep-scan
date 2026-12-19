@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:crypto:1",
   "title": "dep-scan crypto",
-  "description": "The document `depscan crypto --format json` writes: a saved scan laid out under the six post-quantum migration actions (inventory, tls, ca, resign, update, triage, in cdxgen's ids and titles), with one row per cryptographic asset use, one readiness row per component that carries a post-quantum readiness fact, the crypto findings about them, the project context they were ranked with, and the explicit not-assessed list. Facts only, never a score and never a readiness percentage: a fact no producer wrote for an asset is not assessed with its reason.",
+  "description": "The document `depscan crypto --format json` writes: a saved scan laid out under the post-quantum migration actions (inventory, tls, ca, resign, update, triage and unassessed, in cdxgen's ids and titles), with one row per cryptographic asset use, one readiness row per component that carries a post-quantum readiness fact, the crypto findings about them, the project context they were ranked with, and the explicit not-assessed list. Facts only, never a score and never a readiness percentage: a fact no producer wrote for an asset is not assessed with its reason.",
   "type": "object",
   "additionalProperties": false,
   "required": ["policy", "project", "actions", "assets", "dependencies", "findings", "notAssessed", "coverage", "projectAgility", "projectContext"],
@@ -23,7 +23,7 @@
     "actions": {
       "type": "array",
       "items": {"$ref": "#/$defs/action"},
-      "description": "The six migration actions in the advisory's order, each with its asset uses and dependency rows."
+      "description": "The migration actions in the advisory's order, the unassessed group last, each with its asset uses and dependency rows."
     },
     "assets": {
       "type": "array",
@@ -107,14 +107,15 @@
         "actions": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["inventory", "tls", "ca", "resign", "update", "triage"],
+          "required": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"],
           "properties": {
             "inventory": {"$ref": "#/$defs/sinceMovement"},
             "tls": {"$ref": "#/$defs/sinceMovement"},
             "ca": {"$ref": "#/$defs/sinceMovement"},
             "resign": {"$ref": "#/$defs/sinceMovement"},
             "update": {"$ref": "#/$defs/sinceMovement"},
-            "triage": {"$ref": "#/$defs/sinceMovement"}
+            "triage": {"$ref": "#/$defs/sinceMovement"},
+            "unassessed": {"$ref": "#/$defs/sinceMovement"}
           },
           "description": "Per action, how many uses were added and removed since the baseline."
         },
@@ -145,7 +146,7 @@
           "description": "What the comparison could not read or could not read alike, with the reason: a side with no inventory, or (side both) one scan read with its evidence store and the other without. The same rows `depscan diff` states for the pair."
         }
       },
-      "description": "The change since a baseline scan directory: each of the six actions with what was added and removed, matched on the asset identity and the place, never on a bom-ref."
+      "description": "The change since a baseline scan directory: each of the actions with what was added and removed, matched on the asset identity and the place, never on a bom-ref."
     }
   },
   "$defs": {
@@ -177,7 +178,7 @@
       "additionalProperties": false,
       "required": ["id", "title", "detail", "count", "items", "dependencies"],
       "properties": {
-        "id": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"], "description": "The action id, as cdxgen's migration view spells it."},
+        "id": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"], "description": "The action id, as cdxgen's migration view spells it."},
         "title": {"type": "string", "description": "The action title, as cdxgen spells it."},
         "detail": {"type": "string", "description": "One line on what the action covers, as cdxgen spells it."},
         "count": {"type": "integer", "minimum": 0, "description": "The asset uses and dependency rows under this action."},
@@ -240,7 +241,8 @@
         "dataLifetimeYears": {"type": "integer", "minimum": 0, "description": "The protected data's lifetime from the project context."},
         "impact": {"type": "string", "description": "The system impact level from the project context."},
         "step": {"type": "string", "description": "The next step the toolchain states, composed from cdxgen's replacement, hybrid-version and library facts, or a rule's mitigation."},
-        "actions": {"type": "array", "items": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"]}, "description": "Every action this use sits under, in advisory order."},
+        "actions": {"type": "array", "items": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"]}, "description": "Every action this use sits under, in advisory order."},
+        "actionNotes": {"type": "object", "additionalProperties": false, "properties": {"inventory": {"type": "string"}, "tls": {"type": "string"}, "ca": {"type": "string"}, "resign": {"type": "string"}, "update": {"type": "string"}, "triage": {"type": "string"}, "unassessed": {"type": "string"}}, "description": "Why this use sits under each action, in cdxgen's own words for the same item (for example a certificate to re-issue, a validity to renew, a certificate to re-key, or a signature algorithm the algorithm tables cannot classify). Keyed by action id; an action cdxgen states no note for has no entry."},
         "pqcAction": {"type": "string", "description": "The first non-inventory action, the one the pqc_action selector reads on findings."},
         "configuredGroups": {"type": "string", "description": "The configured TLS groups, when a configuration stated them."},
         "configuredHybridPq": {"type": "string", "description": "Whether the configured groups include a post-quantum group, as cdxgen states it."},
@@ -262,7 +264,8 @@
         "tlsDefault": {"type": "string", "description": "The TLS default key exchange class at this version."},
         "sshDefault": {"type": "string", "description": "The SSH default key exchange at this version."},
         "step": {"type": "string", "description": "The upgrade the toolchain states for this component."},
-        "actions": {"type": "array", "items": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage"]}, "description": "The actions this dependency row sits under."},
+        "actions": {"type": "array", "items": {"type": "string", "enum": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"]}, "description": "The actions this dependency row sits under."},
+        "actionNotes": {"type": "object", "additionalProperties": false, "properties": {"inventory": {"type": "string"}, "tls": {"type": "string"}, "ca": {"type": "string"}, "resign": {"type": "string"}, "update": {"type": "string"}, "triage": {"type": "string"}, "unassessed": {"type": "string"}}, "description": "Why this component sits under each action, in cdxgen's own words (a TLS default that is classical, the first post-quantum version, an SSH default that is classical). Keyed by action id."},
         "kind": {"type": "string", "description": "service for a traced service whose observed key exchange was read; absent for a component."},
         "owner": {"type": "string", "description": "The owner from a decision on a finding about the same package, else the project context owner."},
         "mitigation": {"type": "string", "description": "The mitigation a decision records."},

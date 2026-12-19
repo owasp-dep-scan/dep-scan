@@ -1,0 +1,752 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:db3ef4cab0957d6e6e77c0e9a21f72fa752e23ec514ac6985a82c99eb7531170",
+      "category": "vulnerability",
+      "rule": "CVE-2026-95690",
+      "title": "CVE-2026-95690 affects pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b4"
+      },
+      "components": [
+        "pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "references": [
+        {
+          "url": "https://security-tracker.debian.org/tracker/CVE-2026-95690",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Distro specific"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:deployed",
+          "value": "true"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-951c7dcea5f4"
+      ]
+    },
+    {
+      "id": "dsf1:882d04607b7d4e520bab4c5ca7de2591a7d7210d04025801ee3c6679949b1094",
+      "category": "vulnerability",
+      "rule": "CVE-2026-84786",
+      "title": "CVE-2026-84786 affects pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b4"
+      },
+      "components": [
+        "pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "3.5.10-1~deb13u1"
+        ]
+      },
+      "references": [
+        {
+          "url": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Distro specific"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:deployed",
+          "value": "true"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-951c7dcea5f4"
+      ]
+    },
+    {
+      "id": "dsf1:53444e46f0616625878f6e34047c83b6da07d66217d3105e9e97f3ca5cd8b337",
+      "category": "vulnerability",
+      "rule": "CVE-2026-121481",
+      "title": "CVE-2026-121481 affects pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b4"
+      },
+      "components": [
+        "pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "references": [
+        {
+          "url": "https://security-tracker.debian.org/tracker/CVE-2026-121481",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Distro specific"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:deployed",
+          "value": "true"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-951c7dcea5f4"
+      ]
+    },
+    {
+      "id": "dsf1:158682f87d1b38f02cdf13a1dc349e710734642fc654418128596f39619eea8b",
+      "category": "vulnerability",
+      "rule": "CVE-2026-120666",
+      "title": "CVE-2026-120666 affects pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b4"
+      },
+      "components": [
+        "pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "3.5.10-1~deb13u1"
+        ]
+      },
+      "references": [
+        {
+          "url": "https://security-tracker.debian.org/tracker/CVE-2026-120666",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Distro specific"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:deployed",
+          "value": "true"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-951c7dcea5f4"
+      ]
+    },
+    {
+      "id": "dsf1:b5c0dc06b60c970d8e946e5693a23aa3931a0c7eb65992a9355b5dff66f2c42f",
+      "category": "vulnerability",
+      "rule": "CVE-2026-107496",
+      "title": "CVE-2026-107496 affects pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b4"
+      },
+      "components": [
+        "pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "3.5.10-1~deb13u1"
+        ]
+      },
+      "references": [
+        {
+          "url": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Distro specific"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:deployed",
+          "value": "true"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-951c7dcea5f4"
+      ]
+    },
+    {
+      "id": "dsf1:752585b0b3c62eefee89fd651f129e395011be3affb74381e2755b7b92368321",
+      "category": "vulnerability",
+      "rule": "CVE-2026-107493",
+      "title": "CVE-2026-107493 affects pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b4"
+      },
+      "components": [
+        "pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "3.5.10-1~deb13u1"
+        ]
+      },
+      "references": [
+        {
+          "url": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+          "type": "advisory"
+        }
+      ],
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Distro specific"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:deployed",
+          "value": "true"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-951c7dcea5f4"
+      ]
+    },
+    {
+      "id": "dsf1:9338da95dc09a458ebaf27c0b40f077aaddaad2e2d0e19a839078684aba7c92c",
+      "category": "crypto",
+      "rule": "PQC-002",
+      "title": "TLS stack whose default is classical while a release with a hybrid default exists",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the audit ran offline and made no upstream requests"
+          },
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit ran offline and made no registry request, so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.11.0"
+      },
+      "components": [
+        "pkg:deb/debian/libssl3@3.4.4-1?arch=amd64&distro=debian-12&distro_name=bookworm"
+      ],
+      "evidence": [
+        "{\"defaultKeyExchange\": \"classical\", \"defaultOverride\": null, \"hybridPqFrom\": \"3.5.0\", \"hybridPqSource\": \"openssl@>=3.5.0,<4.0.0\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "PQC-002"
+        },
+        {
+          "name": "crypto:mitigation",
+          "value": "Update to 3.5.0 or later (openssl@>=3.5.0,<4.0.0). Hybrid key shares make the ClientHello larger than one 1,500-byte packet, so test any middlebox on the path that cannot reassemble a split ClientHello."
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-pqc"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "libssl3 uses classical key exchange by default; 3.5.0 is the first version with a hybrid default"
+        },
+        {
+          "name": "cdx-audit:description",
+          "value": "The component's TLS library or runtime offers no post-quantum key exchange by default, and the data file records a release of the same library that does. A version bump, or removing the setting recorded in cdx:crypto:tls:defaultOverride, turns the hybrid group on. A pre-standard hybrid default is reported by PQC-005 instead. The metadata component is read as well as components[], and a bom-ref present in both is reported once."
+        },
+        {
+          "name": "crypto:standards",
+          "value": "nist-ir-8547 (Section 4.2: transition to quantum-resistant algorithms for key establishment)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"nist-ir-8547\": [\"Section 4.2: transition to quantum-resistant algorithms for key establishment\"]}"
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "tls"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-f6aa2688bd78"
+      ]
+    },
+    {
+      "id": "dsf1:f5b88102649f63adbcb330dfb25e37275cf546b38b1c91aef89df864009e69d2",
+      "category": "crypto",
+      "rule": "PQC-002",
+      "title": "TLS stack whose default is classical while a release with a hybrid default exists",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "the audit ran offline and made no upstream requests"
+          },
+          {
+            "capability": "crypto",
+            "reason": "coverage-gap",
+            "detail": "cdx-audit did not look up registry metadata because the audit ran offline and made no registry request, so its rules that read it (deprecated npm packages, yanked releases, missing versions, package age and native binaries) did not assess the scan's components"
+          }
+        ]
+      },
+      "producer": {
+        "name": "cdx-audit",
+        "version": "13.11.0"
+      },
+      "components": [
+        "pkg:deb/debian/openssl@3.4.4-1?arch=source&distro=debian-12&distro_name=bookworm"
+      ],
+      "evidence": [
+        "{\"defaultKeyExchange\": \"classical\", \"defaultOverride\": null, \"hybridPqFrom\": \"3.5.0\", \"hybridPqSource\": \"openssl@>=3.5.0,<4.0.0\"}"
+      ],
+      "properties": [
+        {
+          "name": "crypto.kind",
+          "value": "migration"
+        },
+        {
+          "name": "crypto:rule-source",
+          "value": "PQC-002"
+        },
+        {
+          "name": "crypto:mitigation",
+          "value": "Update to 3.5.0 or later (openssl@>=3.5.0,<4.0.0). Hybrid key shares make the ClientHello larger than one 1,500-byte packet, so test any middlebox on the path that cannot reassemble a split ClientHello."
+        },
+        {
+          "name": "cdx-audit:category",
+          "value": "cbom-pqc"
+        },
+        {
+          "name": "cdx-audit:auditMode",
+          "value": "direct"
+        },
+        {
+          "name": "cdx-audit:message",
+          "value": "openssl uses classical key exchange by default; 3.5.0 is the first version with a hybrid default"
+        },
+        {
+          "name": "cdx-audit:description",
+          "value": "The component's TLS library or runtime offers no post-quantum key exchange by default, and the data file records a release of the same library that does. A version bump, or removing the setting recorded in cdx:crypto:tls:defaultOverride, turns the hybrid group on. A pre-standard hybrid default is reported by PQC-005 instead. The metadata component is read as well as components[], and a bom-ref present in both is reported once."
+        },
+        {
+          "name": "crypto:standards",
+          "value": "nist-ir-8547 (Section 4.2: transition to quantum-resistant algorithms for key establishment)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"nist-ir-8547\": [\"Section 4.2: transition to quantum-resistant algorithms for key establishment\"]}"
+        },
+        {
+          "name": "crypto:pqc-action",
+          "value": "tls"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "cdx-audit"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-951c7dcea5f4"
+      ]
+    }
+  ]
+}

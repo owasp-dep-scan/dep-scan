@@ -2449,3 +2449,44 @@ def test_a_stage_that_raises_records_its_analyzer_as_failed(scan_stubs, monkeypa
     assert entries[("vdb", "python")]["reason"].startswith(
         "the scan stopped before this analyzer ran"
     )
+
+
+def test_a_scan_records_a_file_input_as_file_and_a_directory_input_as_dir(
+    scan_stubs, monkeypatch, tmp_path
+):
+    """A container image archive is scanned through the same source argument
+    as a directory. The manifest records the archive as a file input with its
+    digest and the directory as a dir input, so a reader that looks for the
+    scanned source directory never takes an archive for one."""
+
+    def stub_create_bom(bom_file, src_dir, options):
+        from depscan.lib.bom import BomResult
+
+        return BomResult(success=True, bom_files=[_write_bom(Path(bom_file))], primary=bom_file)
+
+    monkeypatch.setattr(pipeline, "create_bom", stub_create_bom)
+    archive = tmp_path / "image.tar"
+    archive.write_bytes(b"not a real archive, the BOM stage is stubbed")
+    source = tmp_path / "app"
+    source.mkdir()
+
+    def recorded(target, name):
+        reports = tmp_path / name
+        api.scan(
+            api.scan_options(
+                src_dir_image=str(target),
+                reports_dir=str(reports),
+                project_type=["python"],
+                no_banner=True,
+            ),
+            render=False,
+        )
+        manifest = scan_directory.read_manifest(str(reports))
+        assert manifest is not None
+        return [entry for entry in manifest["inputs"] if entry["path"] == str(target)]
+
+    assert recorded(archive, "reports-file") == [
+        {"type": "file", "path": str(archive), "sha256": scan_directory.sha256_file(str(archive))}
+    ]
+    (entry,) = recorded(source, "reports-dir")
+    assert entry["type"] == "dir" and "sha256" not in entry

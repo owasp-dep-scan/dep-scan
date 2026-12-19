@@ -1,4 +1,4 @@
-"""The six post-quantum migration actions, and which action an item is in.
+"""The post-quantum migration actions, and which action an item is in.
 
 The ids and titles are cdxgen's: ``PQC_MIGRATION_ACTIONS`` and
 ``PQC_RULE_ACTIONS`` in cdxgen's ``lib/inventory/pqcView.js``, the view
@@ -17,9 +17,17 @@ advisory's order; the ``pqc_action`` selector matches the first of them
 that is not ``inventory``, the primary action a finding carries.
 """
 
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 
-#: The six actions in the advisory's order: (id, title, detail), as
+from analysis_lib.findings.crypto_oids import (
+    is_classical_key_oid,
+    is_classical_signature_oid,
+    is_no_signature_oid,
+    is_post_quantum_oid,
+)
+
+#: The six actions of the advisory in its order, then the group of
+#: certificates the algorithm tables cannot assess: (id, title, detail), as
 #: cdxgen's ``PQC_MIGRATION_ACTIONS`` spells them.
 ACTIONS = (
     ("inventory", "1. Inventory", "what cryptography is used, where, and what was not assessed"),
@@ -47,6 +55,11 @@ ACTIONS = (
         "triage",
         "6. Triage what cannot be upgraded",
         "remaining quantum-vulnerable key establishment outside TLS",
+    ),
+    (
+        "unassessed",
+        "7. Certificates the algorithm tables cannot assess",
+        "certificates whose signature algorithm no table classifies, or that state no signature at all",
     ),
 )
 
@@ -131,36 +144,95 @@ def _text(facts: Mapping[str, Any], key: str) -> str:
     return str(value).strip() if value is not None else ""
 
 
-def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
-    """The actions one crypto asset sits under, in advisory order, from
-    the facts cdxgen wrote about it (its CBOM properties and asset kind).
+def _normal_oid(value: str) -> str:
+    """A dotted OID without padding zeros, the spelling the tables list."""
+    if not value or not all(arc.isdigit() for arc in value.split(".")):
+        return value
+    return ".".join(arc.lstrip("0") or "0" for arc in value.split("."))
 
-    ``facts`` reads the property names cdxgen writes: ``kind`` (the asset
-    kind from its identity: algorithm, certificate, protocol or a key
-    material kind), ``assetType``, ``cdx:crypto:pqc:class``,
-    ``cdx:crypto:pqc:hybridConstituent``, ``cdx:crypto:tls:effectiveKeyExchange``,
-    ``cdx:crypto:tls:configuredHybridPq``, ``cdx:crypto:tls:defaultKeyExchange``
-    and ``cdx:crypto:ssh:effectiveKeyExchange``. Every crypto asset sits
-    under ``inventory``; the rest follow cdxgen's grouping: a classical
-    TLS endpoint under ``tls``, a classical certificate under ``ca`` and,
-    when its validity reaches past 2030 or is unstated, under ``resign``
-    too, a quantum-vulnerable signature under ``resign``, and remaining
-    quantum-vulnerable key establishment outside TLS under ``triage``.
-    A hybrid constituent is not triage: its classical half is in use
-    only inside a hybrid combiner.
-    """
+
+#: The notes cdxgen's ``pqcMigrationGroups`` gives an item under each action,
+#: spelled the way ``lib/inventory/pqcView.js`` spells them. A test compares
+#: them with the installed cdxgen's.
+NOTE_CA_REISSUE = "certificate to re-issue under a PQ/composite signer"
+NOTE_RESIGN_VALIDITY = "validity to renew before the 2030 deprecation"
+NOTE_CA_REKEY = "certificate to re-key with a post-quantum key"
+NOTE_RESIGN_KEY = "key material whose signing trust must be renewed"
+NOTE_RESIGN_SIGNATURE = "quantum-vulnerable signature scheme"
+NOTE_TLS_NO_PQ_GROUP = "configured groups leave out post-quantum key exchange"
+NOTE_TLS_CLASSICAL = "effective key exchange is classical"
+NOTE_TLS_DEFAULT = "TLS library default is classical"
+NOTE_TRIAGE = "classical key establishment outside a TLS stack"
+NOTE_UNASSESSED_NO_OID = "the BOM names no signature algorithm for this certificate"
+NOTE_UNASSESSED_UNSIGNED = "certificate that states it carries no signature"
+NOTE_UNASSESSED_UNKNOWN = "signature algorithm the algorithm tables cannot classify"
+NOTE_SSH_DEFAULT = "SSH implementation default key exchange is classical"
+
+#: The asset type cdxgen's inventory note states, by asset kind, for a use
+#: no document states the type of.
+_ASSET_TYPE_BY_KIND = {
+    "algorithm": "algorithm",
+    "certificate": "certificate",
+    "protocol": "protocol",
+}
+
+
+def library_update_note(ready_from: Any) -> str:
+    """The note of a library below its first post-quantum version."""
+    return f"first post-quantum version is {ready_from}"
+
+
+def _certificate_placements(facts: Mapping[str, Any]) -> List[Tuple[str, str]]:
+    """The (action, note) pairs a certificate sits under, from its signature
+    OID, as cdxgen's ``pqcMigrationGroups`` places it: ``ca`` and, when it
+    is valid past 2030 or states no end, ``resign`` for a classical
+    signature; ``ca`` alone for a post-quantum signature over a classical
+    public key, which is a certificate to re-key; and ``unassessed`` for a
+    signature OID no table classifies or no signature at all."""
+    signature = _normal_oid(_text(facts, "cdx:crypto:signatureAlgorithmOid"))
+    if signature and is_classical_signature_oid(signature):
+        placed = [("ca", NOTE_CA_REISSUE)]
+        validity = _text(facts, "notValidAfter")
+        if not validity or validity >= "2031-01-01":
+            placed.append(("resign", NOTE_RESIGN_VALIDITY))
+        return placed
+    if signature and is_post_quantum_oid(signature):
+        key = _normal_oid(_text(facts, "cdx:crypto:publicKeyAlgorithmOid"))
+        return [("ca", NOTE_CA_REKEY)] if key and is_classical_key_oid(key) else []
+    if not signature:
+        return [("unassessed", NOTE_UNASSESSED_NO_OID)]
+    if is_no_signature_oid(signature):
+        return [("unassessed", NOTE_UNASSESSED_UNSIGNED)]
+    return [("unassessed", NOTE_UNASSESSED_UNKNOWN)]
+
+
+def _placements(facts: Mapping[str, Any]) -> List[Tuple[str, str]]:
+    """Every (action, note) pair one crypto asset is placed under, in the
+    order cdxgen adds its items; :func:`actions_for_asset` and
+    :func:`action_notes_for_asset` read the two halves."""
     facts = facts or {}
-    actions = ["inventory"]
     kind = _text(facts, "kind").lower() or _text(facts, "assetType").lower()
     klass = _text(facts, "cdx:crypto:pqc:class")
     protocol = _text(facts, "protocol").lower()
-    if kind == "certificate" and not _text(facts, "postQuantumCertificate"):
-        actions.append("ca")
-        validity = _text(facts, "notValidAfter")
-        if not validity or validity >= "2031-01-01":
-            actions.append("resign")
-    if klass in _SIGNATURE_CLASSES:
-        actions.append("resign")
+    asset_type = _text(facts, "assetType") or (
+        _ASSET_TYPE_BY_KIND.get(kind) or ("related-crypto-material" if kind else "")
+    )
+    placed: List[Tuple[str, str]] = [("inventory", asset_type)]
+    tls_effective = _text(facts, "cdx:crypto:tls:effectiveKeyExchange")
+    tls_configured = _text(facts, "cdx:crypto:tls:configuredHybridPq")
+    tls_default = _text(facts, "cdx:crypto:tls:defaultKeyExchange")
+    if protocol == "tls" and (tls_effective == "classical" or tls_configured == "false"):
+        placed.append(
+            ("tls", NOTE_TLS_NO_PQ_GROUP if tls_configured == "false" else NOTE_TLS_CLASSICAL)
+        )
+    elif tls_default == "classical" and kind in ("", "library"):
+        # A component that is no crypto asset states a classical TLS
+        # default (a runtime or library). A protocol asset never takes a
+        # stack's default as its own: only a TLS protocol asset's own
+        # configuration or effective exchange places it.
+        placed.append(("tls", NOTE_TLS_DEFAULT))
+    if kind == "certificate":
+        placed.extend(_certificate_placements(facts))
     material_type = _text(facts, "materialType").lower()
     # A key carries no class of its own: its algorithm's class decides.
     key_class = klass or _text(facts, "keyAlgorithmClass")
@@ -170,29 +242,59 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
         # A classical key pair is re-issued with what it protects, the way
         # cdxgen groups key material under resign. A secret key, a password
         # or a token is not a key pair and is never re-signed.
-        if "resign" not in actions:
-            actions.append("resign")
-    tls_effective = _text(facts, "cdx:crypto:tls:effectiveKeyExchange")
-    tls_configured = _text(facts, "cdx:crypto:tls:configuredHybridPq")
-    tls_default = _text(facts, "cdx:crypto:tls:defaultKeyExchange")
-    if protocol == "tls" and (tls_effective == "classical" or tls_configured == "false"):
-        actions.append("tls")
-    elif tls_default == "classical" and kind in ("", "library"):
-        # A component that is no crypto asset states a classical TLS
-        # default (a runtime or library). A protocol asset never takes a
-        # stack's default as its own: only a TLS protocol asset's own
-        # configuration or effective exchange places it.
-        actions.append("tls")
+        placed.append(("resign", NOTE_RESIGN_KEY))
+    if klass in _SIGNATURE_CLASSES and not any(note == NOTE_RESIGN_KEY for _a, note in placed):
+        # A key row reads its algorithm's class, which is not a class of the
+        # key itself; cdxgen notes the key as key material, not as a scheme.
+        placed.append(("resign", NOTE_RESIGN_SIGNATURE))
     if (
         klass == "quantum-vulnerable-key-establishment"
         and not _text(facts, "cdx:crypto:pqc:hybridConstituent")
         and not _text(facts, "tlsReachable")
-        and "tls" not in actions
+        and not any(action == "tls" for action, _note in placed)
         and protocol != "tls"
     ):
-        actions.append("triage")
+        placed.append(("triage", NOTE_TRIAGE))
+    return placed
+
+
+def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
+    """The actions one crypto asset sits under, in advisory order, from
+    the facts cdxgen wrote about it (its CBOM properties and asset kind).
+
+    ``facts`` reads the property names cdxgen writes: ``kind`` (the asset
+    kind from its identity: algorithm, certificate, protocol or a key
+    material kind), ``assetType``, ``cdx:crypto:pqc:class``,
+    ``cdx:crypto:pqc:hybridConstituent``, ``cdx:crypto:tls:effectiveKeyExchange``,
+    ``cdx:crypto:tls:configuredHybridPq``, ``cdx:crypto:tls:defaultKeyExchange``,
+    ``cdx:crypto:ssh:effectiveKeyExchange`` and, for a certificate,
+    ``cdx:crypto:signatureAlgorithmOid`` and ``cdx:crypto:publicKeyAlgorithmOid``. Every crypto asset sits
+    under ``inventory``; the rest follow cdxgen's grouping: a classical
+    TLS endpoint under ``tls``, a certificate with a classical signature under
+    ``ca`` and, when its validity reaches past 2030 or is unstated, under
+    ``resign`` too (see :func:`_certificate_placements` for the post-quantum
+    and unassessed cases), a quantum-vulnerable signature under ``resign``, and remaining
+    quantum-vulnerable key establishment outside TLS under ``triage``.
+    A hybrid constituent is not triage: its classical half is in use
+    only inside a hybrid combiner.
+    """
+    actions = {action for action, _note in _placements(facts)}
     ordered = [action for action in ACTION_IDS if action in actions]
     return ordered or ["inventory"]
+
+
+def action_notes_for_asset(facts: Mapping[str, Any]) -> Dict[str, str]:
+    """The note cdxgen's migration view gives the asset under each action
+    it sits under: why the certificate is a certificate to re-issue, to
+    renew, to re-key or one no table can assess. An asset noted twice under
+    one action carries both notes, joined with ``"; "``. An action whose
+    note is empty is left out."""
+    notes: Dict[str, str] = {}
+    for action, note in _placements(facts):
+        if not note:
+            continue
+        notes[action] = f"{notes[action]}; {note}" if action in notes else note
+    return {action: notes[action] for action in ACTION_IDS if action in notes}
 
 
 def primary_action(facts: Mapping[str, Any]) -> str:

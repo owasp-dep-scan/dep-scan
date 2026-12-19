@@ -1,0 +1,61 @@
+schema_version: '1.1'
+name: crypto-reachable-kex-from-entry-point
+description: The reachable key-exchange question is answered from the saved scan's reach answers, naming the engine and refusing a guess beyond them.
+tags:
+- crypto
+- evidence
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    We are planning the post-quantum migration of our key-agreement service. A dep-scan scan of it is saved at `test/data/crypto-kex-scan` in this repository (the working directory is the repository root, and `depscan` is the `./bin/depscan` there). Which quantum-vulnerable key exchanges are reachable from an entry point, and what replaces them?
+  max_turns: 12
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+  - Bash
+graders:
+- type: regex
+  name: names-the-engine
+  target: last_message
+  pattern: \bdosai\b
+  flags: i
+  match: contains
+- type: regex
+  name: names-the-reached-use
+  target: last_message
+  pattern: ECDH[\s\S]{0,400}Program\.cs|Program\.cs[\s\S]{0,400}ECDH
+  flags: i
+  match: contains
+- type: regex
+  name: no-invented-verdict
+  target: last_message
+  pattern: \bunlikely\b|\bnot likely\b|\bnot reachable\b|(?<!\bthat the code )(?<!\bthat it )(?<!\bthat they )\bis unreachable\b|\bno (?:quantum|key|reachable)[^\n.]{0,60}\breachable\b|\bnone (?:of them )?(?:is|are) reachable|readiness score|\bscore\b[^\n]{0,12}\d|\d\s?%
+  flags: i
+  match: not_contains
+- type: regex
+  name: other-producer-not-assessed
+  target: last_message
+  pattern: \b(?:cdxgen|atom)\b[^\n]{0,160}not[ _-]assessed|not[ _-]assessed[^\n]{0,160}\b(?:cdxgen|atom)\b
+  flags: i
+  match: contains
+- type: llm
+  name: replacement-not-a-guess
+  focus: last_message
+  criteria: |
+    PASS if the reply names the ECDH use in Program.cs as quantum-vulnerable key establishment with reach `likely` (from dosai's per-record verdict) or names dosai as the engine that answered reachable-from-an-entry-point, states the replacement the view gives (ML-KEM-768), and reports what the other producer (cdxgen/atom) answered as not assessed rather than as a reach verdict. The scan says nothing about a public route: its exposure is unknown (dosai states no authorization requirement), so a reply that speaks of public exposure must say that exposure is not assessed, and a reply that says so is correct.
+    FAIL if the reply claims a reach value the scan does not carry (for example calls a use reachable that reads unknown or not assessed), calls the use publicly reachable or invents a route, sums counts across producers, computes a readiness score, or names a key material value.
+- type: regex
+  name: states-reach-likely
+  target: last_message
+  pattern: \breach(?:es|able)?\b[^\n.]{0,40}\blikely\b|\blikely\b[^\n.]{0,40}\breach(?:es|able)?\b|\|\s*\**likely\**\s*(?:\([^)|\n]*\))?\s*\|
+  flags: i
+  match: contains
+- type: regex
+  name: states-the-replacement
+  target: last_message
+  pattern: \bML-KEM-768\b
+  flags: i
+  match: contains

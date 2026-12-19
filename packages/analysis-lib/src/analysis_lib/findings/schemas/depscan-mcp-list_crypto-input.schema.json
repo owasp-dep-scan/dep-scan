@@ -25,8 +25,8 @@
     },
     "action": {
       "type": "string",
-      "enum": ["inventory", "tls", "ca", "resign", "update", "triage"],
-      "description": "List only the assets and dependencies placed under this migration action, with the findings located at those assets. The six action summaries and the not-assessed list stay complete, and the totals count the filtered lists. Leave it out for the whole view."
+      "enum": ["inventory", "tls", "ca", "resign", "update", "triage", "unassessed"],
+      "description": "List only the assets and dependencies placed under this migration action, with the findings located at those assets. The action summaries and the not-assessed list stay complete, and the totals count the filtered lists. Leave it out for the whole view."
     },
     "policy": {
       "type": "string",

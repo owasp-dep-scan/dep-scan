@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:mcp-crypto_plan-output:1",
+  "title": "dep-scan mcp crypto_plan output",
+  "description": "The document the crypto_plan tool of `depscan mcp` returns: one page of the migration plan `depscan crypto --plan` builds, through the same function the verb path uses and validated against the published depscan-crypto-plan schema there. The steps, the conflicts and the not-assessed rows page by the same cursor so that a row appears on exactly one page, with nextCursor when more rows of any list remain. The outcome, the inventory counts, the misuse-findings note, the policy and the project are complete on every page and are not paged rows. A page is cut to fewer rows than the limit when that many would not fit the response budget; when even one row would not, the answer is the spill envelope with the file the page was written to and the number of rows in it. The two shapes are never mixed. Every response also carries grounding, which counts what it holds and says whether it is whole, and next, two or three calls that follow from it, as depscan-mcp-response defines them. The tool never applies a step, never runs the CLI, and never returns key material.",
+  "oneOf": [
+    {
+      "title": "one page of the migration plan",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "steps",
+        "conflicts",
+        "notAssessed",
+        "outcome",
+        "inventory",
+        "misuseFindings",
+        "policy",
+        "project",
+        "scan",
+        "totalSteps",
+        "totalConflicts",
+        "totalNotAssessed",
+        "grounding",
+        "next"
+      ],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "description": "The page's steps of the plan, in the plan's order; each carries the cdxgen fact it rests on, the source of that fact and the findings it closes by id.",
+          "items": {
+            "$ref": "depscan-crypto-plan.schema.json#/$defs/step",
+            "description": "One step of the migration plan, in the shape the depscan-crypto-plan schema publishes."
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "description": "The page's conflicts between steps: steps whose changes would clash or overlap, as the plan states them.",
+          "items": {
+            "$ref": "depscan-crypto-plan.schema.json#/$defs/conflict",
+            "description": "One conflict between steps, in the shape the depscan-crypto-plan schema publishes."
+          }
+        },
+        "notAssessed": {
+          "type": "array",
+          "description": "The page's rows of what the plan could not assess or compose, each with its reason.",
+          "items": {
+            "$ref": "depscan-crypto-plan.schema.json#/$defs/notAssessed",
+            "description": "One row of what the plan could not assess or compose, in the shape the depscan-crypto-plan schema publishes."
+          }
+        },
+        "outcome": {
+          "type": "string",
+          "description": "What the plan states, as the depscan-crypto-plan schema defines the value: steps, nothing-to-do, no-assets or not-assessed."
+        },
+        "inventory": {
+          "type": "object",
+          "description": "How many assets and dependencies the plan was built from and how many the policy kept in the inventory, as the depscan-crypto-plan schema defines the object."
+        },
+        "misuseFindings": {
+          "type": "object",
+          "description": "How many misuse findings the scan holds and the note that they take no step, as the depscan-crypto-plan schema defines the object."
+        },
+        "policy": {
+          "type": "string",
+          "description": "The policy profile the plan was built under: nist-ir-8547 or cnsa-2.0."
+        },
+        "project": {
+          "type": "string",
+          "description": "The project the plan describes, as the scan names it."
+        },
+        "scanDir": {
+          "type": "string",
+          "description": "The scan directory the plan describes, with / separators."
+        },
+        "scan": {
+          "type": "string",
+          "description": "The sc- handle of the scan the plan was built from."
+        },
+        "totalSteps": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many steps the plan carries in full."
+        },
+        "totalConflicts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many conflicts the plan carries in full."
+        },
+        "totalNotAssessed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many not-assessed rows the plan carries in full."
+        },
+        "nextCursor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The cursor of the next page, present when more rows of any list remain. The cursor is the base64url encoding of the page offset."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What the response holds and whether it is whole."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "The calls that follow from this response."
+        }
+      }
+    },
+    {
+      "title": "the result spilled to a file",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "count", "grounding", "next"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The absolute path, with / separators, of the file the result was written to, inside the scan directory's mcp/ directory. The file name is the tool name followed by the SHA-256 digest of the canonical arguments. The file holds the paged document for that call (the page rows and the complete outcome and inventory counts), while count is the number of rows the page carries."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The number of rows (steps, conflicts and not-assessed rows together) the spilled page carries."
+        },
+        "grounding": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/grounding",
+          "description": "What the response holds, marked cut by the size cap."
+        },
+        "next": {
+          "$ref": "depscan-mcp-response.schema.json#/$defs/next",
+          "description": "The calls that follow from the spilled document."
+        }
+      }
+    }
+  ]
+}

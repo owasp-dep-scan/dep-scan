@@ -56,6 +56,7 @@
           "enum": [
             "use_scan",
             "scan_summary",
+            "get_focus",
             "list_findings",
             "get_finding",
             "resolve",
@@ -67,6 +68,7 @@
             "list_ai_components",
             "list_memory_safety",
             "list_crypto",
+            "crypto_plan",
             "list_projects",
             "get_evidence",
             "get_slices",

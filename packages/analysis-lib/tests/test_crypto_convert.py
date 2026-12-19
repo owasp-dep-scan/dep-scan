@@ -11,6 +11,7 @@ fingerprints that keep two algorithms apart.
 """
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_reco
 from analysis_lib.findings.crypto_convert import (
     audit_rules,
     crypto_kind_for_rule,
+    _standards_text,
     findings_from_crypto_records,
     is_crypto_audit_annotation,
     pqc_rules,
@@ -151,7 +153,7 @@ def test_kind_mapping_table():
     for rule in ("CBS-001", "CBS-003", "CBC-001", "GOLEM-CRYPTO-WEAK-MD5", "weak-digest", ""):
         assert crypto_kind_for_rule(rule) == "misuse"
     shipped = set(audit_rules())
-    assert len(shipped) == 21
+    assert len(shipped) == 26
     for rule in shipped:
         expected = (
             "migration" if rule in {"CBS-007", "CBS-008", "CBC-005", "CBC-006"} else "misuse"
@@ -333,6 +335,13 @@ def _prop(finding, name):
         if prop.name == name:
             return prop.value
     return None
+
+
+def _required_prop(finding, name):
+    """The value of a property the test expects the finding to carry."""
+    value = _prop(finding, name)
+    assert value is not None, f"{name} is missing"
+    return value
 
 
 def test_the_crypto_packs_build_the_same_ids_with_and_without_the_crypto_check():
@@ -558,3 +567,244 @@ def test_a_usage_scope_reaches_the_finding():
     }
     assert scopes[finding["ruleId"]] == "test"
     assert set(scopes.values()) <= {"test", "runtime"}
+
+
+# ---------------------------------------------------------------------------
+# the explanation properties: what each rule states about itself
+
+
+def _finding_of(findings, rule):
+    return next(f for f in findings if f.rule == rule)
+
+
+def test_an_audit_findings_explanation_properties_come_from_its_record():
+    """The recorded CBS-001 finding carries the rule's description,
+    message, mitigation and citations, each as the producer wrote it."""
+    report = _load("cdx-audit-crypto-polyglot.json")
+    rule = next(f for r in report["results"] for f in r["findings"] if f["ruleId"] == "CBS-001")
+    findings = findings_from_crypto_records(_audit_records("cdx-audit-crypto-polyglot.json"))
+    finding = _finding_of(findings, "CBS-001")
+    assert _prop(finding, "crypto:mitigation") == rule["mitigation"]
+    assert _prop(finding, "cdx-audit:description") == rule["description"]
+    assert _required_prop(finding, "cdx-audit:message").startswith("Weak/Deprecated cryptographic")
+    assert _prop(finding, "crypto:standards") == (
+        "nist-800-53 (SC-13 Cryptographic Protection); iso-27001 (A.8.24 Use of cryptography)"
+    )
+    assert json.loads(_required_prop(finding, "crypto:standards-map")) == {
+        "nist-800-53": ["SC-13 Cryptographic Protection"],
+        "iso-27001": ["A.8.24 Use of cryptography"],
+    }
+    # An unmerged finding needs no per-rule copy.
+    assert not [p for p in finding.properties if p.name.startswith("crypto:rule:")]
+
+
+def test_a_rule_without_standards_carries_no_standards_property():
+    """The recorded CBC-005 finding cites no standard in its ``standards``
+    map and names its document in the description: the finding keeps the
+    description and has no ``crypto:standards`` property."""
+    records = [
+        r
+        for r in _audit_records("cdx-audit-crypto-polyglot.json")
+        if r.attributes["id"] == "CBC-005"
+    ]
+    assert records
+    only = findings_from_crypto_records(records)
+    assert _prop(only[0], "crypto:standards") is None
+    assert "NIST IR 8547" in _required_prop(only[0], "cdx-audit:description")
+
+
+def test_the_post_quantum_facts_of_a_record_reach_the_finding_properties():
+    """The cdxgen post-quantum facts a record states ride on the finding
+    under the ``crypto:`` names ``depscan why`` reads."""
+    record = _audit_record("PQC-001")
+    attributes = dict(record.attributes)
+    attributes.update(
+        {
+            "cdx:crypto:pqc:replacement": "ML-KEM-768",
+            "cdx:crypto:pqc:transition": "Deprecated after 2030; disallowed after 2035",
+            "cdx:crypto:pqc:source": "NIST IR 8547 Table 4",
+            "cdx:crypto:pqc:class": "kex-ecdh",
+            "cdx:crypto:agility:algorithmSource": "hard-coded",
+            "recommendation": "Use a hybrid group.",
+        }
+    )
+    finding = findings_from_crypto_records([replace(record, attributes=attributes)])[0]
+    assert _prop(finding, "crypto:pqc-replacement") == "ML-KEM-768"
+    assert (
+        _prop(finding, "crypto:pqc-transition") == "Deprecated after 2030; disallowed after 2035"
+    )
+    assert _prop(finding, "crypto:pqc-source") == "NIST IR 8547 Table 4"
+    assert _prop(finding, "crypto:pqc-class") == "kex-ecdh"
+    assert _prop(finding, "crypto:agility") == "hard-coded"
+    assert _prop(finding, "crypto:recommendation") == "Use a hybrid group."
+
+
+@pytest.mark.parametrize(
+    ("standards", "expected"),
+    [
+        (
+            {"nist-800-53": ["SC-13 Cryptographic Protection"]},
+            "nist-800-53 (SC-13 Cryptographic Protection)",
+        ),
+        ({"a": "one"}, "a (one)"),
+        ({"nist-ir-8547": ["Table 4: x", "Table 2: y"]}, "nist-ir-8547 (Table 4: x; Table 2: y)"),
+        ({"a": [], "b": ["x"]}, "a; b (x)"),
+        ({"a": None, "b": ["", "  "]}, "a; b"),
+        ({"a": 7}, "a (7)"),
+        ({" ": ["x"]}, ""),
+        ({}, ""),
+    ],
+)
+def test_the_standards_text_flattens_the_map_the_pack_wrote(standards, expected):
+    assert _standards_text(standards) == expected
+
+
+def test_a_whitespace_only_standards_map_adds_no_property():
+    record = _audit_record("CBS-001")
+    attributes = dict(record.attributes, standards={"a": ["  "], " ": ["x"]})
+    finding = findings_from_crypto_records([replace(record, attributes=attributes)])[0]
+    assert _prop(finding, "crypto:standards") == "a"
+    attributes = dict(record.attributes, standards={" ": ["x"]})
+    finding = findings_from_crypto_records([replace(record, attributes=attributes)])[0]
+    assert _prop(finding, "crypto:standards") is None
+
+
+def test_each_merged_rule_keeps_its_own_explanation():
+    """The recorded PQC-006 and CBC-005 findings describe one certificate,
+    so they merge. The merged finding keeps the first rule's mitigation and
+    citations as the plain properties, and each rule's own values under
+    ``crypto:rule:<rule>:<field>``: CBC-005 has a different mitigation and
+    cites no standard, which the plain properties alone cannot say."""
+    report = _load("cdx-audit-pqc-crypto.json")
+    mitigations = {f["ruleId"]: f["mitigation"] for r in report["results"] for f in r["findings"]}
+    findings = findings_from_crypto_records(_audit_records("cdx-audit-pqc-crypto.json"))
+    assert len(findings) == 1
+    merged = findings[0]
+    assert _prop(merged, "crypto:merged-rules") == "PQC-006,CBC-005"
+    assert _prop(merged, "crypto:rule:PQC-006:mitigation") == mitigations["PQC-006"]
+    assert _prop(merged, "crypto:rule:CBC-005:mitigation") == mitigations["CBC-005"]
+    assert mitigations["PQC-006"] != mitigations["CBC-005"]
+    assert _prop(merged, "crypto:rule:CBC-005:standards") is None
+
+
+def test_a_later_audit_rule_is_not_dropped_when_two_audit_rules_merge():
+    """Two audit rules of different mitigation and citations on one use:
+    both appear, each under its own rule."""
+    first = _audit_record("CBS-001")
+    second = _audit_record("CBC-002")
+    first_attrs = dict(
+        first.attributes, mitigation="Move off SHA-1.", standards={"nist-800-53": ["SC-13"]}
+    )
+    second_attrs = dict(
+        second.attributes, mitigation="Renew in time.", standards={"cabf": ["6.3.2"]}
+    )
+    findings = findings_from_crypto_records(
+        [replace(first, attributes=first_attrs), replace(second, attributes=second_attrs)]
+    )
+    assert len(findings) == 1
+    merged = findings[0]
+    assert _prop(merged, "crypto:merged-rules") == "CBS-001,CBC-002"
+    assert _prop(merged, "crypto:rule:CBS-001:mitigation") == "Move off SHA-1."
+    assert _prop(merged, "crypto:rule:CBC-002:mitigation") == "Renew in time."
+    assert _prop(merged, "crypto:rule:CBS-001:standards") == "nist-800-53 (SC-13)"
+    assert _prop(merged, "crypto:rule:CBC-002:standards") == "cabf (6.3.2)"
+    assert json.loads(_required_prop(merged, "crypto:rule:CBC-002:standards-map")) == {
+        "cabf": ["6.3.2"]
+    }
+
+
+def test_an_engine_finding_keeps_its_recommendation_apart_from_the_audit_mitigation():
+    engine = _golem_sha1_record()
+    audit = replace(_audit_sha1_record(), locations=engine.locations)
+    engine_attrs = dict(engine.attributes, recommendation="Use SHA-256 or stronger.")
+    audit_attrs = dict(audit.attributes, mitigation="Migrate to SHA-256.")
+    findings = findings_from_crypto_records(
+        [replace(engine, attributes=engine_attrs), replace(audit, attributes=audit_attrs)]
+    )
+    assert len(findings) == 1
+    merged = findings[0]
+    rules = (_prop(merged, "crypto:merged-rules") or "").split(",")
+    assert len(rules) == 2
+    assert _prop(merged, f"crypto:rule:{rules[0]}:recommendation") == "Use SHA-256 or stronger."
+    assert _prop(merged, f"crypto:rule:{rules[0]}:mitigation") is None
+    assert _prop(merged, f"crypto:rule:{rules[1]}:mitigation") == "Migrate to SHA-256."
+    assert _prop(merged, f"crypto:rule:{rules[1]}:recommendation") is None
+
+
+def test_the_rule_tables_list_every_rule_of_the_shipped_packs():
+    """The ids the helpers list are the ids of cdxgen's crypto packs when
+    the pack files are at hand next to the installed cdxgen; the counts
+    hold either way."""
+    assert len(audit_rules()) == 26
+    assert len(pqc_rules()) == 12
+    pack_dir = _cdxgen_rules_dir()
+    if pack_dir is None:
+        pytest.skip("cdxgen's rule packs are not installed here")
+    import re
+
+    ids = set()
+    for name in ("cbom-security.yaml", "cbom-pqc.yaml"):
+        ids.update(
+            re.findall(r"^- id: ((?:CBS|CBC|PQC)-\d+)$", (pack_dir / name).read_text(), re.M)
+        )
+    assert ids == set(audit_rules()) | set(pqc_rules())
+
+
+def _cdxgen_rules_dir():
+    import shutil
+
+    binary = shutil.which("cdxgen")
+    if not binary:
+        return None
+    root = Path(binary).resolve().parent
+    for candidate in (root, *root.parents):
+        rules = candidate / "data" / "rules"
+        if (rules / "cbom-pqc.yaml").is_file():
+            return rules
+    return None
+
+
+def test_the_standards_text_splits_at_the_semicolons_outside_the_parentheses():
+    """An entry with a colon of its own ("Table 4: x") stays inside its
+    standard's parentheses, so the flattened text reads one way, and the
+    map beside it gives the standard and its entries apart."""
+    standards = {"nist-ir-8547": ["Table 4: quantum-vulnerable"], "nist-800-53": ["SC-13"]}
+    text = _standards_text(standards)
+    assert text == "nist-ir-8547 (Table 4: quantum-vulnerable); nist-800-53 (SC-13)"
+    assert re.findall(r"(?:^|; )([^;(]+) \(", text) == ["nist-ir-8547", "nist-800-53"]
+    record = _audit_record("CBS-001")
+    finding = findings_from_crypto_records(
+        [replace(record, attributes=dict(record.attributes, standards=standards))]
+    )[0]
+    assert json.loads(_required_prop(finding, "crypto:standards-map")) == standards
+
+
+@pytest.mark.parametrize(
+    ("signature_oid", "action"),
+    [
+        ("1.2.840.113549.1.1.11", "ca"),
+        ("1.3.6.1.5.5.7.6.36", "unassessed"),
+        (None, "ca"),
+    ],
+    ids=["classical", "unsigned", "no-oid-keeps-the-rule-action"],
+)
+def test_a_certificate_finding_is_placed_by_the_signature_oid_its_record_states(
+    signature_oid, action
+):
+    """The recorded PQC-006 certificate sits under ca with its classical
+    signature, under unassessed when the record states an unsigned
+    certificate, and under the rule's own action when the record states
+    no signature OID, since a record that is silent does not make the
+    certificate unassessed."""
+    record = next(
+        r for r in _audit_records("cdx-audit-pqc-crypto.json") if r.attributes["id"] == "PQC-006"
+    )
+    evidence = dict(record.attributes["evidence"])
+    if signature_oid:
+        evidence["signatureAlgorithmOid"] = signature_oid
+    else:
+        evidence.pop("signatureAlgorithmOid")
+    finding = findings_from_crypto_records(
+        [replace(record, attributes=dict(record.attributes, evidence=evidence))]
+    )[0]
+    assert _prop(finding, "crypto:pqc-action") == action

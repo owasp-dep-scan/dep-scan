@@ -1,0 +1,13 @@
+Package: libssl3
+Status: install ok installed
+Priority: optional
+Section: libs
+Installed-Size: 5775
+Maintainer: Debian OpenSSL Team <pkg-openssl-devel@alioth-lists.debian.net>
+Architecture: amd64
+Multi-Arch: same
+Source: openssl
+Version: 3.4.4-1
+Depends: libc6 (>= 2.34)
+Description: Secure Sockets Layer toolkit - shared libraries
+

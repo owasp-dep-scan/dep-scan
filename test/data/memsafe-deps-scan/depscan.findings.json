@@ -1,0 +1,140 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:db8abab26d4201039f4168946b18f520c64005123e10b08151965cf2455e70d0",
+      "category": "memory-safety",
+      "rule": "MS-ALLOC-002",
+      "title": "buf: a pointer that is already freed on some path reaching this point is read or written - freed memory must not be used before it is replaced",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "memory-safety",
+            "reason": "coverage-gap",
+            "detail": "atom's parse report lists 1 file(s) partial: src/app.c"
+          }
+        ]
+      },
+      "producer": {
+        "name": "atom",
+        "version": "4.0.8"
+      },
+      "confidence": "high",
+      "cwes": [
+        416
+      ],
+      "locations": [
+        {
+          "file": "src/app.c",
+          "line": 13,
+          "function": "probe_after_release"
+        }
+      ],
+      "evidence": [
+        "atom/memorySafety/v1=52a8ee10bf99484b7fc314e375262f9d7c4dffed0abe2d6a4aea694a024fdd56"
+      ],
+      "properties": [
+        {
+          "name": "atom:kind",
+          "value": "use-after-free"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "unknown",
+          "exposure": "not_assessed",
+          "barrier": "unknown"
+        },
+        "grade": "low",
+        "rule": "not-observed",
+        "unassessed": [
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "atom"
+          ],
+          "reach": [
+            "atom"
+          ],
+          "barrier": [
+            "atom"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dsf1:52b96dcc93e88695f91925dccd47fb4a626eafc6ad05cde73457065c054c0f0c",
+      "category": "memory-safety",
+      "rule": "MS-BOUND-002",
+      "title": "(size_t)len: attacker-controlled copy length with no guard bounding it against the destination's capacity",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed",
+        "reasons": [
+          {
+            "capability": "memory-safety",
+            "reason": "coverage-gap",
+            "detail": "atom's parse report lists 1 file(s) partial: src/app.c"
+          }
+        ]
+      },
+      "producer": {
+        "name": "atom",
+        "version": "4.0.8"
+      },
+      "confidence": "medium",
+      "cwes": [
+        787
+      ],
+      "components": [
+        "pkg:generic/example/tinylib@1.0.0"
+      ],
+      "locations": [
+        {
+          "file": "vendor/tinylib/vendored.c",
+          "line": 10,
+          "function": "vendored_copy"
+        }
+      ],
+      "evidence": [
+        "atom/memorySafety/v1=e5f72de214b9848c440583e528e6dc649854f09aac4c32867292c8eb3df176ab"
+      ],
+      "properties": [
+        {
+          "name": "atom:kind",
+          "value": "unbounded-copy"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "unknown",
+          "reach": "unknown",
+          "exposure": "not_assessed",
+          "barrier": "unknown"
+        },
+        "grade": "low",
+        "rule": "not-observed",
+        "unassessed": [
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "atom"
+          ],
+          "reach": [
+            "atom"
+          ],
+          "barrier": [
+            "atom"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-ff6cabdb4543"
+      ]
+    }
+  ]
+}
