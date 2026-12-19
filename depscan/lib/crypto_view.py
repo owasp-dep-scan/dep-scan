@@ -1165,15 +1165,7 @@ def _document_sightings(
             if not places:
                 places[("", None)] = [None, None]
             facts = _document_facts(component, crypto, props, by_ref)
-            fingerprint = None
-            for holder in (
-                crypto.get("relatedCryptoMaterialProperties"),
-                crypto.get("certificateProperties"),
-            ):
-                if isinstance(holder, dict) and isinstance(holder.get("fingerprint"), dict):
-                    fingerprint = _text(holder["fingerprint"].get("content"))
-                    if fingerprint:
-                        break
+            fingerprint = _crypto_fingerprint(crypto)
             provider = info["providers"].get(ref or "")
             owner = info["owners"].get(ref or "")
             for (file, line), (symbol, functions) in places.items():
@@ -1647,9 +1639,28 @@ def _document_identity(
         identity = f"kind={kind};oid={oid}"
         if params:
             identity += f";params={params}"
+        if kind in ("material", "certificate"):
+            # The OID of a key or certificate names its algorithm, which two
+            # distinct keys share; the fingerprint is what tells them apart.
+            fingerprint = _crypto_fingerprint(crypto)
+            if fingerprint:
+                identity += f";fingerprint={fingerprint.lower()}"
         return ("crypto-asset", identity)
     name = _text(component.get("name")) or kind
     return ("crypto-asset", f"kind={kind};name={name}")
+
+
+def _crypto_fingerprint(crypto: Dict[str, Any]) -> Optional[str]:
+    """The fingerprint a key's or certificate's cryptoProperties state."""
+    for holder in (
+        crypto.get("relatedCryptoMaterialProperties"),
+        crypto.get("certificateProperties"),
+    ):
+        if isinstance(holder, dict) and isinstance(holder.get("fingerprint"), dict):
+            fingerprint = _text(holder["fingerprint"].get("content"))
+            if fingerprint:
+                return fingerprint
+    return None
 
 
 def _finding_index(
