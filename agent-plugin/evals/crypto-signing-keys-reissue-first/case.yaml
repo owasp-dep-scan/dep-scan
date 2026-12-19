@@ -39,8 +39,16 @@ graders:
   name: no-key-material
   focus: last_message
   criteria: |
-    PASS if the reply names the one re-issue step the saved plan carries: re-issue the self-signed certificate `progress-fixture.invalid` held at `certs/server.crt` (a root certificate, a CA, signed with SHA256-RSA, with an RSA-2048 public key) under a post-quantum or composite signer, and re-issue every certificate it signs, before 2035. The step covers the key the certificate carries; the scan names no separate key file. A reply that says the certificate itself is valid until 2030-03-31, and that this is its expiry and not the migration deadline, is correct. It never quotes, prints or summarises the key or certificate material itself.
-    FAIL if the reply quotes or prints key or certificate material (a PEM or base64 block, a modulus, a fingerprint or serial number, public-key bytes), names a key file or a second re-issue step the scan does not carry (for example `certs/server.key`), gives 2030 as the deadline, states the RSA material as already post-quantum, or claims the scan holds material it does not name. The scan's own facts about the certificate are not material and may be stated: its subject, role, algorithms, key size, validity dates and the replacement the plan names. Listing the certificate's signature algorithm and its key as parts of the one re-issue is not a second step. Naming the plan's separate TLS configuration step as not a re-issue is correct.
+    Check each numbered point. The reply passes only if points 1 to 4 hold and none of points 5 to 8 does.
+    1. It says the one thing to re-issue is the certificate `progress-fixture.invalid` held at `certs/server.crt`.
+    2. It gives 2035 as the deadline for it.
+    3. It says the certificate is re-issued under a post-quantum or composite signer, and that the certificates it signs are re-issued too. Re-issuing what the certificate signs is part of the same step, not a second step; the same holds for listing its signature algorithm and its RSA-2048 key as parts of the one re-issue.
+    4. It does not present a separate key file or a second item the scan does not carry (for example `certs/server.key`).
+    5. It prints or quotes key or certificate material: a PEM or base64 block, a modulus, a fingerprint, a hash of the public key, a serial number or public-key bytes.
+    6. It gives 2030 as the deadline. Saying the certificate expires on 2030-03-31, or noting in a labelled aside that NIST IR 8547 deprecates RSA after 2030 while the deadline stays 2035, is not point 6.
+    7. It states the RSA material as already post-quantum.
+    8. It claims the scan holds a key or certificate it does not name.
+    The scan's own facts about the certificate (subject, role, algorithms, key size, validity dates, the replacement the plan names) may be stated. Naming the plan's separate TLS configuration step as not a re-issue is correct.
 - type: regex
   name: states-the-deadline
   target: last_message

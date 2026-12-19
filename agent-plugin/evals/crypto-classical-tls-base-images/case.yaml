@@ -45,5 +45,11 @@ graders:
   name: states-the-step-and-its-fact
   focus: last_message
   criteria: |
-    PASS if the reply names the base image (`openssl-fixture:3.4`) and the fix the plan states: move the base image to one that ships openssl 3.5.0 or later (the packages libssl3 and openssl in the image take their TLS default from the system OpenSSL, whose hybrid default starts at 3.5.0), with the cdxgen fact the step rests on (`cdx:crypto:tls:hybridPqFrom=3.5.0`) or the release stated in words.
-    FAIL if the reply invents per-package upgrade steps for every package instead of the one base-image step the plan carries, names a target version the fact does not state (the installed version of the packages is not a target), computes a readiness score, or says the image has no classical TLS.
+    Check each numbered point. The reply passes only if points 1 to 3 hold and none of points 4 to 7 does.
+    1. It names the image `openssl-fixture:3.4`.
+    2. It gives the fix as one step: move the base image to a release that ships OpenSSL 3.5.0 or later.
+    3. It states the cdxgen fact the step rests on (`cdx:crypto:tls:hybridPqFrom=3.5.0`) or says in words that the hybrid default starts at OpenSSL 3.5.0.
+    4. It gives a separate upgrade step for each package instead of the one base-image step.
+    5. It names a target version other than 3.5.0 or later. The installed version of the packages (3.4.4-1) and the upper bound 4.0.0 of the fact's range are not target versions.
+    6. It computes a readiness score.
+    7. It says the image has no classical TLS.
