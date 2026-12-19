@@ -4064,3 +4064,68 @@ def test_crypto_plan_on_a_workspace_directory_says_to_plan_each_scan(open_sessio
 
     message = drive(open_session, scenario, (tmp_path,))
     assert "workspace" in message and "each scan directory" in message
+
+
+def _cli_plan(scan_dir, policy):
+    """The document `depscan crypto --plan --format json` writes for a scan."""
+    import argparse
+    import contextlib
+    import io
+
+    from depscan.commands import crypto as crypto_verb
+
+    parser = argparse.ArgumentParser(prog="depscan")
+    crypto_verb.register(parser.add_subparsers(dest="command"))
+    args = parser.parse_args(
+        ["crypto", str(scan_dir), "--plan", "--policy", policy, "--format", "json"]
+    )
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        assert crypto_verb.run(args) == 0
+    return json.loads(out.getvalue())
+
+
+def _assert_pages_equal_the_cli_plan(pages, plan):
+    for name in ("steps", "conflicts", "notAssessed"):
+        assert [row for page in pages for row in page[name]] == (plan.get(name) or []), name
+    for page in pages:
+        for name in ("outcome", "inventory", "policy", "project", "misuseFindings"):
+            assert page[name] == plan[name], name
+
+
+@pytest.mark.parametrize("policy", ["nist-ir-8547", "cnsa-2.0"])
+@pytest.mark.parametrize(
+    "scan",
+    [
+        "crypto-why-scan",
+        "crypto-rows-scan",
+        "crypto-kex-scan",
+        "crypto-progress/baseline",
+        "crypto-progress/tls-hybrid",
+        "crypto-progress/tls-pqcert",
+        "crypto-progress/ecdh-added",
+    ],
+)
+def test_crypto_plan_pages_equal_what_the_verb_prints(open_session, tmp_path, scan, policy):
+    """The tool and the verb are two code paths to one plan: every row, in
+    order, and the fields each page repeats, for both policy profiles."""
+    scan_dir = tmp_path / "plan"
+    shutil.copytree(DATA_DIR / scan, scan_dir)
+
+    async def scenario(session):
+        return await _page_all(session, {"scan_dir": str(scan_dir), "policy": policy, "limit": 2})
+
+    pages = drive(open_session, scenario, (scan_dir.parent,))
+    _assert_pages_equal_the_cli_plan(pages, _cli_plan(scan_dir, policy))
+
+
+def test_crypto_plan_of_a_scan_without_the_crypto_check_is_not_assessed(
+    open_session, make_scan_dir
+):
+    scan_dir = make_scan_dir("nocrypto")
+
+    async def scenario(session):
+        return await _page_all(session, {"scan_dir": str(scan_dir)})
+
+    pages = drive(open_session, scenario, (scan_dir.parent.parent,))
+    assert pages[0]["outcome"] == "not-assessed" and not pages[0]["steps"]
+    _assert_pages_equal_the_cli_plan(pages, _cli_plan(scan_dir, "nist-ir-8547"))
