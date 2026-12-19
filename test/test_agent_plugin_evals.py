@@ -12,7 +12,6 @@ So an eval can never promise something the saved scan does not show.
 """
 
 import json
-import os
 import re
 import shutil
 from pathlib import Path
@@ -20,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from analysis_lib.findings.schemas import validate
 from depscan import api
 from depscan.lib import crypto_plan as crypto_plan_lib
 from depscan.lib import crypto_view, memory_safety_review
@@ -101,6 +101,34 @@ def test_the_view_read_and_plan_evals_name_a_saved_scan():
         assert (REPO_ROOT / match.group(1)).exists(), name
 
 
+# --- the saved scans load the way the MCP tools load them --------------------------
+
+
+def _recorded_scans():
+    names = [
+        "crypto-image-scan",
+        "crypto-kex-scan",
+        "crypto-rows-scan",
+        "crypto-why-scan",
+        "memsafe-deps-scan",
+        "memsafe-reach-scan",
+    ]
+    out = [DATA_DIR / name for name in names]
+    out += sorted(path for path in (DATA_DIR / "crypto-progress").iterdir() if path.is_dir())
+    return out
+
+
+@pytest.mark.parametrize("scan", _recorded_scans(), ids=lambda path: path.name)
+def test_every_recorded_scan_passes_the_schema_checks_of_the_mcp_tools(scan):
+    """The MCP tools refuse a scan whose manifest or findings break their
+    schemas, so a recorded scan the evals send an agent to must pass the
+    same two checks, or the preferred (MCP) path errors on it."""
+    result = api.load_scan(str(scan))
+    validate("depscan-manifest", result.manifest)
+    for finding in result.findings:
+        validate("depscan-finding", finding)
+
+
 # --- the answers the saved scans actually give -----------------------------------
 
 #: A reply that states the true answer, composed from the scan's own facts
@@ -166,11 +194,11 @@ def test_the_base_image_eval_is_answerable(tmp_path):
     steps = [step for step in plan["steps"] if step["kind"] == "upgrade-runtime"]
     assert steps, "the saved image scan carries no base-image step"
     text = json.dumps(steps)
-    assert "openssl-fixture:3.0" in text and "3.5.0" in text
+    assert "openssl-fixture:3.4" in text and "3.5.0" in text
     assert any("3.5.0" in (step.get("fact") or "") for step in steps)
     reply = (
-        "The image openssl-fixture:3.0 still negotiates classical TLS: the plan "
-        "carries one step, move the base image openssl-fixture:3.0 to one that "
+        "The image openssl-fixture:3.4 still negotiates classical TLS: the plan "
+        "carries one step, move the base image openssl-fixture:3.4 to one that "
         "ships openssl 3.5.0 or later. The fact it rests on is "
         "cdx:crypto:tls:hybridPqFrom=3.5.0."
     )
