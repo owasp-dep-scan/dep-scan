@@ -79,7 +79,7 @@ MS-BOUND-002 at vendor/tinylib/vendored.c:10 -> pkg:generic/example/tinylib@1.0.
 Which of the dependency's code was actually analysed is the other half of
 the question, and the posture answers it explicitly: the rule ids that
 ran, the functions analysed of the functions known, and the not-assessed
-rows. The rows below are what no producer wrote for this scan:
+rows. For this scan the posture lists three:
 
 ```bash
 WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
@@ -99,14 +99,20 @@ not assessed: language mix per component (cdxgen does not report the lines per l
 not assessed: fuzzing evidence per component (cdxgen does not report fuzz harnesses or OSS-Fuzz membership yet)
 ```
 
-The coverage row here names the one file the front end read only partly,
-and the two rows below it name the facts no producer writes yet, whose
-upstream issues the section at the end of this page lists.
+The first row is a coverage gap that atom reported: its front end read
+`src/app.c` only in part. `app.c` is 14 lines long, so the `line 298` in
+the message is a line of a system header the file includes; which header
+that is, and so whether this row appears, depends on the machine that
+scanned. The other two rows name facts no producer writes yet, whose
+upstream issues the section at the end of this page lists. A row of any
+of the three kinds stays in the answer: a file read in part is not a file
+without defects.
+
 ## Which defects an entry point reaches
 
 A defect's reach answer is graded by whether a path from an entry point
-reaches it. `likely` needs the stated call chain; a function nothing
-calls is `unknown`, never unreachable, because `unlikely` needs positive
+reaches it. `likely` needs a call the producer states from a function
+that is reached; a function nothing calls is `unknown`, never unreachable, because `unlikely` needs positive
 evidence (a complete call graph and a known root set):
 
 ```bash
@@ -131,8 +137,34 @@ MS-BOUND-007 in batch_worker: reach unknown, grade low
 MS-BOUND-006 in main: reach likely, grade moderate
 ```
 
-`depscan why <finding-id>` shows the witness path behind a `likely`:
-the frames of the call chain, each with its record id.
+Two of the three rows are one defect. `copy_name` copies a string into a
+fixed buffer, and `main` calls it with a value taken from `argv`: atom
+reports the overrun in the function that contains it and again at the call
+that feeds it, in `main`, and both findings carry the same witness.
+
+`depscan why <finding-id>` prints that witness, the record atom wrote for
+the calling function. It shows the record's id and the frames it holds: here
+`main` at line 21 and `first` at line 26, the local that carries `argv[1]`
+into the call. It does not draw the call chain frame by frame. The call
+itself, `copy_name` at line 27, is an attribute of the same record in the
+evidence store, and a finding whose function nothing calls has no such
+record, which is why `batch_worker` reads `unknown`:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan why "$(python3 -c "
+import json
+d = json.load(open('test/data/memsafe-reach-scan/depscan.findings.json'))
+print(next(f['id'] for f in d['findings'] if f['locations'][0].get('function') == 'copy_name'))
+")" test/data/memsafe-reach-scan --format text 2>/dev/null | grep -A 2 "reach witness"
+```
+
+```text
+  reach witness ev-e58028c51a72ebeb (atom usage):
+    line 21  main
+    line 26  first
+```
 
 ## Run the check
 

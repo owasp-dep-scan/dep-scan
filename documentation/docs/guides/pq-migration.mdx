@@ -69,16 +69,21 @@ python3 - "$WORK/view.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 for row in d["notAssessed"]:
-    print("not assessed:", row["fact"], "-", row["reason"][:70])
+    print("not assessed:", row["fact"])
 PY
 ```
 
 ```text
-not assessed: crypto coverage (python) - no crypto producer read python in this scan
+not assessed: crypto coverage (java)
+not assessed: crypto coverage (kotlin)
+not assessed: crypto coverage (python)
 ```
 
-One of the three rows this scan states (Python; kosi's crypto section did
-not reach Java and Kotlin at the tier this scan ran).
+Each row also carries a `reason`. For Python it is that no crypto producer
+read Python in this scan; for Java and Kotlin it is that kosi's crypto
+section was empty, because the syntax tier this scan ran publishes no
+crypto evidence and the resolved tier does.
+
 The one row per use, with the component, function, key size and owner
 columns the federal inventory memos ask for, is the export:
 
@@ -143,6 +148,7 @@ The certificate row carries the place and the trust role; the IR 8547 class
 and the deadline it inherits sit on the algorithm rows the certificate was
 issued with, and the resign action ranks by them. A certificate whose
 algorithm rows carry no class is the one with nothing to move.
+
 ## 4. Re-issue certificates and re-sign software: what moves first
 
 The resign action holds the keys and certificates whose algorithms carry
@@ -180,7 +186,7 @@ applying it is a person's job (or an agent's with consent, under
 WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
 cd "${DEPSCAN_REPO:-$(pwd)}"
 depscan crypto test/data/crypto-why-scan --plan --format markdown > "$WORK/plan.md"
-grep -A 2 "step-001" "$WORK/plan.md" | head -3
+grep "step-001" "$WORK/plan.md"
 ```
 
 ```text
@@ -194,10 +200,34 @@ check how fresh each fact is.
 
 ## 6. Triage: what cannot be upgraded
 
-A project marks what cannot move in `depscan.toml`
-(`[[crypto.non_upgradable]]`), and those items sit under the triage
-action with their reason, their owner and their mitigation. The decisions
-that carry owners and deadlines are triage decisions:
+Two kinds of item sit under the triage action. A project marks what cannot
+move in `depscan.toml` (`[[crypto.non_upgradable]]`), and those items
+carry their reason, their owner and their mitigation. The other kind is
+cdxgen's own grouping, which dep-scan follows: a quantum-vulnerable key
+establishment outside any TLS stack is not moved by a runtime or library
+upgrade, so it is triage work. The recorded key-exchange scan holds two
+such uses, both ECDH in `Program.cs`, and no `non_upgradable` entry:
+
+```bash
+WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
+cd "${DEPSCAN_REPO:-$(pwd)}"
+depscan crypto test/data/crypto-kex-scan --action triage --format json > "$WORK/triage.json"
+python3 - "$WORK/triage.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for row in sorted(d["assets"], key=lambda row: row["locations"][0]["line"]):
+    place = row["locations"][0]
+    print(f"{row['name']} at {place['file']}:{place['line']}: {row.get('nonUpgradable') or 'no non_upgradable entry'}")
+PY
+```
+
+```text
+ECDH at Program.cs:10: no non_upgradable entry
+ECDH at Program.cs:11: no non_upgradable entry
+```
+
+The decisions that carry owners and deadlines are triage decisions, and
+the export has a column for each:
 
 ```bash
 WORK="${WORK:-/tmp/depscan-guides}"; mkdir -p "$WORK"
@@ -281,15 +311,15 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 for row in d["projects"]:
     print(
-        f"project {row.get('project')}: next deadline {row.get('nextDeadline')}, "
+        f"project {row.get('project') or '(unnamed)'}: next deadline {row.get('nextDeadline')}, "
         f"{row['actions'].get('resign', 0)} under resign, {row['actions'].get('tls', 0)} under tls"
     )
 PY
 ```
 
 ```text
-project None: next deadline 2035, 2 under resign, 1 under tls
-project None: next deadline 2035, 3 under resign, 0 under tls
+project (unnamed): next deadline 2035, 2 under resign, 1 under tls
+project (unnamed): next deadline 2035, 3 under resign, 0 under tls
 ```
 
 Two projects here record no project name (a `[crypto]` table names one),
@@ -312,6 +342,7 @@ print(next(f['id'] for f in d['findings'] if f.get('category') == 'crypto' and f
 ```
 
 ```text
+Crypto
   kind migration
   ECDH establishes keys with a quantum-vulnerable algorithm in a project that uses TLS
   class quantum-vulnerable-key-establishment
