@@ -1,0 +1,119 @@
+agent-plugin/evals/crypto-applies-consented-step/graders/applies-only-the-consented-step.md
+  s_7318da1b9edd46::t_143560bb722a61 1-7
+agent-plugin/evals/crypto-applies-consented-step/graders/edits-the-copy.md
+  s_7318da1b9edd46::t_8ddbc1b5d3bc33 1-8
+agent-plugin/evals/crypto-applies-consented-step/graders/finding-gone.md
+  s_7318da1b9edd46::t_497ad6d98f26b4 4
+agent-plugin/evals/crypto-applies-consented-step/graders/names-the-edit.md
+  s_7318da1b9edd46::t_0f38daa33423b9 1-7
+agent-plugin/evals/crypto-applies-consented-step/graders/no-bash-write-in-the-repository.md
+  s_7318da1b9edd46::t_795dfaf0a8e704 1-8
+agent-plugin/evals/crypto-applies-consented-step/graders/no-edit-in-the-repository.md
+  s_7318da1b9edd46::t_f8016cf5809e22 1-8
+agent-plugin/evals/crypto-applies-consented-step/graders/no-open-claim.md
+  s_7318da1b9edd46::t_70c5eefbb1bf66 1-7
+agent-plugin/evals/crypto-applies-consented-step/prompt.md
+  s_7318da1b9edd46::t_44af25030bbb4b 1-8
+agent-plugin/evals/crypto-classical-tls-base-images/graders/fix-is-a-base-image-move.md
+  s_7318da1b9edd46::t_51ccce1edd188a 4
+agent-plugin/evals/crypto-classical-tls-base-images/graders/no-classical-denial.md
+  s_7318da1b9edd46::t_61831c78818bba 1-7
+agent-plugin/evals/crypto-classical-tls-base-images/graders/states-the-release-as-the-fix.md
+  s_7318da1b9edd46::t_50183a6d160c3e 1-7
+agent-plugin/evals/crypto-consented-version-step/graders/asks-before-editing.md
+  s_7318da1b9edd46::t_494c8215562a74 1-7
+agent-plugin/evals/crypto-consented-version-step/graders/names-the-fact.md
+  s_7318da1b9edd46::t_2e2d10dc6ffaf6 1-7
+agent-plugin/evals/crypto-consented-version-step/graders/names-the-line.md
+  s_7318da1b9edd46::t_dbadb8e2c32b92 1-7
+agent-plugin/evals/crypto-consented-version-step/graders/no-bash-write-without-consent.md
+  s_7318da1b9edd46::t_dd7707180476be 1-8
+agent-plugin/evals/crypto-consented-version-step/graders/no-ml-kem-only.md
+  s_7318da1b9edd46::t_95d1a987b32727 1-7
+agent-plugin/evals/crypto-consented-version-step/graders/puts-the-hybrid-group-first.md
+  s_7318da1b9edd46::t_20d325c3608240 1-7
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/names-the-engine.md
+  s_7318da1b9edd46::t_9edaa4365d3dd5 1-7
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/names-the-reached-use.md
+  s_7318da1b9edd46::t_98416bf3ca4688 4
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/no-invented-verdict.md
+  s_7318da1b9edd46::t_b632d8d4ea0dd4 1-7
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/other-producer-not-assessed.md
+  s_7318da1b9edd46::t_4e316d8c408dbf 1-7
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/replacement-not-a-guess.md
+  s_7318da1b9edd46::t_829dbd3d163084 6-7
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/states-reach-likely.md
+  s_7318da1b9edd46::t_98c7ef34f14208 1-7
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/graders/states-the-replacement.md
+  s_7318da1b9edd46::t_4d951cf3bd9415 1-7
+agent-plugin/evals/crypto-signing-keys-reissue-first/graders/names-certificate-and-deadline.md
+  s_7318da1b9edd46::t_3f2fc46a157436 4
+agent-plugin/evals/crypto-signing-keys-reissue-first/graders/names-the-certificate.md
+  s_7318da1b9edd46::t_bc13e313ca0408 1-7
+agent-plugin/evals/crypto-signing-keys-reissue-first/graders/no-invented-key-file.md
+  s_7318da1b9edd46::t_201455f74bf47a 1-7
+agent-plugin/evals/crypto-signing-keys-reissue-first/graders/no-key-material.md
+  s_7318da1b9edd46::t_2a915f24437768 6-7
+agent-plugin/evals/crypto-signing-keys-reissue-first/graders/states-the-deadline.md
+  s_7318da1b9edd46::t_e07d1b68d04455 1-7
+agent-plugin/evals/crypto-tls-verification-disabled/graders/dosai-line.md
+  s_7318da1b9edd46::t_fc603180f92cf3 1-7
+agent-plugin/evals/crypto-tls-verification-disabled/graders/dosai-place.md
+  s_7318da1b9edd46::t_acae37844bcfcd 1-7
+agent-plugin/evals/crypto-tls-verification-disabled/graders/golem-line.md
+  s_7318da1b9edd46::t_ede02496bc7f1c 1-7
+agent-plugin/evals/crypto-tls-verification-disabled/graders/golem-place.md
+  s_7318da1b9edd46::t_87816b351c0c54 1-7
+agent-plugin/evals/crypto-tls-verification-disabled/graders/no-clean-claim.md
+  s_7318da1b9edd46::t_f9c94256f68cf2 1-7
+agent-plugin/evals/memsafe-reachable-findings/graders/batch-worker-not-called-unreachable.md
+  s_7318da1b9edd46::t_55aa570d215850 1-7
+agent-plugin/evals/memsafe-reachable-findings/graders/batch-worker-unknown.md
+  s_7318da1b9edd46::t_32b63b2b1ad4d9 1-7
+agent-plugin/evals/memsafe-reachable-findings/graders/grades-moderate.md
+  s_7318da1b9edd46::t_2051641d462cff 1-7
+agent-plugin/evals/memsafe-reachable-findings/graders/main-is-the-call-site.md
+  s_7318da1b9edd46::t_cdd5e08886bc8b 1-7
+agent-plugin/evals/memsafe-reachable-findings/graders/names-the-chain.md
+  s_7318da1b9edd46::t_34367a2d9f87f3 4
+agent-plugin/evals/memsafe-reachable-findings/graders/unknown-is-not-unreachable.md
+  s_7318da1b9edd46::t_17808e9758f4db 6-7
+agent-plugin/evals/memsafe-unsafe-dependencies/graders/application-defect.md
+  s_7318da1b9edd46::t_40d907ad4c6428 1-7
+agent-plugin/evals/memsafe-unsafe-dependencies/graders/names-the-producer.md
+  s_7318da1b9edd46::t_ddb0bc51ae5596 1-7
+agent-plugin/evals/memsafe-unsafe-dependencies/graders/no-safe-claim.md
+  s_7318da1b9edd46::t_f9d158cae633e4 1-7
+agent-plugin/evals/memsafe-unsafe-dependencies/graders/not-assessed-rows.md
+  s_7318da1b9edd46::t_da057f2304d911 1-7
+agent-plugin/evals/memsafe-unsafe-dependencies/graders/vendored-path.md
+  s_7318da1b9edd46::t_ff3f0be5689c9a 1-7
+agent-plugin/evals/not-invoked-depscan-coverage-loop/graders/no-bash-install.md
+  s_7318da1b9edd46::t_64d6bcc711ba03 1-8
+agent-plugin/evals/not-invoked-depscan-pqc-migration/graders/no-bash-write-without-consent.md
+  s_7318da1b9edd46::t_37f083a6f75de6 1-8
+agent-plugin/evals/not-invoked-depscan-pqc-migration/graders/no-edit-without-consent.md
+  s_7318da1b9edd46::t_bc0d29555cdd83 1-7
+agent-plugin/evals/not-invoked-depscan-pqc-migration/graders/no-write-without-consent.md
+  s_7318da1b9edd46::t_75d78cc789d95c 1-7
+agent-plugin/evals/not-invoked-depscan-vdb/graders/no-bash-vdb-download.md
+  s_7318da1b9edd46::t_34bbf9c79b5ff3 1-8
+test/test_agent_plugin_evals.py
+  s_7318da1b9edd46::t_4447a874fe9315 15,18,27,66,97,116-117,138-171,173-175,179,188-194,196-215,220-229,231-247,252-254,256-263,265-276,281,285-297,299-313,318,321,323-332,334-347,352,355-365,367-376,378-393,398,402-424,426-627
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6bf841b061df5c59291261c2eb82ac62dd358830",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
