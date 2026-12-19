@@ -63,7 +63,8 @@ is not a language with no crypto.
 ## 2. Read the view and explain the first actions
 
 The view lays the scan under six actions (inventory, tls, ca, resign,
-update, triage), each item with its function, reach, IR 8547 class and
+update, triage) and an `unassessed` group for the certificates it cannot
+classify, each item with its function, reach, IR 8547 class and
 CNSA status, and the next step the toolchain states. Explain the first
 actions in the user's terms before proposing anything: which uses sit on
 exposed paths, which carry deadlines (the IR 8547 dates a row shows), and

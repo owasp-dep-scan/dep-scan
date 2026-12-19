@@ -1,6 +1,6 @@
 ---
 name: depscan-crypto
-description: 'Reads the cryptography a dep-scan scan reports: the crypto inventory, the weak-crypto and TLS findings, the migration view with its six actions, the readiness facts, and the migration plan, from a saved scan directory or a fresh scan with --checks crypto. Use when asked what cryptography a project uses, whether weak algorithms or disabled TLS verification were found, whether a quantum-vulnerable key exchange is reachable, what still negotiates classical TLS, or which keys and certificates must be re-issued.'
+description: 'Reads the cryptography a dep-scan scan reports: the crypto inventory, the weak-crypto and TLS findings, the migration view with its actions, the readiness facts, and the migration plan, from a saved scan directory or a fresh scan with --checks crypto. Use when asked what cryptography a project uses, whether weak algorithms or disabled TLS verification were found, whether a quantum-vulnerable key exchange is reachable, what still negotiates classical TLS, or which keys and certificates must be re-issued.'
 ---
 
 # The cryptography dep-scan reports
@@ -52,8 +52,10 @@ depscan crypto /absolute/path/to/scan-dir --action tls
 ```
 
 or the MCP `list_crypto` tool (one action or the whole, one page at a time).
-The view lays the scan under six actions in cdxgen's ids and titles:
-`inventory`, `tls`, `ca`, `resign`, `update`, `triage`. One row per use
+The view lays the scan under six actions in cdxgen's ids and titles,
+`inventory`, `tls`, `ca`, `resign`, `update`, `triage`, and a seventh
+group, `unassessed`, for the certificates whose signature algorithm no
+table classifies or that state no signature. One row per use
 shows its function, its places, its reach and exposure, its IR 8547 class
 and CNSA status, its readiness facts (the first post-quantum library
 version, the TLS default at the installed version, the SSH default, how the
