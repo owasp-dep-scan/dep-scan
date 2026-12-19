@@ -20,6 +20,7 @@ of another category gets ``None`` here, and ``why`` then leaves the ``crypto``
 key out of the document altogether.
 """
 
+import json
 from typing import Any, Dict, List, Optional
 
 #: The explanation fields a rule states, and the property each is read from
@@ -29,6 +30,7 @@ _RULE_FIELDS = {
     "description": "cdx-audit:description",
     "mitigation": "crypto:mitigation",
     "standards": "crypto:standards",
+    "standards-map": "crypto:standards-map",
     "recommendation": "crypto:recommendation",
 }
 
@@ -70,6 +72,24 @@ def _own_fields(rule: str, props: Dict[str, str], merged: bool) -> Dict[str, str
         if value:
             fields[field] = value
     return fields
+
+
+def _standards_map(text: Optional[str]) -> Dict[str, List[str]]:
+    """The structured citations the converter wrote beside the flattened
+    text: standard to its entries, or an empty map when the property is
+    absent or is not that shape."""
+    if not text:
+        return {}
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return {}
+    if not isinstance(value, dict) or not all(
+        isinstance(entries, list) and all(isinstance(entry, str) for entry in entries)
+        for entries in value.values()
+    ):
+        return {}
+    return value
 
 
 def _cwes(finding: Dict[str, Any]) -> List[str]:
@@ -128,6 +148,9 @@ def crypto_document(finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     citation: Dict[str, Any] = {}
     if own.get("standards"):
         citation["ruleStandards"] = own["standards"]
+        standards_map = _standards_map(own.get("standards-map"))
+        if standards_map:
+            citation["ruleStandardsMap"] = standards_map
     if own.get("description"):
         citation["ruleDescription"] = own["description"]
     cwes = _cwes(finding)
@@ -146,6 +169,9 @@ def crypto_document(finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             if other == rule:
                 continue
             fields = _own_fields(other, props, merged)
+            standards_map = _standards_map(fields.pop("standards-map", None))
+            if standards_map:
+                fields["standardsMap"] = standards_map
             if fields:
                 other_rules.append({"rule": other, **fields})
     document: Dict[str, Any] = {

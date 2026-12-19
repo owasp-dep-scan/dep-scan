@@ -147,7 +147,7 @@ def test_an_audit_explanation_carries_the_rule_mitigation_and_citations(recorded
     props = _properties(finding)
     assert document["replacement"]["mitigation"] == props["crypto:mitigation"]
     assert document["citation"]["ruleStandards"] == props["crypto:standards"]
-    assert props["crypto:standards"].startswith("nist-800-53: ")
+    assert props["crypto:standards"].startswith("nist-800-53 (")
 
 
 def test_the_go_toolchain_rule_is_explained_from_its_own_rule_data(recorded_scan):
@@ -241,8 +241,9 @@ def test_a_finding_merged_from_an_engine_and_an_audit_rule_attributes_each_line(
         "description": props["crypto:rule:CBS-001:description"],
         "mitigation": props["crypto:rule:CBS-001:mitigation"],
         "standards": props["crypto:rule:CBS-001:standards"],
+        "standardsMap": json.loads(props["crypto:rule:CBS-001:standards-map"]),
     }
-    assert other["standards"].startswith("nist-800-53: ")
+    assert other["standards"].startswith("iso-27001 (")
     text = why_render.render_text(api.why(result, finding["id"]))
     assert f"CBS-001 mitigation: {other['mitigation']}" in text
     assert f"CBS-001 cites: {other['standards']}" in text
@@ -294,7 +295,8 @@ def test_a_later_audit_rule_of_a_real_report_is_not_dropped():
     (other,) = document["otherRules"]
     assert other["rule"] == "CBC-006"
     assert other["mitigation"] == "Renew the certificate."
-    assert other["standards"] == "cabf: 6.3.2"
+    assert other["standards"] == "cabf (6.3.2)"
+    assert other["standardsMap"] == {"cabf": ["6.3.2"]}
     assert document["replacement"]["mitigation"] == first.attributes["mitigation"]
 
 
@@ -392,7 +394,7 @@ def test_every_explanation_line_is_a_label_and_a_value_the_producer_wrote(record
     CWE it states."""
     result, findings = _crypto_findings(recorded_scan)
     labels = re.compile(
-        r"^(?:kind|class|CNSA status|used here as|replaces with|"
+        r"^(?:kind|class|CNSA status|transition|used here as|replaces with|"
         r"the producer recommends|the rule's mitigation|how the algorithm is chosen|"
         r"the rule describes itself as|the class comes from|the rule cites|"
         r"the producer lists|[A-Za-z0-9-]+ (?:also reports|describes itself as|recommends|"
@@ -427,6 +429,10 @@ def test_the_crypto_section_renders_in_text_and_markdown(recorded_scan):
     assert "the class comes from: NIST IR 8547" in text
     assert "the rule cites: nist-" in text
     assert "## Crypto" in markdown
+    transition = _properties(migration)["crypto:pqc-transition"]
+    assert f"transition: {transition}" in text
+    assert f"transition: {transition}" in markdown
+    assert not re.search(rf"(?m)^(?:- |  )?{re.escape(transition)}$", text)
     skip = _by_rule(findings, "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY")
     text = why_render.render_text(api.why(result, skip["id"]))
     assert "the producer lists no standards or CWE for this rule" in text
@@ -511,7 +517,39 @@ def test_a_golem_finding_that_merged_an_audit_rule_does_not_claim_its_mitigation
     assert "the rule's mitigation" not in text
     assert f"CBS-001 mitigation: {props['crypto:rule:CBS-001:mitigation']}" in text
     assert f"CBS-001 also reports: {props['crypto:rule:CBS-001:message']}" in text
-    assert "CBS-001 cites: nist-800-53: " in text
+    assert "CBS-001 cites: iso-27001 (" in text
     assert document["crypto"]["replacement"] == {
         "recommendation": props["crypto:rule:GOLEM-CRYPTO-WEAK-MD5:recommendation"]
     }
+
+
+def test_the_standards_come_apart_for_a_reader_of_the_json(recorded_scan):
+    """The flattened citations put each entry in parentheses after its
+    standard, and the structured map the converter wrote beside them is
+    carried as ruleStandardsMap, so a JSON reader never splits the text."""
+    result, findings = _crypto_findings(recorded_scan)
+    finding = dict(_by_rule(findings, "CBS-007"))
+    standards = {"nist-ir-8547": ["Table 4: quantum-vulnerable"], "nist-800-53": ["SC-13"]}
+    properties = [
+        prop
+        for prop in finding["properties"]
+        if prop.get("name") not in ("crypto:standards", "crypto:standards-map")
+    ]
+    properties += [
+        {
+            "name": "crypto:standards",
+            "value": "nist-ir-8547 (Table 4: quantum-vulnerable); nist-800-53 (SC-13)",
+        },
+        {"name": "crypto:standards-map", "value": json.dumps(standards)},
+    ]
+    finding["properties"] = properties
+    citation = why_crypto.crypto_document(finding)["citation"]
+    assert citation["ruleStandardsMap"] == standards
+    assert citation["ruleStandards"].startswith("nist-ir-8547 (Table 4: quantum-vulnerable); ")
+    why = api.why(result, finding["id"])
+    why["crypto"] = why_crypto.crypto_document(finding)
+    validate("depscan-why", why)
+    finding["properties"] = [
+        prop for prop in properties if prop["name"] != "crypto:standards-map"
+    ] + [{"name": "crypto:standards-map", "value": "[1, 2"}]
+    assert "ruleStandardsMap" not in why_crypto.crypto_document(finding)["citation"]

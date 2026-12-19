@@ -11,6 +11,7 @@ fingerprints that keep two algorithms apart.
 """
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -580,8 +581,12 @@ def test_an_audit_findings_explanation_properties_come_from_its_record():
     assert _prop(finding, "cdx-audit:description") == rule["description"]
     assert _prop(finding, "cdx-audit:message").startswith("Weak/Deprecated cryptographic")
     assert _prop(finding, "crypto:standards") == (
-        "nist-800-53: SC-13 Cryptographic Protection; iso-27001: A.8.24 Use of cryptography"
+        "nist-800-53 (SC-13 Cryptographic Protection); iso-27001 (A.8.24 Use of cryptography)"
     )
+    assert json.loads(_prop(finding, "crypto:standards-map")) == {
+        "nist-800-53": ["SC-13 Cryptographic Protection"],
+        "iso-27001": ["A.8.24 Use of cryptography"],
+    }
     # An unmerged finding needs no per-rule copy.
     assert not [p for p in finding.properties if p.name.startswith("crypto:rule:")]
 
@@ -632,13 +637,13 @@ def test_the_post_quantum_facts_of_a_record_reach_the_finding_properties():
     [
         (
             {"nist-800-53": ["SC-13 Cryptographic Protection"]},
-            "nist-800-53: SC-13 Cryptographic Protection",
+            "nist-800-53 (SC-13 Cryptographic Protection)",
         ),
-        ({"a": "one"}, "a: one"),
-        ({"nist-ir-8547": ["Table 4: x", "Table 2: y"]}, "nist-ir-8547: Table 4: x; Table 2: y"),
-        ({"a": [], "b": ["x"]}, "a; b: x"),
+        ({"a": "one"}, "a (one)"),
+        ({"nist-ir-8547": ["Table 4: x", "Table 2: y"]}, "nist-ir-8547 (Table 4: x; Table 2: y)"),
+        ({"a": [], "b": ["x"]}, "a; b (x)"),
         ({"a": None, "b": ["", "  "]}, "a; b"),
-        ({"a": 7}, "a: 7"),
+        ({"a": 7}, "a (7)"),
         ({" ": ["x"]}, ""),
         ({}, ""),
     ],
@@ -694,8 +699,9 @@ def test_a_later_audit_rule_is_not_dropped_when_two_audit_rules_merge():
     assert _prop(merged, "crypto:merged-rules") == "CBS-001,CBC-002"
     assert _prop(merged, "crypto:rule:CBS-001:mitigation") == "Move off SHA-1."
     assert _prop(merged, "crypto:rule:CBC-002:mitigation") == "Renew in time."
-    assert _prop(merged, "crypto:rule:CBS-001:standards") == "nist-800-53: SC-13"
-    assert _prop(merged, "crypto:rule:CBC-002:standards") == "cabf: 6.3.2"
+    assert _prop(merged, "crypto:rule:CBS-001:standards") == "nist-800-53 (SC-13)"
+    assert _prop(merged, "crypto:rule:CBC-002:standards") == "cabf (6.3.2)"
+    assert json.loads(_prop(merged, "crypto:rule:CBC-002:standards-map")) == {"cabf": ["6.3.2"]}
 
 
 def test_an_engine_finding_keeps_its_recommendation_apart_from_the_audit_mitigation():
@@ -747,3 +753,49 @@ def _cdxgen_rules_dir():
         if (rules / "cbom-pqc.yaml").is_file():
             return rules
     return None
+
+
+def test_the_standards_text_splits_at_the_semicolons_outside_the_parentheses():
+    """An entry with a colon of its own ("Table 4: x") stays inside its
+    standard's parentheses, so the flattened text reads one way, and the
+    map beside it gives the standard and its entries apart."""
+    standards = {"nist-ir-8547": ["Table 4: quantum-vulnerable"], "nist-800-53": ["SC-13"]}
+    text = _standards_text(standards)
+    assert text == "nist-ir-8547 (Table 4: quantum-vulnerable); nist-800-53 (SC-13)"
+    assert re.findall(r"(?:^|; )([^;(]+) \(", text) == ["nist-ir-8547", "nist-800-53"]
+    record = _audit_record("CBS-001")
+    finding = findings_from_crypto_records(
+        [replace(record, attributes=dict(record.attributes, standards=standards))]
+    )[0]
+    assert json.loads(_prop(finding, "crypto:standards-map")) == standards
+
+
+@pytest.mark.parametrize(
+    ("signature_oid", "action"),
+    [
+        ("1.2.840.113549.1.1.11", "ca"),
+        ("1.3.6.1.5.5.7.6.36", "unassessed"),
+        (None, "ca"),
+    ],
+    ids=["classical", "unsigned", "no-oid-keeps-the-rule-action"],
+)
+def test_a_certificate_finding_is_placed_by_the_signature_oid_its_record_states(
+    signature_oid, action
+):
+    """The recorded PQC-006 certificate sits under ca with its classical
+    signature, under unassessed when the record states an unsigned
+    certificate, and under the rule's own action when the record states
+    no signature OID, since a record that is silent does not make the
+    certificate unassessed."""
+    record = next(
+        r for r in _audit_records("cdx-audit-pqc-crypto.json") if r.attributes["id"] == "PQC-006"
+    )
+    evidence = dict(record.attributes["evidence"])
+    if signature_oid:
+        evidence["signatureAlgorithmOid"] = signature_oid
+    else:
+        evidence.pop("signatureAlgorithmOid")
+    finding = findings_from_crypto_records(
+        [replace(record, attributes=dict(record.attributes, evidence=evidence))]
+    )[0]
+    assert _prop(finding, "crypto:pqc-action") == action

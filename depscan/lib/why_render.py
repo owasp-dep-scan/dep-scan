@@ -99,7 +99,7 @@ def _crypto_lines(crypto: Dict[str, Any]) -> List[Line]:
     add("", matters.get("ruleMessage"))
     add("class", matters.get("pqcClass"), sep=" ")
     add("CNSA status", matters.get("cnsaStatus"), sep=" ")
-    add("", matters.get("transition"))
+    add("transition", matters.get("transition"))
     add("", matters.get("title"))
     use = crypto.get("use") or {}
     if use:

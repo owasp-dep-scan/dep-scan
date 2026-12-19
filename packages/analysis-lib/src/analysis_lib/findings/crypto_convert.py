@@ -253,13 +253,12 @@ _AUDIT_PROPERTIES = (
 )
 
 
-def _standards_text(standards: Dict[str, Any]) -> str:
-    """The rule's citations as one string, the way the pack wrote them:
-    each standard's name with the entries it lists, joined with "; ". A
-    property value is always a string, so the map the pack wrote is
-    flattened here without reordering or rewording it; a standard with no
-    entry is listed by name alone, and an entry that is empty is left out."""
-    parts = []
+def _standards_map(standards: Dict[str, Any]) -> Dict[str, List[str]]:
+    """The rule's citations as the pack wrote them: each standard's name
+    and the entries it lists, in the pack's order. A standard with no entry
+    keeps an empty list, an entry that is empty is left out, and a standard
+    with no name is dropped."""
+    cited: Dict[str, List[str]] = {}
     for name, entries in standards.items():
         if isinstance(entries, (list, tuple)):
             texts = [str(entry).strip() for entry in entries if str(entry).strip()]
@@ -268,10 +267,29 @@ def _standards_text(standards: Dict[str, Any]) -> str:
         else:
             texts = [str(entries).strip()]
         label = str(name).strip()
-        if not label:
-            continue
-        parts.append(f"{label}: " + "; ".join(texts) if texts else label)
+        if label:
+            cited[label] = texts
+    return cited
+
+
+def _standards_text(standards: Dict[str, Any]) -> str:
+    """The rule's citations as one string: each standard's name followed by
+    its entries in parentheses, joined with "; ", so a colon inside an entry
+    ("Table 4: x") never reads as the end of the standard's name and the
+    string splits into standards at the "; " outside the parentheses. A
+    standard with no entry is listed by name alone. The map itself is kept
+    beside the string by :func:`_standards_json`."""
+    parts = []
+    for label, texts in _standards_map(standards).items():
+        parts.append(f"{label} ({'; '.join(texts)})" if texts else label)
     return "; ".join(parts)
+
+
+def _standards_json(standards: Dict[str, Any]) -> str:
+    """The standards map as JSON, the structured form of the flattened
+    ``crypto:standards`` text, for a reader that needs the standard and its
+    entries apart."""
+    return json.dumps(_standards_map(standards), ensure_ascii=False)
 
 
 #: The facts that describe an asset identity itself, whichever place a
@@ -403,6 +421,9 @@ def _properties(
     standards_text = _standards_text(standards) if isinstance(standards, dict) else ""
     if standards_text:
         properties.append(FindingProperty(name="crypto:standards", value=standards_text))
+        properties.append(
+            FindingProperty(name="crypto:standards-map", value=_standards_json(standards))
+        )
     if kind == "migration":
         # The asset's own placement first, by the same rules the view
         # applies, so a gate on the action counts what the view shows; the
@@ -426,6 +447,21 @@ def _asset_action(attributes: Dict[str, Any], assets: List[Asset]) -> Optional[s
         for part in identity.split(";"):
             if part.startswith("kind="):
                 facts.setdefault("kind", part[len("kind=") :])
+        if facts.get("kind") == "certificate":
+            evidence = attributes.get("evidence")
+            evidence = evidence if isinstance(evidence, dict) else {}
+            for fact, key in (
+                ("cdx:crypto:signatureAlgorithmOid", "signatureAlgorithmOid"),
+                ("cdx:crypto:publicKeyAlgorithmOid", "keyAlgorithmOid"),
+                ("notValidAfter", "notValidAfter"),
+            ):
+                if evidence.get(key):
+                    facts.setdefault(fact, evidence[key])
+            if not facts.get("cdx:crypto:signatureAlgorithmOid"):
+                # A certificate is placed by its signature OID. A record
+                # that states none says nothing about the certificate, and
+                # does not make it unassessed; the rule's action stands.
+                continue
         action = primary_action(facts)
         if action != "inventory":
             return action
@@ -476,6 +512,7 @@ _EXPLANATION_FIELDS = {
     "cdx-audit:description": "description",
     "crypto:mitigation": "mitigation",
     "crypto:standards": "standards",
+    "crypto:standards-map": "standards-map",
     "crypto:recommendation": "recommendation",
 }
 

@@ -351,12 +351,12 @@ Crypto
   kind migration
   ECDH establishes keys with a quantum-vulnerable algorithm in a project that uses TLS
   class quantum-vulnerable-key-establishment
-  Deprecated after 2030; disallowed after 2035
+  transition: Deprecated after 2030; disallowed after 2035
   used here as: key-agree
   replaces with: ML-KEM-768
   the rule's mitigation: Replace the key agreement with ML-KEM-768, and move TLS to a stack whose default includes X25519MLKEM768: the cdx:crypto:tls:hybridPqFrom property of the TLS library names the first version with a hybrid default.
   the class comes from: NIST IR 8547 Table 4 (quantum-vulnerable key-establishment schemes): finite-field DH and MQV, elliptic-curve DH and MQV [SP80056A] and RSA [SP80056B], at >= 112 bits of classical security strength
-  the rule cites: nist-ir-8547: Table 4: quantum-vulnerable key-establishment schemes
+  the rule cites: nist-ir-8547 (Table 4: quantum-vulnerable key-establishment schemes)
 ```
 
 ## Follow it on the polyglot fixture

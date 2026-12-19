@@ -193,8 +193,8 @@
       "path": "depscan.findings.json",
       "role": "findings",
       "producer": "dep-scan",
-      "sha256": "b2581e0a9b10f879730085860a804ecb577a93661456e4b444bbc2fc6d9316c1",
-      "size": 20058
+      "sha256": "79eab3eebc44c39dd60e78d4dd7d2f22083ed1868364c70c28e2a984eea2dcac",
+      "size": 20436
     },
     {
       "path": "evidence.db",

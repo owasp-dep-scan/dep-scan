@@ -89,7 +89,11 @@
         },
         {
           "name": "crypto:standards",
-          "value": "nist-800-53: SC-13 Cryptographic Protection; iso-27001: A.8.24 Use of cryptography"
+          "value": "iso-27001 (A.8.24 Use of cryptography); nist-800-53 (SC-13 Cryptographic Protection)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"iso-27001\": [\"A.8.24 Use of cryptography\"], \"nist-800-53\": [\"SC-13 Cryptographic Protection\"]}"
         },
         {
           "name": "crypto:merged-rules",
@@ -113,7 +117,11 @@
         },
         {
           "name": "crypto:rule:CBS-001:standards",
-          "value": "nist-800-53: SC-13 Cryptographic Protection; iso-27001: A.8.24 Use of cryptography"
+          "value": "iso-27001 (A.8.24 Use of cryptography); nist-800-53 (SC-13 Cryptographic Protection)"
+        },
+        {
+          "name": "crypto:rule:CBS-001:standards-map",
+          "value": "{\"iso-27001\": [\"A.8.24 Use of cryptography\"], \"nist-800-53\": [\"SC-13 Cryptographic Protection\"]}"
         }
       ],
       "exploitability": {
@@ -291,7 +299,11 @@
         },
         {
           "name": "crypto:standards",
-          "value": "nist-800-53: SC-13 Cryptographic Protection"
+          "value": "nist-800-53 (SC-13 Cryptographic Protection)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"nist-800-53\": [\"SC-13 Cryptographic Protection\"]}"
         },
         {
           "name": "crypto:pqc-action",
@@ -409,7 +421,11 @@
         },
         {
           "name": "crypto:standards",
-          "value": "nist-ir-8547: Table 4: quantum-vulnerable key-establishment schemes"
+          "value": "nist-ir-8547 (Table 4: quantum-vulnerable key-establishment schemes)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"nist-ir-8547\": [\"Table 4: quantum-vulnerable key-establishment schemes\"]}"
         },
         {
           "name": "crypto:pqc-action",
@@ -499,7 +515,11 @@
         },
         {
           "name": "crypto:standards",
-          "value": "nist-ir-8547: Section 4.2: transition to quantum-resistant algorithms for key establishment"
+          "value": "nist-ir-8547 (Section 4.2: transition to quantum-resistant algorithms for key establishment)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"nist-ir-8547\": [\"Section 4.2: transition to quantum-resistant algorithms for key establishment\"]}"
         },
         {
           "name": "crypto:pqc-action",
@@ -605,7 +625,11 @@
         },
         {
           "name": "crypto:standards",
-          "value": "nist-ir-8547: Table 2: deprecation after 2030"
+          "value": "nist-ir-8547 (Table 2: deprecation after 2030)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"nist-ir-8547\": [\"Table 2: deprecation after 2030\"]}"
         },
         {
           "name": "crypto:pqc-action",

@@ -58,7 +58,11 @@
         },
         {
           "name": "crypto:standards",
-          "value": "nist-ir-8547: Section 4.2: transition to quantum-resistant algorithms for key establishment"
+          "value": "nist-ir-8547 (Section 4.2: transition to quantum-resistant algorithms for key establishment)"
+        },
+        {
+          "name": "crypto:standards-map",
+          "value": "{\"nist-ir-8547\": [\"Section 4.2: transition to quantum-resistant algorithms for key establishment\"]}"
         },
         {
           "name": "crypto:pqc-action",

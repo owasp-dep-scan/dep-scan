@@ -1646,7 +1646,17 @@
                   "properties": {
                     "ruleStandards": {
                       "type": "string",
-                      "description": "crypto:standards of the finding's own rule, each standard followed by its entries in parentheses."
+                      "description": "crypto:standards of the finding's own rule, each standard followed by its entries in parentheses and the standards joined with \"; \"."
+                    },
+                    "ruleStandardsMap": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "crypto:standards-map of the finding's own rule: each standard and the entries it lists, apart, as the producer wrote them."
                     },
                     "classSource": {
                       "type": "string",
@@ -1696,6 +1706,15 @@
                       },
                       "standards": {
                         "type": "string"
+                      },
+                      "standardsMap": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
                       }
                     }
                   }
