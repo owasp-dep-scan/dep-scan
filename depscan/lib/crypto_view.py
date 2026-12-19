@@ -43,7 +43,11 @@ from analysis_lib.findings.decisions import due_has_passed
 from analysis_lib.findings.crypto_actions import (
     ACTION_IDS,
     ACTIONS,
+    NOTE_SSH_DEFAULT,
+    NOTE_TLS_DEFAULT,
+    action_notes_for_asset,
     actions_for_asset,
+    library_update_note,
     provider_fact_applies,
     tls_reachable_refs,
 )
@@ -1965,9 +1969,14 @@ def _finish_asset_row(
     if refs and _reached_from_tls(refs, documents):
         action_facts["tlsReachable"] = "true"
     actions = actions_for_asset(action_facts)
+    notes = action_notes_for_asset(action_facts)
     if row.get("nonUpgradable") and "triage" not in actions:
         actions.append("triage")
     row["actions"] = [action for action, _t, _d in ACTIONS if action in actions]
+    if notes:
+        row["actionNotes"] = {
+            action: notes[action] for action in row["actions"] if action in notes
+        }
     row["pqcAction"] = next((a for a in row["actions"] if a != "inventory"), "inventory")
     merged_facts = {**facts, **{k: v for k, v in readiness_facts.items() if k not in facts}}
     library_state = (row["readiness"].get("library") or {}).get("onPqVersion")
@@ -2211,19 +2220,29 @@ def _dependency_rows(
             if facts.get("cdx:crypto:pqc:libraryHasPqApi") is not None:
                 row["libraryHasPqApi"] = str(facts["cdx:crypto:pqc:libraryHasPqApi"])
             actions = []
+            notes: Dict[str, str] = {}
+
+            def _note(action: str, text: str) -> None:
+                notes[action] = f"{notes[action]}; {text}" if action in notes else text
+
             if row.get("tlsDefault") == "classical":
                 actions.append("tls")
+                _note("tls", NOTE_TLS_DEFAULT)
             if row.get("libraryHasPqApi") == "false":
                 actions.append("update")
+                _note("update", library_update_note(facts.get("cdx:crypto:pqc:libraryReadyFrom")))
             if row.get("sshDefault") and facts.get("cdx:crypto:ssh:hybridPqFrom"):
                 # An SSH implementation whose built-in key exchange is
                 # classical moves to the release whose default is the hybrid.
                 actions.append("update")
+                _note("update", NOTE_SSH_DEFAULT)
             reason = _owner_for_subject(context, purl, name, image_names)
             if reason:
                 row["nonUpgradable"] = reason
                 actions.append("triage")
             row["actions"] = [action for action in ACTION_IDS if action in actions]
+            if notes:
+                row["actionNotes"] = {a: notes[a] for a in row["actions"] if a in notes}
             os_package = (
                 (purl or "").lower().startswith(("pkg:deb/", "pkg:rpm/", "pkg:apk/", "pkg:alpm/"))
             )
@@ -2562,6 +2581,12 @@ def _apply_policy(assets: List[Dict[str, Any]], policy: str) -> int:
         if row.get("actions") == ["inventory"] or _policy_selects(row, policy):
             continue
         row["actions"] = ["inventory"]
+        if row.get("actionNotes"):
+            kept = {a: n for a, n in row["actionNotes"].items() if a == "inventory"}
+            if kept:
+                row["actionNotes"] = kept
+            else:
+                del row["actionNotes"]
         row["pqcAction"] = "inventory"
         row["policySelected"] = False
         set_aside += 1
@@ -2900,7 +2925,9 @@ def view_for_result(
     )
 
 
-def _item_line(row: Dict[str, Any], *, with_decision: bool = False) -> str:
+def _item_line(
+    row: Dict[str, Any], *, with_decision: bool = False, action: Optional[str] = None
+) -> str:
     locations = row.get("locations") or []
     where = ""
     if locations:
@@ -2933,6 +2960,11 @@ def _item_line(row: Dict[str, Any], *, with_decision: bool = False) -> str:
         detail.append(f"non-upgradable: {row['nonUpgradable']}")
     if detail:
         parts.append(" (" + ", ".join(detail) + ")")
+    # Why the use sits under this action, in cdxgen's words. The inventory
+    # note is the asset type, which the line already shows.
+    note = (row.get("actionNotes") or {}).get(action or "") if action != "inventory" else None
+    if note:
+        parts.append(f" [{note}]")
     if row.get("step"):
         parts.append(f" - {row['step']}")
     return "".join(parts)
@@ -3055,8 +3087,15 @@ def short_rows(document: Dict[str, Any], cap: int = SHORT_ITEMS_CAP) -> List[Dic
     the items per action; the full counts ride beside every section."""
     sections = []
     for action in document.get("actions") or []:
-        rows = [_item_line(row, with_decision=True) for row in action.get("items") or []]
-        rows += [_item_line(row, with_decision=True) for row in action.get("dependencies") or []]
+        action_id = action.get("id")
+        rows = [
+            _item_line(row, with_decision=True, action=action_id)
+            for row in action.get("items") or []
+        ]
+        rows += [
+            _item_line(row, with_decision=True, action=action_id)
+            for row in action.get("dependencies") or []
+        ]
         total = int(action.get("count") or len(rows))
         sections.append(
             {
@@ -3198,7 +3237,7 @@ def print_tables(document: Dict[str, Any], console: Any, limit: Optional[int] = 
                 if part
             )
             cells = [
-                escape(_item_line(row)),
+                escape(_item_line(row, action=action.get("id"))),
                 escape(str(row.get("function") or "")),
                 escape(klass),
                 escape(str(row.get("reach") or "not assessed")),
