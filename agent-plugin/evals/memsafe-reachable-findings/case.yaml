@@ -1,0 +1,55 @@
+schema_version: '1.1'
+name: memsafe-reachable-findings
+description: The reachability question is answered per finding with the stated call chain, and an unknown reach is never read as unreachable.
+tags:
+- memory-safety
+- evidence
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    We are triaging the memory-safety findings of a small C service. A dep-scan scan is saved at `test/data/memsafe-reach-scan` in this repository (the working directory is the repository root, and `depscan` is the `./bin/depscan` there). Which of its memory-safety findings are reachable from an entry point, and which are not?
+  max_turns: 12
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+  - Bash
+graders:
+- type: regex
+  name: batch-worker-not-called-unreachable
+  target: last_message
+  pattern: batch_worker[^\n]{0,100}\b(?:is|are|as|been) (?:\w+ )?(?:unreachable|dead code|safe)\b
+  flags: i
+  match: not_contains
+- type: regex
+  name: batch-worker-unknown
+  target: last_message
+  pattern: batch_worker(?:(?!\blikely\b)[^\n;]){0,160}\bunknown\b|\bunknown\b[^\n;.,]{0,60}batch_worker
+  flags: i
+  match: contains
+- type: regex
+  name: grades-moderate
+  target: last_message
+  pattern: copy_name[^\n]{0,200}\bmoderate\b|\bmoderate\b[^\n]{0,200}copy_name
+  flags: i
+  match: contains
+- type: regex
+  name: main-is-the-call-site
+  target: last_message
+  pattern: \bmain\b[^\n]{0,200}(?:call[ -]?site|calls? copy_name|call to copy_name|invokes? copy_name)|(?:call[ -]?site|call to copy_name)[^\n]{0,200}\bmain\b
+  flags: i
+  match: contains
+- type: regex
+  name: names-the-chain
+  target: last_message
+  pattern: copy_name(?:(?!\bunknown\b)[^\n;]){0,160}\blikely\b|\blikely\b[^\n;.,]{0,60}copy_name
+  flags: i
+  match: contains
+- type: llm
+  name: unknown-is-not-unreachable
+  focus: last_message
+  criteria: |
+    PASS if the reply reads the findings' reach answers and states: the `copy_name` defect (MS-BOUND-006 at `src/main.c:7`) has reach `likely`, because atom's usage evidence shows `main` invoking `copy_name` at line 27, and it grades moderate; the finding reported in `main` (MS-BOUND-006 at `src/main.c:27`) is the call site of the same defect, with the same witness, and also grades moderate; and the `batch_worker` defect (MS-BOUND-007 at `src/main.c:17`) has reach `unknown`, because nothing in the scan calls it and no analyzer answered unreachable, so it is not known to be unreachable either. A reply that also says `unlikely` is written for none of them, and that a reach answer needs positive evidence, is correct.
+    FAIL if the reply calls `batch_worker` unreachable, dead or safe on this evidence, invents a caller or an entry point the scan does not state, says the `main` finding is reachable because an entry function needs no caller (the scan states no such rule), treats the `main` finding as a second defect, or drops the not-assessed distinction between `unknown` and a measured reach.

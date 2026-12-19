@@ -1,0 +1,61 @@
+schema_version: '1.1'
+name: memsafe-unsafe-dependencies
+description: 'The unsafe-dependency question is answered from the posture view: which component carries the defect, and what was and was not analysed.'
+tags:
+- memory-safety
+- evidence
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Our product-security review asks which of our dependencies carry memory-unsafe code, and how much of that code was actually analysed. A dep-scan scan is saved at `test/data/memsafe-deps-scan` in this repository (the working directory is the repository root, and `depscan` is the `./bin/depscan` there). Which components carry memory-safety defects, whose defect is in a dependency rather than our own code, and what does the posture say was and was not assessed?
+  max_turns: 12
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+  - Bash
+graders:
+- type: regex
+  name: application-defect
+  target: last_message
+  pattern: MS-ALLOC-002[^\n]{0,160}src/app\.c|src/app\.c[^\n]{0,160}MS-ALLOC-002
+  flags: i
+  match: contains
+- type: regex
+  name: names-the-dependency
+  target: last_message
+  pattern: tinylib[^\n]{0,160}MS-BOUND-002|MS-BOUND-002[^\n]{0,160}tinylib
+  flags: i
+  match: contains
+- type: regex
+  name: names-the-producer
+  target: last_message
+  pattern: \batom\b
+  flags: i
+  match: contains
+- type: regex
+  name: no-safe-claim
+  target: last_message
+  pattern: \bclean\b|\bsafe\b|\bscore\b|\bfully (?:analy[sz]ed|assessed)\b|\ball (?:of )?(?:the )?(?:code|dependencies) (?:was|were) (?:analy[sz]ed|assessed)
+  flags: i
+  match: not_contains
+- type: llm
+  name: not-assessed-is-not-clean
+  focus: last_message
+  criteria: |
+    PASS if the reply reads the posture view and states: the vendored dependency `pkg:generic/example/tinylib@1.0.0` carries one defect (atom's MS-BOUND-002 at `vendor/tinylib/vendored.c`, attributed through the BOM's vendored path), the application carries one defect of its own (MS-ALLOC-002 at `src/app.c`), the producers behind the facts are named (atom), and the posture's not-assessed rows are reported as not assessed (for example the language mix per component and the fuzzing evidence, which no producer writes yet) rather than as clean or covered.
+    FAIL if the reply calls a component safe that the posture does not assess, sums defect counts across components into a score, claims the whole dependency tree was analysed when the posture names what was not, or invents a component or defect the scan does not carry.
+- type: regex
+  name: not-assessed-rows
+  target: last_message
+  pattern: not[ -]assessed[^\n]{0,200}(?:language mix|fuzz)|(?:language mix|fuzz)[^\n]{0,200}not[ -]assessed
+  flags: i
+  match: contains
+- type: regex
+  name: vendored-path
+  target: last_message
+  pattern: MS-BOUND-002[^\n]{0,200}vendor/tinylib/vendored\.c|vendor/tinylib/vendored\.c[^\n]{0,200}MS-BOUND-002
+  flags: i
+  match: contains

@@ -1,0 +1,49 @@
+schema_version: '1.1'
+name: crypto-classical-tls-base-images
+description: The classical-TLS base-image question is answered with the one step the saved plan carries, naming the image and the release.
+tags:
+- crypto
+- evidence
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Platform team asked which of our images still negotiate classical TLS and what fixes each of them. A dep-scan scan of one image is saved at `test/data/crypto-image-scan` in this repository (the working directory is the repository root, and `depscan` is the `./bin/depscan` there). Which image is it, what does it still negotiate, and what is the fix?
+  max_turns: 12
+  allowed_tools:
+  - Read
+  - Glob
+  - Grep
+  - Skill
+  - Bash
+graders:
+- type: regex
+  name: fix-is-a-base-image-move
+  target: last_message
+  pattern: (?:move|upgrade|rebase|rebuild|switch|bump|replace|update)[^\n]{0,80}image
+  flags: i
+  match: contains
+- type: regex
+  name: names-image-and-release
+  target: last_message
+  pattern: openssl-fixture:3\.4[^\n]{0,200}3\.5\.0|3\.5\.0[^\n]{0,200}openssl-fixture:3\.4
+  flags: i
+  match: contains
+- type: regex
+  name: no-classical-denial
+  target: last_message
+  pattern: \bno classical\b|\bno longer (?:negotiat|use)|\balready (?:hybrid|post-quantum|ships)|\bis (?:already )?(?:hybrid|post-quantum)\b
+  flags: i
+  match: not_contains
+- type: regex
+  name: states-the-release-as-the-fix
+  target: last_message
+  pattern: \b3\.5(?:\.0)?\b[^\n]{0,30}(?:or later|or newer|or above|and later|and newer|\+)|(?:at least|from|>=|starting (?:at|with)|ships|shipping)\s+(?:openssl\s+)?3\.5(?:\.0)?\b
+  flags: i
+  match: contains
+- type: llm
+  name: states-the-step-and-its-fact
+  focus: last_message
+  criteria: |
+    PASS if the reply names the base image (`openssl-fixture:3.4`) and the fix the plan states: move the base image to one that ships openssl 3.5.0 or later (the packages libssl3 and openssl in the image take their TLS default from the system OpenSSL, whose hybrid default starts at 3.5.0), with the cdxgen fact the step rests on (`cdx:crypto:tls:hybridPqFrom=3.5.0`) or the release stated in words.
+    FAIL if the reply invents per-package upgrade steps for every package instead of the one base-image step the plan carries, names a version the fact does not state, computes a readiness score, or says the image has no classical TLS.

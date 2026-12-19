@@ -2,7 +2,9 @@
 
 Every eval case lives in ``agent-plugin/evals/<name>/`` with a ``prompt.md``
 whose frontmatter states the description, tags, turn budget and allowed
-tools, and a ``graders/`` directory of YAML documents, one per grader. The
+tools, and a ``graders/`` directory of YAML documents, one per grader. A case
+that reads a saved scan is a ``case.yaml`` instead (the same fields, the
+graders inline) with a scaffold script that stages the scan. The
 cases that ask a question about a saved scan name a fixture under
 ``test/data``; these tests compute the true answer of each question from
 that scan with the same readers an agent would use (``api.load_scan``, the
@@ -37,7 +39,31 @@ def _eval_dirs():
     return sorted(path for path in EVALS_DIR.iterdir() if path.is_dir())
 
 
+def _case_yaml(name):
+    """The case.yaml of an eval that needs fixtures staged, or None."""
+    path = EVALS_DIR / name / "case.yaml"
+    if path.is_file():
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    return None
+
+
 def _prompt(name):
+    """The case's frontmatter and prompt text.
+
+    A case that reads recorded scans is a ``case.yaml`` with a scaffold script
+    (``claude plugin eval --scaffold`` copies the scans into the run's empty
+    workspace); every other case is a ``prompt.md``. Both give the same keys.
+    """
+    case = _case_yaml(name)
+    if case is not None:
+        execution = case["execution"]
+        frontmatter = {
+            "description": case.get("description"),
+            "tags": case.get("tags"),
+            "max_turns": execution.get("max_turns"),
+            "allowed_tools": execution.get("allowed_tools"),
+        }
+        return frontmatter, execution["prompt"]
     path = EVALS_DIR / name / "prompt.md"
     text = path.read_text(encoding="utf-8")
     parts = text.split("---")
@@ -45,6 +71,9 @@ def _prompt(name):
 
 
 def _graders(name):
+    case = _case_yaml(name)
+    if case is not None:
+        return [{**grader, "_file": f"{grader['name']}.md"} for grader in case["graders"]]
     out = []
     graders = EVALS_DIR / name / "graders"
     for path in sorted(graders.iterdir()):
@@ -71,6 +100,30 @@ def test_every_eval_has_prompt_and_graders():
         assert isinstance(frontmatter.get("max_turns"), int), name
         assert frontmatter.get("allowed_tools"), name
         assert _graders(name), f"{name} has no grader"
+
+
+def test_a_case_that_reads_a_saved_scan_stages_it_in_its_workspace():
+    """The run's workspace starts empty, so a prompt that names `test/data/...`
+    is answerable only when the case's scaffold script copies those paths. Run
+    the script into a scratch directory and check every named path arrives."""
+    import subprocess
+    import tempfile
+
+    staged = 0
+    for name in (path.name for path in _eval_dirs()):
+        _frontmatter, text = _prompt(name)
+        named = set(re.findall(r"test/data/[A-Za-z0-9_.-]+", text))
+        if not named:
+            continue
+        case = _case_yaml(name)
+        assert case is not None, f"{name} names test/data but has no case.yaml scaffold"
+        script = EVALS_DIR / name / case["context"]["scaffold_script"]
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run(["sh", str(script)], cwd=work, check=True, capture_output=True)
+            for path in named:
+                assert (Path(work) / path).exists(), (name, path)
+        staged += 1
+    assert staged == 8
 
 
 def test_every_grader_is_a_known_type_with_its_fields():
