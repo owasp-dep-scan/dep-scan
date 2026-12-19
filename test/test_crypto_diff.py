@@ -1524,12 +1524,13 @@ def _bash_for_guides():
     ``C:\\Windows\\System32\\bash.exe`` is."""
     if sys.platform != "win32":
         return shutil.which("bash")
-    git = shutil.which("git")
-    if git is None:
+    git = shutil.which("git") or ""
+    if not git:
         return None
+    git_root = Path(git).parent.parent
     for candidate in (
-        Path(git).parent.parent / "bin" / "bash.exe",
-        Path(git).parent.parent / "usr" / "bin" / "bash.exe",
+        git_root / "bin" / "bash.exe",
+        git_root / "usr" / "bin" / "bash.exe",
     ):
         if candidate.exists():
             return str(candidate)
@@ -1582,9 +1583,11 @@ def _run_guide_block(tmp_path, block, standin):
     work.mkdir(exist_ok=True)
     root = os.getcwd()
     env = dict(os.environ, DEPSCAN_REPO=Path(root).as_posix(), WORK=work.as_posix())
+    bash = _bash_for_guides()
+    assert bash is not None, "no bash to run the guide blocks in"
     before = _repository_state(root)
     completed = subprocess.run(
-        [_bash_for_guides(), "-e", "-c", script],
+        [bash, "-e", "-c", script],
         cwd=root,
         env=env,
         capture_output=True,

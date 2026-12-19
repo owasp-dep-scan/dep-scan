@@ -60,6 +60,13 @@ def _properties(finding):
     }
 
 
+def _document(finding):
+    """The crypto explanation of a finding the test expects to have one."""
+    document = why_crypto.crypto_document(finding)
+    assert document is not None, "the finding has no crypto explanation"
+    return document
+
+
 def _crypto_section(rendered):
     """The lines of the Crypto section of a text rendering."""
     section = rendered.split("\nCrypto\n", 1)[1]
@@ -93,7 +100,7 @@ def test_every_crypto_rule_id_of_the_scan_gets_an_explanation(recorded_scan):
     producers = {finding["producer"]["name"] for finding in findings}
     assert producers == {"golem", "rusi", "kosi", "dosai", "cdx-audit"}
     for finding in findings:
-        document = why_crypto.crypto_document(finding)
+        document = _document(finding)
         assert document, finding["rule"]
         assert document.get("kind") in ("misuse", "migration"), finding["rule"]
         stated = (
@@ -114,7 +121,7 @@ def test_the_audit_packs_are_covered_by_recorded_findings(recorded_scan):
         finding = _by_rule(findings, rule)
         props = _properties(finding)
         categories.add(props["cdx-audit:category"])
-        document = why_crypto.crypto_document(finding)
+        document = _document(finding)
         assert document["replacement"]["mitigation"] == props["crypto:mitigation"]
         assert document["matters"]["ruleMessage"] == props["cdx-audit:message"]
         assert document["citation"]["ruleDescription"] == props["cdx-audit:description"]
@@ -127,7 +134,7 @@ def test_a_migration_explanation_cites_the_document_the_class_comes_from(recorde
     value."""
     _, findings = _crypto_findings(recorded_scan)
     finding = _by_rule(findings, "PQC-001")
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     props = _properties(finding)
     assert document["kind"] == "migration"
     assert document["replacement"]["migratesTo"] == props["crypto:pqc-replacement"]
@@ -143,7 +150,7 @@ def test_an_audit_explanation_carries_the_rule_mitigation_and_citations(recorded
     standards it cites, as the converter wrote them."""
     _, findings = _crypto_findings(recorded_scan)
     finding = _by_rule(findings, "CBS-007")
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     props = _properties(finding)
     assert document["replacement"]["mitigation"] == props["crypto:mitigation"]
     assert document["citation"]["ruleStandards"] == props["crypto:standards"]
@@ -155,7 +162,7 @@ def test_the_go_toolchain_rule_is_explained_from_its_own_rule_data(recorded_scan
     check the ML-DSA-44 signature) cites NIST IR 8547 and carries its
     description, which names the Go announcement."""
     _, findings = _crypto_findings(recorded_scan)
-    document = why_crypto.crypto_document(_by_rule(findings, "PQC-011"))
+    document = _document(_by_rule(findings, "PQC-011"))
     assert document["kind"] == "migration"
     assert "1.26.5" in document["matters"]["ruleMessage"]
     assert "nist-ir-8547" in document["citation"]["ruleStandards"]
@@ -178,7 +185,7 @@ def test_rusi_and_kosi_findings_are_explained_from_their_own_records(
     _, findings = _crypto_findings(recorded_scan)
     finding = _by_rule(findings, rule)
     assert finding["producer"]["name"] == producer
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     assert document["kind"] == "misuse"
     if rule == "weak-crypto":
         assert document["matters"]["pqcClass"] == "hash-sha1"
@@ -196,7 +203,7 @@ def test_an_engine_explanation_without_a_citation_says_what_the_producer_lists(r
     nothing about a source document it cannot know about."""
     _, findings = _crypto_findings(recorded_scan)
     finding = _by_rule(findings, "GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY")
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     assert document["matters"]["title"] == finding["title"]
     assert (
         document["replacement"]["recommendation"] == _properties(finding)["crypto:recommendation"]
@@ -212,7 +219,7 @@ def test_an_engine_cwe_is_cited(recorded_scan):
     _, findings = _crypto_findings(recorded_scan)
     finding = _by_rule(findings, "DOSAI-CRYPTO-WEAK-HASH-SHA1")
     assert finding["cwes"] == [328]
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     assert document["citation"]["cwe"] == ["CWE-328"]
     assert "reason" not in document["citation"]
     assert "CWE-328" in why_render.render_text(api.why(api.load_scan(str(DATA)), finding["id"]))
@@ -226,7 +233,7 @@ def test_a_finding_merged_from_an_engine_and_an_audit_rule_attributes_each_line(
     finding = _by_rule(findings, "DOSAI-CRYPTO-WEAK-HASH-SHA1")
     props = _properties(finding)
     assert props["crypto:merged-rules"] == "DOSAI-CRYPTO-WEAK-HASH-SHA1,CBS-001"
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     assert (
         document["replacement"]["recommendation"]
         == (props["crypto:rule:DOSAI-CRYPTO-WEAK-HASH-SHA1:recommendation"])
@@ -260,7 +267,7 @@ def test_two_merged_audit_rules_are_each_explained(recorded_scan):
     finding = _by_rule(findings, "PQC-006")
     props = _properties(finding)
     assert props["crypto:merged-rules"] == "PQC-006,CBC-005"
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     assert document["replacement"]["mitigation"] == props["crypto:rule:PQC-006:mitigation"]
     (other,) = document["otherRules"]
     assert other["rule"] == "CBC-005"
@@ -291,7 +298,7 @@ def test_a_later_audit_rule_of_a_real_report_is_not_dropped():
         ),
     )
     (finding,) = findings_from_crypto_records([first, second])
-    document = why_crypto.crypto_document(finding.to_dict())
+    document = _document(finding.to_dict())
     (other,) = document["otherRules"]
     assert other["rule"] == "CBC-006"
     assert other["mitigation"] == "Renew the certificate."
@@ -306,7 +313,7 @@ def test_a_rule_whose_description_names_a_document_is_not_said_to_cite_none(reco
     only what the producer lists as structured data."""
     _, findings = _crypto_findings(recorded_scan)
     finding = _by_rule(findings, "CBC-001")
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     assert document["citation"]["ruleDescription"] == _properties(finding)["cdx-audit:description"]
     assert document["citation"]["reason"] == "the producer lists no standards or CWE for this rule"
     assert "source document" not in json.dumps(document)
@@ -356,7 +363,7 @@ def test_odd_properties_never_raise_and_never_invent_text(recorded_scan, propert
         "cwes": ["x", None, 328, "CWE-79", 328],
         "properties": properties,
     }
-    document = why_crypto.crypto_document(finding)
+    document = _document(finding)
     assert isinstance(document, dict)
     assert document.get("kind") in (None, "misuse", "migration")
     assert "ruleStandards" not in document["citation"]
@@ -448,12 +455,14 @@ def _hostile_scan(scan, value):
     """The scan with CBS-007's mitigation replaced by ``value``."""
     path = scan / "depscan.findings.json"
     document = json.loads(path.read_text())
+    hostile_id = None
     for finding in document["findings"]:
         if finding["rule"] == "CBS-007":
             for prop in finding["properties"]:
                 if prop["name"] == "crypto:mitigation":
                     prop["value"] = value
             hostile_id = finding["id"]
+    assert hostile_id is not None, "the scan has no CBS-007 finding"
     path.write_text(json.dumps(document))
     return api.load_scan(str(scan)), hostile_id
 
@@ -543,13 +552,13 @@ def test_the_standards_come_apart_for_a_reader_of_the_json(recorded_scan):
         {"name": "crypto:standards-map", "value": json.dumps(standards)},
     ]
     finding["properties"] = properties
-    citation = why_crypto.crypto_document(finding)["citation"]
+    citation = _document(finding)["citation"]
     assert citation["ruleStandardsMap"] == standards
     assert citation["ruleStandards"].startswith("nist-ir-8547 (Table 4: quantum-vulnerable); ")
     why = api.why(result, finding["id"])
-    why["crypto"] = why_crypto.crypto_document(finding)
+    why["crypto"] = _document(finding)
     validate("depscan-why", why)
     finding["properties"] = [
         prop for prop in properties if prop["name"] != "crypto:standards-map"
     ] + [{"name": "crypto:standards-map", "value": "[1, 2"}]
-    assert "ruleStandardsMap" not in why_crypto.crypto_document(finding)["citation"]
+    assert "ruleStandardsMap" not in _document(finding)["citation"]

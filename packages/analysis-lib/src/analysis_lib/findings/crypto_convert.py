@@ -419,7 +419,7 @@ def _properties(
             value = ",".join(str(item) for item in value)
         properties.append(FindingProperty(name=name, value=str(value)))
     standards_text = _standards_text(standards) if isinstance(standards, dict) else ""
-    if standards_text:
+    if standards_text and isinstance(standards, dict):
         properties.append(FindingProperty(name="crypto:standards", value=standards_text))
         properties.append(
             FindingProperty(name="crypto:standards-map", value=_standards_json(standards))

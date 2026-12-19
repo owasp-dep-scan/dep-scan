@@ -170,10 +170,11 @@ def crypto_document(finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 continue
             fields = _own_fields(other, props, merged)
             standards_map = _standards_map(fields.pop("standards-map", None))
+            entry: Dict[str, Any] = dict(fields)
             if standards_map:
-                fields["standardsMap"] = standards_map
-            if fields:
-                other_rules.append({"rule": other, **fields})
+                entry["standardsMap"] = standards_map
+            if entry:
+                other_rules.append({"rule": other, **entry})
     document: Dict[str, Any] = {
         "kind": kind,
         "algorithm": props.get("crypto:algorithm"),

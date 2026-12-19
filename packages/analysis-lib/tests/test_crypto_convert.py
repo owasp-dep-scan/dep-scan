@@ -337,6 +337,13 @@ def _prop(finding, name):
     return None
 
 
+def _required_prop(finding, name):
+    """The value of a property the test expects the finding to carry."""
+    value = _prop(finding, name)
+    assert value is not None, f"{name} is missing"
+    return value
+
+
 def test_the_crypto_packs_build_the_same_ids_with_and_without_the_crypto_check():
     records = _audit_records("cdx-audit-crypto-polyglot.json")
     without = findings_from_cdx_audit_records(records)
@@ -579,11 +586,11 @@ def test_an_audit_findings_explanation_properties_come_from_its_record():
     finding = _finding_of(findings, "CBS-001")
     assert _prop(finding, "crypto:mitigation") == rule["mitigation"]
     assert _prop(finding, "cdx-audit:description") == rule["description"]
-    assert _prop(finding, "cdx-audit:message").startswith("Weak/Deprecated cryptographic")
+    assert _required_prop(finding, "cdx-audit:message").startswith("Weak/Deprecated cryptographic")
     assert _prop(finding, "crypto:standards") == (
         "nist-800-53 (SC-13 Cryptographic Protection); iso-27001 (A.8.24 Use of cryptography)"
     )
-    assert json.loads(_prop(finding, "crypto:standards-map")) == {
+    assert json.loads(_required_prop(finding, "crypto:standards-map")) == {
         "nist-800-53": ["SC-13 Cryptographic Protection"],
         "iso-27001": ["A.8.24 Use of cryptography"],
     }
@@ -603,7 +610,7 @@ def test_a_rule_without_standards_carries_no_standards_property():
     assert records
     only = findings_from_crypto_records(records)
     assert _prop(only[0], "crypto:standards") is None
-    assert "NIST IR 8547" in _prop(only[0], "cdx-audit:description")
+    assert "NIST IR 8547" in _required_prop(only[0], "cdx-audit:description")
 
 
 def test_the_post_quantum_facts_of_a_record_reach_the_finding_properties():
@@ -701,7 +708,9 @@ def test_a_later_audit_rule_is_not_dropped_when_two_audit_rules_merge():
     assert _prop(merged, "crypto:rule:CBC-002:mitigation") == "Renew in time."
     assert _prop(merged, "crypto:rule:CBS-001:standards") == "nist-800-53 (SC-13)"
     assert _prop(merged, "crypto:rule:CBC-002:standards") == "cabf (6.3.2)"
-    assert json.loads(_prop(merged, "crypto:rule:CBC-002:standards-map")) == {"cabf": ["6.3.2"]}
+    assert json.loads(_required_prop(merged, "crypto:rule:CBC-002:standards-map")) == {
+        "cabf": ["6.3.2"]
+    }
 
 
 def test_an_engine_finding_keeps_its_recommendation_apart_from_the_audit_mitigation():
@@ -767,7 +776,7 @@ def test_the_standards_text_splits_at_the_semicolons_outside_the_parentheses():
     finding = findings_from_crypto_records(
         [replace(record, attributes=dict(record.attributes, standards=standards))]
     )[0]
-    assert json.loads(_prop(finding, "crypto:standards-map")) == standards
+    assert json.loads(_required_prop(finding, "crypto:standards-map")) == standards
 
 
 @pytest.mark.parametrize(
