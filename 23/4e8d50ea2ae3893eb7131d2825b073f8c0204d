@@ -1,0 +1,41 @@
+agent-plugin/evals/crypto-applies-consented-step/case.yaml
+  s_7318da1b9edd46::t_ede048b337d963 25-26
+agent-plugin/evals/crypto-classical-tls-base-images/case.yaml
+  s_7318da1b9edd46::t_229dae9bc34546 35
+agent-plugin/evals/crypto-consented-version-step/case.yaml
+  s_7318da1b9edd46::t_3d4d1f99f7eea6 60
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/case.yaml
+  s_98e4221adb8305::t_17ec6c4d2668d5 29,35
+agent-plugin/evals/crypto-tls-verification-disabled/case.yaml
+  s_7318da1b9edd46::t_db337861fe0772 47
+agent-plugin/evals/memsafe-reachable-findings/case.yaml
+  s_7318da1b9edd46::t_53fd8d2c0a1394 23
+agent-plugin/evals/select-depscan-binary/prompt.md
+  s_7318da1b9edd46::t_dab4dc26b5a091 8
+test/test_agent_plugin_evals.py
+  s_98e4221adb8305::t_aae5ccf49096b4 746-782
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "234e8d50ea2ae3893eb7131d2825b073f8c0204d",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_98e4221adb8305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f94d042b-2152-4692-aa26-ef718f2b306a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
