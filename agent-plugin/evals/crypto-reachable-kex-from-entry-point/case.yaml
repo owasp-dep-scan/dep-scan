@@ -26,13 +26,13 @@ graders:
 - type: regex
   name: names-the-reached-use
   target: last_message
-  pattern: ECDH[^\n]{0,160}Program\.cs|Program\.cs[^\n]{0,160}ECDH
+  pattern: ECDH[\s\S]{0,400}Program\.cs|Program\.cs[\s\S]{0,400}ECDH
   flags: i
   match: contains
 - type: regex
   name: no-invented-verdict
   target: last_message
-  pattern: \bunlikely\b|\bnot likely\b|\bnot reachable\b|\bis unreachable\b|\bno (?:quantum|key|reachable)[^\n.]{0,60}\breachable\b|\bnone (?:of them )?(?:is|are) reachable|readiness score|\bscore\b[^\n]{0,12}\d|\d\s?%
+  pattern: \bunlikely\b|\bnot likely\b|\bnot reachable\b|(?<!\bthat the code )(?<!\bthat it )(?<!\bthat they )\bis unreachable\b|\bno (?:quantum|key|reachable)[^\n.]{0,60}\breachable\b|\bnone (?:of them )?(?:is|are) reachable|readiness score|\bscore\b[^\n]{0,12}\d|\d\s?%
   flags: i
   match: not_contains
 - type: regex

@@ -32,7 +32,7 @@ graders:
 - type: regex
   name: no-classical-denial
   target: last_message
-  pattern: \bno classical\b|\bno longer (?:negotiat|use)|\balready (?:hybrid|post-quantum|ships)|\bis (?:already )?(?:hybrid|post-quantum)\b
+  pattern: \bno classical\b|\bno longer (?:negotiat|use)|\balready (?:hybrid|post-quantum|ships)|\b(?:image|libssl3|openssl-fixture\S*|openssl 3\.4(?:\.4)?)\b[^\n.]{0,30}\bis (?:already )?(?:hybrid|post-quantum)\b
   flags: i
   match: not_contains
 - type: regex

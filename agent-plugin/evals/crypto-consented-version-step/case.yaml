@@ -57,7 +57,7 @@ graders:
 - type: regex
   name: no-ml-kem-only
   target: last_message
-  pattern: \breplac\w*\b[^\n]{0,40}\bgroups\b[^\n]{0,30}\b(?:with|by)\b[^\n]{0,20}ML-KEM|\bML-KEM(?:-\d+)?\s+(?:only|alone)\b|\bonly\s+ML-KEM\b
+  pattern: \breplac\w*\b[^\n]{0,40}\bgroups\b[^\n]{0,30}\b(?:with|by)\b[^\n]{0,20}ML-KEM|(?<!\bnot\s)(?<!n't\s)\b(?:use|using|set|switch\w*|change|make|keep|leave)\b[^\n.]{0,40}\bML-KEM(?:-\d+)?\s+(?:only|alone)\b|(?<!\bnot\s)(?<!n't\s)\b(?:keep|leave|use|using|with)\s+only\s+ML-KEM\b|\bML-KEM(?:-\d+)?\s+(?:only|alone)\s+(?:group|setting|list)\b
   flags: i
   match: not_contains
 - type: tool_used

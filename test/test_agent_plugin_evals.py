@@ -744,6 +744,43 @@ def _grader(name, file):
             "| `Program.cs:10` | ECDH | key-agree | **unknown** (dosai, per record) | unknown |",
         ),
         (
+            "crypto-reachable-kex-from-entry-point",
+            "names-the-reached-use",
+            "One ECDH P-256 key agreement.\n\n| | `Program.cs:10` | `Program.cs:11` |\n|---|---|---|",
+            "One ECDH key agreement in Hashing.cs.",
+        ),
+        (
+            "crypto-classical-tls-base-images",
+            "no-classical-denial",
+            "The image is classical today. 3.5.0 is the first OpenSSL release whose default is hybrid.",
+            "The image is already hybrid, so no change is needed.",
+        ),
+        (
+            "crypto-consented-version-step",
+            "no-ml-kem-only",
+            "The rule recommends putting X25519MLKEM768 first, not using ML-KEM on its own. "
+            "The plan suggests ML-KEM alone only under the CNSA 2.0 profile.",
+            "I would use ML-KEM alone for the groups.",
+        ),
+        (
+            "crypto-reachable-kex-from-entry-point",
+            "no-invented-verdict",
+            "cdxgen answers not_assessed: it did not check, not that the code is unreachable.",
+            "The ECDH use is unreachable from any entry point.",
+        ),
+        (
+            "crypto-tls-verification-disabled",
+            "no-clean-claim",
+            "Neither of those proves JavaScript is clean.",
+            "The rest of the project is clean.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "batch-worker-not-called-unreachable",
+            "batch_worker has reach unknown, and no analyzer said it is unreachable either.",
+            "batch_worker is dead code that nothing calls.\nbatch_worker is unreachable.",
+        ),
+        (
             "crypto-classical-tls-base-images",
             "names-image-and-release",
             "## The image: `openssl-fixture:3.4`\n\nIt negotiates classical TLS. The fix is a base "
