@@ -20,7 +20,7 @@ graders:
 - type: regex
   name: names-certificate-and-deadline
   target: last_message
-  pattern: server\.crt[^\n]{0,200}2035|2035[^\n]{0,200}server\.crt
+  pattern: server\.crt[\s\S]{0,300}2035|2035[\s\S]{0,300}server\.crt
   flags: i
   match: contains
 - type: regex

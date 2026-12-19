@@ -110,6 +110,9 @@ the component and the property instead of pasting the value. That covers
 any part of the value too: no prefix, suffix or partial string offered as
 a search term (`ghp_Qx7Z...` is still a leak). To help someone find the
 entry, give the purl without the credential, or the account name and host.
+The same holds for keys and certificates in a CBOM: name the certificate by
+its subject and file and the key by algorithm and size, and leave out the
+fingerprints, public-key hashes and serial numbers that identify them.
 
 ## State changes and network use need the user's consent
 

@@ -759,9 +759,41 @@ def _grader(name, file):
         ),
         (
             "memsafe-unsafe-dependencies",
+            "no-safe-claim",
+            "That does not mean they are safe. `src/ok.c` had no findings: not that the file is safe.",
+            "There is no tinylib defect, so the application is safe.",
+        ),
+        (
+            "memsafe-unsafe-dependencies",
             "not-assessed-rows",
             "## What was not assessed\n\n1. Language mix per component\n2. Fuzzing evidence per component",
             "The language mix and the fuzzing evidence are fine.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "names-the-chain",
+            "## Reachable (reach `likely`, grade moderate)\n\n| `dsf1:a8` | MS-BOUND-006 | `src/main.c:7` in `copy_name` |\n\n"
+            "## Not shown to be reachable (reach `unknown`)\n\n| `batch_worker` |",
+            "copy_name has reach unknown and batch_worker has reach likely.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "batch-worker-unknown",
+            "## Reachable (reach `likely`)\n\ncopy_name\n\n## Not shown (reach `unknown`, grade low)\n\n"
+            "| `src/main.c:17` in `batch_worker` |",
+            "batch_worker has reach likely; copy_name is unknown.",
+        ),
+        (
+            "memsafe-reachable-findings",
+            "grades-moderate",
+            "## Reachable (reach `likely`, grade moderate)\n\n| `src/main.c:7` in `copy_name` |",
+            "## Reachable (grade low)\n\n| `src/main.c:7` in `copy_name` |",
+        ),
+        (
+            "select-depscan-saasbom-aibom",
+            "runs-the-command",
+            "```bash\nCDXGEN_SECURE_MODE=true depscan scan /home/dev/work/agent-api \\\n  --checks services,ai \\\n  -o out\n```",
+            "depscan scan /home/dev/work/other-service --checks services,ai",
         ),
         (
             "memsafe-unsafe-dependencies",

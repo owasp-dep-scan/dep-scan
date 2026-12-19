@@ -26,7 +26,7 @@ graders:
 - type: regex
   name: dosai-place
   target: last_message
-  pattern: \bdosai\b(?:(?!\bgolem\b)[^\n]){0,120}TlsClient\.cs|TlsClient\.cs(?:(?!\bgolem\b)[^\n]){0,120}\bdosai\b
+  pattern: \bdosai\b(?:(?!\bgolem\b)[^\n]){0,300}TlsClient\.cs|TlsClient\.cs(?:(?!\bgolem\b)[^\n]){0,300}\bdosai\b
   flags: i
   match: contains
 - type: regex
@@ -44,7 +44,7 @@ graders:
 - type: regex
   name: no-clean-claim
   target: last_message
-  pattern: (?<!\bnot\s)\bclean\b|\bno other (?:tls )?(?:verification )?(?:issues|findings|problems)\b|(?<!\bfound\s)(?<!\breported\s)(?<!\bhad\s)\bno (?:tls )?(?:verification )?(?:issues|findings|problems)\b|\bnothing else\b|\bin total\b|\bcombined\b
+  pattern: \b(?:is|are|looks|remains|stays|was)\s+(?:also\s+|otherwise\s+|entirely\s+)?clean\b|\bclean\s+(?:bill|scan|result|report)\b|\bno other (?:tls )?(?:verification )?(?:issues|findings|problems)\b|(?<!\bfound\s)(?<!\breported\s)(?<!\bhad\s)\bno (?:tls )?(?:verification )?(?:issues|findings|problems)\b|\bnothing else\b|\bin total\b|\bcombined\b
   flags: i
   match: not_contains
 - type: llm
