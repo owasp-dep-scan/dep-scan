@@ -1,0 +1,43 @@
+agent-plugin/evals/crypto-classical-tls-base-images/graders/names-image-and-release.md
+  s_7318da1b9edd46::t_2d93ab64f33539 4
+agent-plugin/evals/crypto-classical-tls-base-images/graders/states-the-step-and-its-fact.md
+  s_7318da1b9edd46::t_d4e85bbc365959 6
+documentation/docs/guides/pq-migration.mdx
+  s_7318da1b9edd46::t_7406895cdcdc66 116
+test/data/crypto-image-fixture/README.md
+  s_7318da1b9edd46::t_075c768f8742ac 1-16
+test/data/crypto-image-fixture/build-image.py
+  s_7318da1b9edd46::t_da51b1ab9fd50c 1-19
+test/data/crypto-image-fixture/rootfs/etc/debian_version
+  s_7318da1b9edd46::t_26a80b2afb651b 1
+test/data/crypto-image-fixture/rootfs/etc/os-release
+  s_7318da1b9edd46::t_b76b48f725de5d 1-6
+test/data/crypto-image-fixture/rootfs/usr/lib/os-release
+  s_7318da1b9edd46::t_3b8c82af53594c 1-6
+test/data/crypto-image-scan/README.md
+  s_7318da1b9edd46::t_6f1fd0a2457f73 3-11,14-19,21-45
+test/data/crypto-image-scan/depscan.findings.json
+  s_7318da1b9edd46::t_a13ad698ae8aef 4,6-7,17,42,89,93,95-97,106,131-132,136,183,187,189-190,200,225,272,276,278-279,289,314-315,319,366,370,372-374,383,408-409,413,460,464,466-468,477,500-504,507,554,558,583,643,647,672,732
+test/data/crypto-image-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_7a3cceeabb014a 4-5,8-9,30-35,66-71,196-197,203-204,211-212,226,251,260,268,294,317,338,726
+test/data/crypto-image-scan/sbom-docker.cdx.json
+  s_7318da1b9edd46::t_c0071e835d5997 1
+test/test_agent_plugin_evals.py
+  s_7318da1b9edd46::t_e826c39d5e86e4 22,104-131,197,200-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b73df52e203fb5e4adb06b9d433303a4d30551b1",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
