@@ -18,9 +18,11 @@ certificate directory is created first when it is.
 The findings are the point of the fixture: every crypto rule id of the scan
 (`GOLEM-CRYPTO-WEAK-MD5`, `GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY`, `CBS-007`,
 `PQC-001`, `PQC-002`, `PQC-006`) carries the producer's own explanation
-facts, which `depscan why` reads: `crypto:mitigation` and `crypto:standards`
-from the audit pack rules, and `crypto:pqc-replacement`, `crypto:pqc-source`
-and `crypto:pqc-transition` from cdxgen's identity facts. The `depscan why`
+facts, which `depscan why` reads: `crypto:mitigation`, `crypto:standards` and
+`cdx-audit:description` from the audit pack rules, and `crypto:pqc-replacement`,
+`crypto:pqc-source` and `crypto:pqc-transition` from cdxgen's identity facts.
+The golem MD5 finding merged the audit rule CBS-001, so it also carries that
+rule's own values as `crypto:rule:CBS-001:*` properties. The `depscan why`
 tests read this directory and assert each explanation names its source or
 says the producer states none.
 

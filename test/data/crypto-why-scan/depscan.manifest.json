@@ -1,8 +1,8 @@
 {
   "layoutVersion": "3.2",
   "depscanVersion": "7.0.0b4",
-  "startUtc": "2026-12-18T18:07:31.566100Z",
-  "endUtc": "2026-12-18T18:07:35.082560Z",
+  "startUtc": "2026-12-19T00:42:33.001571Z",
+  "endUtc": "2026-12-19T00:42:36.411854Z",
   "inputs": [
     {
       "type": "dir",
@@ -32,7 +32,12 @@
         "reachability:dotnet"
       ],
       "projectType": "universal",
-      "outputs": []
+      "outputs": [
+        {
+          "file": "sbom-universal.cdx.json",
+          "status": "completed"
+        }
+      ]
     },
     {
       "name": "licenses",
@@ -63,7 +68,12 @@
       "projectType": "universal",
       "reason": "reachability analysis is off",
       "analyzers": [],
-      "outputs": []
+      "outputs": [
+        {
+          "file": "evidence.db",
+          "status": "completed"
+        }
+      ]
     },
     {
       "name": "crypto",
@@ -191,30 +201,30 @@
       "path": "depscan.cbom.json",
       "role": "cbom",
       "producer": "dep-scan",
-      "sha256": "eb8f229a042972d79a3e558f9a355ae3f346563a17d4775d9abddfe4f39add6f",
-      "size": 27833
+      "sha256": "acd15c0ae8bf0c155395a0923a8dc76cfc911c8dafd34576d7ae1488ce89e415",
+      "size": 26893
     },
     {
       "path": "depscan.findings.json",
       "role": "findings",
       "producer": "dep-scan",
-      "sha256": "946ebd7514e0383c860526509e5e528c0b81b2fde79f4eeca42914b282a30634",
-      "size": 18283
+      "sha256": "6ce3fef06c284d26cf578012ae5d504e506de622886dc69ade08d75d5beea897",
+      "size": 22507
     },
     {
       "path": "evidence.db",
       "role": "evidence",
       "producer": "dep-scan",
-      "sha256": "5635a024c8b3d3148e935dc839b81d13e239ce5c365fc6a791f2d4ee5906ca10",
-      "size": 217088
+      "sha256": "bbb50b389029313dc0fb2712a901ebbf6345111c99f508b70087c8055ee4d633",
+      "size": 212992
     },
     {
       "path": "sbom-universal.cdx.json",
       "role": "bom",
       "producer": "cdxgen",
       "projectType": "universal",
-      "sha256": "c03d3c8fe1c4eaad1894f5da72695d860dddfceecfc394493a2f0a8df77f0929",
-      "size": 167739
+      "sha256": "79794c7a5cde172d31b3559596a38ea08491904735465471179b8220a8967130",
+      "size": 167248
     }
   ],
   "database": {
@@ -228,7 +238,7 @@
         "present": []
       },
       "createdUtc": "2026-12-16T16:42:06+00:00",
-      "ageHours": 49.4,
+      "ageHours": 56.0,
       "stale": true,
       "maxAgeHours": 48,
       "cveDataCount": 10908950,
@@ -260,10 +270,9 @@
       "name": "cdxgen",
       "status": "completed",
       "projectType": "universal",
-      "recordCount": 11,
+      "recordCount": 9,
       "targets": [
-        "sbom-universal.cdx.json",
-        "sbom-universal.cdx.json.introspection.json"
+        "sbom-universal.cdx.json"
       ]
     },
     {
@@ -279,7 +288,7 @@
             "languages": [
               "go"
             ],
-            "recordCount": 12,
+            "recordCount": 10,
             "findingCount": 0,
             "languageCounts": {
               "go": 2
@@ -350,7 +359,7 @@
     },
     {
       "name": "atom-tools",
-      "path": "~/work/owasp/dep-scan-p38/.venv/bin/atom-tools",
+      "path": "~/work/owasp/dep-scan-p38-why/.venv/bin/atom-tools",
       "version": "1.0.5",
       "source": "path",
       "reason": null
@@ -371,8 +380,8 @@
     },
     {
       "name": "python",
-      "path": "~/work/owasp/dep-scan-p38/.venv/bin/python",
-      "version": "3.15.0",
+      "path": "~/work/owasp/dep-scan-p38-why/.venv/bin/python",
+      "version": "3.14.5",
       "source": "runtime",
       "reason": null
     },
@@ -760,5 +769,5 @@
     "source": "bundled",
     "sha256": "8df7e27d1f6d5c4fed8ce52dd65214b4089aa46b79b19b0b325773d2e3b4f9bd"
   },
-  "handle": "sc-e9c0b28b803f"
+  "handle": "sc-39b9ad571b39"
 }
