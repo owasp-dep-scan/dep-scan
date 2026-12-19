@@ -89,7 +89,7 @@ for each step say:
 A step whose `source` says the toolchain states no version or replacement is
 proposed as such: say that cdxgen gives no step for it instead of inventing
 one. Misuse findings (the rule of the kind `misuse`) take no step; their
-recommendation rides on the finding, and you surface it as a finding to fix,
+recommendation rides on the finding, and you show it as a finding to fix,
 not as a migration step.
 
 ## 4. Apply only with consent
