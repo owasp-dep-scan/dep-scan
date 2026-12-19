@@ -1,0 +1,21 @@
+documentation/docs/guides/memory-safety.mdx
+  s_7318da1b9edd46::t_60c16f51ef6fed 21-23
+documentation/docs/guides/pq-migration.mdx
+  s_7318da1b9edd46::t_a968e4cd64040a 25-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "65b2e315adc0c4c3b4289dfeec4055f0d35a803a",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "unknown"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
