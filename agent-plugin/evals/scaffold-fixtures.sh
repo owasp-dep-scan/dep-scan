@@ -43,16 +43,22 @@ if [ ! -f "$venv/pyvenv.cfg" ]; then
   echo "scaffold-fixtures: no virtual environment with depscan at $venv (see the comment at the top of this file)" >&2
   exit 1
 fi
-if true; then
+# A Windows environment keeps its packages in Lib/ and names the interpreter
+# python.exe; elsewhere they sit in lib/pythonX.Y/ next to python3.
+if [ -d "$venv/Lib/site-packages" ]; then
+  site="$venv/Lib/site-packages"
+  python=python
+else
   site=$(ls -d "$venv"/lib/python*/site-packages | head -1)
-  home=$(sed -n 's/^home *= *//p' "$venv/pyvenv.cfg")
-  mkdir -p bin
-  # An APFS clone (macOS), a reflink copy (Linux) or a plain copy.
-  cp -cR "$site" .depscan-site 2>/dev/null || cp -R --reflink=auto "$site" .depscan-site 2>/dev/null || cp -R "$site" .depscan-site
-  cat > bin/depscan <<EOF
+  python=python3
+fi
+home=$(sed -n 's/^home *= *//p' "$venv/pyvenv.cfg" | tr -d '\r')
+mkdir -p bin
+# An APFS clone (macOS), a reflink copy (Linux) or a plain copy.
+cp -cR "$site" .depscan-site 2>/dev/null || cp -R --reflink=auto "$site" .depscan-site 2>/dev/null || cp -R "$site" .depscan-site
+cat > bin/depscan <<EOF
 #!/bin/sh
 PYTHONPATH="\$(cd "\$(dirname "\$0")/.." && pwd)/.depscan-site\${PYTHONPATH:+:\$PYTHONPATH}" \\
-  exec "$home/python3" -c 'import sys; from depscan.cli import main; sys.argv[0] = "depscan"; sys.exit(main())' "\$@"
+exec "$home/$python" -c 'import sys; from depscan.cli import main; sys.argv[0] = "depscan"; sys.exit(main())' "\$@"
 EOF
-  chmod +x bin/depscan
-fi
+chmod +x bin/depscan
