@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:crypto-plan:1",
   "title": "dep-scan crypto plan",
-  "description": "The document `depscan crypto --plan` writes: the saved scan's post-quantum migration as ordered steps, six kinds ranked the way the guidance ranks them (runtime or base image first, then the library, the setting, the code, the re-issuing, and what cannot move last). Inside a kind a step that closes more findings comes first, then the step whose rows rank first by function, data lifetime, exposure, reach and deadline. Every step names the cdxgen fact and the property it rests on; where cdxgen gives no step the plan says so instead of guessing; steps that depend on each other are flagged as conflicts. dep-scan never edits files: a person or an agent with consent applies the plan and re-scans.",
+  "description": "The document `depscan crypto --plan` writes: the saved scan's post-quantum migration as ordered steps, seven kinds ranked the way the guidance ranks them (runtime or base image first, then the library, the setting, the code, the re-issuing, what cannot move, and last the certificates whose signature algorithm no table classifies). Inside a kind a step that closes more findings comes first, then the step whose rows rank first by function, data lifetime, exposure, reach and deadline. Every step names the cdxgen fact and the property it rests on; where cdxgen gives no step the plan says so instead of guessing; steps that depend on each other are flagged as conflicts. dep-scan never edits files: a person or an agent with consent applies the plan and re-scans.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -139,7 +139,8 @@
             "change-setting",
             "change-code",
             "re-issue",
-            "isolate"
+            "isolate",
+            "assess"
           ],
           "description": "The kind of change the step is, in the guidance's rank order."
         },

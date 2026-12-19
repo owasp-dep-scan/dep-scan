@@ -131,8 +131,8 @@ def test_the_reported_merkle_tree_and_unsigned_certificates_are_unassessed():
 @pytest.mark.parametrize("name", ["mtc-reported", "pq-certificate", "keys-files"])
 def test_the_certificate_groups_are_cdxgens_on_recorded_cboms(name):
     """The ca, resign and unassessed groups hold the same certificates as
-    cdxgen's own view of the same CBOM. (The inventory group is not compared
-    here: dep-scan folds two public keys of one algorithm into one row.)"""
+    cdxgen's own view of the same CBOM (the inventory group is compared with
+    the whole inventory in test_crypto_rows.py)."""
     path = os.path.join(READINESS, name, f"{name}.cbom.json")
     expected = _cdxgen_groups(path)
     with open(path, encoding="utf-8") as handle:

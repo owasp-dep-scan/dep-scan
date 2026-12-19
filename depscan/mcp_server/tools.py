@@ -2039,10 +2039,10 @@ TOOL_SPECS: Tuple[ToolSpec, ...] = (
     _spec(
         "crypto_plan",
         "Return one page of the migration plan the `depscan crypto --plan` "
-        "verb builds for a dep-scan scan: ordered steps in six kinds "
+        "verb builds for a dep-scan scan: ordered steps in seven kinds "
         "(upgrade a runtime or base image, upgrade a library, change a "
         "setting, change code, re-issue a key or certificate, isolate and "
-        "monitor), each naming the cdxgen fact it rests on and the findings "
+        "monitor, assess a certificate no algorithm table classifies), each naming the cdxgen fact it rests on and the findings "
         "it closes by id, with the conflicts between steps and the rows no "
         "step covers. The steps, the conflicts and the not-assessed rows "
         "page by the same cursor; the outcome and the inventory counts are "
