@@ -1,0 +1,35 @@
+agent-plugin/evals/crypto-applies-consented-step/scaffold.sh
+  s_7318da1b9edd46::t_3f17499c5a9a51 4-6
+agent-plugin/evals/memsafe-reachable-findings/scaffold.sh
+  s_7318da1b9edd46::t_3f17499c5a9a51 4-6
+agent-plugin/evals/crypto-consented-version-step/scaffold.sh
+  s_7318da1b9edd46::t_3f17499c5a9a51 4-6
+agent-plugin/evals/crypto-signing-keys-reissue-first/scaffold.sh
+  s_7318da1b9edd46::t_3f17499c5a9a51 4-6
+agent-plugin/evals/crypto-tls-verification-disabled/scaffold.sh
+  s_7318da1b9edd46::t_3f17499c5a9a51 4-6
+agent-plugin/evals/memsafe-unsafe-dependencies/scaffold.sh
+  s_7318da1b9edd46::t_3f17499c5a9a51 4-6
+agent-plugin/evals/scaffold-fixtures.sh
+  s_7318da1b9edd46::t_60647be5921e91 46-51,53-59,62,64
+agent-plugin/evals/crypto-classical-tls-base-images/scaffold.sh
+  s_7318da1b9edd46::t_3f17499c5a9a51 4-6
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/scaffold.sh
+  s_7318da1b9edd46::t_3f17499c5a9a51 4-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b3f22ff9fa1a233acfdb02cfa7e2ad502f839a98",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

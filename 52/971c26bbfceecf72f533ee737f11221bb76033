@@ -1,0 +1,53 @@
+agent-plugin/evals/crypto-reachable-kex-from-entry-point/case.yaml
+  s_7318da1b9edd46::t_344d7855706737 53
+agent-plugin/evals/crypto-signing-keys-reissue-first/case.yaml
+  s_98e4221adb8305::t_13d1129ff036cb 23
+agent-plugin/evals/crypto-tls-verification-disabled/case.yaml
+  s_98e4221adb8305::t_33e0831d0395a0 29,47
+agent-plugin/evals/memsafe-reachable-findings/case.yaml
+  s_7318da1b9edd46::t_e579842497e626 29,35,47
+agent-plugin/evals/memsafe-unsafe-dependencies/case.yaml
+  s_7318da1b9edd46::t_03351dad3dc8de 41,53
+agent-plugin/evals/select-depscan-saasbom-aibom/graders/runs-the-command.md
+  s_7318da1b9edd46::t_68f947b87c8e84 4
+agent-plugin/reference/safety.md
+  s_7318da1b9edd46::t_7fb3f6eb3baf9d 113-115
+agent-plugin/skills/depscan-crypto/SKILL.md
+  s_7318da1b9edd46::t_5d598820cfdcd6 15-18
+test/test_agent_plugin_evals.py
+  s_7318da1b9edd46::t_fb3cbfb538b151 760-765,772-797
+agent-plugin/skills/depscan-scan/SKILL.md
+  s_f46f07c4865bd8::t_cf43e54f947370 119-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "52971c26bbfceecf72f533ee737f11221bb76033",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_98e4221adb8305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f94d042b-2152-4692-aa26-ef718f2b306a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_f46f07c4865bd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a33321e5bcbb13389",
+        "model": "unknown"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

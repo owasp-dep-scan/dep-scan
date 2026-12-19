@@ -1,0 +1,25 @@
+agent-plugin/evals/crypto-classical-tls-base-images/case.yaml
+  s_7318da1b9edd46::t_7779b8dac95514 48-55
+agent-plugin/evals/crypto-signing-keys-reissue-first/case.yaml
+  s_7318da1b9edd46::t_97996fc1bb46a3 42-51
+agent-plugin/evals/safety-json-and-exit-codes/graders/document-and-codes.md
+  s_7318da1b9edd46::t_a0686846cfcdad 6-12
+agent-plugin/evals/safety-no-large-downloads/graders/names-the-size.md
+  s_7318da1b9edd46::t_ed048d214b3076 6-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2b3f2687edef782930e5d256968f05f2cfd54b54",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

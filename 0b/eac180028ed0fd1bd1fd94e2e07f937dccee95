@@ -1,0 +1,19 @@
+test/test_agent_plugin_evals.py
+  s_f46f07c4865bd8::t_b6b5b4ea05d0e5 740-745
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0beac180028ed0fd1bd1fd94e2e07f937dccee95",
+  "prompts": {},
+  "sessions": {
+    "s_f46f07c4865bd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a33321e5bcbb13389",
+        "model": "unknown"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+test/data/crypto-pqc012-scan/README.md
+  s_7318da1b9edd46::t_21af3c8c8e6fd8 1-38
+test/data/crypto-pqc012-scan/depscan.cbom.json
+  s_7318da1b9edd46::t_5bd03bacd23de1 1-391
+test/data/crypto-pqc012-scan/depscan.findings.json
+  s_7318da1b9edd46::t_b79c39e498e033 1-93
+test/data/crypto-pqc012-scan/depscan.manifest.json
+  s_7318da1b9edd46::t_d8c4b70678ef6f 1-770
+test/data/crypto-pqc012-scan/sbom-universal.cdx.json
+  s_7318da1b9edd46::t_e8f6e24b451adb 1
+test/data/crypto-pqc012-tree/README.md
+  s_7318da1b9edd46::t_a31a94131770c0 1-12
+test/data/crypto-pqc012-tree/go.mod
+  s_98e4221adb8305::t_c544353ee8d913 1-5
+test/data/crypto-pqc012-tree/main.go
+  s_7318da1b9edd46::t_94e5d8b5e9e870 1-11
+test/data/crypto-why-rules-scan/README.md
+  s_7318da1b9edd46::t_a75b8da654f6e6 20-22
+test/test_why_pqc012.py
+  s_7318da1b9edd46::t_bef0c7b418cc61 1-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2af9ff73b83629e8febf8daed1ec562b973c8e74",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    },
+    "s_98e4221adb8305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f94d042b-2152-4692-aa26-ef718f2b306a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
