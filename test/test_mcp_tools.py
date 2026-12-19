@@ -4129,3 +4129,32 @@ def test_crypto_plan_of_a_scan_without_the_crypto_check_is_not_assessed(
     pages = drive(open_session, scenario, (scan_dir.parent.parent,))
     assert pages[0]["outcome"] == "not-assessed" and not pages[0]["steps"]
     _assert_pages_equal_the_cli_plan(pages, _cli_plan(scan_dir, "nist-ir-8547"))
+
+
+def _recorded_crypto_scans():
+    return sorted(
+        path.parent.name
+        for path in DATA_DIR.glob("crypto-*/depscan.manifest.json")
+        if path.parent.name != "crypto-image-scan"
+    ) + ["crypto-image-scan"]
+
+
+@pytest.mark.parametrize("scan", _recorded_crypto_scans())
+def test_every_recorded_crypto_scan_loads_through_the_mcp_tools(open_session, tmp_path, scan):
+    """The manifest and findings of each recorded crypto scan satisfy their
+    schemas, so list_crypto and crypto_plan read them; a recorded scan only
+    the CLI can read would leave the skills' preferred path with an error."""
+    scan_dir = tmp_path / "scan"
+    shutil.copytree(DATA_DIR / scan, scan_dir)
+
+    async def scenario(session):
+        crypto = await call_document(
+            session, "list_crypto", {"scan_dir": str(scan_dir)}, "depscan-mcp-list_crypto-output"
+        )
+        plan = await call_document(
+            session, "crypto_plan", {"scan_dir": str(scan_dir)}, "depscan-mcp-crypto_plan-output"
+        )
+        return crypto, plan
+
+    crypto, plan = drive(open_session, scenario, (scan_dir.parent,))
+    assert crypto["scan"] == plan["scan"]
