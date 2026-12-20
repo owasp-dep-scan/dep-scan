@@ -69,7 +69,7 @@ RUN set -e; \
     && tar -C "/opt/maven/${MAVEN_VERSION}" --strip-components=1 -xzf /tmp/maven.tar.gz \
     && rm /tmp/maven.tar.gz \
     && "/opt/maven/${MAVEN_VERSION}/bin/mvn" --version \
-    && mkdir /tmp/cdxgen-src && git -C /tmp/cdxgen-src init --quiet && git -C /tmp/cdxgen-src fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git a388a52bfc9d7a0e7d045e0dacb08afcc2445c7c && git -C /tmp/cdxgen-src checkout --quiet FETCH_HEAD && (cd /tmp/cdxgen-src && npm pack --silent --ignore-scripts --pack-destination /tmp >/dev/null) && npm install -g /tmp/cdxgen-cdxgen-*.tgz @appthreat/atom-parsetools@2.0.6 && rm -rf /tmp/cdxgen-src /tmp/cdxgen-cdxgen-*.tgz \
+    && mkdir /tmp/cdxgen-src && git -C /tmp/cdxgen-src init --quiet && git -C /tmp/cdxgen-src fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git 8aaa52712e7cf6ae2c1e9666140e658abf196f8d && git -C /tmp/cdxgen-src checkout --quiet FETCH_HEAD && (cd /tmp/cdxgen-src && npm pack --silent --ignore-scripts --pack-destination /tmp >/dev/null) && npm install -g /tmp/cdxgen-cdxgen-*.tgz @appthreat/atom-parsetools@2.0.7 && rm -rf /tmp/cdxgen-src /tmp/cdxgen-cdxgen-*.tgz \
     && cdxgen --version \
     && curl -LO "https://dl.google.com/go/go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz" \
     && tar -C /usr/local -xzf go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz \

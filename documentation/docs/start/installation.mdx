@@ -81,7 +81,7 @@ chmod +x depscan-linux-amd64
 
 The macOS binaries are unsigned, so Gatekeeper may block the first run; clear the quarantine attribute with `xattr -d com.apple.quarantine ./depscan-darwin-arm64`, or allow the binary under System Settings, Privacy & Security.
 
-Two limits of the binaries are worth knowing before choosing them. The vulnerability database is still downloaded on the first scan; select it with `depscan vdb download` as everywhere else. And the binaries bundle blint without its optional disassembly backend, so disassembly-based binary analysis is unavailable there. The Python package does not bring that backend either: the `ext` extra installs blint 4.1.1, which declares no dependency on the nyxstone disassembler, so a scan that needs disassembly needs nyxstone installed separately into the same Python environment.
+Two limits of the binaries are worth knowing before choosing them. The vulnerability database is still downloaded on the first scan; select it with `depscan vdb download` as everywhere else. And the binaries bundle blint without its optional disassembly backend, so disassembly-based binary analysis is unavailable there. The Python package does not bring that backend either: the `ext` extra installs blint 4.2.0 without its `extended` extra, so a scan that needs disassembly needs `blint[extended]` (which brings the appthreat-nyxstone disassembler) installed into the same Python environment.
 
 ## What to install for what
 
