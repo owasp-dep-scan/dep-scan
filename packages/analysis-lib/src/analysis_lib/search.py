@@ -281,24 +281,13 @@ NON_PACKAGE_VERSION_SOURCES = ("assembly_version", "version_info", "deployment_i
 _VERSION_SOURCE_PROPERTY = "internal:version_source"
 
 
-def _has_versioned_nuget_purl(pkg: Dict[str, Any]) -> bool:
-    purl = pkg.get("purl")
-    return isinstance(purl, str) and purl.startswith("pkg:nuget/") and "@" in purl
-
-
 def non_package_version_source(pkg: Dict[str, Any]) -> Optional[str]:
     """The ``internal:version_source`` value that says the component's
     version is not the package version, or None when the component is
-    matchable.
-
-    blint keeps ``version_info`` on a native file's parent even when a
-    ``--src-dir-boms`` build BOM supplied a ``pkg:nuget`` purl carrying the
-    package version (blint issue 380). blint never derives a ``pkg:nuget``
-    purl from a VERSIONINFO name, so a ``version_info`` component with a
-    versioned ``pkg:nuget`` purl is an overlay hit: its version is the
-    package version and it stays matchable. A ``version_info`` component
-    with any other purl (``pkg:generic`` is the usual one) carries a file
-    version and is not matched.
+    matchable. The property is read as blint writes it: when a
+    ``--src-dir-boms`` build BOM supplies a component's purl, blint 4.2.0
+    and later write ``package_version``, so ``version_info`` always means a
+    file version from a PE VERSIONINFO resource.
     """
     properties = pkg.get("properties")
     if not isinstance(properties, list):
@@ -308,8 +297,6 @@ def non_package_version_source(pkg: Dict[str, Any]) -> Optional[str]:
             continue
         value = str(prop.get("value") or "")
         if value not in NON_PACKAGE_VERSION_SOURCES:
-            continue
-        if value == "version_info" and _has_versioned_nuget_purl(pkg):
             continue
         return value
     return None

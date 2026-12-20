@@ -72,7 +72,7 @@ jobs:
       - name: Generate SBOM with cdxgen
         run: |
           # The post-quantum facts of cdxgen#5083 are not in a release yet: install the pinned master commit.
-          CDXGEN_COMMIT=a388a52bfc9d7a0e7d045e0dacb08afcc2445c7c
+          CDXGEN_COMMIT=8aaa52712e7cf6ae2c1e9666140e658abf196f8d
           mkdir "$RUNNER_TEMP/cdxgen-src" "$RUNNER_TEMP/cdxgen-pack"
           git -C "$RUNNER_TEMP/cdxgen-src" init --quiet
           git -C "$RUNNER_TEMP/cdxgen-src" fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git "$CDXGEN_COMMIT"
@@ -272,7 +272,7 @@ jobs:
       - name: Generate the image SBOM with cdxgen
         run: |
           # The post-quantum facts of cdxgen#5083 are not in a release yet: install the pinned master commit.
-          CDXGEN_COMMIT=a388a52bfc9d7a0e7d045e0dacb08afcc2445c7c
+          CDXGEN_COMMIT=8aaa52712e7cf6ae2c1e9666140e658abf196f8d
           mkdir "$RUNNER_TEMP/cdxgen-src" "$RUNNER_TEMP/cdxgen-pack"
           git -C "$RUNNER_TEMP/cdxgen-src" init --quiet
           git -C "$RUNNER_TEMP/cdxgen-src" fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git "$CDXGEN_COMMIT"

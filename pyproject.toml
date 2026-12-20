@@ -1,6 +1,6 @@
 [project]
 name = "owasp-depscan"
-version = "7.0.0b4"
+version = "7.0.0rc1"
 description = "Fully open-source security audit for project dependencies based on known vulnerabilities and advisories."
 authors = [
     {name = "Team AppThreat", email = "cloud@appthreat.com"},
@@ -16,8 +16,8 @@ dependencies = [
     "packageurl-python~=0.17.6",
     "cvss~=3.6",
     "tomlkit~=0.13.3",
-    "ds-xbom-lib~=7.0.0b4",
-    "ds-analysis-lib~=7.0.0b4",
+    "ds-xbom-lib~=7.0.0rc1",
+    "ds-analysis-lib~=7.0.0rc1",
 ]
 
 requires-python = ">=3.11"
@@ -51,13 +51,13 @@ dev = [
     "pytest-cov~=7.1.0",
     "mcp[cli]>=2.0.0,<3.0.0",
 ]
-server = ["ds-server-lib~=7.0.0b4"]
-ext = ["atom-tools~=1.0.5", "blint~=4.1.1"]
+server = ["ds-server-lib~=7.0.0rc1"]
+ext = ["atom-tools~=1.0.5", "blint~=4.2.0"]
 mcp = ["mcp[cli]>=2.0.0,<3.0.0"]
 all = [
     "atom-tools~=1.0.5",
-    "blint~=4.1.1",
-    "ds-server-lib~=7.0.0b4",
+    "blint~=4.2.0",
+    "ds-server-lib~=7.0.0rc1",
     "PyGithub~=2.10.0",
     "mcp[cli]>=2.0.0,<3.0.0",
 ]
@@ -109,7 +109,7 @@ project-excludes = [
 ]
 
 [tool.uv]
-# blint 4.1 requires wasm-tools 2.2 and multi-demangle 2.1 or later; the
+# blint 4.2 requires wasm-tools 2.2 and multi-demangle 2.1 or later; the
 # constraints keep a resolver from moving either to a later major line that
 # blint 4 was not tested against.
 constraint-dependencies = [
@@ -118,7 +118,6 @@ constraint-dependencies = [
 ]
 
 [tool.uv.sources]
-blint = { git = "https://github.com/AppThreat/blint.git", rev = "608963b1155bfb8d56c623ba9b91534af8b1c5d5" }
 ds-xbom-lib = { workspace = true }
 ds-analysis-lib = { workspace = true }
 ds-server-lib = { workspace = true }

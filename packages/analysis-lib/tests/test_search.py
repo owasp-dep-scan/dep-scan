@@ -125,23 +125,17 @@ def test_find_vulns_skips_components_whose_version_is_not_a_package_version(monk
     ]
 
 
-def test_version_info_with_a_versioned_nuget_purl_is_an_overlay_hit():
-    """blint (issue 380) leaves version_info on a native file whose source
-    BOM supplied the package purl. A versioned pkg:nuget purl is that hit
-    and stays matchable; a versionless one, a generic one or another
-    source does not change."""
+def test_version_info_is_skipped_whatever_the_purl():
+    """The property is read as written, with no inference from the purl
+    type: blint 4.2.0 writes package_version for a source BOM hit, so a
+    version_info component is a file version even with a pkg:nuget purl."""
     version_info = [{"name": "internal:version_source", "value": "version_info"}]
+    for purl in ("pkg:nuget/Foo@2.3.4", "pkg:nuget/Foo", "pkg:generic/Foo@1.2.3.4"):
+        assert search.version_source_not_package({"purl": purl, "properties": version_info})
     assert not search.version_source_not_package(
-        {"purl": "pkg:nuget/Foo@2.3.4", "properties": version_info}
-    )
-    assert search.version_source_not_package({"purl": "pkg:nuget/Foo", "properties": version_info})
-    assert search.version_source_not_package(
-        {"purl": "pkg:generic/Foo@1.2.3.4", "properties": version_info}
-    )
-    assert search.version_source_not_package(
         {
             "purl": "pkg:nuget/Foo@2.3.4",
-            "properties": [{"name": "internal:version_source", "value": "assembly_version"}],
+            "properties": [{"name": "internal:version_source", "value": "package_version"}],
         }
     )
 
