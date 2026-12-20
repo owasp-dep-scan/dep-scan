@@ -1,0 +1,37 @@
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_36f57c4cabde50::t_ea661c184dfa0e 1852-1896,2223-2324
+depscan/lib/why.py
+  s_36f57c4cabde50::t_e0c5242c76199d 1169-1171
+  s_36f57c4cabde50::t_a7a89528deec64 1141,1163,1172-1185
+  s_36f57c4cabde50::t_9929fe03b23083 1186-1187
+test/data/blint4-apk-scan/depscan.manifest.json
+  s_36f57c4cabde50::t_4e96e769f72fe5 285,306,313,321,329,337,345,353,361,369,376,383,390,397,411,432,446,453
+documentation/docs/targets/memory-safety.mdx
+  s_36f57c4cabde50::t_16f7c1d77ad66f 106
+test/data/blint4-go-scan/depscan.manifest.json
+  s_36f57c4cabde50::t_4e96e769f72fe5 287,308,315,323,331,339,347,355,363,371,378,385,392,399,413,434,448,455
+documentation/docs/results/finding-out-why.mdx
+  s_36f57c4cabde50::t_e0c5242c76199d 218
+test/test_mcp_tools.py
+  s_36f57c4cabde50::t_e68c90c8bc59c0 2181-2183
+  s_36f57c4cabde50::t_53bb5e4125c6b5 2283-2287
+  s_36f57c4cabde50::t_dc3a9396a0b928 2253-2282,2288-2298
+  s_36f57c4cabde50::t_fd8a5e389d52f2 2169-2180,2184-2189,2191-2194
+  s_36f57c4cabde50::t_6c382458f707bf 2190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "506eab554d0301742abdf9dd412ce8c86a57bd30",
+  "prompts": {},
+  "sessions": {
+    "s_36f57c4cabde50": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_6b73e4af-4523-4f81-af12-c85a30f204a7",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
