@@ -12,10 +12,15 @@ libraries it ships (`sbom-apk.cdx.json`), and its review reported twelve
 the fixture labels. This is the acceptance run issue #584 asks for: an
 Android APK whose SBOM and findings come from blint 4's own analysis.
 
-Kept as written: `depscan.manifest.json`, `depscan.findings.json`,
-`sbom-apk.cdx.json` and `evidence.db` (vacuumed). Cut to what the
-readers use: the analysis reports, the dex call graph export, SARIF, HTML
-and text reports are not kept. The recording machine's paths are
-replaced: the APK is named under `apk-fixture`, and the manifest's tool
-commands use the `~/.local/bin` spellings. The manifest's file digests
-are computed over the files as kept.
+Kept as written: `depscan.findings.json` and `sbom-apk.cdx.json`. Cut to
+what the readers use: the analysis reports, the dex call graph export,
+SARIF, HTML and text reports are not kept, so the manifest's analyzer
+`targets` name files that are not present, and the evidence store is
+vacuumed. Edited after the run: the APK is named under `apk-fixture`
+instead of the recording machine's directory, and the tool list (`tools`
+in `depscan.manifest.json` and the `scan.tools` row of `evidence.db`) was
+rewritten to one list in both places: the commands depscan found, with the
+recording machine's checkout paths (the virtual environment's `python` and
+`atom-tools`) replaced by the bare command names and every other path kept
+in its `~` spelling. The manifest's file digests are computed over the
+files as kept, `evidence.db` included.

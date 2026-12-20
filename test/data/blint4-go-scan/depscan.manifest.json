@@ -193,7 +193,7 @@
       "path": "evidence.db",
       "role": "evidence",
       "producer": "dep-scan",
-      "sha256": "ef5e3c67a2c7b8f190c85a93ec9860b1ade7309f1eed18a39dc65ddb8e2cc0c1",
+      "sha256": "370719a3224b5fffec363cb533f93cad72c47a5c16e0a95cddcb921f8dfeab1e",
       "size": 372736
     },
     {
@@ -271,191 +271,191 @@
     {
       "name": "cdxgen",
       "path": "~/.local/bin/cdxgen",
-      "version": "13.11.0",
+      "reason": null,
       "source": "path",
-      "reason": null
+      "version": "13.11.0"
     },
     {
       "name": "atom",
       "path": "~/.local/bin/atom",
-      "version": "4.0.8",
+      "reason": null,
       "source": "path",
-      "reason": null
+      "version": "4.0.8"
     },
     {
       "name": "atom-tools",
-      "path": "~/.local/bin/atom-tools",
-      "version": "1.0.5",
+      "path": "atom-tools",
+      "reason": null,
       "source": "path",
-      "reason": null
+      "version": "1.0.5"
     },
     {
       "name": "edga",
       "path": null,
-      "version": null,
+      "reason": "edga was not found on PATH; it ships in atom's container images and improves the C and C++ front end",
       "source": null,
-      "reason": "edga was not found on PATH; it ships in atom's container images and improves the C and C++ front end"
+      "version": null
     },
     {
       "name": "node",
-      "path": "~/.local/bin/node",
-      "version": "26.15.0",
+      "path": "/opt/homebrew/bin/node",
+      "reason": null,
       "source": "path",
-      "reason": null
+      "version": "26.15.0"
     },
     {
       "name": "python",
-      "path": "~/.local/bin/python",
-      "version": "3.15.0",
+      "path": "python",
+      "reason": null,
       "source": "runtime",
-      "reason": null
+      "version": "3.15.0"
     },
     {
       "name": "cdxgen-plugins",
-      "path": "~/.local/bin/plugins",
-      "version": "4.6.0",
-      "source": "cdxgen-install",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins",
+      "platform": "darwin-arm64",
       "reason": null,
-      "platform": "darwin-arm64"
+      "source": "cdxgen-install",
+      "version": "4.6.0"
     },
     {
       "name": "trivy",
-      "path": "~/.local/bin/trivy-cdxgen-darwin-arm64",
-      "version": "0.74.0-cdx",
-      "source": "plugins-dir",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/trivy/trivy-cdxgen-darwin-arm64",
+      "platform": "darwin-arm64",
       "reason": null,
-      "platform": "darwin-arm64"
+      "source": "plugins-dir",
+      "version": "0.74.0-cdx"
     },
     {
       "name": "trustinspector",
-      "path": "~/.local/bin/trustinspector-cdxgen-darwin-arm64",
-      "version": "4.6.0",
-      "source": "plugins-dir",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/trustinspector/trustinspector-cdxgen-darwin-arm64",
+      "platform": "darwin-arm64",
       "reason": null,
-      "platform": "darwin-arm64"
+      "source": "plugins-dir",
+      "version": "4.6.0"
     },
     {
       "name": "cdxrs",
-      "path": "~/.local/bin/cdxrs-darwin-arm64",
-      "version": "4.6.0",
-      "source": "plugins-dir",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/cdxrs/cdxrs-darwin-arm64",
+      "platform": "darwin-arm64",
       "reason": null,
-      "platform": "darwin-arm64"
+      "source": "plugins-dir",
+      "version": "4.6.0"
     },
     {
       "name": "cdxui",
-      "path": "~/.local/bin/cdxui-darwin-arm64",
-      "version": "4.6.0",
-      "source": "plugins-dir",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/cdxui/cdxui-darwin-arm64",
+      "platform": "darwin-arm64",
       "reason": null,
-      "platform": "darwin-arm64"
+      "source": "plugins-dir",
+      "version": "4.6.0"
     },
     {
       "name": "sourcekitten",
-      "path": "~/.local/bin/sourcekitten",
-      "version": "0.39.0",
-      "source": "plugins-dir",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/sourcekitten/sourcekitten",
+      "platform": "darwin-arm64",
       "reason": null,
-      "platform": "darwin-arm64"
+      "source": "plugins-dir",
+      "version": "0.39.0"
     },
     {
       "name": "osquery",
-      "path": "~/.local/bin/osqueryi-darwin-arm64.app",
-      "version": "5.24.1",
-      "source": "plugins-dir",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/osquery/osqueryi-darwin-arm64.app",
+      "platform": "darwin-arm64",
       "reason": null,
-      "platform": "darwin-arm64"
+      "source": "plugins-dir",
+      "version": "5.24.1"
     },
     {
       "name": "scalasem",
-      "path": "~/.local/bin/scalasem.js",
-      "version": "2.0.7",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@appthreat/atom-parsetools/scalasem.js",
+      "reason": null,
       "source": "cdxgen-install",
-      "reason": null
+      "version": "2.0.7"
     },
     {
       "name": "tracebom",
-      "path": "~/.local/bin/dynamic.js",
-      "version": "13.11.0",
+      "path": "~/.local/share/depscan-tools/cdxgen/lib/inventory/dynamic.js",
+      "reason": null,
       "source": "cdxgen-install",
-      "reason": null
+      "version": "13.11.0"
     },
     {
       "name": "cdx-hbom",
-      "path": "~/.local/bin/cdx-hbom",
-      "version": "0.8.0",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdx-hbom",
+      "reason": null,
       "source": "cdxgen-install",
-      "reason": null
+      "version": "0.8.0"
     },
     {
       "name": "safer-exec",
-      "path": "~/.local/bin/safer-exec",
-      "version": "1.4.1",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/safer-exec",
+      "reason": null,
       "source": "cdxgen-install",
-      "reason": null
+      "version": "1.4.1"
     },
     {
       "name": "golem",
-      "path": "~/.local/bin/golem-darwin-arm64",
-      "version": "4.6.0",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/golem/golem-darwin-arm64",
+      "reason": null,
       "source": "plugins-dir",
-      "reason": null
+      "version": "4.6.0"
     },
     {
       "name": "go",
-      "path": "~/.local/bin/go",
-      "version": "1.27.5",
+      "path": "/opt/homebrew/bin/go",
+      "reason": null,
       "source": "path",
-      "reason": null
+      "version": "1.27.5"
     },
     {
       "name": "rusi",
-      "path": "~/.local/bin/rusi-darwin-arm64",
-      "version": "4.6.0",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/rusi/rusi-darwin-arm64",
+      "reason": null,
       "source": "plugins-dir",
-      "reason": null
+      "version": "4.6.0"
     },
     {
       "name": "dosai",
       "path": "~/.local/bin/dosai",
-      "version": "5.1.0",
+      "reason": null,
       "source": "path",
-      "reason": null
+      "version": "5.1.0"
     },
     {
       "name": "dotnet",
       "path": "/usr/local/share/dotnet/dotnet",
-      "version": "11.0.101",
+      "reason": null,
       "source": "path",
-      "reason": null
+      "version": "11.0.101"
     },
     {
       "name": "kosi",
-      "path": "~/.local/bin/kosi-darwin-arm64",
-      "version": "4.5.0",
+      "path": "~/.local/share/depscan-tools/cdxgen/node_modules/@cdxgen/cdxgen-plugins-bin-darwin-arm64/plugins/kosi/kosi-darwin-arm64",
+      "reason": null,
       "source": "plugins-dir",
-      "reason": null
+      "version": "4.5.0"
     },
     {
       "name": "cdx-audit",
       "path": "~/.local/bin/cdx-audit",
-      "version": "13.11.0",
+      "reason": null,
       "source": "path",
-      "reason": null
+      "version": "13.11.0"
     },
     {
       "name": "blint",
-      "path": "~/.local/bin/blint",
-      "version": "4.1.1",
+      "path": "~/.local/share/depscan-tools/blint/blint",
+      "reason": null,
       "source": "library",
-      "reason": null
+      "version": "4.1.1"
     },
     {
       "name": "blintdb",
-      "path": "~/.local/bin/blint.db",
-      "version": null,
+      "path": "~/Library/Application Support/blintdb/blint.db",
+      "reason": null,
       "source": "library",
-      "reason": null
+      "version": null
     }
   ],
   "platform": {
