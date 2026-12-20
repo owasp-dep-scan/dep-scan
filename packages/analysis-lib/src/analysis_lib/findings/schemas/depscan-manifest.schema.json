@@ -510,6 +510,31 @@
                 }
               }
             },
+            "notPackageVersion": {
+              "type": "array",
+              "description": "The components blint marked, through its internal:version_source property, as carrying an assembly version, a file version (a PE VERSIONINFO resource) or an app-deployment identity rather than a package version, grouped by that value. They were not matched against advisories and are not assessed as clean. A file version component whose purl is a versioned pkg:nuget purl came from a source build BOM and is matched, so it is not listed.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "versionSource",
+                  "components"
+                ],
+                "properties": {
+                  "versionSource": {
+                    "type": "string",
+                    "description": "The internal:version_source value: assembly_version, version_info or deployment_identity."
+                  },
+                  "components": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The purls (or names, when a component has no purl) of this group, as the SBOM spells them."
+                  }
+                }
+              }
+            },
             "staleShards": {
               "type": "array",
               "description": "The shards whose build lags the newest shard of the store by more than vdb's staleness threshold and that answered components of this scan; a lagging shard whose types a more specific fresh shard answers, or that answered nothing in the scan, is not listed. Their matches are kept, in the findings and in focus, and their components are not assessed for freshness.",

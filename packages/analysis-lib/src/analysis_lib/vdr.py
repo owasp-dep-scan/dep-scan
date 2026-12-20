@@ -77,22 +77,32 @@ class VDRAnalyzer(XBOMAnalyzer):
                 options.logger.debug("The package list was empty.")
             return VDRResult(success=False, pkg_vulnerabilities=None)
         not_package_versions = [pkg for pkg in pkg_list if search.version_source_not_package(pkg)]
-        if not_package_versions and options.logger:
+        if not_package_versions:
             # blint states, per component, when the version it carries is an
             # assembly or file version rather than the package version the
-            # advisories name. None of those components is searched: the
-            # log says so instead of the result reading as checked and
-            # clean for them.
-            options.logger.info(
-                "%d component(s) were not matched against advisories: their version_source "
-                "is not a package version (assembly or file version); %s",
-                len(not_package_versions),
-                ", ".join(
-                    str(pkg.get("purl") or pkg.get("name") or "unnamed")
-                    for pkg in not_package_versions[:5]
-                ),
-            )
+            # advisories name. None of those components is searched, and
+            # none is counted as looked up: each is recorded on the database
+            # coverage (manifest and console) as not matched, so the result
+            # never reads as checked and clean for them.
             pkg_list = [pkg for pkg in pkg_list if not search.version_source_not_package(pkg)]
+            if options.database_coverage is not None:
+                options.database_coverage.note_not_package_version_components(not_package_versions)
+            if options.database_coverage is None:
+                search.LOG.warning(
+                    "%d component(s) were not matched against advisories: their version "
+                    "is an assembly or file version, not a package version",
+                    len(not_package_versions),
+                )
+            if options.logger:
+                options.logger.info(
+                    "%d component(s) were not matched against advisories: their version_source "
+                    "is not a package version (assembly or file version); %s",
+                    len(not_package_versions),
+                    ", ".join(
+                        str(pkg.get("purl") or pkg.get("name") or "unnamed")
+                        for pkg in not_package_versions[:5]
+                    ),
+                )
         if options.database_coverage is not None:
             # Every component the search is about to look up, versionless
             # ones included, is recorded against the database first: one of
