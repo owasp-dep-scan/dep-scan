@@ -1,0 +1,43 @@
+test/data/blint-memsafe-v7/README.md
+  s_7318da1b9edd46::t_e6f88ebfcd834b 5-8,37-39,59-76,93-95
+test/data/blint-memsafe-v7/android-copy001.so-memory-safety.json
+  s_7318da1b9edd46::t_6d117f01e0d9fe 1-373
+test/data/blint-memsafe-v7/cet-compat.exe-metadata.json
+  s_7318da1b9edd46::t_613361da826fbb 1-145
+test/data/blint-memsafe-v7/cet-nocompat.exe-metadata.json
+  s_7318da1b9edd46::t_473da03ade9296 1-144
+test/data/blint-memsafe-v7/libbad-budget.dylib-memory-safety.json
+  s_7318da1b9edd46::t_656da2b7db5ac8 6,124
+test/data/blint-memsafe-v7/libbad-copy001.dylib-memory-safety.json
+  s_7318da1b9edd46::t_cf86ab66be1e7b 6,136,140,194,207
+test/data/blint-memsafe-v7/libbad-low.dylib-memory-safety.json
+  s_7318da1b9edd46::t_a3c38ca116c3af 6,136,140,194,206,210,234,244,256,260,284,294,307
+test/data/blint-memsafe-v7/libbad.dylib-memory-safety.json
+  s_7318da1b9edd46::t_07266a3817e0af 6,124
+test/data/blint-memsafe-v7/libbad.dylib-metadata.json
+  s_7318da1b9edd46::t_38b8de8112d844 4-6,101-102,107
+test/data/blint-memsafe-v7/libkcfi-aarch64.so-metadata.json
+  s_7318da1b9edd46::t_4840c7e696db24 1-296
+test/data/blint-memsafe-v7/libnokcfi-aarch64.so-metadata.json
+  s_7318da1b9edd46::t_46d575601d486f 1-285
+test/data/blint-memsafe-v7/src/cetmain.c
+  s_7318da1b9edd46::t_0c73ad584d8e91 1
+test/data/blint-memsafe-v7/src/kcfi.c
+  s_7318da1b9edd46::t_0b15bf9b505547 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8489112e9800cd175626f4a4057e36bcff1b81b6",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
