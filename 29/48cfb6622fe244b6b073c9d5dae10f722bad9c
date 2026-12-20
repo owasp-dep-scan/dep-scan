@@ -1,0 +1,44 @@
+test/test_blint_main_reading.py
+  s_7318da1b9edd46::t_105a560b5e7527 1-443,446
+  s_7318da1b9edd46::t_b29d1c8e9ae1c6 444-445,447-455
+depscan/lib/memory_safety_review.py
+  s_7318da1b9edd46::t_e1b262ca323fcb 93-97,377,404-416,531-533,564-571,590-595,1291-1311,1333-1335,1372-1381,1426-1430,1432-1439
+depscan/lib/why.py
+  s_7318da1b9edd46::t_7769659df5e143 1150-1152,1165-1167,1172-1176,1183-1208,1210-1214
+depscan/lib/why_render.py
+  s_7318da1b9edd46::t_992e06fe5b4531 526-527,550-554,556-570,572-574,576-586,588,597-604
+documentation/docs/results/finding-out-why.mdx
+  s_7318da1b9edd46::t_de20061050c42a 218
+documentation/docs/targets/memory-safety.mdx
+  s_7318da1b9edd46::t_66baa2bfbe1c52 106
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint_memory_safety.py
+  s_7318da1b9edd46::t_17553a388dc8ce 288-299,316,318-329,341-355,719-726
+packages/analysis-lib/src/analysis_lib/evidence/lookup.py
+  s_7318da1b9edd46::t_07d4b1a2c852a1 334-338,352
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_memory_safety-output.schema.json
+  s_7318da1b9edd46::t_8acc33fb9c5c73 243-271
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-report-output.schema.json
+  s_7318da1b9edd46::t_93aa67edf3ea3e 214-242
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_7318da1b9edd46::t_e95a805f9fd39f 1852-1860,2207-2209,2261-2272
+packages/analysis-lib/tests/test_output_schemas.py
+  s_7318da1b9edd46::t_d4cf6f5c62220e 259-274
+test/test_mcp_tools.py
+  s_7318da1b9edd46::t_4caf5d2aea674f 2272-2277,2280,2283-2285,2288-2289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2948cfb6622fe244b6b073c9d5dae10f722bad9c",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
