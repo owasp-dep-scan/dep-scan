@@ -53,6 +53,14 @@ A binary is attributed to the installed package whose directory contains it: the
 
 The facts also feed the memory-safety check on a binary scan: the pipeline's findings and the source-to-binary link they make possible are on the [memory-safety page](memory-safety).
 
+## Versions that are not package versions
+
+blint records where the version of a component came from in its `internal:version_source` property. Three values say the version is not a package version an advisory could name: `assembly_version` (a .NET assembly version, as in an assembly reference), `version_info` (the file version in a PE VERSIONINFO resource) and `deployment_identity` (a ClickOnce application identity). dep-scan does not match those components against advisories, because an assembly or file version such as `13.0.0.0` does not fall in a NuGet advisory range and a match on the name alone would flood the report. The values `package_version` and `package_identity` name package versions and are matched as before.
+
+A native file with a VERSIONINFO resource is a `pkg:generic` component with `version_info`: the resource names a file, never a package, and blint does not build a `pkg:nuget` purl from it. When dep-scan passes the cdxgen BOMs of the scan to blint as source BOMs and one of them names a NuGet package for that file, blint takes the `pkg:nuget` purl and version from the BOM but still writes `version_info` (blint issue 380). A `version_info` component with a versioned `pkg:nuget` purl is therefore a source BOM hit and is matched.
+
+Every component that is skipped is stated, so a scan with such components never reads as checked and clean for them. The scan manifest lists them under `database.coverage.notPackageVersion`, grouped by `versionSource`, and the console prints a "Not matched" line with their count. The vulnerability matching log names the first five at info level.
+
 ## blintdb
 
 blint can match the functions of a binary against blintdb, a large similarity database that identifies libraries without version banners. The database is a tens-of-gigabytes download per platform, and where it is absent the layer is reported as unavailable rather than as "no match": a scan that cannot consult blintdb says so. Decide per workflow whether the identification is worth the download; a source-side scan of the same project usually identifies the components more cheaply. A binary scan uses blintdb only when `USE_BLINTDB=true` is set, and blint downloads the database on first use (`depscan doctor` shows where it is). The post-build BOM of a lifecycle scan never uses it. When the download fails or the database cannot be verified, the binary BOM is generated without blintdb and a warning says the layer was missing.

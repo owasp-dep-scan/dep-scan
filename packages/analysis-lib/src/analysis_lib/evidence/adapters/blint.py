@@ -157,6 +157,17 @@ def _binary_names(basename: str) -> List[str]:
     return names
 
 
+#: The parts of a binary-facts ``buildRecords`` block the evidence record
+#: keeps: what dep-scan reads, not the per-function and per-unit notes.
+_BUILD_RECORD_KEYS_KEPT = ("sources", "go_build_settings", "summary")
+
+
+def _kept_build_records(records: Any) -> Dict[str, Any]:
+    if not isinstance(records, dict):
+        return {}
+    return {key: records[key] for key in _BUILD_RECORD_KEYS_KEPT if key in records}
+
+
 def binary_subject(
     filename: Any,
     components: List[dict],
@@ -543,12 +554,19 @@ def extract(
                 attributes: Dict[str, Any] = {
                     key: paths.redact(value)
                     for key, value in entry.items()
-                    if key in ("securityProperties", "securityPropertiesGaps", "memorySafety")
+                    if key
+                    in (
+                        "securityProperties",
+                        "securityPropertiesGaps",
+                        "memorySafety",
+                        "buildRecords",
+                    )
                 }
                 attributes["hardening"] = {
                     "securityProperties": attributes.pop("securityProperties", {}),
                     "securityPropertiesGaps": attributes.pop("securityPropertiesGaps", []),
                     "memorySafety": attributes.pop("memorySafety", {}),
+                    "buildRecords": _kept_build_records(attributes.pop("buildRecords", {})),
                 }
                 raw_symbols = entry.get("symbols")
                 symbol_names: List[str] = (

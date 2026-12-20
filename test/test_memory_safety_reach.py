@@ -117,7 +117,7 @@ def test_an_advisory_with_the_findings_cwe_is_corroborated():
         memory_safety_evidence,
     )
 
-    records = _blint_records("libbad.dylib-memory-safety.json")
+    records = _blint_records("libbad-copy001.dylib-memory-safety.json")
     inputs = _inputs(records)
     vuln = {"id": "CVE-2026-0001", "cwes": [787], "affects": [{"ref": _LIBBAD}]}
     mapping = annotate_exploitability([dict(vuln)], inputs)
@@ -140,7 +140,7 @@ def test_affected_symbols_narrow_the_corroboration_to_the_function():
     advisory's own leading underscore is never dropped."""
     from analysis_lib.findings.exploitability import memory_safety_corroboration
 
-    records = _blint_records("libbad.dylib-memory-safety.json")
+    records = _blint_records("libbad-copy001.dylib-memory-safety.json")
     inputs = _inputs(records)
     base = {"cwes": [787], "affects": [{"ref": _LIBBAD}]}
     for symbols, count in (
@@ -198,7 +198,7 @@ def test_a_blint_finding_corroborates_through_the_owning_component():
     fire on this source."""
     from analysis_lib.findings.exploitability import memory_safety_corroboration
 
-    records = _blint_records("libbad.dylib-memory-safety.json")
+    records = _blint_records("libbad-copy001.dylib-memory-safety.json")
     inputs = _inputs(records)
     vuln = {"id": "CVE-2026-0006", "cwes": [787], "affects": [{"ref": _LIBBAD}]}
     ids, producers = memory_safety_corroboration(vuln, _LIBBAD, inputs)
@@ -272,7 +272,7 @@ def test_a_call_atom_does_not_state_leaves_the_reach_unknown():
         source_root=tree,
     )
     assert atom_result.status == "completed"
-    records = list(atom_result.records) + _blint_records("libbad.dylib-memory-safety.json")
+    records = list(atom_result.records) + _blint_records("libbad-copy001.dylib-memory-safety.json")
     document, assessment = _graded(records)["_bad_overflow"]
     assert document["properties"]
     assert assessment.axes.reach == "unknown"

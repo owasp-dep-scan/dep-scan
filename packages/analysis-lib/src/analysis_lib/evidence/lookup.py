@@ -17,6 +17,7 @@ the indexed lookups below.
 """
 
 import hashlib
+import json
 import sqlite3
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -326,6 +327,44 @@ def evidence_row(conn: sqlite3.Connection, record_id: str) -> Optional[Dict[str,
         (record_id,),
     ).fetchone()
     return _with_units(conn, [dict(row)])[0] if row else None
+
+
+def blint_facts(conn: sqlite3.Connection, path: str) -> Dict[str, Optional[Dict[str, Any]]]:
+    """The blint records of one file: its hardening-facts record and its
+    memory-safety coverage record, each as ``{"id": ..., "attributes": ...}``
+    with the attributes parsed, or None when the store holds no such record.
+    When the store holds several of one kind at the file (the same binary
+    read from two sources), the one with the greatest record id is
+    returned, so the answer does not depend on row order.
+
+    The facts record (the presence record the binary-facts document wrote)
+    carries the hardening blocks; the coverage annotation carries the
+    coverage counts, the rules that ran and the counts of findings blint
+    dropped or suppressed. Both are the records located at the file; a
+    presence record without a hardening block is one of blint's review
+    records, which carry no facts of their own.
+    """
+    out: Dict[str, Optional[Dict[str, Any]]] = {"facts": None, "coverage": None}
+    rows = conn.execute(
+        "SELECT e.id, e.kind, e.attributes FROM evidence e "
+        "JOIN evidence_location l ON l.evidence_id = e.id "
+        "WHERE e.producer = 'blint' AND l.position = 0 AND l.file = ? "
+        "AND e.kind IN ('presence', 'annotation') ORDER BY e.id",
+        (path,),
+    ).fetchall()
+    for record_id, kind, attributes in rows:
+        try:
+            parsed = json.loads(attributes) if attributes else None
+        except ValueError:
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        if kind == "presence":
+            if "hardening" in parsed:
+                out["facts"] = {"id": record_id, "attributes": parsed}
+        elif parsed.get("inventory") == "memory-safety-coverage":
+            out["coverage"] = {"id": record_id, "attributes": parsed}
+    return out
 
 
 def purl_type(comparable: str) -> str:

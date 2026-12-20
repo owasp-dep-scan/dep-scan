@@ -2,7 +2,7 @@
   "format_version": "1",
   "blint_version": "4.1.1",
   "binary": {
-    "path": "/scan/root/lib/binary__bin18_detector_traps.so",
+    "path": "/scan/root/lib/bin/zig/linux-i386-gnu/plain-O0/binary__bin18_detector_traps.so",
     "sha256": "265a0692776820302ae4210d91d682ec389f533b60bcd253bc0f4813b9277b67",
     "format": "elf",
     "architecture": "i386",
@@ -12,10 +12,11 @@
   "rules": [],
   "findings": [],
   "findings_below_min_confidence": 0,
+  "suppressed": [],
   "coverage": [
     {
       "binary": {
-        "path": "/scan/root/lib/binary__bin18_detector_traps.so",
+        "path": "/scan/root/lib/bin/zig/linux-i386-gnu/plain-O0/binary__bin18_detector_traps.so",
         "sha256": "265a0692776820302ae4210d91d682ec389f533b60bcd253bc0f4813b9277b67",
         "format": "elf",
         "architecture": "i386",
@@ -33,7 +34,11 @@
         "not-disassembled": 0,
         "analysis-error": 0,
         "crosses-code-range": 0,
-        "outside-code-range": 0
+        "outside-code-range": 0,
+        "abi-not-modelled": 0,
+        "encrypted-text": 0,
+        "platform-not-claimed": 0,
+        "device-code": 0
       },
       "not_assessed": [
         {
@@ -154,6 +159,11 @@
         "max_function_instructions": 20000,
         "max_binary_instructions": 2000000,
         "binary_instructions_used": 0
+      },
+      "mitigation_coverage": {
+        "ratios": null,
+        "not_determined": "no engine pass ran, so no frame was recovered",
+        "functions_disassembled": 16
       }
     }
   ]

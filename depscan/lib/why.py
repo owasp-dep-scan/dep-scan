@@ -23,6 +23,7 @@ decisions file, a custom rule table) says so when the tree is not there.
 import json
 import os
 import sqlite3
+import types
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import lookup
@@ -1093,6 +1094,10 @@ def why_file(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     document["findingsLocatedHere"] = top_findings(
         located, ctx.limit, f"findings of the scan whose location is {path}"
     )
+    if ctx.need_store("the memory-safety facts blint stated about this file"):
+        memsafe = _file_memsafe_facts(ctx.db(), path)
+        if memsafe is not None:
+            document["memorySafety"] = memsafe
     if not packages and not located:
         ctx.note(
             "what the file uses",
@@ -1100,6 +1105,114 @@ def why_file(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             "known only because a witness path passes through it",
         )
     return document
+
+
+def _file_memsafe_facts(conn: sqlite3.Connection, path: str) -> Optional[Dict[str, Any]]:
+    """The memory-safety facts blint stated about one file, from its
+    records in the store: the hardening verdicts, the coverage counts with
+    the rules that did not run and the counts of findings dropped or
+    suppressed. None when blint holds no record for the file, so the view
+    states the gap instead of an empty block."""
+    from depscan.lib import memory_safety_review
+
+    records = lookup.blint_facts(conn, path)
+    facts = records.get("facts")
+    coverage_record = records.get("coverage")
+    if facts is None and coverage_record is None:
+        return None
+    document: Dict[str, Any] = {}
+    if facts is not None:
+        attributes = facts["attributes"]
+        record = types.SimpleNamespace(attributes=attributes)
+        hardening = memory_safety_review._hardening_facts(record)
+        document["hardening"] = memory_safety_review.hardening_text(hardening)
+        document["properties"] = memory_safety_review.properties_text(hardening)
+        symbols = attributes.get("symbols")
+        if isinstance(symbols, dict) and symbols.get("names"):
+            names = symbols["names"][:5]
+            shown = ", ".join(str(name) for name in names)
+            if len(symbols["names"]) > len(names):
+                shown += f"; and {len(symbols['names']) - len(names)} more"
+            document["symbols"] = shown
+        document["factsRecord"] = facts["id"]
+    if coverage_record is not None:
+        attributes = coverage_record["attributes"]
+        entries = [entry for entry in attributes.get("coverage") or [] if isinstance(entry, dict)]
+        rules_not_run = _rules_not_run(attributes, entries)
+        for position, entry in enumerate(entries):
+            row: Dict[str, Any] = {
+                "architecture": entry.get("architecture"),
+                "rulesRun": entry.get("rulesRun") or [],
+                "functionsKnown": entry.get("functionsKnown"),
+                "functionsAnalysed": entry.get("functionsAnalysed"),
+                "complete": entry.get("complete") is True and bool(entry.get("rulesRun")),
+                "mitigationCoverage": entry.get("mitigationCoverage"),
+                "rulesNotRunHere": [
+                    item for item in entry.get("rulesNotRunHere") or [] if isinstance(item, dict)
+                ],
+            }
+            if position == 0:
+                below = attributes.get("findingsBelowMinConfidence")
+                row["findingsBelowMinConfidence"] = (
+                    below if isinstance(below, int) and not isinstance(below, bool) else None
+                )
+                suppressed = attributes.get("suppressedCount")
+                row["suppressedCount"] = (
+                    suppressed
+                    if isinstance(suppressed, int) and not isinstance(suppressed, bool)
+                    else None
+                )
+                row["suppressed"] = [
+                    item for item in attributes.get("suppressed") or [] if isinstance(item, dict)
+                ]
+                row["minConfidence"] = attributes.get("minConfidence")
+                row["rulesNotRun"] = rules_not_run
+            document.setdefault("coverage", []).append(row)
+        document["coverageRecord"] = coverage_record["id"]
+    else:
+        document["coverageNotAssessed"] = (
+            "blint holds no memory-safety coverage record for this file, so which rules ran "
+            "over it is not assessed"
+        )
+    return document
+
+
+def _rules_not_run(
+    attributes: Dict[str, Any], entries: List[Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    """The rules that did not run over the first slice, each with the
+    precision note blint gives it: the registry's rules (the source the
+    posture's rules table reads, so the off-by-default rules a default run
+    leaves out are named), the rules the document's rules block names, and
+    the rules the coverage record states did not run over this binary. None
+    of the three is the document alone, which names only the rules that
+    ran. The rules the record states did not run here come first, then those with a
+    precision note (the off-by-default ones). An empty list when no rule ran at all, as the posture states."""
+    from depscan.lib import memory_safety_review
+
+    first = entries[0] if entries else {}
+    rules_run = first.get("rulesRun") or []
+    if not rules_run:
+        return []
+    known: Dict[str, str] = dict(memory_safety_review._registered_rules() or {})
+    here = {
+        str(item["ruleId"])
+        for item in first.get("rulesNotRunHere") or []
+        if isinstance(item, dict) and item.get("ruleId")
+    }
+    for rule in attributes.get("documentRules") or []:
+        if isinstance(rule, dict) and rule.get("id"):
+            known[str(rule["id"])] = str(rule.get("precisionNote") or "")
+    for item in first.get("rulesNotRunHere") or []:
+        if isinstance(item, dict) and item.get("ruleId"):
+            known.setdefault(str(item["ruleId"]), "")
+    return [
+        {"id": rule_id, "precisionNote": known[rule_id] or None}
+        for rule_id in sorted(
+            known, key=lambda rule_id: (rule_id not in here, not known[rule_id], rule_id)
+        )
+        if rule_id not in rules_run
+    ]
 
 
 # --- the evidence record view -----------------------------------------------------------

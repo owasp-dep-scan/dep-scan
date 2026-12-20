@@ -439,6 +439,27 @@ def test_the_generator_takes_the_target_list_and_the_patterns(monkeypatch, tmp_p
     assert call["deep"] is True and call["quiet"] is True
 
 
+def test_the_generator_passes_the_source_boms_that_exist(monkeypatch, tmp_path):
+    """The earlier lifecycle documents ride to blint as ``src_dir_boms`` so
+    its matching overlays their source evidence; a path that does not
+    exist is left out, since blint raises on one."""
+    source_bom = tmp_path / "sbom-build-rust.cdx.json"
+    source_bom.write_text("{}", encoding="utf-8")
+    options = {
+        "src_dir_boms": [str(source_bom), str(tmp_path / "missing.cdx.json")],
+        "blint_targets": [str(tmp_path)],
+    }
+    result, calls, _ = _generate(monkeypatch, tmp_path, options)
+    assert result.success
+    (call,) = calls
+    assert call["src_dir_boms"] == [str(source_bom)]
+
+
+def test_the_generator_passes_no_source_bom_when_none_was_named(monkeypatch, tmp_path):
+    _, calls, _ = _generate(monkeypatch, tmp_path, {"blint_targets": [str(tmp_path)]})
+    assert calls[0]["src_dir_boms"] == []
+
+
 def test_the_generator_without_a_target_list_splits_the_source_directory(monkeypatch, tmp_path):
     _, calls, _ = _generate(monkeypatch, tmp_path, {"deep": False})
     assert calls[0]["paths"] == [str(tmp_path)]

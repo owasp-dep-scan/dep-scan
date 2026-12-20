@@ -1,0 +1,285 @@
+{
+  "file_path": "/scan/root/libnokcfi-aarch64.so",
+  "hashes": {
+    "md5": "3cc585d8ac4380303eaf1e907263fa32",
+    "sha1": "dcddea875f3eb4cfa93281f0172da510c513d35d",
+    "sha256": "5d8b25ded54ef78462bfb9322026f561b803463fc39f190e5832ca7252fb7ce6"
+  },
+  "exe_type": "aarch64-dyn",
+  "machine_type": "AARCH64",
+  "security_properties": {
+    "nx": true,
+    "w_xor_x": true,
+    "pie": false,
+    "relro": "partial",
+    "canary": false,
+    "stripped": false,
+    "is_signed": false,
+    "packed": false
+  },
+  "memory_safety": {
+    "sanitizers": [],
+    "cfi": false,
+    "fortify": {
+      "status": "not determined",
+      "reason": "static_calls_not_visible",
+      "symbols": []
+    },
+    "branch_protection": {
+      "note": {
+        "bti": false,
+        "pac": false,
+        "gcs": false
+      },
+      "instructions": {
+        "status": "measured",
+        "landing_pad_function_count": 0,
+        "pac_signed_nonleaf_function_count": 0,
+        "gcs_instruction_count": 0
+      }
+    },
+    "memtag": {
+      "mode": null,
+      "heap": false,
+      "stack": false,
+      "globals": false
+    },
+    "kcfi": {
+      "status": "measured",
+      "check_count": 0
+    },
+    "stack_clash_protection": {
+      "status": "not determined",
+      "reason": "no_function_with_page_crossing_frame",
+      "probed_function_count": 0,
+      "unprobed_function_count": 0,
+      "probed_functions": [],
+      "unprobed_functions": []
+    },
+    "sanitizer_checks": {
+      "shipped_sanitizers": {},
+      "shipped_sanitizer_count": 0,
+      "cxx_hardening": {},
+      "trap_checks": {
+        "determined": true,
+        "bounds_checks": 0,
+        "overflow_checks": 0,
+        "kcfi_checks": 0,
+        "kinds": {},
+        "functions_with_checks": 0,
+        "functions_disassembled": 3,
+        "traps_outside_function_extents": 0,
+        "bytes_scanned": 40,
+        "text_bytes": 40,
+        "per_function": {}
+      },
+      "pattern_init_likely": false
+    }
+  },
+  "build_records": {
+    "sources": [],
+    "summary": {
+      "facts": {
+        "fortify": {
+          "value": null,
+          "source": "not determined"
+        },
+        "stack_protector": {
+          "value": null,
+          "source": "not determined"
+        },
+        "stack_clash": {
+          "value": null,
+          "source": "not determined"
+        },
+        "cf_protection": {
+          "value": null,
+          "source": "not determined"
+        },
+        "pic": {
+          "value": null,
+          "source": "not determined"
+        },
+        "pie": {
+          "value": null,
+          "source": "not determined"
+        },
+        "glibcxx_assertions": {
+          "value": null,
+          "source": "not determined"
+        },
+        "auto_var_init": {
+          "value": null,
+          "source": "not determined"
+        },
+        "flex_arrays": {
+          "value": null,
+          "source": "not determined"
+        },
+        "hardened": {
+          "value": null,
+          "source": "not determined"
+        },
+        "optimization": {
+          "value": null,
+          "source": "not determined"
+        }
+      }
+    }
+  },
+  "functions": [
+    {
+      "index": 0,
+      "name": "add_one",
+      "address": "0x10374",
+      "size": 8,
+      "flags": null
+    },
+    {
+      "index": 1,
+      "name": "twice",
+      "address": "0x1037c",
+      "size": 8,
+      "flags": null
+    },
+    {
+      "index": 2,
+      "name": "run",
+      "address": "0x10384",
+      "size": 24,
+      "flags": null
+    }
+  ],
+  "symtab_symbols": [
+    {
+      "name": "",
+      "type": "NOTYPE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 0,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 0,
+      "size": null
+    },
+    {
+      "name": "kcfi.c",
+      "type": "FILE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 4,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 65521,
+      "size": null
+    },
+    {
+      "name": "add_one",
+      "type": "FUNC",
+      "value": "0x10374",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 2,
+      "is_function": true,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 7,
+      "size": 8
+    },
+    {
+      "name": "$x",
+      "type": "NOTYPE",
+      "value": "0x10374",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 0,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 7,
+      "size": null
+    },
+    {
+      "name": "twice",
+      "type": "FUNC",
+      "value": "0x1037c",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 2,
+      "is_function": true,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 7,
+      "size": 8
+    }
+  ],
+  "dynamic_symbols": [
+    {
+      "name": "",
+      "type": "NOTYPE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 0,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 0,
+      "size": null
+    },
+    {
+      "name": "run",
+      "type": "FUNC",
+      "value": "0x10384",
+      "visibility": "DEFAULT",
+      "binding": "GLOBAL",
+      "is_imported": false,
+      "is_exported": true,
+      "information": 18,
+      "is_function": true,
+      "is_static": true,
+      "is_variable": false,
+      "version": "",
+      "shndx": 7,
+      "size": 24
+    },
+    {
+      "name": "table",
+      "type": "OBJECT",
+      "value": "0x30448",
+      "visibility": "DEFAULT",
+      "binding": "GLOBAL",
+      "is_imported": false,
+      "is_exported": true,
+      "information": 17,
+      "is_function": false,
+      "is_static": true,
+      "is_variable": true,
+      "version": "",
+      "shndx": 11,
+      "size": 16
+    }
+  ]
+}

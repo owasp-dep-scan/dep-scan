@@ -1,7 +1,9 @@
 {
   "file_path": "/scan/root/libbad.dylib",
   "hashes": {
-    "sha256": "b47c2becc0e70ef8af6d7c9531a11dfa56982c81f50b50d2919938449b92f04e"
+    "md5": "f55e6e1c03489ba33240b656f1dc9f4e",
+    "sha1": "6e8a5b9756779f24a39d16652822d95792309726",
+    "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c"
   },
   "exe_type": "MachO",
   "security_properties": {
@@ -23,28 +25,103 @@
   ],
   "functions": [
     {
-      "name": "_bad_double_free"
+      "index": 0,
+      "name": "_bad_double_free",
+      "address": "0x408",
+      "size": 352,
+      "flags": null
     },
     {
-      "name": "_bad_overflow"
+      "index": 1,
+      "name": "_bad_overflow",
+      "address": "0x494",
+      "size": 0,
+      "flags": "[FLAGS.EXPORTED]"
     },
     {
-      "name": "_bad_gets"
+      "index": 2,
+      "name": "_bad_gets",
+      "address": "0x4d0",
+      "size": 0,
+      "flags": "[FLAGS.EXPORTED]"
     },
     {
-      "name": "_good_clean"
+      "index": 3,
+      "name": "_good_clean",
+      "address": "0x4f8",
+      "size": 0,
+      "flags": "[FLAGS.EXPORTED]"
     }
   ],
   "symtab_symbols": [
     {
-      "name": "/scan/root/"
+      "debug_map_path": true,
+      "name": "",
+      "short_name": "",
+      "category": 1,
+      "type": 4,
+      "num_sections": 1,
+      "description": 0,
+      "address": "0x0",
+      "is_imported": false,
+      "is_exported": false,
+      "export_info": null,
+      "origin": 3
     },
     {
-      "name": "bad.c"
+      "debug_map_path": true,
+      "name": "/scan/root/src/",
+      "short_name": "/scan/root/src/",
+      "category": 1,
+      "type": 4,
+      "num_sections": 0,
+      "description": 0,
+      "address": "0x0",
+      "is_imported": false,
+      "is_exported": false,
+      "export_info": null,
+      "origin": 3
     },
     {
-      "name": "/var/folders/sj/g0xj1gyn05qcvc6r3j3syg6h0000gn/T/bad-591820.o"
+      "debug_map_path": true,
+      "name": "bad.c",
+      "short_name": "bad.c",
+      "category": 1,
+      "type": 4,
+      "num_sections": 0,
+      "description": 0,
+      "address": "0x0",
+      "is_imported": false,
+      "is_exported": false,
+      "export_info": null,
+      "origin": 3
+    },
+    {
+      "debug_map_path": true,
+      "name": "src/bad.o",
+      "short_name": "src/bad.o",
+      "category": 1,
+      "type": 6,
+      "num_sections": 0,
+      "description": 1,
+      "address": "0x6b27b36b",
+      "is_imported": false,
+      "is_exported": false,
+      "export_info": null,
+      "origin": 3
+    },
+    {
+      "name": "",
+      "short_name": "",
+      "category": 1,
+      "type": 14,
+      "num_sections": 1,
+      "description": 0,
+      "address": "0x408",
+      "is_imported": false,
+      "is_exported": false,
+      "export_info": null,
+      "origin": 3
     }
-  ],
-  "dynamic_symbols": []
+  ]
 }

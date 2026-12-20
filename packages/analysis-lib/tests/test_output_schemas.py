@@ -255,7 +255,29 @@ def _posture() -> Dict[str, Any]:
                     "complete": True,
                     "notAssessedCounts": {},
                     "findingsBelowMinConfidence": 2,
+                    "suppressedCount": 1,
+                    "suppressed": [
+                        {
+                            "ruleId": "BLINT-MS-IDX-003",
+                            "function": "slice_index",
+                            "address": "0x2a10",
+                            "language": "rust",
+                            "reason": "a bounds-check branch dominates the access",
+                        }
+                    ],
+                    "rulesNotRunHere": [
+                        {
+                            "ruleId": "BLINT-MS-API-001",
+                            "reason": "platform-not-claimed",
+                            "detail": "no measured precision on elf-android",
+                        }
+                    ],
                     "minConfidence": "medium",
+                    "mitigationCoverage": {
+                        "ratios": {"canary": {"state": "measured", "protected": 1, "out_of": 2}},
+                        "crt_glue_excluded": 0,
+                        "functions_covered": 5,
+                    },
                     "rulesNotRun": [
                         {"id": "BLINT-MS-INT-001", "precisionNote": "reports too much"}
                     ],
@@ -270,6 +292,8 @@ def _posture() -> Dict[str, Any]:
                     "descriptive": {"stripped": False},
                     "gaps": [],
                     "sanitizers": [],
+                    "buildRecords": {"pie": {"value": True, "source": "record"}},
+                    "sanitizerChecks": {"shippedSanitizers": [], "trapChecks": None},
                 },
             }
         ],

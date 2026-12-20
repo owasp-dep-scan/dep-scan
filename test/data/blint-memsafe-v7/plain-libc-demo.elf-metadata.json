@@ -1,6 +1,8 @@
 {
   "file_path": "/scan/root/plain-libc-demo.elf",
   "hashes": {
+    "md5": "ddfaf30ae3a276219b78a4f1da60d574",
+    "sha1": "4a1e65f5335cc08d28f494479a00d6a04d173806",
     "sha256": "08fdad45e3f39e6f11cfaa87f895f5cd345934c1efe95e8cfcbb28208db97a28"
   },
   "exe_type": "genericbinary",
@@ -46,41 +48,269 @@
     "kcfi": {
       "status": "not determined",
       "check_count": null
+    },
+    "sanitizer_checks": {
+      "shipped_sanitizers": {},
+      "shipped_sanitizer_count": 0,
+      "cxx_hardening": {},
+      "trap_checks": {
+        "determined": false,
+        "reason": "the image was not disassembled (run with --disassemble)"
+      }
+    }
+  },
+  "build_records": {
+    "sources": [],
+    "summary": {
+      "facts": {
+        "fortify": {
+          "value": null,
+          "source": "not determined"
+        },
+        "stack_protector": {
+          "value": "present",
+          "source": "code",
+          "origin": "canary_symbols"
+        },
+        "stack_clash": {
+          "value": null,
+          "source": "not determined"
+        },
+        "cf_protection": {
+          "value": null,
+          "source": "not determined"
+        },
+        "pic": {
+          "value": null,
+          "source": "not determined"
+        },
+        "pie": {
+          "value": true,
+          "source": "record",
+          "origin": "elf_type"
+        },
+        "glibcxx_assertions": {
+          "value": null,
+          "source": "not determined"
+        },
+        "auto_var_init": {
+          "value": null,
+          "source": "not determined"
+        },
+        "flex_arrays": {
+          "value": null,
+          "source": "not determined"
+        },
+        "hardened": {
+          "value": null,
+          "source": "not determined"
+        },
+        "optimization": {
+          "value": null,
+          "source": "not determined"
+        }
+      }
     }
   },
   "functions": [
     {
-      "name": "_init"
+      "index": 0,
+      "name": "_init",
+      "address": "0x808",
+      "size": 0,
+      "flags": null
     },
     {
-      "name": "main"
+      "index": 1,
+      "name": "main",
+      "address": "0x900",
+      "size": 0,
+      "flags": null
     },
     {
-      "name": "_start"
+      "index": 2,
+      "name": "_start",
+      "address": "0xa40",
+      "size": 52,
+      "flags": null
     },
     {
-      "name": "call_weak_fn"
+      "index": 3,
+      "name": "call_weak_fn",
+      "address": "0xa74",
+      "size": 20,
+      "flags": null
     },
     {
-      "name": "deregister_tm_clones"
+      "index": 4,
+      "name": "deregister_tm_clones",
+      "address": "0xa90",
+      "size": 48,
+      "flags": null
     }
   ],
-  "symtab_symbols": [],
+  "symtab_symbols": [
+    {
+      "name": "",
+      "type": "NOTYPE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 0,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 0,
+      "size": null
+    },
+    {
+      "name": "",
+      "type": "SECTION",
+      "value": "0x238",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 3,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 1,
+      "size": null
+    },
+    {
+      "name": "",
+      "type": "SECTION",
+      "value": "0x254",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 3,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 2,
+      "size": null
+    },
+    {
+      "name": "",
+      "type": "SECTION",
+      "value": "0x278",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 3,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 3,
+      "size": null
+    },
+    {
+      "name": "",
+      "type": "SECTION",
+      "value": "0x298",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 3,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 4,
+      "size": null
+    }
+  ],
   "dynamic_symbols": [
     {
-      "name": ""
+      "name": "",
+      "type": "NOTYPE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 0,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "* Local *",
+      "shndx": 0,
+      "size": null
     },
     {
-      "name": ""
+      "name": "",
+      "type": "SECTION",
+      "value": "0x808",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 3,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "* Local *",
+      "shndx": 11,
+      "size": null
     },
     {
-      "name": ""
+      "name": "",
+      "type": "SECTION",
+      "value": "0x20060",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 3,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "* Local *",
+      "shndx": 23,
+      "size": null
     },
     {
-      "name": "memcpy"
+      "name": "memcpy",
+      "type": "FUNC",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "GLOBAL",
+      "is_imported": true,
+      "is_exported": false,
+      "information": 18,
+      "is_function": true,
+      "is_static": true,
+      "is_variable": false,
+      "version": "GLIBC_2.17(2)",
+      "shndx": 0,
+      "size": null
     },
     {
-      "name": "strlen"
+      "name": "strlen",
+      "type": "FUNC",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "GLOBAL",
+      "is_imported": true,
+      "is_exported": false,
+      "information": 18,
+      "is_function": true,
+      "is_static": true,
+      "is_variable": false,
+      "version": "GLIBC_2.17(2)",
+      "shndx": 0,
+      "size": null
     }
   ]
 }

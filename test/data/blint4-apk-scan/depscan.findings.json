@@ -1,0 +1,736 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:f73488075e8a2cf455cb5e0055f836c575901b7f30ecdd2e67470e1d1836c8f9",
+      "category": "binary-hardening",
+      "rule": "CHECK_CANARY",
+      "title": "Missing Canary Protection",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/arm64-v8a/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "aarch64-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "a763437913de1839859eed11befba491"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~arm64-v8a~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:3ee1ed7a1ea3f1515166e682c3c0012c409545c68c2ca59e4eba993c772028da",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_NO_SONAME",
+      "title": "Android library without DT_SONAME (required from API 23) (no DT_SONAME; the loader falls back to the file name; required for this app (targets API 34 >= 23))",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/arm64-v8a/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "aarch64-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "47c154e7d053f0c5366c230eaaeb7eca"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~arm64-v8a~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:0378c7f027767727dca989c49dce91785a6e73623d7fa5a0083d1c91058a84bb",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_EXTRACT_NATIVE_LIBS",
+      "title": "Compressed or unaligned .so with extractNativeLibs=false (loader refuses from API 23) (extractNativeLibs=false but the .so is deflated (not stored); the loader loads it straight from the APK only when stored and page-aligned)",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/arm64-v8a/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "aarch64-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "230e923392ea7a117304869b96edb03e"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~arm64-v8a~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:20b080f400f2a28e61b4bc293848b36cb9c882d9cb2a6b17c9e8c4ea9f222dac",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_BTI_PAC",
+      "title": "arm64 library without BTI/PAC branch protection (no .note.gnu.property BTI/PAC; arm64 code is not branch-protected (rebuild with -mbranch-protection=standard))",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/arm64-v8a/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "aarch64-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "83020c1315ecc46f8c09369e6ef6ef53"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~arm64-v8a~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:d76ba82bea02a0f7d5b9f57c085901b96beb2c52ab29648a8952ded376e79682",
+      "category": "binary-hardening",
+      "rule": "CHECK_CANARY",
+      "title": "Missing Canary Protection",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/armeabi-v7a/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "arm-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "152f7cf42a39a6347e0e51027d2502ad"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~armeabi-v7a~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:a4f7a62b58bdecfd98726f9bd1b2c90955ebeac549229f5123056bebbc408b37",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_NO_SONAME",
+      "title": "Android library without DT_SONAME (required from API 23) (no DT_SONAME; the loader falls back to the file name; required for this app (targets API 34 >= 23))",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/armeabi-v7a/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "arm-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "48ac3f2db4b1a35809deb40a11fc8ac2"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~armeabi-v7a~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:694d1248e532dbda670830095996b51821eac9bfcdc9087f43c22f0fa7af75d9",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_EXTRACT_NATIVE_LIBS",
+      "title": "Compressed or unaligned .so with extractNativeLibs=false (loader refuses from API 23) (extractNativeLibs=false but the .so is deflated (not stored); the loader loads it straight from the APK only when stored and page-aligned)",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/armeabi-v7a/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "arm-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "69edc6c6d822bf9c1686ab8b16f94752"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~armeabi-v7a~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:941c46fb20f90e37ab5bc14ce545f6803ec26563f1e675bcf4c8184a86e17882",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_NO_SONAME",
+      "title": "Android library without DT_SONAME (required from API 23) (no DT_SONAME; the loader falls back to the file name; required for this app (targets API 34 >= 23))",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/x86/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "i386-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "809ef5e8e44956b4dbd56e2413f85a09"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~x86~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:b33dfb3b17d2c2525eae47217baddadffa1b5a63bdda11c305b027f284fb84d1",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_EXTRACT_NATIVE_LIBS",
+      "title": "Compressed or unaligned .so with extractNativeLibs=false (loader refuses from API 23) (extractNativeLibs=false but the .so is deflated (not stored); the loader loads it straight from the APK only when stored and page-aligned)",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/x86/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "i386-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "0c85cbbf0a9f6b847ea9d48f06ba9c64"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~x86~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:ab338b35058ca73ea1793d4246e1e07afea3534b88c3423d7062fb2e78cd2c61",
+      "category": "binary-hardening",
+      "rule": "CHECK_CANARY",
+      "title": "Missing Canary Protection",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/x86_64/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "x86_64-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "bec4d8c478c1de04fd60510d6f5d8e3e"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~x86_64~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:119e3e812fddeed00de980e785d503596a7153ab75d333f2394b732bd6a70319",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_NO_SONAME",
+      "title": "Android library without DT_SONAME (required from API 23) (no DT_SONAME; the loader falls back to the file name; required for this app (targets API 34 >= 23))",
+      "severity": "medium",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/x86_64/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "x86_64-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "258c1070e9686346b4777865afeb32fb"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~x86_64~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    },
+    {
+      "id": "dsf1:d0f89219a45acee4b3e765275f46dc6c9e2d7889e83c1541bcca09fb5ba58920",
+      "category": "binary-hardening",
+      "rule": "CHECK_ANDROID_EXTRACT_NATIVE_LIBS",
+      "title": "Compressed or unaligned .so with extractNativeLibs=false (loader refuses from API 23) (extractNativeLibs=false but the .so is deflated (not stored); the loader loads it straight from the APK only when stored and page-aligned)",
+      "severity": "high",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "blint",
+        "version": "4.1.1"
+      },
+      "components": [
+        "pkg:android/liba11rt.so?abi=arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64"
+      ],
+      "locations": [
+        {
+          "binary": "a11-jni-rt.apk!lib/x86_64/liba11rt.so"
+        }
+      ],
+      "properties": [
+        {
+          "name": "blint:exeType",
+          "value": "x86_64-dyn"
+        },
+        {
+          "name": "blint:findingId",
+          "value": "46bf66f6be78bb4673a3a72297bda4c7"
+        },
+        {
+          "name": "blint:exeName",
+          "value": "a11-jni-rt.apk!lib~x86_64~liba11rt.so"
+        }
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "proven",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "proven"
+        },
+        "grade": "low",
+        "rule": "proven-barrier",
+        "unassessed": [
+          "reach",
+          "exposure"
+        ],
+        "sources": {
+          "presence": [
+            "blint"
+          ],
+          "barrier": [
+            "blint"
+          ]
+        }
+      },
+      "component_handles": [
+        "cmp-a892bf85a14b"
+      ]
+    }
+  ]
+}

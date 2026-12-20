@@ -90,7 +90,15 @@ _DESCRIPTIVE = ("stripped", "packed", "is_signed")
 
 #: The statuses of the ``memory_safety`` block's stack-clash entry and the
 #: verdict each states.
-_STACK_CLASH_STATUSES = {"protected": "present", "unprotected": "absent"}
+_STACK_CLASH_STATUSES = {
+    "protected": "present",
+    "unprotected": "absent",
+    "partial": "partial",
+}
+
+#: How many build-record facts one binary's hardening block states before
+#: the rest are counted.
+_BUILD_FACTS_SHOWN = 6
 
 #: The memory-safety plugin producers and the languages whose unsafe
 #: boundary inventory each one carries: the purl types that show the
@@ -350,7 +358,6 @@ def _hardening_facts(facts_record: Any) -> Dict[str, Any]:
     decide(
         "cet-shadow-stack",
         _state(cet.get("shstk")),
-        _state(cet.get("shadow_stack")),
         _state(security.get("cet_shadow_stack")),
     )
     fortify = memory.get("fortify")
@@ -367,7 +374,7 @@ def _hardening_facts(facts_record: Any) -> Dict[str, Any]:
         "stack-clash-protection",
         _state(clash.get("status") if isinstance(clash, dict) else clash, _STACK_CLASH_STATUSES),
     )
-    decide("cfi", _state(memory.get("cfi")))
+    decide("cfi", _kcfi_state(memory.get("kcfi")), _state(memory.get("cfi")))
     sanitizers = memory.get("sanitizers")
     if isinstance(sanitizers, list):
         decide("sanitizers", "present" if sanitizers else "absent")
@@ -389,7 +396,71 @@ def _hardening_facts(facts_record: Any) -> Dict[str, Any]:
         "descriptive": dict(sorted(properties.items())),
         "gaps": gaps,
         "sanitizers": [str(s) for s in sanitizers] if isinstance(sanitizers, list) else [],
+        "buildRecords": _build_record_facts(hardening.get("buildRecords")),
+        "sanitizerChecks": _sanitizer_check_facts(memory.get("sanitizer_checks")),
     }
+
+
+def _kcfi_state(kcfi: Any) -> Optional[str]:
+    """The verdict of blint's ``kcfi`` fact: kernel control-flow integrity
+    is present when blint measured trap checks in the code. A measurement
+    of none, or an answer of not determined, states nothing here: the
+    ``__cfi_check`` symbol (``cfi``) stays the deciding fact."""
+    if not isinstance(kcfi, dict) or kcfi.get("status") != "measured":
+        return None
+    count = kcfi.get("check_count")
+    if isinstance(count, int) and not isinstance(count, bool) and count > 0:
+        return "present"
+    return None
+
+
+def _build_record_facts(records: Any) -> Dict[str, Dict[str, Any]]:
+    """The build-record facts that state something, as name to the value
+    and the source that stated it. A fact whose source is ``not
+    determined`` names no value and is left out: its absence here is the
+    not-assessed state, the rule the hardening lists follow."""
+    if not isinstance(records, dict):
+        return {}
+    summary = records.get("summary") if isinstance(records.get("summary"), dict) else {}
+    facts = summary.get("facts") if isinstance(summary.get("facts"), dict) else {}
+    stated: Dict[str, Dict[str, Any]] = {}
+    for name, fact in facts.items():
+        if not isinstance(fact, dict) or fact.get("source") in (None, "not determined"):
+            continue
+        value = fact.get("value")
+        if value is None:
+            continue
+        stated[str(name)] = {"value": value, "source": str(fact.get("source"))}
+    return {name: stated[name] for name in sorted(stated)}
+
+
+def _sanitizer_check_facts(checks: Any) -> Dict[str, Any]:
+    """The sanitizer and trap checks the binary ships, as the compact
+    facts the posture states: the shipped sanitizer markers, the C++
+    hardening evidence and the trap counts, keeping blint's not-determined
+    answers as a stated reason."""
+    if not isinstance(checks, dict):
+        return {}
+    shipped = checks.get("shipped_sanitizers")
+    facts: Dict[str, Any] = {
+        "shippedSanitizers": sorted(str(name) for name in shipped)
+        if isinstance(shipped, dict)
+        else [],
+    }
+    traps = checks.get("trap_checks")
+    if isinstance(traps, dict):
+        if traps.get("determined") is True:
+            facts["trapChecks"] = {
+                "boundsChecks": traps.get("bounds_checks"),
+                "overflowChecks": traps.get("overflow_checks"),
+                "kcfiChecks": traps.get("kcfi_checks"),
+            }
+        elif traps.get("determined") is False:
+            facts["trapChecksNotDetermined"] = str(traps.get("reason") or "")
+    cxx = checks.get("cxx_hardening")
+    if isinstance(cxx, dict) and cxx:
+        facts["cxxHardening"] = sorted(str(name) for name in cxx)
+    return facts
 
 
 def _registered_rules() -> Optional[Dict[str, str]]:
@@ -451,6 +522,15 @@ def _binary_rows(records: List[Any], registry: Optional[Dict[str, str]]) -> List
         }
         below = attributes.get("findingsBelowMinConfidence")
         below = below if isinstance(below, int) and not isinstance(below, bool) else None
+        suppressed = attributes.get("suppressedCount")
+        suppressed = (
+            suppressed
+            if isinstance(suppressed, int) and not isinstance(suppressed, bool)
+            else None
+        )
+        suppressed_entries = [
+            item for item in attributes.get("suppressed") or [] if isinstance(item, dict)
+        ]
         for position, entry in enumerate(
             item for item in attributes.get("coverage") or [] if isinstance(item, dict)
         ):
@@ -481,6 +561,14 @@ def _binary_rows(records: List[Any], registry: Optional[Dict[str, str]]) -> List
                 rules_not_run_known = registry is not None or any(
                     rule_id not in rules_run for rule_id in documented
                 )
+            # A rule the document states did not run over this binary is
+            # named even when the registry and the rules block do not.
+            named = {item["id"] for item in rules_not_run}
+            for item in entry.get("rulesNotRunHere") or []:
+                rule_id = item.get("ruleId") if isinstance(item, dict) else None
+                if rule_id and rule_id not in named and rule_id not in rules_run:
+                    named.add(rule_id)
+                    rules_not_run.append({"id": str(rule_id), "precisionNote": ""})
             row = {
                 "binary": binary,
                 "components": sorted(record.subject.purls or []),
@@ -498,7 +586,15 @@ def _binary_rows(records: List[Any], registry: Optional[Dict[str, str]]) -> List
                         if isinstance(count, int) and count
                     },
                     "findingsBelowMinConfidence": below if position == 0 else None,
+                    "suppressedCount": suppressed if position == 0 else None,
+                    "suppressed": suppressed_entries if position == 0 else [],
+                    "rulesNotRunHere": [
+                        {str(key): value for key, value in item.items()}
+                        for item in entry.get("rulesNotRunHere") or []
+                        if isinstance(item, dict)
+                    ],
                     "minConfidence": attributes.get("minConfidence"),
+                    "mitigationCoverage": entry.get("mitigationCoverage"),
                     "rulesNotRun": rules_not_run,
                     "rulesNotRunKnown": rules_not_run_known,
                     "rulesRunOffDefault": [
@@ -1113,7 +1209,9 @@ def _fact_detail(fact: Dict[str, Any]) -> str:
 
 def hardening_text(hardening: Optional[Dict[str, Any]]) -> str:
     """The hardening column as both surfaces print it: the protective
-    properties present, partial and absent, then the count not assessed."""
+    properties present, partial and absent, the count not assessed, then
+    the build records that state something and the sanitizer and trap
+    checks blint counted."""
     if not hardening:
         return _NOT_ASSESSED
 
@@ -1124,7 +1222,55 @@ def hardening_text(hardening: Optional[Dict[str, Any]]) -> str:
         f"present: {names('present')}; partial: {names('partial')}; absent: {names('absent')}; "
         f"not assessed: {names('notAssessed')}"
     )
+    build = build_records_text(hardening.get("buildRecords"))
+    if build:
+        text += f"; build records: {build}"
+    checks = sanitizer_checks_text(hardening.get("sanitizerChecks"))
+    if checks:
+        text += f"; sanitizer checks: {checks}"
     return text
+
+
+def build_records_text(records: Any) -> str:
+    """The build-record facts as the surfaces print them: name, value and
+    where the answer came from, capped like the rest of the row."""
+    if not isinstance(records, dict) or not records:
+        return ""
+    facts = list(records.items())[:_BUILD_FACTS_SHOWN]
+    text = ", ".join(f"{name} {item['value']} ({item['source']})" for name, item in facts)
+    hidden = len(records) - len(facts)
+    if hidden > 0:
+        text += f"; and {hidden} more"
+    return text
+
+
+def sanitizer_checks_text(checks: Any) -> str:
+    """The sanitizer and trap checks as the surfaces print them, keeping
+    blint's not-determined answer as a reason."""
+    if not isinstance(checks, dict):
+        return ""
+    parts = []
+    shipped = checks.get("shippedSanitizers") or []
+    if shipped:
+        parts.append(f"sanitizer runtime markers: {', '.join(shipped)}")
+    traps = checks.get("trapChecks")
+    if isinstance(traps, dict):
+        counts = ", ".join(
+            f"{name} {count}"
+            for name, count in (
+                ("bounds", traps.get("boundsChecks")),
+                ("overflow", traps.get("overflowChecks")),
+                ("kcfi", traps.get("kcfiChecks")),
+            )
+            if isinstance(count, int) and count
+        )
+        parts.append(f"trap checks counted ({counts})" if counts else "trap checks counted (0)")
+    elif checks.get("trapChecksNotDetermined"):
+        parts.append(f"trap checks not determined ({checks['trapChecksNotDetermined']})")
+    cxx = checks.get("cxxHardening") or []
+    if cxx:
+        parts.append(f"C++ hardening evidence: {', '.join(cxx)}")
+    return "; ".join(parts)
 
 
 def properties_text(hardening: Optional[Dict[str, Any]]) -> str:
@@ -1140,6 +1286,27 @@ def _binary_label(binary: Dict[str, Any]) -> str:
     if isinstance(binary.get("slice"), int):
         label = f"{label} slice {binary['slice']}"
     return label
+
+
+def suppressed_detail(count: int, entries: Any) -> str:
+    """The findings blint's safe-language gate held back, one by one: rule,
+    function, address, language and reason, for the entries the coverage
+    record keeps, and the number of the rest. Empty when no entry is kept."""
+    shown = [entry for entry in entries or [] if isinstance(entry, dict)]
+    if not shown:
+        return ""
+    items = []
+    for entry in shown:
+        text = f"{entry.get('ruleId')} in {entry.get('function')} at {entry.get('address')}"
+        if entry.get("language"):
+            text += f" ({entry['language']})"
+        if entry.get("reason"):
+            text += f": {entry['reason']}"
+        items.append(text)
+    detail = " [" + "; ".join(items)
+    if count > len(shown):
+        detail += f"; and {count - len(shown)} more"
+    return detail + "]"
 
 
 def _binary_view(binary: Dict[str, Any], slice_count: int) -> Tuple[str, ...]:
@@ -1160,7 +1327,14 @@ def _binary_view(binary: Dict[str, Any], slice_count: int) -> Tuple[str, ...]:
             gaps = "complete" if coverage.get("complete") else "not complete"
         below = coverage.get("findingsBelowMinConfidence")
         if isinstance(below, int):
-            below_text = f"{below} below threshold" + (" (all slices)" if slice_count > 1 else "")
+            below_text = f"{below} below threshold"
+            suppressed = coverage.get("suppressedCount")
+            if isinstance(suppressed, int) and suppressed:
+                below_text += f", {suppressed} suppressed" + suppressed_detail(
+                    suppressed, coverage.get("suppressed")
+                )
+            if slice_count > 1:
+                below_text += " (all slices)"
         elif binary.get("slice") not in (None, 0) and slice_count > 1:
             below_text = "counted on the first slice"
         else:
@@ -1194,6 +1368,16 @@ def _empty_state(document: Dict[str, Any]) -> Optional[str]:
         return (
             "No memory-safety findings can be shown: the memory-safety analysis did not "
             "complete or its evidence could not be read. See the not-assessed rows."
+        )
+    held_back = sum(
+        (binary.get("coverage") or {}).get("suppressedCount") or 0
+        for binary in document.get("binaries") or []
+    )
+    if held_back:
+        return (
+            "No memory-safety findings were recorded, but blint's safe-language gate held "
+            f"back {held_back} finding(s), which is no clean result. See the binaries table "
+            "for the entries."
         )
     partial = (
         _RULES_FACT in facts
@@ -1239,15 +1423,20 @@ def view(document: Dict[str, Any]) -> Dict[str, Any]:
     for binary in binaries:
         coverage = binary.get("coverage") or {}
         label = _binary_label(binary)
+        here = {
+            item.get("ruleId"): item
+            for item in coverage.get("rulesNotRunHere") or []
+            if isinstance(item, dict)
+        }
         for rule in coverage.get("rulesNotRun") or []:
-            rule_rows.append(
-                (
-                    label,
-                    rule.get("id", ""),
-                    "not run",
-                    rule.get("precisionNote") or "on by default; this run did not run it",
-                )
-            )
+            stated = here.get(rule.get("id"))
+            note = rule.get("precisionNote") or "on by default; this run did not run it"
+            if stated:
+                why = stated.get("reason") or "not run"
+                if stated.get("detail"):
+                    why += f" ({stated['detail']})"
+                note = f"{why}; {note}" if rule.get("precisionNote") else why
+            rule_rows.append((label, rule.get("id", ""), "not run", note))
         for rule in coverage.get("rulesRunOffDefault") or []:
             rule_rows.append(
                 (label, rule.get("id", ""), "ran, off by default", rule.get("precisionNote") or "")

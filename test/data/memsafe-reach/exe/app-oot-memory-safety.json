@@ -1,9 +1,9 @@
 {
   "format_version": "1",
-  "blint_version": "4.0.2",
+  "blint_version": "4.1.1",
   "binary": {
     "path": "/scan/root/app",
-    "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+    "sha256": "bec92c31c4b89a3f26a4529c9dff2aebb7fe2d671717966fe1530e13249d29a7",
     "format": "macho",
     "architecture": "aarch64",
     "slice": null
@@ -39,8 +39,8 @@
       ],
       "family": "COPY",
       "title": "A copy whose length exceeds the destination's proven extent",
-      "default_enabled": true,
-      "precision_note": ""
+      "default_enabled": false,
+      "precision_note": "Ships disabled: none of its 8 findings on the precision arms was right. It missed the length guard in front of an inlined memcpy size ladder (sqlite3) and the frame padding below a Windows arm64 stack cookie (msalruntime, HarfBuzzSharp)."
     },
     {
       "id": "BLINT-MS-COPY-002",
@@ -50,16 +50,6 @@
       ],
       "family": "COPY",
       "title": "A size argument larger than the destination's proven extent",
-      "default_enabled": true,
-      "precision_note": ""
-    },
-    {
-      "id": "BLINT-MS-HEAP-002",
-      "cwe": [
-        415
-      ],
-      "family": "HEAP",
-      "title": "A second free of a pointer freed on every path to it",
       "default_enabled": true,
       "precision_note": ""
     },
@@ -82,6 +72,58 @@
       "title": "A deallocation from a different family than the allocation",
       "default_enabled": true,
       "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-IDX-003",
+      "cwe": [
+        122,
+        787,
+        125
+      ],
+      "family": "IDX",
+      "title": "An access at or past the constant size of its heap allocation",
+      "default_enabled": true,
+      "precision_note": "Enabled on measurement: 100% precision on the subset gate (10 findings, no negative-control hits), 100% on the tier-1 corpus spot run, and no finding in the hand-read precision-arm sample."
+    },
+    {
+      "id": "BLINT-MS-NULL-003",
+      "cwe": [
+        253
+      ],
+      "family": "NULL",
+      "title": "An mmap result is compared with NULL instead of MAP_FAILED",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-RET-002",
+      "cwe": [
+        252
+      ],
+      "family": "RET",
+      "title": "A read result is used as a length or index without a failure check",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-STR-001",
+      "cwe": [
+        131
+      ],
+      "family": "STR",
+      "title": "An allocation sized by a string length receives a copy of that string",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-UNINIT-002",
+      "cwe": [
+        457
+      ],
+      "family": "UNINIT",
+      "title": "A scanf output is read without testing the call result",
+      "default_enabled": true,
+      "precision_note": ""
     }
   ],
   "findings": [
@@ -91,11 +133,11 @@
       "title": "A fortified copy writes past the object size the compiler passed",
       "severity": "high",
       "confidence": "high",
-      "finding_id": "f84fa387a3d62a24e7c17fa96b08a931",
+      "finding_id": "4e5c5be77fa372a873365b6756b09b4d",
       "fingerprint": "287eda917a459a4693c0068032f77021",
       "binary": {
         "path": "/scan/root/app",
-        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "sha256": "bec92c31c4b89a3f26a4529c9dff2aebb7fe2d671717966fe1530e13249d29a7",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null
@@ -119,7 +161,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "add x0, sp, #16"
+          "instruction": "add x0, sp, #16",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1000004d4",
@@ -127,7 +171,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "add x0, sp, #16"
+          "instruction": "add x0, sp, #16",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1000004e8",
@@ -135,7 +181,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov x2, #27"
+          "instruction": "mov x2, #27",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1000004f0",
@@ -143,7 +191,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "bl #308"
+          "instruction": "bl #308",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -153,11 +203,11 @@
       "title": "A fortified copy writes past the object size the compiler passed",
       "severity": "high",
       "confidence": "high",
-      "finding_id": "72907445269f2ec557ba75688acabf9b",
+      "finding_id": "3fd5616f30b7b5121e3c45d70797033a",
       "fingerprint": "5acc3f4658a9749cb635a33ab7d64a64",
       "binary": {
         "path": "/scan/root/app",
-        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "sha256": "bec92c31c4b89a3f26a4529c9dff2aebb7fe2d671717966fe1530e13249d29a7",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null
@@ -181,7 +231,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "add x0, sp, #8"
+          "instruction": "add x0, sp, #8",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x100000544",
@@ -189,7 +241,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "add x0, sp, #8"
+          "instruction": "add x0, sp, #8",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x100000558",
@@ -197,7 +251,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov x2, #27"
+          "instruction": "mov x2, #27",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x100000560",
@@ -205,7 +261,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "bl #196"
+          "instruction": "bl #196",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -215,11 +273,11 @@
       "title": "A fortified copy writes past the object size the compiler passed",
       "severity": "high",
       "confidence": "high",
-      "finding_id": "ce8c2f14afef674927b74462347f794a",
+      "finding_id": "72aab24af0da17db3fd02c6bff44cf89",
       "fingerprint": "cd241c6da0639d41a106b1c4b7564c56",
       "binary": {
         "path": "/scan/root/app",
-        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "sha256": "bec92c31c4b89a3f26a4529c9dff2aebb7fe2d671717966fe1530e13249d29a7",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null
@@ -243,7 +301,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "add x0, sp, #8"
+          "instruction": "add x0, sp, #8",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x10000059c",
@@ -251,7 +311,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "add x0, sp, #8"
+          "instruction": "add x0, sp, #8",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1000005b0",
@@ -259,7 +321,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov x2, #27"
+          "instruction": "mov x2, #27",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1000005b8",
@@ -267,7 +331,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "bl #108"
+          "instruction": "bl #108",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -277,11 +343,11 @@
       "title": "A fortified copy writes past the object size the compiler passed",
       "severity": "high",
       "confidence": "high",
-      "finding_id": "aa74360fec230cde31f9f4d671ee3490",
+      "finding_id": "b89f3b3592d301d355e6305d61a87850",
       "fingerprint": "7c38ac54d77cd980a260f4f2a252f50f",
       "binary": {
         "path": "/scan/root/app",
-        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "sha256": "bec92c31c4b89a3f26a4529c9dff2aebb7fe2d671717966fe1530e13249d29a7",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null
@@ -305,7 +371,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "add x0, sp, #8"
+          "instruction": "add x0, sp, #8",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1000005f4",
@@ -313,7 +381,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "add x0, sp, #8"
+          "instruction": "add x0, sp, #8",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x100000608",
@@ -321,7 +391,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov x2, #27"
+          "instruction": "mov x2, #27",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x100000610",
@@ -329,24 +401,27 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "bl #20"
+          "instruction": "bl #20",
+          "caller": null,
+          "callee": null
         }
       ]
     }
   ],
   "findings_below_min_confidence": 0,
+  "suppressed": [],
   "coverage": [
     {
       "binary": {
         "path": "/scan/root/app",
-        "sha256": "fac08230e4bac54492ba0e2ff565c9d36f8aa4fb73982b744b5b80cb8f891e07",
+        "sha256": "bec92c31c4b89a3f26a4529c9dff2aebb7fe2d671717966fe1530e13249d29a7",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null
       },
       "complete": true,
-      "functions_known": 8,
-      "functions_analysed": 8,
+      "functions_known": 7,
+      "functions_analysed": 7,
       "not_assessed_counts": {
         "unknown-architecture": 0,
         "no-cfg": 0,
@@ -356,7 +431,11 @@
         "not-disassembled": 0,
         "analysis-error": 0,
         "crosses-code-range": 0,
-        "outside-code-range": 0
+        "outside-code-range": 0,
+        "abi-not-modelled": 0,
+        "encrypted-text": 0,
+        "platform-not-claimed": 0,
+        "device-code": 0
       },
       "not_assessed": [],
       "rules_run": [
@@ -364,14 +443,89 @@
         "BLINT-MS-API-002",
         "BLINT-MS-COPY-001",
         "BLINT-MS-COPY-002",
-        "BLINT-MS-HEAP-002",
         "BLINT-MS-HEAP-004",
-        "BLINT-MS-HEAP-005"
+        "BLINT-MS-HEAP-005",
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-NULL-003",
+        "BLINT-MS-RET-002",
+        "BLINT-MS-STR-001",
+        "BLINT-MS-UNINIT-002"
       ],
       "budget": {
         "max_function_instructions": 20000,
         "max_binary_instructions": 2000000,
-        "binary_instructions_used": 115
+        "binary_instructions_used": 114
+      },
+      "mitigation_coverage": {
+        "ratios": {
+          "canary": {
+            "state": "no_candidates",
+            "protected": 0,
+            "out_of": 0,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          },
+          "fortify": {
+            "state": "measured",
+            "protected": 5,
+            "out_of": 5,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          },
+          "landing_pads": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 7,
+            "unprotected": [
+              "__mh_execute_header",
+              "_dead_entry",
+              "_handler",
+              "_main",
+              "_ov_dead",
+              "_ov_declared",
+              "_ov_live"
+            ],
+            "unprotected_count": 7,
+            "not_recovered": 0,
+            "denominator_note": "exported functions"
+          },
+          "return_protection": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 6,
+            "unprotected": [
+              "_dead_entry",
+              "_handler",
+              "_main",
+              "_ov_dead",
+              "_ov_declared",
+              "_ov_live"
+            ],
+            "unprotected_count": 6,
+            "not_recovered": 0
+          },
+          "cfg": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "Control Flow Guard exists only in PE images"
+          },
+          "stack_clash": {
+            "state": "no_candidates",
+            "protected": 0,
+            "out_of": 0,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          }
+        },
+        "crt_glue_excluded": 0,
+        "functions_covered": 7
       }
     }
   ]

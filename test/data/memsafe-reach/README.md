@@ -50,10 +50,14 @@ The slices come from, in the tree's directory:
 and the files are `usages.slices.json` and `c-callsites.slices.json` (the
 `callsites.slices.json` of `blintsrc/` is the same file under the name it
 was first committed with). The blint documents come from
-`blint -i <binary> --memory-safety -o out` at blint main (eea2d764, with
-the nyxstone disassembler installed), and the machine's build directory is
-spelled `/scan/root` in them as in `../blint-memsafe-v7`. The build that
-names `/ci/build` is the second one below.
+`blint -i <binary> --memory-safety --memory-safety-rules default,BLINT-MS-COPY-001 -o out`
+at blint main (`f97a726234`, the rule re-review, with the nyxstone
+disassembler installed): every finding in them comes from
+`BLINT-MS-COPY-001`, which ships off by default there, so the rule is
+turned on explicitly and the default-on rules run beside it. The machine's
+build directory is spelled `/scan/root` in them as in
+`../blint-memsafe-v7`. The build that names `/ci/build` is the second one
+below.
 
 - `blintsrc/`: `bad.c` of `../blint-memsafe-v7` and a `main.c` whose
   `handler` calls `bad_overflow()` with no argument. The slices were
@@ -69,9 +73,11 @@ names `/ci/build` is the second one below.
       cc -O0 -g -fno-stack-protector -U_FORTIFY_SOURCE -o app app.c vuln.c
 
   and `app-oot-memory-safety.json` the same executable built from a copy
-  of the sources in another directory (`cc ... -o ../exe-oot/app app.c
-  vuln.c` run there), so that its debug information names `/ci/build`,
-  a directory that is not part of the scanned tree.
+  of the sources in another directory (`cc ... -o app app.c vuln.c` run
+  there, blint run on the build in place), so that its debug information
+  names `/ci/build`, a directory that is not part of the scanned tree;
+  the document names the binary at `/scan/root/app`, where the scanned
+  tree's copy sits.
 - `lib/`: `api.c` and `vuln.c`, built as a shared library with
   `cc -O0 -g -fno-stack-protector -U_FORTIFY_SOURCE -shared -fPIC -o
   libvuln.dylib api.c vuln.c`. `api_parse` calls `ov_live`; there is no

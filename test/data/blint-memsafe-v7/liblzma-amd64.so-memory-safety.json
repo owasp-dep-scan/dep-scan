@@ -1,0 +1,328 @@
+{
+  "format_version": "1",
+  "blint_version": "4.1.1",
+  "binary": {
+    "path": "/scan/root/liblzma-amd64.so",
+    "sha256": "7ca392e92ebb94b6f8ee094cbd5243185e4452377b94acc657f7ba8c8f9dda2c",
+    "format": "elf",
+    "architecture": "x86_64",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [
+    {
+      "id": "BLINT-MS-API-001",
+      "cwe": [
+        242
+      ],
+      "family": "API",
+      "title": "A call to gets, which has no safe form (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-API-002",
+      "cwe": [
+        676
+      ],
+      "family": "API",
+      "title": "A call to a Microsoft SDL banned function (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-COPY-002",
+      "cwe": [
+        121,
+        787
+      ],
+      "family": "COPY",
+      "title": "A size argument larger than the destination's proven extent",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-004",
+      "cwe": [
+        761
+      ],
+      "family": "HEAP",
+      "title": "A free of an allocation's address plus a non-zero offset",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-005",
+      "cwe": [
+        762
+      ],
+      "family": "HEAP",
+      "title": "A deallocation from a different family than the allocation",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-IDX-003",
+      "cwe": [
+        122,
+        787,
+        125
+      ],
+      "family": "IDX",
+      "title": "An access at or past the constant size of its heap allocation",
+      "default_enabled": true,
+      "precision_note": "Enabled on measurement: 100% precision on the subset gate (10 findings, no negative-control hits), 100% on the tier-1 corpus spot run, and no finding in the hand-read precision-arm sample."
+    },
+    {
+      "id": "BLINT-MS-NULL-003",
+      "cwe": [
+        253
+      ],
+      "family": "NULL",
+      "title": "An mmap result is compared with NULL instead of MAP_FAILED",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-RET-002",
+      "cwe": [
+        252
+      ],
+      "family": "RET",
+      "title": "A read result is used as a length or index without a failure check",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-STR-001",
+      "cwe": [
+        131
+      ],
+      "family": "STR",
+      "title": "An allocation sized by a string length receives a copy of that string",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-UNINIT-002",
+      "cwe": [
+        457
+      ],
+      "family": "UNINIT",
+      "title": "A scanf output is read without testing the call result",
+      "default_enabled": true,
+      "precision_note": ""
+    }
+  ],
+  "findings": [],
+  "findings_below_min_confidence": 18,
+  "suppressed": [],
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/liblzma-amd64.so",
+        "sha256": "7ca392e92ebb94b6f8ee094cbd5243185e4452377b94acc657f7ba8c8f9dda2c",
+        "format": "elf",
+        "architecture": "x86_64",
+        "slice": null
+      },
+      "complete": false,
+      "functions_known": 373,
+      "functions_analysed": 361,
+      "not_assessed_counts": {
+        "unknown-architecture": 0,
+        "no-cfg": 1,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 11,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0,
+        "abi-not-modelled": 0,
+        "encrypted-text": 0,
+        "platform-not-claimed": 0,
+        "device-code": 0
+      },
+      "not_assessed": [
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0x4020",
+          "name": "sub_4020",
+          "detail": "unresolved indirect jump at 0x4026"
+        },
+        {
+          "scope": "function",
+          "reason": "no-cfg",
+          "address": "0x46c0",
+          "name": "sub_46c0",
+          "detail": "truncated decode: the branch at 0x46d1 targets 0x46e8, inside the function (ends 0x4730) but past the decoded bytes"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0xad50",
+          "name": "sub_ad50",
+          "detail": "unresolved indirect jump at 0xad9d"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0xb510",
+          "name": "sub_b510",
+          "detail": "unresolved indirect jump at 0xb57b"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0xf090",
+          "name": "sub_f090",
+          "detail": "unresolved indirect jump at 0xf0ea"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0xfcd0",
+          "name": "sub_fcd0",
+          "detail": "unresolved indirect jump at 0xfd22"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0x10520",
+          "name": "lzma_index_hash_decode",
+          "detail": "unresolved indirect jump at 0x1056e"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0x10b60",
+          "name": "sub_10b60",
+          "detail": "unresolved indirect jump at 0x10bc4"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0x13c20",
+          "name": "sub_13c20",
+          "detail": "unresolved indirect jump at 0x13c77"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0x181b0",
+          "name": "sub_181b0",
+          "detail": "unresolved indirect jump at 0x181f7"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0x20060",
+          "name": "sub_20060",
+          "detail": "unresolved indirect jump at 0x200cc"
+        },
+        {
+          "scope": "function",
+          "reason": "unsupported-instruction",
+          "address": "0x20700",
+          "name": "sub_20700",
+          "detail": "unresolved indirect jump at 0x207b3"
+        }
+      ],
+      "rules_run": [
+        "BLINT-MS-API-001",
+        "BLINT-MS-API-002",
+        "BLINT-MS-COPY-002",
+        "BLINT-MS-HEAP-004",
+        "BLINT-MS-HEAP-005",
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-NULL-003",
+        "BLINT-MS-RET-002",
+        "BLINT-MS-STR-001",
+        "BLINT-MS-UNINIT-002"
+      ],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 51639
+      },
+      "mitigation_coverage": {
+        "ratios": {
+          "canary": {
+            "state": "measured",
+            "protected": 57,
+            "out_of": 57,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0,
+            "lower_bound": true,
+            "lower_bound_reason": "no debug information named the frame arrays, so the denominator holds only the functions whose frame address escapes"
+          },
+          "fortify": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 16,
+            "unprotected": [
+              "lzma_block_header_encode",
+              "lzma_filters_copy",
+              "lzma_index_cat",
+              "lzma_index_dup",
+              "lzma_str_from_filters",
+              "lzma_str_list_filters",
+              "sub_16010",
+              "sub_16420",
+              "sub_17ac0",
+              "sub_17e10",
+              "sub_210a0",
+              "sub_4890",
+              "sub_4920",
+              "sub_78e0",
+              "sub_97c0",
+              "sub_9e70"
+            ],
+            "unprotected_count": 16,
+            "not_recovered": 0
+          },
+          "landing_pads": {
+            "state": "measured",
+            "protected": 177,
+            "out_of": 177,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0,
+            "denominator_note": "exported and address-taken functions"
+          },
+          "return_protection": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "no per-function return protection (PAC, shadow call stack, hashst) exists for x86_64"
+          },
+          "cfg": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "Control Flow Guard exists only in PE images"
+          },
+          "stack_clash": {
+            "state": "no_candidates",
+            "protected": 0,
+            "out_of": 0,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          }
+        },
+        "crt_glue_excluded": 0,
+        "functions_covered": 361
+      }
+    }
+  ]
+}

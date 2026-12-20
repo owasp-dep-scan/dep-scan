@@ -513,7 +513,96 @@ def _file(document: Dict[str, Any]) -> List[Section]:
     sections.append(
         Section(f"Findings located here ({located['total']})", _findings_table(located))
     )
+    sections.extend(_file_memsafe_sections(document.get("memorySafety")))
     return sections
+
+
+def _file_memsafe_sections(memsafe: Optional[Dict[str, Any]]) -> List[Section]:
+    """The memory-safety facts blint stated about the file, as the why
+    view prints them: the hardening verdicts and the per-slice coverage,
+    where a binary no rule ran over says so instead of reading as clean."""
+    if not memsafe:
+        return []
+    from depscan.lib import memory_safety_review
+
+    lines: List[Line] = []
+    if memsafe.get("hardening"):
+        lines.append(memsafe["hardening"])
+    if memsafe.get("properties") and memsafe["properties"] != "-":
+        lines.append(f"properties: {memsafe['properties']}")
+    if memsafe.get("symbols"):
+        lines.append(f"symbols: {memsafe['symbols']}")
+    for entry in memsafe.get("coverage") or []:
+        arch = str(entry.get("architecture") or "")
+        if not entry.get("rulesRun"):
+            lines.append(f"{arch}: not assessed (no memory-safety rule ran over it)".strip(": "))
+            continue
+        parts = [
+            f"{arch}: {len(entry['rulesRun'])} rule(s) ran",
+            f"{entry.get('functionsAnalysed')} of {entry.get('functionsKnown')} functions analysed",
+            "complete" if entry.get("complete") else "not complete",
+        ]
+        below = entry.get("findingsBelowMinConfidence")
+        if isinstance(below, int):
+            parts.append(f"{below} below the {entry.get('minConfidence')} threshold")
+        suppressed = entry.get("suppressedCount")
+        if isinstance(suppressed, int) and suppressed:
+            parts.append(
+                f"{suppressed} finding(s) suppressed by blint (a suppressed finding is not a "
+                "clean result)"
+                + memory_safety_review.suppressed_detail(suppressed, entry.get("suppressed"))
+            )
+        if entry.get("rulesNotRun"):
+            here = {
+                item.get("ruleId"): item
+                for item in entry.get("rulesNotRunHere") or []
+                if isinstance(item, dict)
+            }
+            named = []
+            for rule in entry["rulesNotRun"][:4]:
+                text = str(rule.get("id"))
+                note = rule.get("precisionNote")
+                stated = here.get(rule.get("id"))
+                if stated and stated.get("reason"):
+                    text += f" ({stated['reason']})"
+                elif note:
+                    text += f" ({note})"
+                named.append(text)
+            more = len(entry["rulesNotRun"]) - 4
+            parts.append(
+                f"rules not run: {', '.join(named)}" + (f"; and {more} more" if more > 0 else "")
+            )
+        lines.append("; ".join(str(part) for part in parts))
+    if memsafe.get("coverageNotAssessed"):
+        lines.append(str(memsafe["coverageNotAssessed"]))
+    coverage = memsafe.get("coverage") or []
+    with_ratios = [
+        entry
+        for entry in coverage
+        if isinstance(entry.get("mitigationCoverage"), dict)
+        and isinstance(entry["mitigationCoverage"].get("ratios"), dict)
+        and entry["mitigationCoverage"]["ratios"]
+    ]
+    if with_ratios:
+        stated = []
+        for name, ratio in with_ratios[0]["mitigationCoverage"]["ratios"].items():
+            if not isinstance(ratio, dict):
+                continue
+            if ratio.get("state") == "measured":
+                stated.append(f"{name} {ratio.get('protected')}/{ratio.get('out_of')}")
+            elif ratio.get("state") == "no_candidates":
+                stated.append(f"{name} no candidates")
+        if stated:
+            lines.append(f"mitigations: {', '.join(stated)}")
+    elif coverage:
+        mitigation = coverage[0].get("mitigationCoverage")
+        reason = (
+            mitigation.get("not_determined")
+            if isinstance(mitigation, dict) and mitigation.get("not_determined")
+            else "blint stated no mitigation ratios for it"
+        )
+        lines.append(f"mitigations: not determined ({reason})")
+    return [Section("Memory-safety facts (blint)", lines)]
 
 
 def _evidence(document: Dict[str, Any]) -> List[Section]:

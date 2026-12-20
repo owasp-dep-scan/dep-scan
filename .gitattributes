@@ -31,3 +31,6 @@ test/data/crypto-version-before-scan/** -text
 test/data/crypto-version-after-scan/** -text
 test/data/memsafe-deps-scan/** -text
 test/data/memsafe-reach-scan/** -text
+test/data/blint4-go-scan/** -text
+test/data/blint4-apk-scan/** -text
+test/data/blint4-dotnet-sbom/** -text

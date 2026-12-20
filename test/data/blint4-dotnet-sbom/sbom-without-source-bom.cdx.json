@@ -1,0 +1,337 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:nuget/System.Collections.Immutable@8.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.Collections.Immutable",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.Collections.Immutable@8.0.0.0?token=b03f5f7f11d50a3a",
+      "scope": "required",
+      "type": "library",
+      "version": "8.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.Collections@6.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.Collections",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.Collections@6.0.0.0?token=b03f5f7f11d50a3a",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.IO.Compression@6.0.0.0?token=b77a5c561934e089",
+      "name": "System.IO.Compression",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.IO.Compression@6.0.0.0?token=b77a5c561934e089",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.IO.MemoryMappedFiles@6.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.IO.MemoryMappedFiles",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.IO.MemoryMappedFiles@6.0.0.0?token=b03f5f7f11d50a3a",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.Memory@6.0.0.0?token=cc7b13ffcd2ddd51",
+      "name": "System.Memory",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.Memory@6.0.0.0?token=cc7b13ffcd2ddd51",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.Reflection.Metadata@8.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.Reflection.Metadata",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        },
+        {
+          "name": "internal:dotnet_assemblyref_state",
+          "value": "read"
+        },
+        {
+          "name": "internal:binary_type",
+          "value": "PE"
+        },
+        {
+          "name": "internal:magic",
+          "value": "23117"
+        },
+        {
+          "name": "internal:machine_type",
+          "value": "UNKNOWN(60448)"
+        },
+        {
+          "name": "internal:is_pie",
+          "value": "true"
+        },
+        {
+          "name": "internal:is_reproducible_build",
+          "value": "true"
+        },
+        {
+          "name": "internal:has_nx",
+          "value": "true"
+        },
+        {
+          "name": "internal:characteristics",
+          "value": "EXECUTABLE_IMAGE, LARGE_ADDRESS_AWARE, DLL"
+        },
+        {
+          "name": "internal:dll_characteristics",
+          "value": "HIGH_ENTROPY_VA, DYNAMIC_BASE, NX_COMPAT, TERMINAL_SERVER_AWARE"
+        },
+        {
+          "name": "internal:subsystem",
+          "value": "WINDOWS_CUI"
+        },
+        {
+          "name": "internal:is_dotnet",
+          "value": "true"
+        },
+        {
+          "name": "internal:major_linker_version",
+          "value": "11"
+        },
+        {
+          "name": "internal:major_operating_system_version",
+          "value": "4"
+        },
+        {
+          "name": "internal:comments",
+          "value": "This package provides a low-level .NET (ECMA-335) metadata reader and writer. It's geared for performance and is the ideal choice for building higher-level libraries that intend to provide their own object model, such as compilers. The metadata format is defined by the ECMA-335 - Common Language Infrastructure (CLI) specification.\r\n\r\nThe System.Reflection.Metadata library is built-in as part of the shared framework in .NET Runtime. The package can be installed when you need to use it in other target frameworks."
+        },
+        {
+          "name": "internal:company_name",
+          "value": "Microsoft Corporation"
+        },
+        {
+          "name": "internal:file_description",
+          "value": "System.Reflection.Metadata"
+        },
+        {
+          "name": "internal:file_version",
+          "value": "8.0.23.53103"
+        },
+        {
+          "name": "internal:internal_name",
+          "value": "System.Reflection.Metadata.dll"
+        },
+        {
+          "name": "internal:legal_copyright",
+          "value": "\u00a9 Microsoft Corporation. All rights reserved."
+        },
+        {
+          "name": "internal:original_filename",
+          "value": "System.Reflection.Metadata.dll"
+        },
+        {
+          "name": "internal:product_name",
+          "value": "Microsoft\u00ae .NET"
+        },
+        {
+          "name": "internal:product_version",
+          "value": "8.0.0+5535e31a712343a63f5d7d796cd874e563e5ac14"
+        },
+        {
+          "name": "internal:assembly _version",
+          "value": "8.0.0.0"
+        }
+      ],
+      "purl": "pkg:nuget/System.Reflection.Metadata@8.0.0.0?token=b03f5f7f11d50a3a",
+      "type": "library",
+      "version": "8.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.Runtime.CompilerServices.Unsafe@6.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.Runtime.CompilerServices.Unsafe",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.Runtime.CompilerServices.Unsafe@6.0.0.0?token=b03f5f7f11d50a3a",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.Runtime.InteropServices@6.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.Runtime.InteropServices",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.Runtime.InteropServices@6.0.0.0?token=b03f5f7f11d50a3a",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.Runtime@6.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.Runtime",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.Runtime@6.0.0.0?token=b03f5f7f11d50a3a",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.Text.Encoding.Extensions@6.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.Text.Encoding.Extensions",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.Text.Encoding.Extensions@6.0.0.0?token=b03f5f7f11d50a3a",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    },
+    {
+      "bom-ref": "pkg:nuget/System.Threading@6.0.0.0?token=b03f5f7f11d50a3a",
+      "name": "System.Threading",
+      "properties": [
+        {
+          "name": "internal:version_source",
+          "value": "assembly_version"
+        }
+      ],
+      "purl": "pkg:nuget/System.Threading@6.0.0.0?token=b03f5f7f11d50a3a",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.0.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [
+        "pkg:nuget/System.Collections.Immutable@8.0.0.0?token=b03f5f7f11d50a3a",
+        "pkg:nuget/System.Collections@6.0.0.0?token=b03f5f7f11d50a3a",
+        "pkg:nuget/System.IO.Compression@6.0.0.0?token=b77a5c561934e089",
+        "pkg:nuget/System.IO.MemoryMappedFiles@6.0.0.0?token=b03f5f7f11d50a3a",
+        "pkg:nuget/System.Memory@6.0.0.0?token=cc7b13ffcd2ddd51",
+        "pkg:nuget/System.Runtime.CompilerServices.Unsafe@6.0.0.0?token=b03f5f7f11d50a3a",
+        "pkg:nuget/System.Runtime.InteropServices@6.0.0.0?token=b03f5f7f11d50a3a",
+        "pkg:nuget/System.Runtime@6.0.0.0?token=b03f5f7f11d50a3a",
+        "pkg:nuget/System.Text.Encoding.Extensions@6.0.0.0?token=b03f5f7f11d50a3a",
+        "pkg:nuget/System.Threading@6.0.0.0?token=b03f5f7f11d50a3a"
+      ],
+      "ref": "pkg:nuget/System.Reflection.Metadata@8.0.0.0?token=b03f5f7f11d50a3a"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.Runtime@6.0.0.0?token=b03f5f7f11d50a3a"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.Runtime.InteropServices@6.0.0.0?token=b03f5f7f11d50a3a"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.Memory@6.0.0.0?token=cc7b13ffcd2ddd51"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.Runtime.CompilerServices.Unsafe@6.0.0.0?token=b03f5f7f11d50a3a"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.Collections.Immutable@8.0.0.0?token=b03f5f7f11d50a3a"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.Collections@6.0.0.0?token=b03f5f7f11d50a3a"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.IO.Compression@6.0.0.0?token=b77a5c561934e089"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.Threading@6.0.0.0?token=b03f5f7f11d50a3a"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.IO.MemoryMappedFiles@6.0.0.0?token=b03f5f7f11d50a3a"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:nuget/System.Text.Encoding.Extensions@6.0.0.0?token=b03f5f7f11d50a3a"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:generic/dn",
+      "components": [],
+      "name": "dn",
+      "purl": "pkg:generic/dn",
+      "type": "application"
+    },
+    "lifecycles": [
+      {
+        "phase": "post-build"
+      }
+    ],
+    "timestamp": "2026-12-20T00:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "author": "OWASP Foundation",
+          "group": "owasp-dep-scan",
+          "name": "blint",
+          "publisher": "OWASP Foundation",
+          "purl": "pkg:pypi/blint@4.1.1",
+          "type": "application",
+          "version": "4.1.1"
+        }
+      ]
+    }
+  },
+  "serialNumber": "urn:uuid:00000000-0000-0000-0000-000000000000",
+  "specVersion": "1.7"
+}

@@ -1,0 +1,144 @@
+{
+  "file_path": "/scan/root/cet-nocompat.exe",
+  "hashes": {
+    "md5": "14a4bea5d5d65f5b074226f22f399111",
+    "sha1": "3dc5bbf87a928f60976d4cf315845b8ec98429af",
+    "sha256": "5d6560e3bd101f6ff6675ac3d82a2b291ce54e5e3c85677cd95189b625bc27e8"
+  },
+  "exe_type": "PE64",
+  "machine_type": "AMD64",
+  "security_properties": {
+    "nx": true,
+    "w_xor_x": true,
+    "pie": true,
+    "is_signed": false,
+    "aslr": true,
+    "high_entropy_va": true,
+    "dep": true,
+    "force_integrity": false,
+    "cfg": false,
+    "control_flow_guard": false,
+    "xfg": false,
+    "forward_edge_cfi": false,
+    "rfg": false,
+    "retpoline": false,
+    "cast_guard": false,
+    "safe_delay_load": false,
+    "cfg_export_suppression": false,
+    "gs_canary": false,
+    "canary": false,
+    "eh_cont": false,
+    "dll_search_system32": false,
+    "cet_shadow_stack": false,
+    "debug_info": "codeview_only",
+    "arm64ec": false,
+    "arm64x": false,
+    "packed": false,
+    "fortified": false
+  },
+  "security_properties_gaps": [
+    "authenticode_scope",
+    "signed_page_hashes"
+  ],
+  "memory_safety": {
+    "fortify": {
+      "status": "not fortified",
+      "reason": "no_chk_call_named",
+      "symbols": []
+    },
+    "sanitizer_checks": {
+      "shipped_sanitizers": {},
+      "shipped_sanitizer_count": 0,
+      "cxx_hardening": {},
+      "trap_checks": {
+        "determined": false,
+        "reason": "the byte decoder reads ELF only; the printed disassembly of other formats misses traps outside the function extents"
+      },
+      "pattern_init_likely": false
+    }
+  },
+  "functions": [
+    {
+      "index": 0,
+      "name": "",
+      "address": "0x1000",
+      "size": 1,
+      "flags": null
+    },
+    {
+      "index": 1,
+      "name": "",
+      "address": "0x1010",
+      "size": 7,
+      "flags": null
+    },
+    {
+      "index": 2,
+      "name": "",
+      "address": "0x1020",
+      "size": 1016,
+      "flags": null
+    },
+    {
+      "index": 3,
+      "name": "",
+      "address": "0x1420",
+      "size": 29,
+      "flags": null
+    },
+    {
+      "index": 4,
+      "name": "",
+      "address": "0x1440",
+      "size": 29,
+      "flags": null
+    }
+  ],
+  "symtab_symbols": [
+    {
+      "name": "has_cctor",
+      "value": 164,
+      "size": 0,
+      "id": "section<4>",
+      "base_type": "NULL",
+      "complex_type": "NULL",
+      "storage_class": "STATIC"
+    },
+    {
+      "name": "envp",
+      "value": 176,
+      "size": 0,
+      "id": "section<4>",
+      "base_type": "NULL",
+      "complex_type": "NULL",
+      "storage_class": "STATIC"
+    },
+    {
+      "name": "argc",
+      "value": 192,
+      "size": 0,
+      "id": "section<4>",
+      "base_type": "NULL",
+      "complex_type": "NULL",
+      "storage_class": "STATIC"
+    },
+    {
+      "name": "argv",
+      "value": 184,
+      "size": 0,
+      "id": "section<4>",
+      "base_type": "NULL",
+      "complex_type": "NULL",
+      "storage_class": "STATIC"
+    },
+    {
+      "name": "managedapp",
+      "value": 168,
+      "size": 0,
+      "id": "section<4>",
+      "base_type": "NULL",
+      "complex_type": "NULL",
+      "storage_class": "STATIC"
+    }
+  ]
+}

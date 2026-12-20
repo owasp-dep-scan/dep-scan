@@ -103,6 +103,10 @@ class DatabaseCoverage:
     #: separate condition, so a generic library package of the same
     #: type keeps its own coverage answer.
     no_advisory_source: Dict[str, Set[str]] = field(default_factory=dict)
+    #: The components blint says carry an assembly or file version rather
+    #: than a package version, by ``internal:version_source`` value. They
+    #: are never matched against advisories, so each reads as not assessed.
+    not_package_version: Dict[str, Set[str]] = field(default_factory=dict)
     stale_shards: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     metadata_gated: List[Dict[str, str]] = field(default_factory=list)
     #: Whether the metadata tables the search filters read are present, as
@@ -233,6 +237,21 @@ class DatabaseCoverage:
                 continue
             self.no_advisory_source.setdefault(key, set()).add(purl)
 
+    def note_not_package_version_components(self, components: Iterable[Any]) -> None:
+        """Record the components whose ``internal:version_source`` says their
+        version is not a package version, under that value. They were left
+        out of the advisory search."""
+        from analysis_lib.search import non_package_version_source
+
+        for component in components or []:
+            if not isinstance(component, dict):
+                continue
+            source = non_package_version_source(component)
+            if source is None:
+                continue
+            label = str(component.get("purl") or component.get("name") or "unnamed")
+            self.not_package_version.setdefault(source, set()).add(label)
+
     def record_components(self, pkg_list: List[Dict[str, Any]]) -> None:
         """Record what the database can say about every component a search
         is about to look up, versionless ones included.
@@ -337,6 +356,16 @@ class DatabaseCoverage:
                 {"type": ptype, "components": sorted(components)}
                 for ptype, components in no_source
             ]
+        not_package = [
+            (source, components)
+            for source, components in sorted(self.not_package_version.items())
+            if components
+        ]
+        if not_package:
+            document["notPackageVersion"] = [
+                {"versionSource": source, "components": sorted(components)}
+                for source, components in not_package
+            ]
         return document
 
     def missing_lines(self) -> List[str]:
@@ -414,6 +443,19 @@ class DatabaseCoverage:
             lines.append(
                 f"No advisory source: {count} model or dataset component(s) ({types}) "
                 "have no advisory database that covers them; they were not matched and "
+                "are not assessed as clean."
+            )
+        not_package = [
+            (source, components)
+            for source, components in sorted(self.not_package_version.items())
+            if components
+        ]
+        if not_package:
+            count = sum(len(components) for _s, components in not_package)
+            sources = ", ".join(s for s, _c in not_package)
+            lines.append(
+                f"Not matched: {count} component(s) carry an assembly or file version, not a "
+                f"package version ({sources}); they were not matched against advisories and "
                 "are not assessed as clean."
             )
         return lines
