@@ -685,11 +685,50 @@ def _properties(finding):
 
 
 def test_the_default_run_over_the_labelled_build():
-    """The default medium-threshold run over ``bad.c``: one COPY-001 defect
-    with its trace, source position and fingerprint, the two low-confidence
-    API reviews counted below the threshold, and the seven default rules
-    named as the rules that ran."""
+    """The default medium-threshold run over ``bad.c`` at the re-reviewed
+    blint: no finding (the rule that fires on the labelled overflow ships
+    off by default), the two low-confidence API reviews counted below the
+    threshold, the ten default rules named as the rules that ran, and the
+    coverage record carrying blint's mitigation ratios."""
     result = _extract_v7("libbad.dylib-memory-safety.json")
+    assert result.status == "completed"
+    weaknesses = [record for record in result.records if record.kind == "weakness"]
+    assert weaknesses == []
+    coverage = next(r for r in result.records if r.kind == "annotation").attributes
+    assert coverage["findingsBelowMinConfidence"] == 2
+    assert coverage["minConfidence"] == "medium"
+    assert coverage["suppressedCount"] == 0
+    entry = coverage["coverage"][0]
+    assert entry["rulesRun"] == [
+        "BLINT-MS-API-001",
+        "BLINT-MS-API-002",
+        "BLINT-MS-COPY-002",
+        "BLINT-MS-HEAP-004",
+        "BLINT-MS-HEAP-005",
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-NULL-003",
+        "BLINT-MS-RET-002",
+        "BLINT-MS-STR-001",
+        "BLINT-MS-UNINIT-002",
+    ]
+    assert entry["complete"] is True
+    assert entry["functionsKnown"] == 4
+    assert entry["functionsAnalysed"] == 4
+    mitigation = entry["mitigationCoverage"]
+    assert isinstance(mitigation, dict) and isinstance(mitigation.get("ratios"), dict)
+    assert mitigation["ratios"]["canary"]["state"] == "no_candidates"
+    # The document names only the rules that ran: the off-by-default rule
+    # the labels expect is named by the posture from the registry, not here.
+    assert "BLINT-MS-COPY-001" not in [rule["id"] for rule in coverage["documentRules"]]
+
+
+def test_the_labelled_defect_when_its_rule_is_enabled():
+    """The same build with ``--memory-safety-rules default,BLINT-MS-COPY-001``:
+    the labelled COPY-001 defect with its trace, source position and
+    fingerprint, the off-by-default rule marked as such in the document's
+    rules block, and the two low-confidence API reviews still below the
+    threshold."""
+    result = _extract_v7("libbad-copy001.dylib-memory-safety.json")
     assert result.status == "completed"
     weaknesses = [record for record in result.records if record.kind == "weakness"]
     assert len(weaknesses) == 1
@@ -698,33 +737,25 @@ def test_the_default_run_over_the_labelled_build():
     assert attributes["rule"] == "BLINT-MS-COPY-001"
     assert attributes["cwe"] == 787
     assert attributes["function"] == "_bad_overflow"
-    assert attributes["sourceFile"] == "bad.c"
+    assert attributes["sourceFile"] == "src/bad.c"
     assert attributes["sourceLine"] == 16
     assert attributes["sourceColumn"] == 5
     assert attributes["traceRoles"] == ["buffer-origin", "extent", "length", "sink"]
-    # The document's own facts are stated once, on the coverage annotation;
-    # the weakness record carries only the digest and slice that name its
-    # entry (the stated-once check is test_document_facts_are_stated_once).
     coverage = next(r for r in result.records if r.kind == "annotation").attributes
     assert coverage["findingsBelowMinConfidence"] == 2
-    assert coverage["minConfidence"] == "medium"
     entry = next(
         entry
         for entry in coverage["coverage"]
         if entry["sha256"] == attributes["sha256"] and entry["slice"] == attributes["slice"]
     )
-    assert entry["rulesRun"] == [
-        "BLINT-MS-API-001",
-        "BLINT-MS-API-002",
-        "BLINT-MS-COPY-001",
-        "BLINT-MS-COPY-002",
-        "BLINT-MS-HEAP-002",
-        "BLINT-MS-HEAP-004",
-        "BLINT-MS-HEAP-005",
-    ]
+    assert len(entry["rulesRun"]) == 11
+    assert "BLINT-MS-COPY-001" in entry["rulesRun"]
     assert entry["complete"] is True
-    assert entry["functionsKnown"] == 5
-    assert entry["functionsAnalysed"] == 5
+    assert entry["functionsKnown"] == 4
+    assert entry["functionsAnalysed"] == 4
+    enabled = {rule["id"]: rule for rule in coverage["documentRules"]}
+    assert enabled["BLINT-MS-COPY-001"]["defaultEnabled"] is False
+    assert enabled["BLINT-MS-COPY-001"]["precisionNote"]
 
     findings = _v7_findings(result)
     assert len(findings) == 1
@@ -737,7 +768,7 @@ def test_the_default_run_over_the_labelled_build():
     assert finding.evidence and finding.evidence[0].startswith("blint/memorySafety/v1=")
     properties = _properties(finding)
     assert properties["blint:trace"] == "buffer-origin > extent > length > sink"
-    assert properties["blint:source"] == "bad.c:16:5"
+    assert properties["blint:source"] == "src/bad.c:16:5"
     assert properties["blint:functionIdentity"] == "sym:_bad_overflow"
     assert not (finding.coverage.reasons or [])
 
@@ -803,44 +834,58 @@ def test_a_universal_binary_keeps_each_slice_apart():
     assert {_properties(finding).get("blint:slice") for finding in findings} == {"0", "1"}
 
 
-def test_i386_and_arm32_builds_are_not_assessed_with_blints_reasons():
-    """No default rule claims i386 or ARM32: the coverage record states
-    every known function as not assessed for that reason, never clean."""
+def test_i386_is_not_assessed_and_arm32_is_assessed():
+    """No default rule claims i386: its coverage record states every known
+    function as not assessed for that reason, never clean. ARM32 is
+    claimed by the re-reviewed rule set: the same build is assessed and
+    even reports the labelled heap finding, with one function still
+    accounted for as not assessed."""
     from analysis_lib.evidence.adapters import blint_memory_safety as adapter
 
-    for name, arch, known in (
-        ("binary__bin18_detector_traps.i386.so-memory-safety.json", "i386", 16),
-        ("binary__bin18_detector_traps.arm32.so-memory-safety.json", "arm32", 17),
-    ):
-        result = _extract_v7(name)
-        assert result.status == "completed"
-        assert [record.kind for record in result.records] == ["annotation"]
-        coverage = result.records[0].attributes["coverage"][0]
-        assert coverage["architecture"] == arch
-        assert coverage["rulesRun"] == []
-        assert coverage["functionsAnalysed"] == 0
-        assert coverage["functionsKnown"] == known
-        # Every known function is accounted for: analysed, or not assessed
-        # under blint's reason (the ARM32 build also leaves one function
-        # not disassembled).
-        counts = coverage["notAssessedCounts"]
-        assert sum(counts.values()) == known - coverage["functionsAnalysed"]
-        assert counts["unknown-architecture"] >= known - 1
-        assert coverage["complete"] is False
-        gaps = adapter.coverage_gaps(_load_v7(name), _V7_ROOT)
-        assert any("no memory-safety rule ran over" in gap for gap in gaps)
-        assert any(f"no selected rule claims {arch}" in gap for gap in gaps)
+    name = "binary__bin18_detector_traps.i386.so-memory-safety.json"
+    result = _extract_v7(name)
+    assert result.status == "completed"
+    assert [record.kind for record in result.records] == ["annotation"]
+    coverage = result.records[0].attributes["coverage"][0]
+    assert coverage["architecture"] == "i386"
+    assert coverage["rulesRun"] == []
+    assert coverage["functionsAnalysed"] == 0
+    assert coverage["functionsKnown"] == 16
+    counts = coverage["notAssessedCounts"]
+    assert sum(counts.values()) == coverage["functionsKnown"]
+    assert counts["unknown-architecture"] >= 15
+    assert coverage["complete"] is False
+    gaps = adapter.coverage_gaps(_load_v7(name), _V7_ROOT)
+    assert any("no memory-safety rule ran over" in gap for gap in gaps)
+    assert any("no selected rule claims i386" in gap for gap in gaps)
+
+    name = "binary__bin18_detector_traps.arm32.so-memory-safety.json"
+    result = _extract_v7(name)
+    assert result.status == "completed"
+    coverage = next(r for r in result.records if r.kind == "annotation").attributes["coverage"][0]
+    assert coverage["architecture"] == "arm32"
+    assert coverage["rulesRun"]
+    assert coverage["functionsKnown"] == 17
+    assert coverage["functionsAnalysed"] == 16
+    counts = coverage["notAssessedCounts"]
+    assert sum(counts.values()) == coverage["functionsKnown"] - coverage["functionsAnalysed"]
+    assert coverage["complete"] is False
+    weaknesses = [record for record in result.records if record.kind == "weakness"]
+    assert [record.attributes["rule"] for record in weaknesses] == ["BLINT-MS-HEAP-005"]
+    gaps = adapter.coverage_gaps(_load_v7(name), _V7_ROOT)
+    assert not any("no memory-safety rule ran over" in gap for gap in gaps)
 
 
 def test_a_budget_cut_run_counts_what_it_did_not_assess():
-    """The one-instruction budget: the rules ran, one function was analysed
-    and the rest are counted as budget-exhausted, with no findings."""
+    """The one-instruction budget: the default rules ran, no function was
+    analysed to the end and every one is counted as budget-exhausted, with
+    no findings."""
     result = _extract_v7("libbad-budget.dylib-memory-safety.json")
     assert [record.kind for record in result.records] == ["annotation"]
     coverage = result.records[0].attributes["coverage"][0]
-    assert len(coverage["rulesRun"]) == 7
-    assert coverage["functionsAnalysed"] == 1
-    assert coverage["functionsKnown"] == 5
+    assert len(coverage["rulesRun"]) == 10
+    assert coverage["functionsAnalysed"] == 0
+    assert coverage["functionsKnown"] == 4
     assert coverage["notAssessedCounts"]["budget-exhausted"] == 4
     assert coverage["complete"] is False
 
@@ -859,3 +904,55 @@ def test_the_stripped_elf_findings_carry_no_source_position():
         and record.attributes["cwe"] == 121
         for record in weaknesses
     )
+
+
+def test_suppressed_findings_are_counted_never_clean():
+    """The document's ``suppressed[]`` list (here on a hand-built document,
+    in the shape blint writes; no recording in the fixture set holds a
+    held-back finding) rides on the coverage annotation as a count with the
+    entries beside it, capped, so a binary with a suppressed finding never
+    reads as a clean one."""
+    from analysis_lib.evidence.adapters import blint_memory_safety as adapter
+
+    document = _load_v7("libbad.dylib-memory-safety.json")
+    document["suppressed"] = [
+        {
+            "rule_id": "BLINT-MS-IDX-003",
+            "cwe": 125,
+            "address": "0x2a10",
+            "function": "slice_index",
+            "language": "rust",
+            "reason": "a bounds-check branch dominates the access",
+        },
+        {
+            "rule_id": "BLINT-MS-COPY-002",
+            "cwe": 787,
+            "address": "0x2b40",
+            "function": "go_grow",
+            "language": "go",
+            "reason": "a bounds-check branch dominates the access",
+        },
+    ]
+    result = adapter.extract(
+        document, source="analysis/blint/binary/root/s.json", source_root="/scan/root"
+    )
+    assert result.status == "completed"
+    coverage = next(r for r in result.records if r.kind == "annotation").attributes
+    assert coverage["suppressedCount"] == 2
+    assert [entry["ruleId"] for entry in coverage["suppressed"]] == [
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-COPY-002",
+    ]
+    assert coverage["suppressed"][0]["language"] == "rust"
+    assert coverage["suppressed"][0]["address"] == "0x2a10"
+    # A wrong-shape entry is dropped from the shown list and still counted.
+    document["suppressed"] = [
+        {"rule_id": "BLINT-MS-IDX-003", "nonsense": True},
+        *document["suppressed"],
+    ]
+    result = adapter.extract(
+        document, source="analysis/blint/binary/root/s.json", source_root="/scan/root"
+    )
+    coverage = next(r for r in result.records if r.kind == "annotation").attributes
+    assert coverage["suppressedCount"] == 3
+    assert len(coverage["suppressed"]) == 2

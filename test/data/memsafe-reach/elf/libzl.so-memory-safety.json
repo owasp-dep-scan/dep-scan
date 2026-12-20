@@ -1,9 +1,9 @@
 {
   "format_version": "1",
-  "blint_version": "4.0.2",
+  "blint_version": "4.1.1",
   "binary": {
     "path": "/scan/root/libzl.so",
-    "sha256": "84a862629d96d556eebf16710372cf80f42b22062fd51b23592a6be0f1413fb1",
+    "sha256": "00678c49c094228606d879a4f91701a1b8f9461fd7e1dae83310bd168ab13201",
     "format": "elf",
     "architecture": "x86_64",
     "slice": null
@@ -39,8 +39,8 @@
       ],
       "family": "COPY",
       "title": "A copy whose length exceeds the destination's proven extent",
-      "default_enabled": true,
-      "precision_note": ""
+      "default_enabled": false,
+      "precision_note": "Ships disabled: none of its 8 findings on the precision arms was right. It missed the length guard in front of an inlined memcpy size ladder (sqlite3) and the frame padding below a Windows arm64 stack cookie (msalruntime, HarfBuzzSharp)."
     },
     {
       "id": "BLINT-MS-COPY-002",
@@ -50,16 +50,6 @@
       ],
       "family": "COPY",
       "title": "A size argument larger than the destination's proven extent",
-      "default_enabled": true,
-      "precision_note": ""
-    },
-    {
-      "id": "BLINT-MS-HEAP-002",
-      "cwe": [
-        415
-      ],
-      "family": "HEAP",
-      "title": "A second free of a pointer freed on every path to it",
       "default_enabled": true,
       "precision_note": ""
     },
@@ -82,6 +72,58 @@
       "title": "A deallocation from a different family than the allocation",
       "default_enabled": true,
       "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-IDX-003",
+      "cwe": [
+        122,
+        787,
+        125
+      ],
+      "family": "IDX",
+      "title": "An access at or past the constant size of its heap allocation",
+      "default_enabled": true,
+      "precision_note": "Enabled on measurement: 100% precision on the subset gate (10 findings, no negative-control hits), 100% on the tier-1 corpus spot run, and no finding in the hand-read precision-arm sample."
+    },
+    {
+      "id": "BLINT-MS-NULL-003",
+      "cwe": [
+        253
+      ],
+      "family": "NULL",
+      "title": "An mmap result is compared with NULL instead of MAP_FAILED",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-RET-002",
+      "cwe": [
+        252
+      ],
+      "family": "RET",
+      "title": "A read result is used as a length or index without a failure check",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-STR-001",
+      "cwe": [
+        131
+      ],
+      "family": "STR",
+      "title": "An allocation sized by a string length receives a copy of that string",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-UNINIT-002",
+      "cwe": [
+        457
+      ],
+      "family": "UNINIT",
+      "title": "A scanf output is read without testing the call result",
+      "default_enabled": true,
+      "precision_note": ""
     }
   ],
   "findings": [
@@ -91,11 +133,11 @@
       "title": "A copy writes past the proven size of a stack buffer",
       "severity": "high",
       "confidence": "high",
-      "finding_id": "8eb840c9ffa54ac3b6f4d371cb5c85f4",
+      "finding_id": "9159099b53fcb7cc67e8b097682498d8",
       "fingerprint": "da438ae0c23a610a445fb777fbc09c7a",
       "binary": {
         "path": "/scan/root/libzl.so",
-        "sha256": "84a862629d96d556eebf16710372cf80f42b22062fd51b23592a6be0f1413fb1",
+        "sha256": "00678c49c094228606d879a4f91701a1b8f9461fd7e1dae83310bd168ab13201",
         "format": "elf",
         "architecture": "x86_64",
         "slice": null
@@ -108,7 +150,7 @@
       },
       "address": "0x1409",
       "source": {
-        "file": "/scan/root/zl.cpp",
+        "file": "/scan/root/src/zl.cpp",
         "line": 9,
         "column": 5
       },
@@ -119,7 +161,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "lea rdi, [rbp - 32]"
+          "instruction": "lea rdi, [rbp - 32]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x13fc",
@@ -127,7 +171,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "lea rdi, [rbp - 32]"
+          "instruction": "lea rdi, [rbp - 32]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1404",
@@ -135,7 +181,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov edx, 256"
+          "instruction": "mov edx, 256",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1409",
@@ -143,17 +191,20 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 50"
+          "instruction": "call 50",
+          "caller": null,
+          "callee": null
         }
       ]
     }
   ],
   "findings_below_min_confidence": 1,
+  "suppressed": [],
   "coverage": [
     {
       "binary": {
         "path": "/scan/root/libzl.so",
-        "sha256": "84a862629d96d556eebf16710372cf80f42b22062fd51b23592a6be0f1413fb1",
+        "sha256": "00678c49c094228606d879a4f91701a1b8f9461fd7e1dae83310bd168ab13201",
         "format": "elf",
         "architecture": "x86_64",
         "slice": null
@@ -170,7 +221,11 @@
         "not-disassembled": 0,
         "analysis-error": 0,
         "crosses-code-range": 0,
-        "outside-code-range": 0
+        "outside-code-range": 0,
+        "abi-not-modelled": 0,
+        "encrypted-text": 0,
+        "platform-not-claimed": 0,
+        "device-code": 0
       },
       "not_assessed": [],
       "rules_run": [
@@ -178,14 +233,81 @@
         "BLINT-MS-API-002",
         "BLINT-MS-COPY-001",
         "BLINT-MS-COPY-002",
-        "BLINT-MS-HEAP-002",
         "BLINT-MS-HEAP-004",
-        "BLINT-MS-HEAP-005"
+        "BLINT-MS-HEAP-005",
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-NULL-003",
+        "BLINT-MS-RET-002",
+        "BLINT-MS-STR-001",
+        "BLINT-MS-UNINIT-002"
       ],
       "budget": {
         "max_function_instructions": 20000,
         "max_binary_instructions": 2000000,
         "binary_instructions_used": 22
+      },
+      "mitigation_coverage": {
+        "ratios": {
+          "canary": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 1,
+            "unprotected": [
+              "zlib::inflate_bad(char const*)"
+            ],
+            "unprotected_count": 1,
+            "not_recovered": 0
+          },
+          "fortify": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 1,
+            "unprotected": [
+              "zlib::inflate_bad(char const*)"
+            ],
+            "unprotected_count": 1,
+            "not_recovered": 0
+          },
+          "landing_pads": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 1,
+            "unprotected": [
+              "consume(char const*)"
+            ],
+            "unprotected_count": 1,
+            "not_recovered": 0,
+            "denominator_note": "exported and address-taken functions"
+          },
+          "return_protection": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "no per-function return protection (PAC, shadow call stack, hashst) exists for x86_64"
+          },
+          "cfg": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "Control Flow Guard exists only in PE images"
+          },
+          "stack_clash": {
+            "state": "no_candidates",
+            "protected": 0,
+            "out_of": 0,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          }
+        },
+        "crt_glue_excluded": 0,
+        "functions_covered": 2
       }
     }
   ]

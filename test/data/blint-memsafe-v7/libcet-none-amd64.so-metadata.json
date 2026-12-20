@@ -1,0 +1,346 @@
+{
+  "file_path": "/scan/root/libcet-none-amd64.so",
+  "hashes": {
+    "md5": "a3e478c4a3a2c636ec8767d7a857d72b",
+    "sha1": "1df3818b03b12026e5763c2284cc4cb618f0e0a1",
+    "sha256": "9c75f6800ae1648107d397fc1fd58582bcd3be7b9c0b35508ddc576c27aa6dc3"
+  },
+  "exe_type": "genericbinary",
+  "machine_type": "X86_64",
+  "security_properties": {
+    "nx": true,
+    "w_xor_x": true,
+    "pie": false,
+    "relro": "partial",
+    "canary": true,
+    "stripped": false,
+    "is_signed": false,
+    "cet_ibt": false,
+    "cet_shadow_stack": false,
+    "packed": false
+  },
+  "memory_safety": {
+    "sanitizers": [],
+    "cfi": false,
+    "fortify": {
+      "status": "not determined",
+      "reason": "no_fortifiable_imports",
+      "symbols": []
+    },
+    "cet": {
+      "ibt": false,
+      "shstk": false
+    },
+    "kcfi": {
+      "status": "measured",
+      "check_count": 0
+    },
+    "stack_clash_protection": {
+      "status": "not determined",
+      "reason": "no_function_with_page_crossing_frame",
+      "probed_function_count": 0,
+      "unprobed_function_count": 0,
+      "probed_functions": [],
+      "unprobed_functions": []
+    },
+    "sanitizer_checks": {
+      "shipped_sanitizers": {},
+      "shipped_sanitizer_count": 0,
+      "cxx_hardening": {},
+      "trap_checks": {
+        "determined": true,
+        "bounds_checks": 0,
+        "overflow_checks": 0,
+        "kcfi_checks": 0,
+        "kinds": {},
+        "functions_with_checks": 0,
+        "functions_disassembled": 11,
+        "traps_outside_function_extents": 0,
+        "bytes_scanned": 316,
+        "text_bytes": 396,
+        "per_function": {}
+      },
+      "pattern_init_likely": false
+    }
+  },
+  "build_records": {
+    "sources": [
+      "comment",
+      "dwarf_producers"
+    ],
+    "annobin": null,
+    "compile_units": [
+      {
+        "name": "/src/libbad.c",
+        "language": "C",
+        "language_code": 29,
+        "producer": "GNU C17 13.3.0 -mtune=generic -march=x86-64 -g -O0 -fcf-protection=none -fPIC -fasynchronous-unwind-tables -fstack-protector-strong -fstack-clash-protection",
+        "switches": {
+          "optimization": "0",
+          "cf_protection": "none",
+          "pic": "independent",
+          "stack_protector": "strong",
+          "stack_clash": "true"
+        }
+      }
+    ],
+    "go_build_settings": null,
+    "summary": {
+      "facts": {
+        "fortify": {
+          "value": null,
+          "source": "not determined"
+        },
+        "stack_protector": {
+          "value": "strong",
+          "source": "record",
+          "origin": "producer_switches"
+        },
+        "stack_clash": {
+          "value": true,
+          "source": "record",
+          "origin": "producer_switches"
+        },
+        "cf_protection": {
+          "value": "none",
+          "source": "record",
+          "origin": "producer_switches"
+        },
+        "pic": {
+          "value": "independent",
+          "source": "record",
+          "origin": "producer_switches"
+        },
+        "pie": {
+          "value": null,
+          "source": "not determined"
+        },
+        "glibcxx_assertions": {
+          "value": null,
+          "source": "not determined"
+        },
+        "auto_var_init": {
+          "value": null,
+          "source": "not determined"
+        },
+        "flex_arrays": {
+          "value": null,
+          "source": "not determined"
+        },
+        "hardened": {
+          "value": null,
+          "source": "not determined"
+        },
+        "optimization": {
+          "value": "0",
+          "source": "record",
+          "origin": "producer_switches"
+        }
+      },
+      "producer_compilers": [
+        "GNU C17 13.3.0 -mtune=generic -march=x86-64 -g -O0 -fcf-protection=none -fPIC -fasynchronous-unwind-tables -fstack-protector-strong -fstack-clash-protection"
+      ]
+    }
+  },
+  "functions": [
+    {
+      "index": 0,
+      "name": "_init",
+      "address": "0x1000",
+      "size": 0,
+      "flags": null
+    },
+    {
+      "index": 1,
+      "name": "sub_1020",
+      "address": "0x1020",
+      "size": 48,
+      "flags": null
+    },
+    {
+      "index": 2,
+      "name": "sub_1050",
+      "address": "0x1050",
+      "size": 8,
+      "flags": null
+    },
+    {
+      "index": 3,
+      "name": "deregister_tm_clones",
+      "address": "0x1060",
+      "size": 0,
+      "flags": null
+    },
+    {
+      "index": 4,
+      "name": "register_tm_clones",
+      "address": "0x1090",
+      "size": 0,
+      "flags": null
+    }
+  ],
+  "symtab_symbols": [
+    {
+      "name": "",
+      "type": "NOTYPE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 0,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 0,
+      "size": null
+    },
+    {
+      "name": "crtstuff.c",
+      "type": "FILE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 4,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 65521,
+      "size": null
+    },
+    {
+      "name": "deregister_tm_clones",
+      "type": "FUNC",
+      "value": "0x1060",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 2,
+      "is_function": true,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 12,
+      "size": null
+    },
+    {
+      "name": "register_tm_clones",
+      "type": "FUNC",
+      "value": "0x1090",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 2,
+      "is_function": true,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 12,
+      "size": null
+    },
+    {
+      "name": "__do_global_dtors_aux",
+      "type": "FUNC",
+      "value": "0x10d0",
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 2,
+      "is_function": true,
+      "is_static": false,
+      "is_variable": false,
+      "version": "",
+      "shndx": 12,
+      "size": null
+    }
+  ],
+  "dynamic_symbols": [
+    {
+      "name": "",
+      "type": "NOTYPE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "LOCAL",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 0,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "* Local *",
+      "shndx": 0,
+      "size": null
+    },
+    {
+      "name": "_ITM_deregisterTMCloneTable",
+      "type": "NOTYPE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "WEAK",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 32,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "* Global *",
+      "shndx": 0,
+      "size": null
+    },
+    {
+      "name": "__stack_chk_fail",
+      "type": "FUNC",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "GLOBAL",
+      "is_imported": true,
+      "is_exported": false,
+      "information": 18,
+      "is_function": true,
+      "is_static": true,
+      "is_variable": false,
+      "version": "GLIBC_2.4(2)",
+      "shndx": 0,
+      "size": null
+    },
+    {
+      "name": "__gmon_start__",
+      "type": "NOTYPE",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "WEAK",
+      "is_imported": false,
+      "is_exported": false,
+      "information": 32,
+      "is_function": false,
+      "is_static": false,
+      "is_variable": false,
+      "version": "* Global *",
+      "shndx": 0,
+      "size": null
+    },
+    {
+      "name": "memcpy",
+      "type": "FUNC",
+      "value": 0,
+      "visibility": "DEFAULT",
+      "binding": "GLOBAL",
+      "is_imported": true,
+      "is_exported": false,
+      "information": 18,
+      "is_function": true,
+      "is_static": true,
+      "is_variable": false,
+      "version": "GLIBC_2.14(3)",
+      "shndx": 0,
+      "size": null
+    }
+  ]
+}

@@ -403,7 +403,11 @@ def test_a_121_finding_corroborates_the_advisories_of_its_parents_only():
     # A CWE-787 finding (the libbad build) corroborates the CWE-122 advisory
     # it is the parent of, and a CWE-119 one.
     bad = _inputs(
-        _blint(os.path.join(_BLINT_V7, "libbad.dylib-memory-safety.json"), "libbad.dylib", LIBBAD)
+        _blint(
+            os.path.join(_BLINT_V7, "libbad-copy001.dylib-memory-safety.json"),
+            "libbad.dylib",
+            LIBBAD,
+        )
     )
     for cwe in (122, 119):
         vuln = {"id": f"CVE-{cwe}", "cwes": [cwe], "affects": [{"ref": LIBBAD}]}
@@ -490,7 +494,7 @@ def test_a_binary_two_versions_match_is_owned_by_neither():
     finding corroborates an advisory on neither, and the records say why."""
     from analysis_lib.findings.exploitability import memory_safety_corroboration
 
-    path = os.path.join(_BLINT_V7, "libbad.dylib-memory-safety.json")
+    path = os.path.join(_BLINT_V7, "libbad-copy001.dylib-memory-safety.json")
     records = _blint(path, "libbad.dylib", LIBBAD, bom_components=_two_versions())
     weakness = [r for r in records if r.kind == "weakness"]
     assert len(weakness) == 1
@@ -512,7 +516,7 @@ def test_an_install_path_names_the_one_version_that_owns_the_binary():
     binary is that package's and only its advisory is corroborated."""
     from analysis_lib.findings.exploitability import memory_safety_corroboration
 
-    path = os.path.join(_BLINT_V7, "libbad.dylib-memory-safety.json")
+    path = os.path.join(_BLINT_V7, "libbad-copy001.dylib-memory-safety.json")
     records = _blint(
         path,
         "libbad.dylib",
@@ -538,7 +542,7 @@ def test_an_unrelated_advisory_on_the_component_does_not_cite_the_memory_safety_
     from analysis_lib.findings.exploitability import annotate_exploitability
 
     records = _blint(
-        os.path.join(_BLINT_V7, "libbad.dylib-memory-safety.json"), "libbad.dylib", LIBBAD
+        os.path.join(_BLINT_V7, "libbad-copy001.dylib-memory-safety.json"), "libbad.dylib", LIBBAD
     )
     weakness = next(r for r in records if r.kind == "weakness")
 
@@ -633,7 +637,7 @@ def test_the_function_the_database_names_narrows_the_corroboration():
     from analysis_lib.findings.exploitability import memory_safety_corroboration
 
     records = _blint(
-        os.path.join(_BLINT_V7, "libbad.dylib-memory-safety.json"), "libbad.dylib", LIBBAD
+        os.path.join(_BLINT_V7, "libbad-copy001.dylib-memory-safety.json"), "libbad.dylib", LIBBAD
     )
     inputs = _inputs(records)
 
@@ -946,7 +950,7 @@ def test_the_matching_stage_corroborates_the_advisory_the_findings_function_name
     same component is neither raised nor cites the record, and an advisory
     naming another function is not corroborated."""
     records = _blint(
-        os.path.join(_BLINT_V7, "libbad.dylib-memory-safety.json"), "libbad.dylib", LIBBAD
+        os.path.join(_BLINT_V7, "libbad-copy001.dylib-memory-safety.json"), "libbad.dylib", LIBBAD
     )
     weakness = next(r for r in records if r.kind == "weakness")
     xss = _hit(cve_id="CVE-2026-0200")

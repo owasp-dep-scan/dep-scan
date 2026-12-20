@@ -282,6 +282,7 @@ def _binary_facts(metadata: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]
     security = metadata.get("security_properties")
     security = security if isinstance(security, dict) else {}
     gaps = metadata.get("security_properties_gaps")
+    build_records = metadata.get("build_records")
     facts = {
         "binary": metadata.get("file_path"),
         "sha256": (metadata.get("hashes") or {}).get("sha256")
@@ -296,6 +297,10 @@ def _binary_facts(metadata: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]
         if isinstance(metadata.get("memory_safety"), dict)
         else {},
     }
+    if isinstance(build_records, dict):
+        # blint's build records (ELF only): the recorded build attributes and
+        # the summary facts, kept as the producer wrote them.
+        facts["buildRecords"] = build_records
     symbols, complete = _symbol_names(metadata)
     facts["symbols"] = symbols
     facts["symbolsComplete"] = complete

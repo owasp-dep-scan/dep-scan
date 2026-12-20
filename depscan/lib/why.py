@@ -23,6 +23,7 @@ decisions file, a custom rule table) says so when the tree is not there.
 import json
 import os
 import sqlite3
+import types
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import lookup
@@ -1093,12 +1094,81 @@ def why_file(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     document["findingsLocatedHere"] = top_findings(
         located, ctx.limit, f"findings of the scan whose location is {path}"
     )
+    if ctx.need_store("the memory-safety facts blint stated about this file"):
+        memsafe = _file_memsafe_facts(ctx.db(), path)
+        if memsafe is not None:
+            document["memorySafety"] = memsafe
     if not packages and not located:
         ctx.note(
             "what the file uses",
             "no record is located at this file, and no finding names it as its location; it is "
             "known only because a witness path passes through it",
         )
+    return document
+
+
+def _file_memsafe_facts(conn: sqlite3.Connection, path: str) -> Optional[Dict[str, Any]]:
+    """The memory-safety facts blint stated about one file, from its
+    records in the store: the hardening verdicts, the coverage counts with
+    the rules that did not run and the counts of findings dropped or
+    suppressed. None when blint holds no record for the file, so the view
+    states the gap instead of an empty block."""
+    from depscan.lib import memory_safety_review
+
+    records = lookup.blint_facts(conn, path)
+    facts = records.get("facts")
+    coverage_record = records.get("coverage")
+    if facts is None and coverage_record is None:
+        return None
+    document: Dict[str, Any] = {}
+    if facts is not None:
+        attributes = facts["attributes"]
+        record = types.SimpleNamespace(attributes=attributes)
+        hardening = memory_safety_review._hardening_facts(record)
+        document["hardening"] = memory_safety_review.hardening_text(hardening)
+        document["properties"] = memory_safety_review.properties_text(hardening)
+        symbols = attributes.get("symbols")
+        if isinstance(symbols, dict) and symbols.get("names"):
+            names = symbols["names"][:5]
+            shown = ", ".join(str(name) for name in names)
+            if len(symbols["names"]) > len(names):
+                shown += f"; and {len(symbols['names']) - len(names)} more"
+            document["symbols"] = shown
+        document["factsRecord"] = facts["id"]
+    if coverage_record is not None:
+        attributes = coverage_record["attributes"]
+        entries = [entry for entry in attributes.get("coverage") or [] if isinstance(entry, dict)]
+        for position, entry in enumerate(entries):
+            row: Dict[str, Any] = {
+                "architecture": entry.get("architecture"),
+                "rulesRun": entry.get("rulesRun") or [],
+                "functionsKnown": entry.get("functionsKnown"),
+                "functionsAnalysed": entry.get("functionsAnalysed"),
+                "complete": entry.get("complete") is True and bool(entry.get("rulesRun")),
+                "mitigationCoverage": entry.get("mitigationCoverage"),
+            }
+            if position == 0:
+                below = attributes.get("findingsBelowMinConfidence")
+                row["findingsBelowMinConfidence"] = (
+                    below if isinstance(below, int) and not isinstance(below, bool) else None
+                )
+                suppressed = attributes.get("suppressedCount")
+                row["suppressedCount"] = (
+                    suppressed
+                    if isinstance(suppressed, int) and not isinstance(suppressed, bool)
+                    else None
+                )
+                row["minConfidence"] = attributes.get("minConfidence")
+                row["rulesNotRun"] = [
+                    {"id": rule.get("id"), "precisionNote": rule.get("precisionNote")}
+                    for rule in attributes.get("documentRules") or []
+                    if isinstance(rule, dict)
+                    and rule.get("id")
+                    and rule.get("id") not in (entry.get("rulesRun") or [])
+                    and rule.get("defaultEnabled") is False
+                ]
+            document.setdefault("coverage", []).append(row)
+        document["coverageRecord"] = coverage_record["id"]
     return document
 
 

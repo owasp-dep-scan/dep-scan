@@ -2,7 +2,7 @@
   "format_version": "1",
   "blint_version": "4.1.1",
   "binary": {
-    "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+    "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
     "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
     "format": "elf",
     "architecture": "x86_64",
@@ -39,8 +39,8 @@
       ],
       "family": "COPY",
       "title": "A copy whose length exceeds the destination's proven extent",
-      "default_enabled": true,
-      "precision_note": ""
+      "default_enabled": false,
+      "precision_note": "Ships disabled: none of its 8 findings on the precision arms was right. It missed the length guard in front of an inlined memcpy size ladder (sqlite3) and the frame padding below a Windows arm64 stack cookie (msalruntime, HarfBuzzSharp)."
     },
     {
       "id": "BLINT-MS-COPY-002",
@@ -50,16 +50,6 @@
       ],
       "family": "COPY",
       "title": "A size argument larger than the destination's proven extent",
-      "default_enabled": true,
-      "precision_note": ""
-    },
-    {
-      "id": "BLINT-MS-HEAP-002",
-      "cwe": [
-        415
-      ],
-      "family": "HEAP",
-      "title": "A second free of a pointer freed on every path to it",
       "default_enabled": true,
       "precision_note": ""
     },
@@ -82,6 +72,58 @@
       "title": "A deallocation from a different family than the allocation",
       "default_enabled": true,
       "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-IDX-003",
+      "cwe": [
+        122,
+        787,
+        125
+      ],
+      "family": "IDX",
+      "title": "An access at or past the constant size of its heap allocation",
+      "default_enabled": true,
+      "precision_note": "Enabled on measurement: 100% precision on the subset gate (10 findings, no negative-control hits), 100% on the tier-1 corpus spot run, and no finding in the hand-read precision-arm sample."
+    },
+    {
+      "id": "BLINT-MS-NULL-003",
+      "cwe": [
+        253
+      ],
+      "family": "NULL",
+      "title": "An mmap result is compared with NULL instead of MAP_FAILED",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-RET-002",
+      "cwe": [
+        252
+      ],
+      "family": "RET",
+      "title": "A read result is used as a length or index without a failure check",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-STR-001",
+      "cwe": [
+        131
+      ],
+      "family": "STR",
+      "title": "An allocation sized by a string length receives a copy of that string",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-UNINIT-002",
+      "cwe": [
+        457
+      ],
+      "family": "UNINIT",
+      "title": "A scanf output is read without testing the call result",
+      "default_enabled": true,
+      "precision_note": ""
     }
   ],
   "findings": [
@@ -94,7 +136,7 @@
       "finding_id": "5c211d62ac24b24d6e7f955ee26422ba",
       "fingerprint": "7f36ea58d5eab5a7fec5c6b3f65c3719",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -115,7 +157,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 1298"
+          "instruction": "call 1298",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1ef9",
@@ -123,7 +167,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 1298"
+          "instruction": "call 1298",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -136,7 +182,7 @@
       "finding_id": "879ca3405e286f9bc4c20518bf9cb630",
       "fingerprint": "ba4fab3f4e4ba2d0f8e1d5261aec5547",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -157,7 +203,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "lea rdi, [rbp - 32]"
+          "instruction": "lea rdi, [rbp - 32]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1eec",
@@ -165,7 +213,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "lea rdi, [rbp - 32]"
+          "instruction": "lea rdi, [rbp - 32]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1ef4",
@@ -173,7 +223,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov edx, 256"
+          "instruction": "mov edx, 256",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1ef9",
@@ -181,7 +233,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 1298"
+          "instruction": "call 1298",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -194,7 +248,7 @@
       "finding_id": "c4199ae30bb96474640bb271f127d23e",
       "fingerprint": "41700001a216f99e9d07e954fa320f4d",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -215,7 +269,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 1250"
+          "instruction": "call 1250",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1f29",
@@ -223,7 +279,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 1250"
+          "instruction": "call 1250",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -236,7 +294,7 @@
       "finding_id": "0d1e50199c9586d63872348732c31870",
       "fingerprint": "39ce36a0946b94f2b42e5aab640e107f",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -257,7 +315,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "lea rdi, [rbp - 32]"
+          "instruction": "lea rdi, [rbp - 32]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1f1c",
@@ -265,7 +325,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "lea rdi, [rbp - 32]"
+          "instruction": "lea rdi, [rbp - 32]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1f24",
@@ -273,7 +335,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov edx, 48"
+          "instruction": "mov edx, 48",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1f29",
@@ -281,7 +345,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 1250"
+          "instruction": "call 1250",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -294,7 +360,7 @@
       "finding_id": "5d6d95dbd4f6b445865e51d8bc67dca3",
       "fingerprint": "5d4c845733b5b8e6abb1ab5a2ae4d5e2",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -315,7 +381,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 1175"
+          "instruction": "call 1175",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1f84",
@@ -323,7 +391,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 1175"
+          "instruction": "call 1175",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -336,7 +406,7 @@
       "finding_id": "5f70c6d38a9475df8876e3baf92d6b1a",
       "fingerprint": "d64c6e554672eded2679484529e68b08",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -357,7 +427,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 1128"
+          "instruction": "call 1128",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x1fb3",
@@ -365,7 +437,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 1128"
+          "instruction": "call 1128",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -378,7 +452,7 @@
       "finding_id": "71ce3675f95f3b94b54887c72c19ee4c",
       "fingerprint": "781a15ff9c22f49be523d0862dd98301",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -399,7 +473,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 1051"
+          "instruction": "call 1051",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2010",
@@ -407,7 +483,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 1051"
+          "instruction": "call 1051",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -420,7 +498,7 @@
       "finding_id": "cb378535579a47ea575fd62e5705e840",
       "fingerprint": "aba737f934a96fdc68dbf884ca325ab0",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -441,7 +519,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 1000"
+          "instruction": "call 1000",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2053",
@@ -449,7 +529,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 1000"
+          "instruction": "call 1000",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -462,7 +544,7 @@
       "finding_id": "5caf9cd54326506f23e013d77a19d01b",
       "fingerprint": "489e1a54791870f5eebe091d1c13674e",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -483,7 +565,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "lea rdi, [rbp - 32]"
+          "instruction": "lea rdi, [rbp - 32]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x20bc",
@@ -491,7 +575,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "lea rdi, [rbp - 32]"
+          "instruction": "lea rdi, [rbp - 32]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x20c4",
@@ -499,7 +585,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov esi, 64"
+          "instruction": "mov esi, 64",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x20d2",
@@ -507,7 +595,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 889"
+          "instruction": "call 889",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -520,7 +610,7 @@
       "finding_id": "b8db96fc90a88fd4ac4e6739d74e9bdf",
       "fingerprint": "2461c74d34c3796a3ec1369d0f778b95",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -541,7 +631,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "lea rsi, [rbp - 80]"
+          "instruction": "lea rsi, [rbp - 80]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x20fe",
@@ -549,7 +641,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "lea rsi, [rbp - 80]"
+          "instruction": "lea rsi, [rbp - 80]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2102",
@@ -557,7 +651,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov edx, 128"
+          "instruction": "mov edx, 128",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2107",
@@ -565,7 +661,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 852"
+          "instruction": "call 852",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -578,7 +676,7 @@
       "finding_id": "3659d554f5c09c7566472cc44188a4d4",
       "fingerprint": "63ef4a333459737a4263ef5b023fec95",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -599,7 +697,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "lea rdi, [rbp - 48]"
+          "instruction": "lea rdi, [rbp - 48]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x217c",
@@ -607,7 +707,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "extent",
-          "instruction": "lea rdi, [rbp - 48]"
+          "instruction": "lea rdi, [rbp - 48]",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2184",
@@ -615,7 +717,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "length",
-          "instruction": "mov esi, 64"
+          "instruction": "mov esi, 64",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2189",
@@ -623,7 +727,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 738"
+          "instruction": "call 738",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -636,7 +742,7 @@
       "finding_id": "fa55077f3c97bc678ced6b820b63cb4c",
       "fingerprint": "bcfc30e768814ff71f591fba1fdc33ef",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -657,7 +763,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 619"
+          "instruction": "call 619",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2220",
@@ -665,7 +773,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 619"
+          "instruction": "call 619",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -678,7 +788,7 @@
       "finding_id": "21b5ae28b5a94f902fab357cda33f455",
       "fingerprint": "0752bd3d17ca9e0fabc256808e43d7fd",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -699,7 +809,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 562"
+          "instruction": "call 562",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2259",
@@ -707,7 +819,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 562"
+          "instruction": "call 562",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -720,7 +834,7 @@
       "finding_id": "fadc0ef69d2e6e7e5494e6f1ce749351",
       "fingerprint": "9c8c7a8f83c22fae27d39a4a9410d1c3",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -741,7 +855,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 470"
+          "instruction": "call 470",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x22c5",
@@ -749,7 +865,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 470"
+          "instruction": "call 470",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -762,7 +880,7 @@
       "finding_id": "e6580fb70f5d9edd19588c95d02e80df",
       "fingerprint": "e39bff438e36256b8ada6767ce7e09f6",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -783,7 +901,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 342"
+          "instruction": "call 342",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2345",
@@ -791,7 +911,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 342"
+          "instruction": "call 342",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -804,7 +926,7 @@
       "finding_id": "dff5712fd0f08e7f5737c4e7dce24524",
       "fingerprint": "2a9a62bd5bb7e27321692e85212a0e6e",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -825,7 +947,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 310"
+          "instruction": "call 310",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x2375",
@@ -833,7 +957,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 310"
+          "instruction": "call 310",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -846,7 +972,7 @@
       "finding_id": "1b1a3638ef6a3a9ac0824d44f5d387be",
       "fingerprint": "590fff1de8257bb8cee802976a72224b",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -867,7 +993,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 262"
+          "instruction": "call 262",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x23a5",
@@ -875,7 +1003,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 262"
+          "instruction": "call 262",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -888,7 +1018,7 @@
       "finding_id": "a685c8992d581c57eec1f8ab24aa85b2",
       "fingerprint": "c2961a1b3314df89b675f0aa9c70a6ef",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -909,7 +1039,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 239"
+          "instruction": "call 239",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x23cc",
@@ -917,7 +1049,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 239"
+          "instruction": "call 239",
+          "caller": null,
+          "callee": null
         }
       ]
     },
@@ -930,7 +1064,7 @@
       "finding_id": "63e23dd537837b06ec49863222bcdc45",
       "fingerprint": "cadb4e731b9d2cdcedeb39cf9e2e24bb",
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -951,7 +1085,9 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "call 239"
+          "instruction": "call 239",
+          "caller": null,
+          "callee": null
         },
         {
           "address": "0x23cc",
@@ -959,16 +1095,19 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "call 239"
+          "instruction": "call 239",
+          "caller": null,
+          "callee": null
         }
       ]
     }
   ],
   "findings_below_min_confidence": 0,
+  "suppressed": [],
   "coverage": [
     {
       "binary": {
-        "path": "/scan/root/lib/binary__bin01_libc_call_sizes.so",
+        "path": "/scan/root/lib/stripped/zig/linux-x86_64-gnu/plain-O0/binary__bin01_libc_call_sizes.so",
         "sha256": "d60bc4a63a183226911f6033e881e6b1ecfa6b818e6597c1a4d7fe579631a4f2",
         "format": "elf",
         "architecture": "x86_64",
@@ -986,7 +1125,11 @@
         "not-disassembled": 0,
         "analysis-error": 0,
         "crosses-code-range": 0,
-        "outside-code-range": 0
+        "outside-code-range": 0,
+        "abi-not-modelled": 0,
+        "encrypted-text": 0,
+        "platform-not-claimed": 0,
+        "device-code": 0
       },
       "not_assessed": [],
       "rules_run": [
@@ -994,14 +1137,125 @@
         "BLINT-MS-API-002",
         "BLINT-MS-COPY-001",
         "BLINT-MS-COPY-002",
-        "BLINT-MS-HEAP-002",
         "BLINT-MS-HEAP-004",
-        "BLINT-MS-HEAP-005"
+        "BLINT-MS-HEAP-005",
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-NULL-003",
+        "BLINT-MS-RET-002",
+        "BLINT-MS-STR-001",
+        "BLINT-MS-UNINIT-002"
       ],
       "budget": {
         "max_function_instructions": 20000,
         "max_binary_instructions": 2000000,
-        "binary_instructions_used": 326
+        "binary_instructions_used": 378
+      },
+      "mitigation_coverage": {
+        "ratios": {
+          "canary": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 7,
+            "unprotected": [
+              "bad_fgets_size_too_big",
+              "bad_gets",
+              "bad_read_count_too_big",
+              "bad_scanf_unbounded",
+              "good_fgets_sizeof",
+              "good_read_sizeof",
+              "good_scanf_width"
+            ],
+            "unprotected_count": 7,
+            "not_recovered": 0,
+            "lower_bound": true,
+            "lower_bound_reason": "no debug information named the frame arrays, so the denominator holds only the functions whose frame address escapes"
+          },
+          "fortify": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 17,
+            "unprotected": [
+              "bad_fgets_size_too_big",
+              "bad_gets",
+              "bad_memcpy_large_const",
+              "bad_memcpy_small_const",
+              "bad_read_count_too_big",
+              "bad_snprintf_size_too_big",
+              "bad_sprintf_param",
+              "bad_strcat_param",
+              "bad_strcpy_param",
+              "bad_strncat_whole_size",
+              "bad_strncpy_source_length",
+              "good_fgets_sizeof",
+              "good_read_sizeof",
+              "good_snprintf_sizeof",
+              "good_strcpy_literal",
+              "good_strncat_remaining",
+              "good_strncpy_dest_size"
+            ],
+            "unprotected_count": 17,
+            "not_recovered": 0
+          },
+          "landing_pads": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 21,
+            "unprotected": [
+              "bad_fgets_size_too_big",
+              "bad_gets",
+              "bad_memcpy_large_const",
+              "bad_memcpy_small_const",
+              "bad_read_count_too_big",
+              "bad_scanf_unbounded",
+              "bad_snprintf_size_too_big",
+              "bad_sprintf_param",
+              "bad_strcat_param",
+              "bad_strcpy_param",
+              "bad_strncat_whole_size",
+              "bad_strncpy_source_length",
+              "consume",
+              "good_fgets_sizeof",
+              "good_memcpy_exact",
+              "good_read_sizeof",
+              "good_scanf_width",
+              "good_snprintf_sizeof",
+              "good_strcpy_literal",
+              "good_strncat_remaining",
+              "good_strncpy_dest_size"
+            ],
+            "unprotected_count": 21,
+            "not_recovered": 0,
+            "denominator_note": "exported and address-taken functions"
+          },
+          "return_protection": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "no per-function return protection (PAC, shadow call stack, hashst) exists for x86_64"
+          },
+          "cfg": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "Control Flow Guard exists only in PE images"
+          },
+          "stack_clash": {
+            "state": "no_candidates",
+            "protected": 0,
+            "out_of": 0,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          }
+        },
+        "crt_glue_excluded": 0,
+        "functions_covered": 21
       }
     }
   ]

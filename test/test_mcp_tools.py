@@ -2151,7 +2151,10 @@ def _seed_memory_safety_evidence(scan_dir):
     from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
 
     fixture = (
-        Path(__file__).parent / "data" / "blint-memsafe-v7" / "libbad.dylib-memory-safety.json"
+        Path(__file__).parent
+        / "data"
+        / "blint-memsafe-v7"
+        / "libbad-copy001.dylib-memory-safety.json"
     )
     document = json.loads(fixture.read_text(encoding="utf-8"))
     result = blint_adapter.extract(
@@ -2245,7 +2248,9 @@ def test_list_memory_safety_returns_the_posture(open_session, make_scan_dir):
     binary = document["binaries"][0]
     assert binary["binary"] == "libbad.dylib"
     assert binary["coverage"]["findingsBelowMinConfidence"] == 2
-    assert binary["coverage"]["functionsAnalysed"] == 5
+    assert binary["coverage"]["suppressedCount"] == 0
+    assert binary["coverage"]["functionsAnalysed"] == 4
+    assert binary["coverage"]["mitigationCoverage"]["ratios"]["canary"]["state"] == "no_candidates"
     issues = {row.get("issue") for row in document["notAssessed"]}
     assert "cdxgen#5000" in issues
 

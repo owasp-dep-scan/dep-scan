@@ -8,9 +8,12 @@ id, an integer CWE, the severity and confidence, blint's own ``finding_id``
 and 16-hex-digit ``fingerprint``, the function's name and stable identity,
 the instruction address, the source position the debug info names and the
 trace of the place the rule flagged), and one coverage record per binary
-(the functions known and analysed, the budget spent, and the
-``not_assessed`` entries that name what was left out with the per-reason
-counts).
+(the functions known and analysed, the budget spent, the mitigation ratios
+and the ``not_assessed`` entries that name what was left out with the
+per-reason counts). The findings the safe-language gate held back
+(``suppressed[]``) are no findings: they are counted, with the entries
+themselves beside the count, on the coverage record, so a binary with a
+suppressed finding never reads as a clean one.
 
 The findings become ``weakness`` records of producer ``blint``, one per
 finding, with blint's fingerprint as the record's discriminator: it is
@@ -92,6 +95,10 @@ MEMSAFE_SUFFIX = "-memory-safety.json"
 #: How many of a coverage record's ``not_assessed`` entries become
 #: sentences before the rest are counted by reason.
 _MAX_NOT_ASSESSED_STATEMENTS = 5
+
+#: How many of the document's ``suppressed`` entries are kept whole on the
+#: coverage record before the rest are counted.
+_MAX_SUPPRESSED_SHOWN = 10
 
 #: The attribute marker the per-document coverage record carries, so a
 #: reader can tell it from another producer's annotation.
@@ -263,8 +270,9 @@ def _review_rule_ids(document: dict) -> Set[str]:
 def _coverage_records(document: dict) -> List[Dict[str, Any]]:
     """The document's coverage records, reduced to the facts a reader
     needs: the slice each belongs to, the rules that ran over it, the
-    functions known and analysed, whether it is complete and the
-    not-assessed counts by reason, exactly as blint wrote them."""
+    functions known and analysed, whether it is complete, the
+    not-assessed counts by reason and the mitigation ratios, exactly as
+    blint wrote them."""
     records: List[Dict[str, Any]] = []
     coverage = document.get("coverage")
     if not isinstance(coverage, list):
@@ -298,9 +306,46 @@ def _coverage_records(document: dict) -> List[Dict[str, Any]]:
                 "budgetUsed": (budget or {}).get("binary_instructions_used")
                 if isinstance(budget, dict)
                 else None,
+                "mitigationCoverage": record.get("mitigation_coverage")
+                if isinstance(record.get("mitigation_coverage"), dict)
+                else None,
             }
         )
     return records
+
+
+def _suppressed(document: dict) -> Tuple[int, List[Dict[str, Any]]]:
+    """The findings blint's safe-language gate held back, as
+    ``(count, shown)``: the whole count and up to
+    :data:`_MAX_SUPPRESSED_SHOWN` entries read by shape. An entry that
+    names no rule, place and function is counted and never shown: a hollow
+    entry would state less than the count already does."""
+    entries = document.get("suppressed")
+    entries = [entry for entry in as_list(entries) if isinstance(entry, dict)]
+    if not entries:
+        return 0, []
+    shown = []
+    for entry in entries:
+        rule_id = as_str(entry.get("rule_id"))
+        address = as_str(entry.get("address"))
+        function = as_str(entry.get("function"))
+        if not (rule_id and address and function):
+            continue
+        item: Dict[str, Any] = {
+            "ruleId": rule_id,
+            "address": address,
+            "function": function,
+        }
+        if isinstance(entry.get("cwe"), int) and not isinstance(entry.get("cwe"), bool):
+            item["cwe"] = entry["cwe"]
+        if as_str(entry.get("language")):
+            item["language"] = as_str(entry.get("language"))
+        if as_str(entry.get("reason")):
+            item["reason"] = as_str(entry.get("reason"))
+        shown.append(item)
+        if len(shown) >= _MAX_SUPPRESSED_SHOWN:
+            break
+    return len(entries), shown
 
 
 def _trace_path(trace: Iterable[Any]) -> Tuple[EvidencePathNode, ...]:
@@ -420,13 +465,17 @@ def extract(
     coverage_records = _coverage_records(document)
     review_rules = _review_rule_ids(document)
     below = document.get("findings_below_min_confidence")
+    suppressed_count, suppressed_shown = _suppressed(document)
     document_facts: Dict[str, Any] = {
         "documentRules": document_rules,
         "minConfidence": as_str(document.get("min_confidence")),
         "findingsBelowMinConfidence": below
         if isinstance(below, int) and not isinstance(below, bool)
         else None,
+        "suppressedCount": suppressed_count,
     }
+    if suppressed_shown:
+        document_facts["suppressed"] = suppressed_shown
     # One binary is one build, so at most one component ships it. When the
     # name match (no install path names the binary) finds several, the
     # records are attributed to all of them for the review's evidence, and

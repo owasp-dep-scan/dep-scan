@@ -2,20 +2,196 @@
   "format_version": "1",
   "blint_version": "4.1.1",
   "binary": {
-    "path": "/scan/root/lib/binary__bin18_detector_traps.so",
+    "path": "/scan/root/lib/bin/zig/linux-armhf-gnu/plain-O0/binary__bin18_detector_traps.so",
     "sha256": "32f96dab7b9185fa9c779d2c3a1bbe8f960921d7fe1ebe6b9da14766039a2e48",
     "format": "elf",
     "architecture": "arm32",
     "slice": null
   },
   "min_confidence": "medium",
-  "rules": [],
-  "findings": [],
-  "findings_below_min_confidence": 0,
+  "rules": [
+    {
+      "id": "BLINT-MS-API-001",
+      "cwe": [
+        242
+      ],
+      "family": "API",
+      "title": "A call to gets, which has no safe form (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-API-002",
+      "cwe": [
+        676
+      ],
+      "family": "API",
+      "title": "A call to a Microsoft SDL banned function (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-COPY-002",
+      "cwe": [
+        121,
+        787
+      ],
+      "family": "COPY",
+      "title": "A size argument larger than the destination's proven extent",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-004",
+      "cwe": [
+        761
+      ],
+      "family": "HEAP",
+      "title": "A free of an allocation's address plus a non-zero offset",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-005",
+      "cwe": [
+        762
+      ],
+      "family": "HEAP",
+      "title": "A deallocation from a different family than the allocation",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-IDX-003",
+      "cwe": [
+        122,
+        787,
+        125
+      ],
+      "family": "IDX",
+      "title": "An access at or past the constant size of its heap allocation",
+      "default_enabled": true,
+      "precision_note": "Enabled on measurement: 100% precision on the subset gate (10 findings, no negative-control hits), 100% on the tier-1 corpus spot run, and no finding in the hand-read precision-arm sample."
+    },
+    {
+      "id": "BLINT-MS-NULL-003",
+      "cwe": [
+        253
+      ],
+      "family": "NULL",
+      "title": "An mmap result is compared with NULL instead of MAP_FAILED",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-RET-002",
+      "cwe": [
+        252
+      ],
+      "family": "RET",
+      "title": "A read result is used as a length or index without a failure check",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-STR-001",
+      "cwe": [
+        131
+      ],
+      "family": "STR",
+      "title": "An allocation sized by a string length receives a copy of that string",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-UNINIT-002",
+      "cwe": [
+        457
+      ],
+      "family": "UNINIT",
+      "title": "A scanf output is read without testing the call result",
+      "default_enabled": true,
+      "precision_note": ""
+    }
+  ],
+  "findings": [
+    {
+      "rule_id": "BLINT-MS-HEAP-005",
+      "cwe": 762,
+      "title": "Storage is released through a different allocator family than allocated it",
+      "severity": "high",
+      "confidence": "high",
+      "finding_id": "0995729d381d8807772186edf02d2951",
+      "fingerprint": "72694354d38f1d8a6d5a83e2ad70b280",
+      "binary": {
+        "path": "/scan/root/lib/bin/zig/linux-armhf-gnu/plain-O0/binary__bin18_detector_traps.so",
+        "sha256": "32f96dab7b9185fa9c779d2c3a1bbe8f960921d7fe1ebe6b9da14766039a2e48",
+        "format": "elf",
+        "architecture": "arm32",
+        "slice": null
+      },
+      "function": {
+        "name": "bad_family_after_join",
+        "start": "0x10ba4",
+        "shape": "8029a2636e27e83c",
+        "identity": "sym:bad_family_after_join"
+      },
+      "address": "0x10bd8",
+      "source": {
+        "file": "/corpus/src/binary/bin18_detector_traps.c",
+        "line": 176,
+        "column": 5
+      },
+      "trace": [
+        {
+          "address": "0x10bd4",
+          "function_start": "0x10ba4",
+          "function_name": null,
+          "function_shape": null,
+          "role": "buffer-origin",
+          "instruction": "ldr r0, [sp]",
+          "caller": null,
+          "callee": null
+        },
+        {
+          "address": "0x10bb8",
+          "function_start": "0x10ba4",
+          "function_name": null,
+          "function_shape": null,
+          "role": "alloc",
+          "instruction": "bl #224",
+          "caller": null,
+          "callee": null
+        },
+        {
+          "address": "0x10bd8",
+          "function_start": "0x10ba4",
+          "function_name": null,
+          "function_shape": null,
+          "role": "free",
+          "instruction": "bl #224",
+          "caller": null,
+          "callee": null
+        },
+        {
+          "address": "0x10bd8",
+          "function_start": "0x10ba4",
+          "function_name": null,
+          "function_shape": null,
+          "role": "sink",
+          "instruction": "bl #224",
+          "caller": null,
+          "callee": null
+        }
+      ]
+    }
+  ],
+  "findings_below_min_confidence": 3,
+  "suppressed": [],
   "coverage": [
     {
       "binary": {
-        "path": "/scan/root/lib/binary__bin18_detector_traps.so",
+        "path": "/scan/root/lib/bin/zig/linux-armhf-gnu/plain-O0/binary__bin18_detector_traps.so",
         "sha256": "32f96dab7b9185fa9c779d2c3a1bbe8f960921d7fe1ebe6b9da14766039a2e48",
         "format": "elf",
         "architecture": "arm32",
@@ -23,9 +199,9 @@
       },
       "complete": false,
       "functions_known": 17,
-      "functions_analysed": 0,
+      "functions_analysed": 16,
       "not_assessed_counts": {
-        "unknown-architecture": 16,
+        "unknown-architecture": 0,
         "no-cfg": 0,
         "decoder-disagreement": 0,
         "budget-exhausted": 0,
@@ -33,121 +209,13 @@
         "not-disassembled": 1,
         "analysis-error": 0,
         "crosses-code-range": 0,
-        "outside-code-range": 0
+        "outside-code-range": 0,
+        "abi-not-modelled": 0,
+        "encrypted-text": 0,
+        "platform-not-claimed": 0,
+        "device-code": 0
       },
       "not_assessed": [
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x106fc",
-          "name": "consume_trap",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10724",
-          "name": "bad_realloc_sole_reference",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10778",
-          "name": "good_realloc_second_reference",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x107d4",
-          "name": "good_free_replaced_by_heap",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x1082c",
-          "name": "good_null_guard_on_copy",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10884",
-          "name": "bad_null_guard_on_other_value",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x108d0",
-          "name": "good_struct_member_copy",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10908",
-          "name": "bad_struct_member_copy",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10940",
-          "name": "bad_single_source_bound",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10970",
-          "name": "good_inline_buffer_free",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10a38",
-          "name": "good_loop_site_frees",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10ac8",
-          "name": "refill_trap",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10af0",
-          "name": "good_free_refilled_through_address",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10b28",
-          "name": "good_family_per_branch",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10ba4",
-          "name": "bad_family_after_join",
-          "detail": "no selected rule claims arm32"
-        },
-        {
-          "scope": "function",
-          "reason": "unknown-architecture",
-          "address": "0x10be4",
-          "name": "good_chk_unknown_object_size",
-          "detail": "no selected rule claims arm32"
-        },
         {
           "scope": "function",
           "reason": "not-disassembled",
@@ -156,11 +224,85 @@
           "detail": null
         }
       ],
-      "rules_run": [],
+      "rules_run": [
+        "BLINT-MS-API-001",
+        "BLINT-MS-API-002",
+        "BLINT-MS-COPY-002",
+        "BLINT-MS-HEAP-004",
+        "BLINT-MS-HEAP-005",
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-NULL-003",
+        "BLINT-MS-RET-002",
+        "BLINT-MS-STR-001",
+        "BLINT-MS-UNINIT-002"
+      ],
       "budget": {
         "max_function_instructions": 20000,
         "max_binary_instructions": 2000000,
-        "binary_instructions_used": 0
+        "binary_instructions_used": 385
+      },
+      "mitigation_coverage": {
+        "ratios": {
+          "canary": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 1,
+            "unprotected": [
+              "good_free_replaced_by_heap"
+            ],
+            "unprotected_count": 1,
+            "not_recovered": 0
+          },
+          "fortify": {
+            "state": "measured",
+            "protected": 1,
+            "out_of": 4,
+            "unprotected": [
+              "bad_single_source_bound",
+              "bad_struct_member_copy",
+              "good_struct_member_copy"
+            ],
+            "unprotected_count": 3,
+            "not_recovered": 0
+          },
+          "landing_pads": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "arm32 has no landing-pad instruction"
+          },
+          "return_protection": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "no per-function return protection (PAC, shadow call stack, hashst) exists for arm32"
+          },
+          "cfg": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "Control Flow Guard exists only in PE images"
+          },
+          "stack_clash": {
+            "state": "no_candidates",
+            "protected": 0,
+            "out_of": 0,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          }
+        },
+        "crt_glue_excluded": 0,
+        "functions_covered": 16
       }
     }
   ]

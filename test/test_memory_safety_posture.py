@@ -132,51 +132,90 @@ def test_defects_by_producer_rule_cwe_and_confidence_with_evidence():
 
 
 def test_the_default_runs_below_threshold_count_is_stated():
-    """At the default threshold the two API reviews are not findings, the
-    defect fact counts one, and the binary row states that two findings
-    fell below the threshold."""
+    """At the default threshold the two API reviews are not findings, and
+    the binary row states that two findings fell below the threshold while
+    the run holds no defect: the re-reviewed default rule set fires on
+    nothing in this build, which is stated per rule, not as a clean scan."""
     records = _blint_records("libbad.dylib-memory-safety.json")
     document, _findings = _posture(records)
     row = next(binary for binary in document["binaries"] if binary["binary"] == "libbad.dylib")
     assert row["coverage"]["findingsBelowMinConfidence"] == 2
+    assert row["coverage"]["suppressedCount"] == 0
     assert row["coverage"]["minConfidence"] == "medium"
     assert row["coverage"]["rulesRun"] == [
         "BLINT-MS-API-001",
         "BLINT-MS-API-002",
-        "BLINT-MS-COPY-001",
         "BLINT-MS-COPY-002",
-        "BLINT-MS-HEAP-002",
         "BLINT-MS-HEAP-004",
         "BLINT-MS-HEAP-005",
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-NULL-003",
+        "BLINT-MS-RET-002",
+        "BLINT-MS-STR-001",
+        "BLINT-MS-UNINIT-002",
     ]
     assert row["coverage"]["complete"] is True
-    facts = _component(document, "(application)")["facts"]
-    assert [fact["rule"] for fact in facts] == ["BLINT-MS-COPY-001"]
+    assert document["components"] == []
+
+
+def test_the_enabled_rules_defect_is_a_component_fact():
+    """The same build with COPY-001 enabled: the defect fact groups under
+    its binary's component with the below-threshold count beside it, and
+    the off-by-default rule that ran is named with its precision note."""
+    records = _blint_records(
+        "libbad-copy001.dylib-memory-safety.json",
+        components=[{"type": "library", "name": "libbad.dylib", "purl": "pkg:generic/libbad@1"}],
+    )
+    document, _findings = _posture(records)
+    row = next(binary for binary in document["binaries"] if binary["binary"] == "libbad.dylib")
+    assert row["coverage"]["findingsBelowMinConfidence"] == 2
+    assert row["coverage"]["suppressedCount"] == 0
+    facts = _component(document, "pkg:generic/libbad@1")["facts"]
+    by_rule = {fact["rule"]: fact for fact in facts}
+    assert by_rule["BLINT-MS-COPY-001"]["fact"] == "defect"
+    assert by_rule["BLINT-MS-COPY-001"]["cwe"] == [787]
+    assert by_rule["BLINT-MS-COPY-001"]["count"] == 1
+    off_default = row["coverage"]["rulesRunOffDefault"]
+    assert [rule["id"] for rule in off_default] == ["BLINT-MS-COPY-001"]
+    assert off_default[0]["precisionNote"]
 
 
 def test_unassessed_architectures_and_budget_cuts_are_never_clean():
-    """i386 and ARM32: no rule ran, every function is counted not assessed
-    with blint's reason. The budget run: the rules ran, one function was
-    analysed and four are counted budget-exhausted."""
-    # The two corpus builds share a base name, so each is read on its own;
-    # in a scan two binaries cannot share one relative path.
-    for name, arch, known in (
-        ("binary__bin18_detector_traps.i386.so-memory-safety.json", "i386", 16),
-        ("binary__bin18_detector_traps.arm32.so-memory-safety.json", "arm32", 17),
-    ):
-        document, _findings = _posture(_blint_records(name))
-        row = document["binaries"][0]
-        assert row["architecture"] == arch
-        assert row["coverage"]["rulesRun"] == []
-        assert row["coverage"]["functionsAnalysed"] == 0
-        assert row["coverage"]["functionsKnown"] == known
-        assert row["coverage"]["notAssessedCounts"]["unknown-architecture"] >= known - 1
-        assert row["coverage"]["complete"] is False
-        assert document["components"] == []
+    """i386: no rule ran, every function is counted not assessed with
+    blint's reason. ARM32 is claimed by the re-reviewed rule set: the same
+    build is assessed, one function is still counted not assessed, and the
+    labelled heap finding stands. The budget run: the rules ran, no
+    function was analysed to the end and four are counted
+    budget-exhausted."""
+    name = "binary__bin18_detector_traps.i386.so-memory-safety.json"
+    document, _findings = _posture(_blint_records(name))
+    row = document["binaries"][0]
+    assert row["architecture"] == "i386"
+    assert row["coverage"]["rulesRun"] == []
+    assert row["coverage"]["functionsAnalysed"] == 0
+    assert row["coverage"]["functionsKnown"] == 16
+    assert row["coverage"]["notAssessedCounts"]["unknown-architecture"] >= 15
+    assert row["coverage"]["complete"] is False
+    assert document["components"] == []
+
+    name = "binary__bin18_detector_traps.arm32.so-memory-safety.json"
+    document, _findings = _posture(_blint_records(name))
+    row = document["binaries"][0]
+    assert row["architecture"] == "arm32"
+    assert row["coverage"]["rulesRun"]
+    assert row["coverage"]["functionsKnown"] == 17
+    assert row["coverage"]["functionsAnalysed"] == 16
+    counts = row["coverage"]["notAssessedCounts"]
+    assert (
+        sum(counts.values())
+        == row["coverage"]["functionsKnown"] - row["coverage"]["functionsAnalysed"]
+    )
+    assert row["coverage"]["complete"] is False
+
     document, _findings = _posture(_blint_records("libbad-budget.dylib-memory-safety.json"))
     by_binary = {row["binary"]: row for row in document["binaries"]}
     budget = by_binary["libbad.dylib"]
-    assert budget["coverage"]["functionsAnalysed"] == 1
+    assert budget["coverage"]["functionsAnalysed"] == 0
     assert budget["coverage"]["notAssessedCounts"] == {"budget-exhausted": 4}
     assert budget["coverage"]["complete"] is False
 
@@ -487,34 +526,40 @@ def test_findings_below_the_threshold_are_counted_once_per_document():
     assert cells[1][5] == "counted on the first slice"
 
 
+def _hardening_of_file(name):
+    """One recorded metadata document through dep-scan's facts reader and
+    the blint adapter, as the posture's hardening block."""
+    from analysis_lib.evidence.adapters import blint as blint_adapter
+    from depscan.lib import memory_safety_review
+    from xbom_lib.blint import _binary_facts
+
+    with open(os.path.join(_V7, name), encoding="utf-8") as fp:
+        facts = _binary_facts(json.load(fp))
+    result = blint_adapter.extract(
+        None,
+        facts_document={"binaries": [facts]},
+        source=f"analysis/blint/binary/root/{name}",
+        facts_source="analysis/blint/binary/root/binary-facts.json",
+        source_root="/scan/root",
+    )
+    record = next(
+        r for r in result.records if r.kind == "presence" and "hardening" in r.attributes
+    )
+    return memory_safety_review._hardening_facts(record)
+
+
 def test_cet_keys_relro_and_polarity_follow_blints_metadata():
     """The partial-RELRO AArch64 ELF reports relro partial (not not
     assessed), and the stripped x86-64 ELF's CET block (``ibt``, ``shstk``)
     gives one verdict per property under one name each; the property is
     never both absent and not assessed, and stripped, packed and the
     signature are descriptive."""
-    from analysis_lib.evidence.adapters import blint as blint_adapter
-    from xbom_lib.blint import _binary_facts
-
-    def hardening_of(name, source):
-        with open(os.path.join(_V7, name), encoding="utf-8") as fp:
-            facts = _binary_facts(json.load(fp))
-        result = blint_adapter.extract(
-            None,
-            facts_document={"binaries": [facts]},
-            source=f"analysis/blint/binary/root/{source}",
-            facts_source="analysis/blint/binary/root/binary-facts.json",
-            source_root="/scan/root",
-        )
-        document, _findings = _posture(result.records)
-        return document["binaries"][0]["hardening"]
-
-    partial = hardening_of("plain-libc-demo.elf-metadata.json", "a.json")
+    partial = _hardening_of_file("plain-libc-demo.elf-metadata.json")
     assert partial["partial"] == ["relro"]
     assert "relro" not in partial["notAssessed"] + partial["absent"] + partial["present"]
     assert "fortify" in partial["absent"]
     assert partial["descriptive"] == {"is_signed": False, "packed": False, "stripped": False}
-    stripped = hardening_of("binary__bin01_libc_call_sizes.stripped.so-metadata.json", "b.json")
+    stripped = _hardening_of_file("binary__bin01_libc_call_sizes.stripped.so-metadata.json")
     everything = stripped["present"] + stripped["partial"] + stripped["absent"]
     assert stripped["notAssessed"] == sorted(set(stripped["notAssessed"]))
     assert not set(everything) & set(stripped["notAssessed"])
@@ -522,6 +567,53 @@ def test_cet_keys_relro_and_polarity_follow_blints_metadata():
     assert {"cet-ibt", "cet-shadow-stack"} <= set(stripped["absent"])
     assert not any(name.startswith("cet_") for name in everything + stripped["notAssessed"])
     assert "is_signed" not in everything
+
+
+def test_the_cet_shadow_stack_verdict_follows_the_key_blint_writes():
+    """Two real x86-64 ELF builds of one source, with and without
+    ``-fcf-protection=full``: the ``memory_safety.cet`` block blint writes
+    (``ibt``, ``shstk``) decides the cet-shadow-stack verdict, with
+    ``security_properties.cet_shadow_stack`` as the mirror it states
+    beside it. The full build reads present, the plain build absent; a
+    ``shadow_stack`` key blint never writes decides nothing."""
+    full = _hardening_of_file("libcet-full-amd64.so-metadata.json")
+    assert "cet-shadow-stack" in full["present"]
+    assert "cet-ibt" in full["present"]
+    none = _hardening_of_file("libcet-none-amd64.so-metadata.json")
+    assert "cet-shadow-stack" in none["absent"]
+    assert "cet-ibt" in none["absent"]
+
+    # The mirror decides when the memory_safety block states no CET block
+    # (a PE, whose mirror is the CET_COMPAT bit), and the key blint never
+    # writes is dead: the verdict stays not assessed when only it is set.
+    from types import SimpleNamespace
+
+    from depscan.lib import memory_safety_review
+
+    pe = memory_safety_review._hardening_facts(
+        SimpleNamespace(
+            attributes={
+                "hardening": {
+                    "securityProperties": {"nx": True, "cet_shadow_stack": True},
+                    "memorySafety": {
+                        "fortify": {"status": "not determined", "reason": None, "symbols": []}
+                    },
+                }
+            }
+        )
+    )
+    assert "cet-shadow-stack" in pe["present"]
+    dead = memory_safety_review._hardening_facts(
+        SimpleNamespace(
+            attributes={
+                "hardening": {
+                    "securityProperties": {},
+                    "memorySafety": {"cet": {"shadow_stack": True}},
+                }
+            }
+        )
+    )
+    assert "cet-shadow-stack" in dead["notAssessed"]
 
 
 def test_boundary_facts_merge_per_name_and_carry_the_producers_statements():

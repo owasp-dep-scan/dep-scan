@@ -543,12 +543,19 @@ def extract(
                 attributes: Dict[str, Any] = {
                     key: paths.redact(value)
                     for key, value in entry.items()
-                    if key in ("securityProperties", "securityPropertiesGaps", "memorySafety")
+                    if key
+                    in (
+                        "securityProperties",
+                        "securityPropertiesGaps",
+                        "memorySafety",
+                        "buildRecords",
+                    )
                 }
                 attributes["hardening"] = {
                     "securityProperties": attributes.pop("securityProperties", {}),
                     "securityPropertiesGaps": attributes.pop("securityPropertiesGaps", []),
                     "memorySafety": attributes.pop("memorySafety", {}),
+                    "buildRecords": attributes.pop("buildRecords", {}),
                 }
                 raw_symbols = entry.get("symbols")
                 symbol_names: List[str] = (

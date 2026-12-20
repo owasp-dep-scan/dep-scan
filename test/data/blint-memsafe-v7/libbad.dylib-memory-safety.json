@@ -1,1 +1,233 @@
-{"format_version":"1","blint_version":"4.1.1","binary":{"path":"/scan/root/libbad.dylib","sha256":"b47c2becc0e70ef8af6d7c9531a11dfa56982c81f50b50d2919938449b92f04e","format":"macho","architecture":"aarch64","slice":null},"min_confidence":"medium","rules":[{"id":"BLINT-MS-API-001","cwe":[242],"family":"API","title":"A call to gets, which has no safe form (review)","default_enabled":true,"precision_note":""},{"id":"BLINT-MS-API-002","cwe":[676],"family":"API","title":"A call to a Microsoft SDL banned function (review)","default_enabled":true,"precision_note":""},{"id":"BLINT-MS-COPY-001","cwe":[121,122,787],"family":"COPY","title":"A copy whose length exceeds the destination's proven extent","default_enabled":true,"precision_note":""},{"id":"BLINT-MS-COPY-002","cwe":[121,787],"family":"COPY","title":"A size argument larger than the destination's proven extent","default_enabled":true,"precision_note":""},{"id":"BLINT-MS-HEAP-002","cwe":[415],"family":"HEAP","title":"A second free of a pointer freed on every path to it","default_enabled":true,"precision_note":""},{"id":"BLINT-MS-HEAP-004","cwe":[761],"family":"HEAP","title":"A free of an allocation's address plus a non-zero offset","default_enabled":true,"precision_note":""},{"id":"BLINT-MS-HEAP-005","cwe":[762],"family":"HEAP","title":"A deallocation from a different family than the allocation","default_enabled":true,"precision_note":""}],"findings":[{"rule_id":"BLINT-MS-COPY-001","cwe":787,"title":"A fortified copy writes past the object size the compiler passed","severity":"high","confidence":"high","finding_id":"6480d8984a3f3d88dbb15ea98a45818b","fingerprint":"f077cc66422f687df8eaef377e1c59a4","binary":{"path":"/scan/root/libbad.dylib","sha256":"b47c2becc0e70ef8af6d7c9531a11dfa56982c81f50b50d2919938449b92f04e","format":"macho","architecture":"aarch64","slice":null},"function":{"name":"_bad_overflow","start":"0x494","shape":"5bfeb3df8cda5ef1","identity":"sym:_bad_overflow"},"address":"0x4bc","source":{"file":"/scan/root/bad.c","line":16,"column":5},"trace":[{"address":"0x4a0","function_start":"0x494","function_name":null,"function_shape":null,"role":"buffer-origin","instruction":"mov x0, sp"},{"address":"0x4a0","function_start":"0x494","function_name":null,"function_shape":null,"role":"extent","instruction":"mov x0, sp"},{"address":"0x4b4","function_start":"0x494","function_name":null,"function_shape":null,"role":"length","instruction":"mov x2, #27"},{"address":"0x4bc","function_start":"0x494","function_name":null,"function_shape":null,"role":"sink","instruction":"bl #208"}]}],"findings_below_min_confidence":2,"coverage":[{"binary":{"path":"/scan/root/libbad.dylib","sha256":"b47c2becc0e70ef8af6d7c9531a11dfa56982c81f50b50d2919938449b92f04e","format":"macho","architecture":"aarch64","slice":null},"complete":true,"functions_known":5,"functions_analysed":5,"not_assessed_counts":{"unknown-architecture":0,"no-cfg":0,"decoder-disagreement":0,"budget-exhausted":0,"unsupported-instruction":0,"not-disassembled":0,"analysis-error":0,"crosses-code-range":0,"outside-code-range":0},"not_assessed":[],"rules_run":["BLINT-MS-API-001","BLINT-MS-API-002","BLINT-MS-COPY-001","BLINT-MS-COPY-002","BLINT-MS-HEAP-002","BLINT-MS-HEAP-004","BLINT-MS-HEAP-005"],"budget":{"max_function_instructions":20000,"max_binary_instructions":2000000,"binary_instructions_used":206}}]}
+{
+  "format_version": "1",
+  "blint_version": "4.1.1",
+  "binary": {
+    "path": "/scan/root/libbad.dylib",
+    "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+    "format": "macho",
+    "architecture": "aarch64",
+    "slice": null
+  },
+  "min_confidence": "medium",
+  "rules": [
+    {
+      "id": "BLINT-MS-API-001",
+      "cwe": [
+        242
+      ],
+      "family": "API",
+      "title": "A call to gets, which has no safe form (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-API-002",
+      "cwe": [
+        676
+      ],
+      "family": "API",
+      "title": "A call to a Microsoft SDL banned function (review)",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-COPY-002",
+      "cwe": [
+        121,
+        787
+      ],
+      "family": "COPY",
+      "title": "A size argument larger than the destination's proven extent",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-004",
+      "cwe": [
+        761
+      ],
+      "family": "HEAP",
+      "title": "A free of an allocation's address plus a non-zero offset",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-HEAP-005",
+      "cwe": [
+        762
+      ],
+      "family": "HEAP",
+      "title": "A deallocation from a different family than the allocation",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-IDX-003",
+      "cwe": [
+        122,
+        787,
+        125
+      ],
+      "family": "IDX",
+      "title": "An access at or past the constant size of its heap allocation",
+      "default_enabled": true,
+      "precision_note": "Enabled on measurement: 100% precision on the subset gate (10 findings, no negative-control hits), 100% on the tier-1 corpus spot run, and no finding in the hand-read precision-arm sample."
+    },
+    {
+      "id": "BLINT-MS-NULL-003",
+      "cwe": [
+        253
+      ],
+      "family": "NULL",
+      "title": "An mmap result is compared with NULL instead of MAP_FAILED",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-RET-002",
+      "cwe": [
+        252
+      ],
+      "family": "RET",
+      "title": "A read result is used as a length or index without a failure check",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-STR-001",
+      "cwe": [
+        131
+      ],
+      "family": "STR",
+      "title": "An allocation sized by a string length receives a copy of that string",
+      "default_enabled": true,
+      "precision_note": ""
+    },
+    {
+      "id": "BLINT-MS-UNINIT-002",
+      "cwe": [
+        457
+      ],
+      "family": "UNINIT",
+      "title": "A scanf output is read without testing the call result",
+      "default_enabled": true,
+      "precision_note": ""
+    }
+  ],
+  "findings": [],
+  "findings_below_min_confidence": 2,
+  "suppressed": [],
+  "coverage": [
+    {
+      "binary": {
+        "path": "/scan/root/libbad.dylib",
+        "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+        "format": "macho",
+        "architecture": "aarch64",
+        "slice": null
+      },
+      "complete": true,
+      "functions_known": 4,
+      "functions_analysed": 4,
+      "not_assessed_counts": {
+        "unknown-architecture": 0,
+        "no-cfg": 0,
+        "decoder-disagreement": 0,
+        "budget-exhausted": 0,
+        "unsupported-instruction": 0,
+        "not-disassembled": 0,
+        "analysis-error": 0,
+        "crosses-code-range": 0,
+        "outside-code-range": 0,
+        "abi-not-modelled": 0,
+        "encrypted-text": 0,
+        "platform-not-claimed": 0,
+        "device-code": 0
+      },
+      "not_assessed": [],
+      "rules_run": [
+        "BLINT-MS-API-001",
+        "BLINT-MS-API-002",
+        "BLINT-MS-COPY-002",
+        "BLINT-MS-HEAP-004",
+        "BLINT-MS-HEAP-005",
+        "BLINT-MS-IDX-003",
+        "BLINT-MS-NULL-003",
+        "BLINT-MS-RET-002",
+        "BLINT-MS-STR-001",
+        "BLINT-MS-UNINIT-002"
+      ],
+      "budget": {
+        "max_function_instructions": 20000,
+        "max_binary_instructions": 2000000,
+        "binary_instructions_used": 88
+      },
+      "mitigation_coverage": {
+        "ratios": {
+          "canary": {
+            "state": "no_candidates",
+            "protected": 0,
+            "out_of": 0,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          },
+          "fortify": {
+            "state": "measured",
+            "protected": 2,
+            "out_of": 2,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          },
+          "landing_pads": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 4,
+            "unprotected": [
+              "_bad_double_free",
+              "_bad_gets",
+              "_bad_overflow",
+              "_good_clean"
+            ],
+            "unprotected_count": 4,
+            "not_recovered": 0,
+            "denominator_note": "exported functions"
+          },
+          "return_protection": {
+            "state": "measured",
+            "protected": 0,
+            "out_of": 4,
+            "unprotected": [
+              "_bad_double_free",
+              "_bad_gets",
+              "_bad_overflow",
+              "_good_clean"
+            ],
+            "unprotected_count": 4,
+            "not_recovered": 0
+          },
+          "cfg": {
+            "state": "not_applicable",
+            "protected": null,
+            "out_of": null,
+            "unprotected": [],
+            "unprotected_count": null,
+            "not_recovered": null,
+            "not_determined": "Control Flow Guard exists only in PE images"
+          },
+          "stack_clash": {
+            "state": "no_candidates",
+            "protected": 0,
+            "out_of": 0,
+            "unprotected": [],
+            "unprotected_count": 0,
+            "not_recovered": 0
+          }
+        },
+        "crt_glue_excluded": 0,
+        "functions_covered": 4
+      }
+    }
+  ]
+}

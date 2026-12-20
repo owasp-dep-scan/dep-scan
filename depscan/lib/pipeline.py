@@ -4735,7 +4735,8 @@ def _plugin_memsafe_results(
 def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dict[str, str]]):
     """The binary memory-safety records of this type as one result for the
     memory-safety stage, with the statements the documents make about what
-    they left out.
+    they left out, and the count of findings blint's safe-language gate
+    suppressed.
 
     The review's per-binary memory-safety documents are read by the blint
     collector from the review directory it resolved; the weakness records
@@ -4754,10 +4755,16 @@ def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dic
     writes no memory-safety document, which the entry states too instead
     of a clean run. A scan that reads an earlier run's reports runs no
     review, so the installed blint says nothing about those.
+
+    Returns ``(results, suppressed_count)``. The count is what the
+    documents state under ``suppressed[]``, summed over them: a
+    suppressed finding is no finding, and the entry counts it so a
+    held-back finding never reads as a clean one.
     """
     from analysis_lib.evidence.adapters.blint_memory_safety import COVERAGE_MARKER
 
     records = []
+    suppressed_count = 0
     for _source, result in getattr(scan, "blint_memsafe_reads", None) or []:
         if result.status == "completed":
             # The weakness records are the findings; the per-document
@@ -4777,6 +4784,11 @@ def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dic
                     )
                 )
             )
+            for record in result.records:
+                attributes = record.attributes if isinstance(record.attributes, dict) else {}
+                count = attributes.get("suppressedCount")
+                if isinstance(count, int) and not isinstance(count, bool):
+                    suppressed_count += count
         else:
             not_assessed.append(f"blint memory-safety: {result.reason}")
         for caveat in result.caveats or []:
@@ -4788,8 +4800,8 @@ def _blint_memsafe_results(ctx, scan, not_assessed: List[str], caveats: List[Dic
         not_assessed.append(reason)
         caveats.append({"kind": "coverage-gap", "detail": reason})
     if not records:
-        return []
-    return [AdapterResult(status="completed", records=records)]
+        return [], suppressed_count
+    return [AdapterResult(status="completed", records=records)], suppressed_count
 
 
 def _memsafe_assessed(result) -> bool:
@@ -5661,7 +5673,8 @@ def stage_memory_safety(ctx, scan) -> bool:
     results.extend(
         _plugin_memsafe_results(ctx, scan, tree, options, caveats, targets, not_assessed, run_info)
     )
-    results.extend(_blint_memsafe_results(ctx, scan, not_assessed, caveats))
+    blint_results, suppressed_count = _blint_memsafe_results(ctx, scan, not_assessed, caveats)
+    results.extend(blint_results)
     if no_tree_reason and (target.kind in ("bom", "bom-dir")):
         # A scan of stored BOMs reads the boundary inventory from them, but
         # atom has no tree: that is a gap, never "no C or C++ sources".
@@ -5811,6 +5824,10 @@ def stage_memory_safety(ctx, scan) -> bool:
         caveats=caveats,
     )
     entry["recordCount"] = len(records)
+    if suppressed_count:
+        # Findings blint's safe-language gate held back: not findings, and
+        # not a clean result either, so the entry counts them.
+        entry["suppressedCount"] = suppressed_count
     if run_info:
         entry["run"] = run_info
     put_analyzer_entry(ctx, scan, entry)
