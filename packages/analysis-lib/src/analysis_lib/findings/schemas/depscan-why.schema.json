@@ -1849,15 +1849,51 @@
                 "movedByIntelligence"
               ],
               "properties": {
-                "inFocus": {"type": "boolean"},
-                "status": {"type": "string", "enum": ["in", "excluded"]},
-                "candidate": {"type": "boolean"},
-                "rule": {"type": "string"},
-                "reason": {"type": ["string", "null"]},
-                "position": {"type": ["integer", "null"]},
-                "candidatePosition": {"type": ["integer", "null"]},
-                "limit": {"type": "integer", "minimum": 5, "maximum": 12},
-                "movedByIntelligence": {"type": ["string", "null"]}
+                "inFocus": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "in",
+                    "excluded"
+                  ]
+                },
+                "candidate": {
+                  "type": "boolean"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "candidatePosition": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 12
+                },
+                "movedByIntelligence": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
               }
             }
           }
@@ -2184,6 +2220,108 @@
             },
             "findingsLocatedHere": {
               "$ref": "#/$defs/findings_listing"
+            },
+            "memorySafety": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "hardening": {
+                  "type": "string"
+                },
+                "properties": {
+                  "type": "string"
+                },
+                "symbols": {
+                  "type": "string"
+                },
+                "factsRecord": {
+                  "type": "string"
+                },
+                "coverageRecord": {
+                  "type": "string"
+                },
+                "coverage": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "architecture": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rulesRun": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "functionsKnown": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "functionsAnalysed": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "complete": {
+                        "type": "boolean"
+                      },
+                      "mitigationCoverage": {
+                        "type": [
+                          "object",
+                          "null"
+                        ]
+                      },
+                      "findingsBelowMinConfidence": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "suppressedCount": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "minConfidence": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rulesNotRun": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "precisionNote": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

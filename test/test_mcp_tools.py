@@ -2166,7 +2166,32 @@ def _seed_memory_safety_evidence(scan_dir):
         ],
     )
     assert result.status == "completed"
-    evidence_store.build(str(scan_dir / evidence_store.EVIDENCE_DB_FILE), result.records)
+    # The facts record beside it: the hardening blocks the run's metadata
+    # carried, through dep-scan's facts reader, the way a real scan's
+    # binary-facts.json reaches the store.
+    from xbom_lib.blint import _binary_facts
+
+    metadata = json.loads(
+        (
+            Path(__file__).parent / "data" / "blint-memsafe-v7" / "libbad.dylib-metadata.json"
+        ).read_text(encoding="utf-8")
+    )
+    facts = _binary_facts(metadata)
+    assert facts is not None
+    from analysis_lib.evidence.adapters import blint as blint_facts_adapter
+
+    facts_result = blint_facts_adapter.extract(
+        None,
+        facts_document={"binaries": [facts]},
+        source="analysis/blint/binary/root/binary-facts.json",
+        facts_source="analysis/blint/binary/root/binary-facts.json",
+        source_root="/scan/root",
+    )
+    assert facts_result.status == "completed", facts_result.reason
+    evidence_store.build(
+        str(scan_dir / evidence_store.EVIDENCE_DB_FILE),
+        [*result.records, *facts_result.records],
+    )
     findings = [
         finding.to_dict() for finding in findings_from_memory_safety_records(result.records)
     ]
@@ -2223,6 +2248,52 @@ def test_list_crypto_returns_the_view_through_the_protocol(open_session, tmp_pat
     assert {row["owner"] for row in rows} == {"platform-team"}
     assert document["grounding"]["counts"]["assets"]["total"] == 29
     assert len(document["next"]) >= 2
+
+
+def test_why_states_blints_memory_safety_facts_for_a_binary(make_scan_dir):
+    """``depscan why file:<binary>`` reads the blint records the store
+    holds and states the hardening verdicts and the coverage counts, the
+    schema the why document publishes included."""
+    from depscan import api
+    from analysis_lib.findings.schemas import validate
+
+    scan_dir = make_scan_dir("why-memsafe")
+    _seed_memory_safety_evidence(scan_dir)
+    loaded = api.load_scan(str(scan_dir))
+    document = api.why(loaded, "file:libbad.dylib", limit=10)
+    validate("depscan-why", document)
+    memsafe = document["memorySafety"]
+    assert memsafe["hardening"].startswith("present:")
+    assert memsafe["factsRecord"].startswith("ev-")
+    coverage = memsafe["coverage"][0]
+    assert coverage["rulesRun"]
+    assert coverage["functionsAnalysed"] == 4
+    assert coverage["suppressedCount"] == 0
+
+
+def test_why_names_a_named_rule_the_run_did_not_run():
+    """A document that names a rule its first slice did not run (a run
+    asked for one rule by name, over a fat binary) states that rule with
+    its precision note; a rule the document does not name is not
+    invented."""
+    from depscan.lib import why as why_lib
+
+    attributes = {
+        "documentRules": [
+            {
+                "id": "BLINT-MS-COPY-001",
+                "defaultEnabled": False,
+                "precisionNote": "ships disabled",
+            },
+            {"id": "BLINT-MS-COPY-002", "defaultEnabled": True, "precisionNote": ""},
+        ]
+    }
+    entries = [{"rulesRun": ["BLINT-MS-COPY-002"]}]
+    assert why_lib._rules_not_run(attributes, entries) == [
+        {"id": "BLINT-MS-COPY-001", "precisionNote": "ships disabled"}
+    ]
+    entries = [{"rulesRun": ["BLINT-MS-COPY-001", "BLINT-MS-COPY-002"]}]
+    assert why_lib._rules_not_run(attributes, entries) == []
 
 
 def test_list_memory_safety_returns_the_posture(open_session, make_scan_dir):

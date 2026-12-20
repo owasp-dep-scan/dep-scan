@@ -1138,6 +1138,7 @@ def _file_memsafe_facts(conn: sqlite3.Connection, path: str) -> Optional[Dict[st
     if coverage_record is not None:
         attributes = coverage_record["attributes"]
         entries = [entry for entry in attributes.get("coverage") or [] if isinstance(entry, dict)]
+        rules_not_run = _rules_not_run(attributes, entries)
         for position, entry in enumerate(entries):
             row: Dict[str, Any] = {
                 "architecture": entry.get("architecture"),
@@ -1159,17 +1160,29 @@ def _file_memsafe_facts(conn: sqlite3.Connection, path: str) -> Optional[Dict[st
                     else None
                 )
                 row["minConfidence"] = attributes.get("minConfidence")
-                row["rulesNotRun"] = [
-                    {"id": rule.get("id"), "precisionNote": rule.get("precisionNote")}
-                    for rule in attributes.get("documentRules") or []
-                    if isinstance(rule, dict)
-                    and rule.get("id")
-                    and rule.get("id") not in (entry.get("rulesRun") or [])
-                    and rule.get("defaultEnabled") is False
-                ]
+                row["rulesNotRun"] = rules_not_run
             document.setdefault("coverage", []).append(row)
         document["coverageRecord"] = coverage_record["id"]
     return document
+
+
+def _rules_not_run(
+    attributes: Dict[str, Any], entries: List[Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    """The off-by-default rules the document's rules block names but the run
+    did not run over its first slice (a run asked for one rule by name),
+    each with the precision note blint gives it. The document names only
+    the rules that ran, so the rules a default run left out are not named
+    here; the posture's rules table states those from the registry."""
+    rules_run = (entries[0].get("rulesRun") if entries else None) or []
+    return [
+        {"id": rule.get("id"), "precisionNote": rule.get("precisionNote")}
+        for rule in attributes.get("documentRules") or []
+        if isinstance(rule, dict)
+        and rule.get("id")
+        and rule.get("id") not in rules_run
+        and rule.get("defaultEnabled") is False
+    ]
 
 
 # --- the evidence record view -----------------------------------------------------------
