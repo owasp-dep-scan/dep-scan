@@ -3,7 +3,7 @@
   "blint_version": "4.1.1",
   "binary": {
     "path": "/scan/root/libbad.dylib",
-    "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+    "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c",
     "format": "macho",
     "architecture": "aarch64",
     "slice": null
@@ -121,7 +121,7 @@
     {
       "binary": {
         "path": "/scan/root/libbad.dylib",
-        "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+        "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null

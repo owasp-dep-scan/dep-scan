@@ -3,7 +3,7 @@
   "blint_version": "4.1.1",
   "binary": {
     "path": "/scan/root/libbad.dylib",
-    "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+    "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c",
     "format": "macho",
     "architecture": "aarch64",
     "slice": null
@@ -133,11 +133,11 @@
       "title": "A fortified copy writes past the object size the compiler passed",
       "severity": "high",
       "confidence": "high",
-      "finding_id": "db79bc731c7454e7b6c4872055aed5e3",
+      "finding_id": "151dbe59f174695fa8750fe499a75b20",
       "fingerprint": "f077cc66422f687df8eaef377e1c59a4",
       "binary": {
         "path": "/scan/root/libbad.dylib",
-        "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+        "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null
@@ -191,7 +191,7 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "bl #208",
+          "instruction": "bl #172",
           "caller": null,
           "callee": null
         }
@@ -203,11 +203,11 @@
       "title": "A call to gets, which has no safe form",
       "severity": "info",
       "confidence": "low",
-      "finding_id": "580dfcbc4268280069d03a437a96fd78",
+      "finding_id": "7daa347a1f0eb59f1a3b98441d1b9772",
       "fingerprint": "c3c542512998df710293d52fd11a0e34",
       "binary": {
         "path": "/scan/root/libbad.dylib",
-        "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+        "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null
@@ -231,7 +231,7 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "bl #184",
+          "instruction": "bl #172",
           "caller": null,
           "callee": null
         },
@@ -241,7 +241,7 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "bl #184",
+          "instruction": "bl #172",
           "caller": null,
           "callee": null
         }
@@ -253,11 +253,11 @@
       "title": "A call to gets, on the Microsoft SDL banned.h, SDL 6.0 required banned list",
       "severity": "info",
       "confidence": "low",
-      "finding_id": "5205e6a6b323117853f6ce8e43a6ec2d",
+      "finding_id": "8513e88082bdd782791e1892338b1890",
       "fingerprint": "2b78488b12921056933d6550ebde662c",
       "binary": {
         "path": "/scan/root/libbad.dylib",
-        "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+        "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null
@@ -281,7 +281,7 @@
           "function_name": null,
           "function_shape": null,
           "role": "buffer-origin",
-          "instruction": "bl #184",
+          "instruction": "bl #172",
           "caller": null,
           "callee": null
         },
@@ -291,7 +291,7 @@
           "function_name": null,
           "function_shape": null,
           "role": "sink",
-          "instruction": "bl #184",
+          "instruction": "bl #172",
           "caller": null,
           "callee": null
         }
@@ -304,7 +304,7 @@
     {
       "binary": {
         "path": "/scan/root/libbad.dylib",
-        "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998",
+        "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c",
         "format": "macho",
         "architecture": "aarch64",
         "slice": null

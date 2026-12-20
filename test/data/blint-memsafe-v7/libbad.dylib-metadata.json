@@ -1,9 +1,9 @@
 {
   "file_path": "/scan/root/libbad.dylib",
   "hashes": {
-    "md5": "45f6fad4ab77667a6cb880158b004f29",
-    "sha1": "992e2d3731d94406561da4c9ce05d0a11f7c688a",
-    "sha256": "afa31671b0c59b4d027c733e9c92b225d9ac7a9f97162ca3bde529f5ba6b2998"
+    "md5": "f55e6e1c03489ba33240b656f1dc9f4e",
+    "sha1": "6e8a5b9756779f24a39d16652822d95792309726",
+    "sha256": "4bde57df8bec8d1a4ce8dcf98180c5123d18a94f0d3e591128db3409a895ae1c"
   },
   "exe_type": "MachO",
   "security_properties": {
@@ -98,13 +98,13 @@
     },
     {
       "debug_map_path": true,
-      "name": "/var/folders/sj/g0xj1gyn05qcvc6r3j3syg6h0000gn/T/bad-fda7e4.o",
-      "short_name": "/var/folders/sj/g0xj1gyn05qcvc6r3j3syg6h0000gn/T/bad-fda7e4.o",
+      "name": "src/bad.o",
+      "short_name": "src/bad.o",
       "category": 1,
       "type": 6,
       "num_sections": 0,
       "description": 1,
-      "address": "0x6b27195d",
+      "address": "0x6b27b36b",
       "is_imported": false,
       "is_exported": false,
       "export_info": null,
