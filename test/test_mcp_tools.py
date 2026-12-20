@@ -2269,14 +2269,23 @@ def test_why_states_blints_memory_safety_facts_for_a_binary(make_scan_dir):
     assert coverage["rulesRun"]
     assert coverage["functionsAnalysed"] == 4
     assert coverage["suppressedCount"] == 0
+    assert coverage["suppressed"] == []
+    assert coverage["rulesNotRunHere"] == []
+    # The default rules a run did not select come from the registry, the
+    # off-by-default ones (which carry a precision note) first.
+    assert coverage["rulesNotRun"]
+    assert coverage["rulesNotRun"][0]["precisionNote"]
 
 
-def test_why_names_a_named_rule_the_run_did_not_run():
+def test_why_names_a_named_rule_the_run_did_not_run(monkeypatch):
     """A document that names a rule its first slice did not run (a run
     asked for one rule by name, over a fat binary) states that rule with
-    its precision note; a rule the document does not name is not
-    invented."""
+    its precision note; with the registry unavailable a rule neither the
+    document nor the coverage record names is not invented."""
+    from depscan.lib import memory_safety_review
     from depscan.lib import why as why_lib
+
+    monkeypatch.setattr(memory_safety_review, "_registered_rules", lambda: None)
 
     attributes = {
         "documentRules": [

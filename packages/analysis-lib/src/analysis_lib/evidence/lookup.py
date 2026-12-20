@@ -331,8 +331,11 @@ def evidence_row(conn: sqlite3.Connection, record_id: str) -> Optional[Dict[str,
 
 def blint_facts(conn: sqlite3.Connection, path: str) -> Dict[str, Optional[Dict[str, Any]]]:
     """The blint records of one file: its hardening-facts record and its
-    memory-safety coverage record, each as ``(id, attributes)`` with the
-    attributes parsed, or None when the store holds no such record.
+    memory-safety coverage record, each as ``{"id": ..., "attributes": ...}``
+    with the attributes parsed, or None when the store holds no such record.
+    When the store holds several of one kind at the file (the same binary
+    read from two sources), the one with the greatest record id is
+    returned, so the answer does not depend on row order.
 
     The facts record (the presence record the binary-facts document wrote)
     carries the hardening blocks; the coverage annotation carries the
@@ -346,7 +349,7 @@ def blint_facts(conn: sqlite3.Connection, path: str) -> Dict[str, Optional[Dict[
         "SELECT e.id, e.kind, e.attributes FROM evidence e "
         "JOIN evidence_location l ON l.evidence_id = e.id "
         "WHERE e.producer = 'blint' AND l.position = 0 AND l.file = ? "
-        "AND e.kind IN ('presence', 'annotation')",
+        "AND e.kind IN ('presence', 'annotation') ORDER BY e.id",
         (path,),
     ).fetchall()
     for record_id, kind, attributes in rows:

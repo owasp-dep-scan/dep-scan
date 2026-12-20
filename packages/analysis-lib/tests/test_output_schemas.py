@@ -256,6 +256,22 @@ def _posture() -> Dict[str, Any]:
                     "notAssessedCounts": {},
                     "findingsBelowMinConfidence": 2,
                     "suppressedCount": 1,
+                    "suppressed": [
+                        {
+                            "ruleId": "BLINT-MS-IDX-003",
+                            "function": "slice_index",
+                            "address": "0x2a10",
+                            "language": "rust",
+                            "reason": "a bounds-check branch dominates the access",
+                        }
+                    ],
+                    "rulesNotRunHere": [
+                        {
+                            "ruleId": "BLINT-MS-API-001",
+                            "reason": "platform-not-claimed",
+                            "detail": "no measured precision on elf-android",
+                        }
+                    ],
                     "minConfidence": "medium",
                     "mitigationCoverage": {
                         "ratios": {"canary": {"state": "measured", "protected": 1, "out_of": 2}},

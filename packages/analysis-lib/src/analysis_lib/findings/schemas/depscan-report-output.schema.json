@@ -211,6 +211,35 @@
               "type": ["integer", "null"],
               "description": "How many findings blint's safe-language gate held back, as the document's suppressed[] list states. A suppressed finding is no finding, and not a clean result either; like the confidence count it is stated once per document, on the first slice row."
             },
+            "suppressed": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true,
+                "properties": {
+                  "ruleId": {"type": "string"},
+                  "function": {"type": "string"},
+                  "address": {"type": "string"},
+                  "language": {"type": "string"},
+                  "reason": {"type": "string"},
+                  "cwe": {"type": "integer"}
+                }
+              },
+              "description": "The findings blint's safe-language gate held back that the coverage record keeps whole (at most ten, on the first slice row); suppressedCount is the full count."
+            },
+            "rulesNotRunHere": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true,
+                "properties": {
+                  "ruleId": {"type": "string"},
+                  "reason": {"type": "string"},
+                  "detail": {"type": "string"}
+                }
+              },
+              "description": "The rules the coverage record states did not run over this binary or slice (for example an architecture or platform blint does not claim for the rule), with the reason; they leave the functions the other rules read assessed."
+            },
             "minConfidence": {
               "type": ["string", "null"],
               "description": "The confidence floor the run used."

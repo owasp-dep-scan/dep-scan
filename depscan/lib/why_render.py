@@ -523,6 +523,8 @@ def _file_memsafe_sections(memsafe: Optional[Dict[str, Any]]) -> List[Section]:
     where a binary no rule ran over says so instead of reading as clean."""
     if not memsafe:
         return []
+    from depscan.lib import memory_safety_review
+
     lines: List[Line] = []
     if memsafe.get("hardening"):
         lines.append(memsafe["hardening"])
@@ -545,18 +547,45 @@ def _file_memsafe_sections(memsafe: Optional[Dict[str, Any]]) -> List[Section]:
             parts.append(f"{below} below the {entry.get('minConfidence')} threshold")
         suppressed = entry.get("suppressedCount")
         if isinstance(suppressed, int) and suppressed:
-            parts.append(f"{suppressed} finding(s) suppressed by blint")
+            parts.append(
+                f"{suppressed} finding(s) suppressed by blint (a suppressed finding is not a "
+                "clean result)"
+                + memory_safety_review.suppressed_detail(suppressed, entry.get("suppressed"))
+            )
         if entry.get("rulesNotRun"):
-            named = ", ".join(str(rule.get("id")) for rule in entry["rulesNotRun"][:4])
+            here = {
+                item.get("ruleId"): item
+                for item in entry.get("rulesNotRunHere") or []
+                if isinstance(item, dict)
+            }
+            named = []
+            for rule in entry["rulesNotRun"][:4]:
+                text = str(rule.get("id"))
+                note = rule.get("precisionNote")
+                stated = here.get(rule.get("id"))
+                if stated and stated.get("reason"):
+                    text += f" ({stated['reason']})"
+                elif note:
+                    text += f" ({note})"
+                named.append(text)
             more = len(entry["rulesNotRun"]) - 4
-            parts.append(f"rules not run: {named}" + (f"; and {more} more" if more > 0 else ""))
+            parts.append(
+                f"rules not run: {', '.join(named)}" + (f"; and {more} more" if more > 0 else "")
+            )
         lines.append("; ".join(str(part) for part in parts))
-    for entry in memsafe.get("coverage") or []:
-        ratios = (entry.get("mitigationCoverage") or {}).get("ratios")
-        if not isinstance(ratios, dict) or not ratios:
-            continue
+    if memsafe.get("coverageNotAssessed"):
+        lines.append(str(memsafe["coverageNotAssessed"]))
+    coverage = memsafe.get("coverage") or []
+    with_ratios = [
+        entry
+        for entry in coverage
+        if isinstance(entry.get("mitigationCoverage"), dict)
+        and isinstance(entry["mitigationCoverage"].get("ratios"), dict)
+        and entry["mitigationCoverage"]["ratios"]
+    ]
+    if with_ratios:
         stated = []
-        for name, ratio in ratios.items():
+        for name, ratio in with_ratios[0]["mitigationCoverage"]["ratios"].items():
             if not isinstance(ratio, dict):
                 continue
             if ratio.get("state") == "measured":
@@ -565,7 +594,14 @@ def _file_memsafe_sections(memsafe: Optional[Dict[str, Any]]) -> List[Section]:
                 stated.append(f"{name} no candidates")
         if stated:
             lines.append(f"mitigations: {', '.join(stated)}")
-        break
+    elif coverage:
+        mitigation = coverage[0].get("mitigationCoverage")
+        reason = (
+            mitigation.get("not_determined")
+            if isinstance(mitigation, dict) and mitigation.get("not_determined")
+            else "blint stated no mitigation ratios for it"
+        )
+        lines.append(f"mitigations: not determined ({reason})")
     return [Section("Memory-safety facts (blint)", lines)]
 
 

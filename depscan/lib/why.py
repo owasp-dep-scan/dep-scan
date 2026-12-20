@@ -1147,6 +1147,9 @@ def _file_memsafe_facts(conn: sqlite3.Connection, path: str) -> Optional[Dict[st
                 "functionsAnalysed": entry.get("functionsAnalysed"),
                 "complete": entry.get("complete") is True and bool(entry.get("rulesRun")),
                 "mitigationCoverage": entry.get("mitigationCoverage"),
+                "rulesNotRunHere": [
+                    item for item in entry.get("rulesNotRunHere") or [] if isinstance(item, dict)
+                ],
             }
             if position == 0:
                 below = attributes.get("findingsBelowMinConfidence")
@@ -1159,29 +1162,56 @@ def _file_memsafe_facts(conn: sqlite3.Connection, path: str) -> Optional[Dict[st
                     if isinstance(suppressed, int) and not isinstance(suppressed, bool)
                     else None
                 )
+                row["suppressed"] = [
+                    item for item in attributes.get("suppressed") or [] if isinstance(item, dict)
+                ]
                 row["minConfidence"] = attributes.get("minConfidence")
                 row["rulesNotRun"] = rules_not_run
             document.setdefault("coverage", []).append(row)
         document["coverageRecord"] = coverage_record["id"]
+    else:
+        document["coverageNotAssessed"] = (
+            "blint holds no memory-safety coverage record for this file, so which rules ran "
+            "over it is not assessed"
+        )
     return document
 
 
 def _rules_not_run(
     attributes: Dict[str, Any], entries: List[Dict[str, Any]]
 ) -> List[Dict[str, Any]]:
-    """The off-by-default rules the document's rules block names but the run
-    did not run over its first slice (a run asked for one rule by name),
-    each with the precision note blint gives it. The document names only
-    the rules that ran, so the rules a default run left out are not named
-    here; the posture's rules table states those from the registry."""
-    rules_run = (entries[0].get("rulesRun") if entries else None) or []
+    """The rules that did not run over the first slice, each with the
+    precision note blint gives it: the registry's rules (the source the
+    posture's rules table reads, so the off-by-default rules a default run
+    leaves out are named), the rules the document's rules block names, and
+    the rules the coverage record states did not run over this binary. None
+    of the three is the document alone, which names only the rules that
+    ran. The rules the record states did not run here come first, then those with a
+    precision note (the off-by-default ones). An empty list when no rule ran at all, as the posture states."""
+    from depscan.lib import memory_safety_review
+
+    first = entries[0] if entries else {}
+    rules_run = first.get("rulesRun") or []
+    if not rules_run:
+        return []
+    known: Dict[str, str] = dict(memory_safety_review._registered_rules() or {})
+    here = {
+        str(item["ruleId"])
+        for item in first.get("rulesNotRunHere") or []
+        if isinstance(item, dict) and item.get("ruleId")
+    }
+    for rule in attributes.get("documentRules") or []:
+        if isinstance(rule, dict) and rule.get("id"):
+            known[str(rule["id"])] = str(rule.get("precisionNote") or "")
+    for item in first.get("rulesNotRunHere") or []:
+        if isinstance(item, dict) and item.get("ruleId"):
+            known.setdefault(str(item["ruleId"]), "")
     return [
-        {"id": rule.get("id"), "precisionNote": rule.get("precisionNote")}
-        for rule in attributes.get("documentRules") or []
-        if isinstance(rule, dict)
-        and rule.get("id")
-        and rule.get("id") not in rules_run
-        and rule.get("defaultEnabled") is False
+        {"id": rule_id, "precisionNote": known[rule_id] or None}
+        for rule_id in sorted(
+            known, key=lambda rule_id: (rule_id not in here, not known[rule_id], rule_id)
+        )
+        if rule_id not in rules_run
     ]
 
 

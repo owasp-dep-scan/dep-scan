@@ -285,6 +285,18 @@ def _coverage_records(document: dict) -> List[Dict[str, Any]]:
         index, slice_arch = _slice_of(binary)
         counts = record.get("not_assessed_counts")
         budget = as_dict(record.get("budget"))
+        entries = [
+            entry for entry in as_list(record.get("not_assessed")) if isinstance(entry, dict)
+        ]
+        rule_entries = [entry for entry in entries if entry.get("scope") == "rule"]
+        counts = _counts_without(counts, rule_entries)
+        # A rule that did not run over the binary (an architecture or
+        # platform blint does not claim for it) leaves every function
+        # assessed by the rules that did run, so alone it is no gap in the
+        # coverage; it is stated as the rule that did not run.
+        complete = record.get("complete") is True or (
+            bool(entries) and len(rule_entries) == len(entries)
+        )
         records.append(
             {
                 "slice": index,
@@ -301,8 +313,20 @@ def _coverage_records(document: dict) -> List[Dict[str, Any]]:
                 "functionsAnalysed": record.get("functions_analysed")
                 if isinstance(record.get("functions_analysed"), int)
                 else None,
-                "complete": record.get("complete") is True,
+                "complete": complete,
                 "notAssessedCounts": counts if isinstance(counts, dict) else {},
+                "rulesNotRunHere": [
+                    {
+                        key: value
+                        for key, value in (
+                            ("ruleId", as_str(entry.get("name"))),
+                            ("reason", as_str(entry.get("reason"))),
+                            ("detail", as_str(entry.get("detail"))),
+                        )
+                        if value
+                    }
+                    for entry in rule_entries
+                ],
                 "budgetUsed": (budget or {}).get("binary_instructions_used")
                 if isinstance(budget, dict)
                 else None,
@@ -312,6 +336,21 @@ def _coverage_records(document: dict) -> List[Dict[str, Any]]:
             }
         )
     return records
+
+
+def _counts_without(counts: Any, rule_entries: List[Dict[str, Any]]) -> Any:
+    """blint's not-assessed counts by reason without the rule-scope
+    entries, which are stated as rules that did not run instead."""
+    if not isinstance(counts, dict) or not rule_entries:
+        return counts
+    remaining = dict(counts)
+    for entry in rule_entries:
+        reason = as_str(entry.get("reason"))
+        if reason in remaining and isinstance(remaining[reason], int):
+            remaining[reason] -= 1
+            if remaining[reason] <= 0:
+                del remaining[reason]
+    return remaining
 
 
 def _suppressed(document: dict) -> Tuple[int, List[Dict[str, Any]]]:
@@ -677,6 +716,14 @@ def coverage_gaps(report, source_root: Optional[str] = None) -> List[str]:
             reason = as_str(entry.get("reason")) or "not assessed"
             detail = as_str(entry.get("detail"))
             name = as_str(entry.get("name"))
+            if entry.get("scope") == "rule":
+                # The rule did not run over this binary; every function the
+                # other rules cover was still read.
+                sentence = f"rule {name or 'unnamed'} did not run over {label}: {reason}"
+                if detail:
+                    sentence = f"{sentence} ({detail})"
+                gaps.append(sentence)
+                continue
             where = f"function {name}" if name and entry.get("scope") == "function" else label
             sentence = f"{where} was not assessed: {reason}"
             if detail:

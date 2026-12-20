@@ -1849,51 +1849,15 @@
                 "movedByIntelligence"
               ],
               "properties": {
-                "inFocus": {
-                  "type": "boolean"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "in",
-                    "excluded"
-                  ]
-                },
-                "candidate": {
-                  "type": "boolean"
-                },
-                "rule": {
-                  "type": "string"
-                },
-                "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "position": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                },
-                "candidatePosition": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                },
-                "limit": {
-                  "type": "integer",
-                  "minimum": 5,
-                  "maximum": 12
-                },
-                "movedByIntelligence": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
+                "inFocus": {"type": "boolean"},
+                "status": {"type": "string", "enum": ["in", "excluded"]},
+                "candidate": {"type": "boolean"},
+                "rule": {"type": "string"},
+                "reason": {"type": ["string", "null"]},
+                "position": {"type": ["integer", "null"]},
+                "candidatePosition": {"type": ["integer", "null"]},
+                "limit": {"type": "integer", "minimum": 5, "maximum": 12},
+                "movedByIntelligence": {"type": ["string", "null"]}
               }
             }
           }
@@ -2240,6 +2204,9 @@
                 "coverageRecord": {
                   "type": "string"
                 },
+                "coverageNotAssessed": {
+                  "type": "string"
+                },
                 "coverage": {
                   "type": "array",
                   "items": {
@@ -2290,6 +2257,18 @@
                           "integer",
                           "null"
                         ]
+                      },
+                      "suppressed": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      },
+                      "rulesNotRunHere": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
                       },
                       "minConfidence": {
                         "type": [
