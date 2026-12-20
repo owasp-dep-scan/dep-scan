@@ -246,12 +246,12 @@
                 "type": "object",
                 "additionalProperties": true,
                 "properties": {
-                  "ruleId": {"type": "string"},
-                  "function": {"type": "string"},
-                  "address": {"type": "string"},
-                  "language": {"type": "string"},
-                  "reason": {"type": "string"},
-                  "cwe": {"type": "integer"}
+                  "ruleId": {"type": "string", "description": "The blint rule whose finding was held back."},
+                  "function": {"type": "string", "description": "The function the finding was in."},
+                  "address": {"type": "string", "description": "The instruction address of the finding."},
+                  "language": {"type": "string", "description": "The source language blint attributed the code to."},
+                  "reason": {"type": "string", "description": "Why blint's safe-language gate held the finding back."},
+                  "cwe": {"type": "integer", "description": "The CWE number of the rule."}
                 }
               },
               "description": "The findings blint's safe-language gate held back that the coverage record keeps whole (at most ten, on the first slice row); suppressedCount is the full count."
@@ -262,9 +262,9 @@
                 "type": "object",
                 "additionalProperties": true,
                 "properties": {
-                  "ruleId": {"type": "string"},
-                  "reason": {"type": "string"},
-                  "detail": {"type": "string"}
+                  "ruleId": {"type": "string", "description": "The blint rule that did not run on this binary."},
+                  "reason": {"type": "string", "description": "blint's reason code, such as platform-not-claimed."},
+                  "detail": {"type": "string", "description": "blint's detail text for the reason."}
                 }
               },
               "description": "The rules the coverage record states did not run over this binary or slice (for example an architecture or platform blint does not claim for the rule), with the reason; they leave the functions the other rules read assessed."
