@@ -44,9 +44,6 @@ jobs:
             flavor: app-only
           - lesson: 06-supply-chain-licence
             flavor: app-only
-            # The supply-chain check needs cdx-audit from cdxgen 13.9.0, which
-            # is not released yet; the lesson runs again once the pin moves.
-            skip: true
           - lesson: 07-ci-gating
             flavor: app-only
           - lesson: 08-agent-workflow

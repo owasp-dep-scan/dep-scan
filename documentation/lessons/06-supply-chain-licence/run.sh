@@ -23,7 +23,11 @@ git -C "$SRC" checkout --quiet $COMMIT
 echo "project: juice-shop $COMMIT"
 
 ### Run the supply-chain and licence checks
+# --install-deps has cdxgen resolve the dependency tree with the package
+# manager, so the npm components carry versions: without an installed tree
+# the registry-answering rules have no version to look up.
 depscan scan "$SRC" --checks supply-chain,license --vdb-flavor app-only --no-banner \
+  --install-deps \
   --cdxgen-args "--exclude 'Dockerfile' --exclude 'docker-compose*.yml'" \
   -o "$SCANS/reports"
 
