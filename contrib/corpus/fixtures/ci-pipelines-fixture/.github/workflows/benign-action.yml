@@ -1,0 +1,12 @@
+name: Official action with no advisory
+
+on: [workflow_dispatch]
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Store the artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: report

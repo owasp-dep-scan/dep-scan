@@ -1,0 +1,26 @@
+{
+  "item": "package-integrity-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "malware",
+        "purl": "pkg:npm/core-js@3.37.1",
+        "rules": [
+          "INT-001"
+        ],
+        "citation": "package-lock.json:12 records hasInstallScript for core-js 3.37.1, the install-time execution hooks cdxgen's package-integrity.yaml INT-001 flags, which dep-scan reports under the malware category like a MAL- advisory"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "malware",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "rules": [
+          "INT-001"
+        ],
+        "reason": "lodash declares no install scripts, so an install-hook finding on it is a false positive"
+      }
+    ]
+  }
+}

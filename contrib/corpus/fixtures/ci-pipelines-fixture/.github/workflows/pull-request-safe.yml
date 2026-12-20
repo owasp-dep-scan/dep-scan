@@ -1,0 +1,12 @@
+name: Pull request checkout of its own merge commit
+
+on: [pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@eef1c7ba4d2f3a5b6c7d8e9f0a1b2c3d4e5f6a7b
+      - name: Build
+        run: make build

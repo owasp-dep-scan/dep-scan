@@ -644,3 +644,94 @@ def test_standards_of_a_wrong_shape_are_not_kept(standards):
     assert records
     for record in records:
         assert "standards" not in record.attributes
+
+
+def test_a_workflow_finding_carries_the_uses_line(tmp_path):
+    """A ci-permission finding whose file sits in the scanned tree names the
+    line of the ``uses:`` step the matched component's property quotes; a
+    BOM-only scan, whose tree holds no file, names no line."""
+    workflow = tmp_path / ".github" / "workflows" / "release.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(
+        "name: Release\n"
+        "on: [push]\n"
+        "jobs:\n"
+        "  publish:\n"
+        "    steps:\n"
+        "      - uses: actions/checkout@v4\n",
+        encoding="utf-8",
+    )
+    finding = {
+        "ruleId": "CI-001",
+        "location": {
+            "bomRef": "pkg:github/actions/checkout@v4",
+            "purl": "pkg:github/actions/checkout@v4",
+            "file": ".github/workflows/release.yml",
+        },
+        "_match": {
+            "properties": [{"name": "cdx:github:action:uses", "value": "actions/checkout@v4"}]
+        },
+    }
+    report = {
+        "results": [
+            {
+                "findings": [finding],
+                "coverage": {"registryMetadata": "skipped"},
+            }
+        ]
+    }
+    located = adapter.extract(
+        report,
+        source="audit.json",
+        producer_version="13.11.0",
+        source_root=str(tmp_path),
+        mode="direct",
+    )
+    assert located.records
+    line = located.records[0].locations[0].line
+    assert line == 6, "the uses: step is the sixth line of the workflow"
+    treeless = adapter.extract(
+        report,
+        source="audit.json",
+        producer_version="13.11.0",
+        source_root=None,
+        mode="direct",
+    )
+    assert treeless.records
+    assert treeless.records[0].locations[0].line is None, (
+        "no tree to read, so the line stays out rather than guessed"
+    )
+
+
+def test_a_run_step_finding_carries_the_command_line(tmp_path):
+    """A script-injection finding names the ``run:`` line its evidence
+    quotes when the workflow file sits in the scanned tree."""
+    workflow = tmp_path / ".github" / "workflows" / "greet.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(
+        "name: Greet\n"
+        "on: [issues]\n"
+        "jobs:\n"
+        "  greet:\n"
+        "    steps:\n"
+        "      - name: Thank\n"
+        '        run: echo "Thanks, ${{ github.event.issue.user.login }}"\n',
+        encoding="utf-8",
+    )
+    command = 'echo "Thanks, ${{ github.event.issue.user.login }}"'
+    finding = {
+        "ruleId": "CI-007",
+        "location": {"bomRef": "job_greet-step-1", "file": ".github/workflows/greet.yml"},
+        "evidence": {"stepCommand": command},
+    }
+    report = {"results": [{"findings": [finding], "coverage": {"registryMetadata": "skipped"}}]}
+    located = adapter.extract(
+        report,
+        source="audit.json",
+        producer_version="13.11.0",
+        source_root=str(tmp_path),
+        mode="direct",
+    )
+    assert located.records
+    line = located.records[0].locations[0].line
+    assert line == 7, "the quoted run command is the seventh line of the workflow"

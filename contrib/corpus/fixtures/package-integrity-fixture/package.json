@@ -1,0 +1,10 @@
+{
+  "name": "package-integrity-fixture",
+  "version": "1.0.0",
+  "description": "One dependency with an install script beside one without.",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "core-js": "3.37.1",
+    "lodash": "4.17.21"
+  }
+}

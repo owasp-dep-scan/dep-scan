@@ -9,10 +9,12 @@ Node module into cdx-audit that records and refuses any network access.
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -756,3 +758,197 @@ def test_an_unrelated_failure_is_not_retried(tmp_path, monkeypatch):
     with pytest.raises(cdx_audit.CdxAuditError, match="exited with 1"):
         cdx_audit.run_cdx_audit("fake", args)
     assert not calls.exists()
+
+
+def _audit_hand_bom(tmp_path, monkeypatch, components, categories, netguard=True):
+    """One direct audit of a hand-built BOM through the real cdx-audit, then
+    the adapter and the converter: the records and findings the scan would
+    carry. The audit runs offline unless the caller asks otherwise, so the
+    rules that read no registry answer from the BOM alone."""
+    from analysis_lib.evidence.adapters.cdx_audit import extract as cdx_audit_extract
+    from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
+
+    cmd = _real_cdx_audit()
+    if netguard:
+        _netguard(tmp_path, monkeypatch)
+        monkeypatch.setenv("CDXGEN_OFFLINE", "true")
+    bom_file = tmp_path / "sbom.cdx.json"
+    bom_file.write_text(
+        json.dumps(
+            {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.6",
+                "version": 1,
+                "components": components,
+            }
+        ),
+        encoding="utf-8",
+    )
+    report_file = tmp_path / "audit.json"
+    args = cdx_audit.build_audit_args(
+        str(bom_file), str(report_file), direct=True, categories=categories
+    )
+    result = cdx_audit.run_cdx_audit(cmd, args)
+    adapter_result = cdx_audit_extract(
+        result.report,
+        source="audit.json",
+        producer_version="13.11.0",
+        source_root=str(tmp_path),
+        mode="direct",
+    )
+    findings = findings_from_cdx_audit_records(adapter_result.records)
+    return findings
+
+
+def test_the_install_hook_pack_reports_a_malware_finding(tmp_path, monkeypatch):
+    """The package-integrity pack, through the real cdx-audit offline: the
+    component the BOM marks with install-time execution hooks is a malware
+    finding, and the one without them is none."""
+    components = [
+        {
+            "type": "library",
+            "bom-ref": "pkg:npm/core-js@3.37.1",
+            "name": "core-js",
+            "version": "3.37.1",
+            "purl": "pkg:npm/core-js@3.37.1",
+            "properties": [{"name": "cdx:npm:hasInstallScript", "value": "true"}],
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:npm/lodash@4.17.21",
+            "name": "lodash",
+            "version": "4.17.21",
+            "purl": "pkg:npm/lodash@4.17.21",
+        },
+    ]
+    findings = _audit_hand_bom(tmp_path, monkeypatch, components, ["package-integrity"])
+    install_hooks = [f for f in findings if f.rule == "INT-001"]
+    assert len(install_hooks) == 1, "only the marked component carries the hook"
+    hook = install_hooks[0]
+    assert hook.category == "malware", (
+        "the install-script rule is a malware finding, like the MAL- advisories"
+    )
+    assert hook.components == ["pkg:npm/core-js@3.37.1"]
+
+
+def test_the_container_packs_report_a_setuid_primitive(tmp_path, monkeypatch):
+    """The container-risk and rootfs-hardening packs, through the real
+    cdx-audit offline: the file the BOM marks as a setuid GTFOBins
+    primitive is both a container-risk and a binary-hardening finding, and
+    the ordinary executable beside it is neither."""
+    properties = [
+        {"name": "cdx:gtfobins:matched", "value": "true"},
+        {"name": "cdx:gtfobins:name", "value": "env"},
+        {"name": "cdx:gtfobins:contexts", "value": "sudo,suid,unprivileged"},
+        {"name": "cdx:gtfobins:functions", "value": "shell"},
+        {"name": "cdx:gtfobins:privilegedContexts", "value": "sudo,suid"},
+        {"name": "cdx:gtfobins:mitreTechniques", "value": "T1059"},
+        {"name": "internal:has_setuid", "value": "true"},
+        {"name": "internal:is_executable", "value": "true"},
+        {"name": "internal:SrcFile", "value": "/usr/bin/env"},
+    ]
+    components = [
+        {
+            "type": "file",
+            "bom-ref": "pkg:generic/env",
+            "name": "env",
+            "purl": "pkg:generic/env",
+            "properties": properties,
+        },
+        {
+            "type": "file",
+            "bom-ref": "pkg:generic/ls",
+            "name": "ls",
+            "purl": "pkg:generic/ls",
+        },
+    ]
+    findings = _audit_hand_bom(
+        tmp_path,
+        monkeypatch,
+        components,
+        ["container-risk", "rootfs-hardening"],
+    )
+    by_rule = {}
+    for finding in findings:
+        by_rule.setdefault(finding.rule, []).append(finding)
+    assert "CTR-001" in by_rule, "the setuid primitive is a container-risk finding"
+    assert by_rule["CTR-001"][0].category == "supply-chain"
+    assert by_rule["CTR-001"][0].components == ["pkg:generic/env"]
+    assert "RFS-004" in by_rule, "the retained helper is a rootfs-hardening finding"
+    assert by_rule["RFS-004"][0].category == "binary-hardening"
+    assert by_rule["RFS-004"][0].components == ["pkg:generic/env"]
+    assert not any((f.components or [""])[0] == "pkg:generic/ls" for f in findings), (
+        "the ordinary executable is no primitive"
+    )
+
+
+def test_the_ci_permission_pack_names_the_workflow_file_and_line(tmp_path, monkeypatch):
+    """The ci-permission pack, through the real cdx-audit: each CI-001
+    finding names the workflow file and the line of the ``uses:`` step it
+    matched, which the adapter reads from the scanned tree."""
+    from analysis_lib.evidence.adapters.cdx_audit import extract as cdx_audit_extract
+    from analysis_lib.findings.cdx_audit_convert import findings_from_cdx_audit_records
+
+    workflows = Path(__file__).parent.parent / (
+        "contrib/corpus/fixtures/supply-chain-fixture/.github/workflows"
+    )
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    for name in ("unpinned.yml", "pinned.yml"):
+        shutil.copyfile(workflows / name, tmp_path / ".github" / "workflows" / name)
+    bom_file = Path(__file__).parent / "data" / "cdx-audit" / "ci-workflows-bom.cdx.json"
+    cmd = _real_cdx_audit()
+    _netguard(tmp_path, monkeypatch)
+    monkeypatch.setenv("CDXGEN_OFFLINE", "true")
+    report_file = tmp_path / "audit.json"
+    args = cdx_audit.build_audit_args(
+        str(bom_file), str(report_file), direct=True, categories=["ci-permission"]
+    )
+    result = cdx_audit.run_cdx_audit(cmd, args)
+    adapter_result = cdx_audit_extract(
+        result.report,
+        source="audit.json",
+        producer_version="13.11.0",
+        source_root=str(tmp_path),
+        mode="direct",
+    )
+    findings = findings_from_cdx_audit_records(adapter_result.records)
+    unpinned = [f for f in findings if f.rule == "CI-001"]
+    by_purl = {(f.components or [""])[0]: f for f in unpinned}
+    checkout = by_purl.get("pkg:github/actions/checkout@v4")
+    shared = by_purl.get("pkg:github/example-org/shared-workflows@main")
+    assert checkout is not None and shared is not None, "both unpinned uses fire CI-001"
+    assert (checkout.locations[0].file, checkout.locations[0].line) == (
+        ".github/workflows/unpinned.yml",
+        13,
+    )
+    assert (shared.locations[0].file, shared.locations[0].line) == (
+        ".github/workflows/unpinned.yml",
+        15,
+    )
+    pinned = [
+        f
+        for f in findings
+        if f.rule == "CI-001"
+        and (f.locations or [None])[0]
+        and str(f.locations[0].file) == ".github/workflows/pinned.yml"
+    ]
+    assert not pinned, "the pinned control workflow carries no unpinned-action finding"
+
+
+def test_the_cargo_pack_is_requested_for_a_cargo_bom():
+    """The cargo-security pack joins the audit's categories when the BOM
+    carries Cargo crates, so a Rust scan audits it."""
+    from depscan.lib.pipeline import _AuditBom, _audit_categories
+
+    ctx = SimpleNamespace(
+        perform_risk_audit=True,
+        project_types=["rust"],
+        depscan_options={},
+    )
+    scan = SimpleNamespace(project_type="rust")
+    categories = _audit_categories(
+        ctx, scan, _AuditBom(path="sbom-rust.cdx.json", purl_types={"cargo"})
+    )
+    assert "cargo-security" in categories
+    plain = _audit_categories(ctx, scan, _AuditBom(path="sbom-rust.cdx.json"))
+    assert "cargo-security" not in plain, "a BOM with no crates runs no crate pack"

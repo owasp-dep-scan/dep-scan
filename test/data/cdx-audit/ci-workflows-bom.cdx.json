@@ -1,0 +1,187 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "name": "supply-chain-fixture",
+      "type": "application"
+    }
+  },
+  "components": [
+    {
+      "type": "application",
+      "bom-ref": "pkg:github/actions/checkout@v4",
+      "name": "checkout",
+      "version": "v4",
+      "purl": "pkg:github/actions/checkout@v4",
+      "properties": [
+        {
+          "name": "cdx:actions:isOfficial",
+          "value": "true"
+        },
+        {
+          "name": "cdx:actions:isVerified",
+          "value": "false"
+        },
+        {
+          "name": "cdx:github:action:isShaPinned",
+          "value": "false"
+        },
+        {
+          "name": "cdx:github:action:uses",
+          "value": "actions/checkout@v4"
+        },
+        {
+          "name": "cdx:github:action:versionPinningType",
+          "value": "tag"
+        },
+        {
+          "name": "cdx:github:checkout:persistCredentials",
+          "value": "true"
+        },
+        {
+          "name": "cdx:github:job:hasExplicitPermissionsBlock",
+          "value": "false"
+        },
+        {
+          "name": "cdx:github:job:name",
+          "value": "deploy"
+        },
+        {
+          "name": "cdx:github:job:runner",
+          "value": "ubuntu-latest"
+        },
+        {
+          "name": "cdx:github:step:hasSensitiveOperations",
+          "value": "true"
+        },
+        {
+          "name": "cdx:github:step:name",
+          "value": "Check out"
+        },
+        {
+          "name": "cdx:github:step:sensitiveOperations",
+          "value": "checkout-persist-credentials"
+        },
+        {
+          "name": "cdx:github:workflow:file",
+          "value": ".github/workflows/unpinned.yml"
+        },
+        {
+          "name": "cdx:github:workflow:hasAnyExplicitPermissionsBlock",
+          "value": "true"
+        },
+        {
+          "name": "cdx:github:workflow:hasExplicitPermissionsBlock",
+          "value": "true"
+        },
+        {
+          "name": "cdx:github:workflow:hasWritePermissions",
+          "value": "true"
+        },
+        {
+          "name": "cdx:github:workflow:name",
+          "value": "Unpinned third-party action with write permissions"
+        },
+        {
+          "name": "cdx:github:workflow:triggers",
+          "value": "push"
+        },
+        {
+          "name": "cdx:github:workflow:workflowDispatchReceiverAliases",
+          "value": "Unpinned third-party action with write permissions,unpinned.yml,unpinned,.github/workflows/unpinned.yml"
+        },
+        {
+          "name": "cdx:github:workflow:writeScopes",
+          "value": "contents"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": ".github/workflows/unpinned.yml"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:github/example-org/shared-workflows@main",
+      "name": "shared-workflows",
+      "version": "main",
+      "purl": "pkg:github/example-org/shared-workflows@main",
+      "properties": [
+        {
+          "name": "cdx:actions:isOfficial",
+          "value": "false"
+        },
+        {
+          "name": "cdx:actions:isVerified",
+          "value": "false"
+        },
+        {
+          "name": "cdx:github:action:isShaPinned",
+          "value": "false"
+        },
+        {
+          "name": "cdx:github:action:uses",
+          "value": "example-org/shared-workflows@main"
+        },
+        {
+          "name": "cdx:github:action:versionPinningType",
+          "value": "branch"
+        },
+        {
+          "name": "cdx:github:job:hasExplicitPermissionsBlock",
+          "value": "false"
+        },
+        {
+          "name": "cdx:github:job:name",
+          "value": "deploy"
+        },
+        {
+          "name": "cdx:github:job:runner",
+          "value": "ubuntu-latest"
+        },
+        {
+          "name": "cdx:github:step:name",
+          "value": "Third-party action pinned to a mutable branch"
+        },
+        {
+          "name": "cdx:github:workflow:file",
+          "value": ".github/workflows/unpinned.yml"
+        },
+        {
+          "name": "cdx:github:workflow:hasAnyExplicitPermissionsBlock",
+          "value": "true"
+        },
+        {
+          "name": "cdx:github:workflow:hasExplicitPermissionsBlock",
+          "value": "true"
+        },
+        {
+          "name": "cdx:github:workflow:hasWritePermissions",
+          "value": "true"
+        },
+        {
+          "name": "cdx:github:workflow:name",
+          "value": "Unpinned third-party action with write permissions"
+        },
+        {
+          "name": "cdx:github:workflow:triggers",
+          "value": "push"
+        },
+        {
+          "name": "cdx:github:workflow:workflowDispatchReceiverAliases",
+          "value": "Unpinned third-party action with write permissions,unpinned.yml,unpinned,.github/workflows/unpinned.yml"
+        },
+        {
+          "name": "cdx:github:workflow:writeScopes",
+          "value": "contents"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": ".github/workflows/unpinned.yml"
+        }
+      ]
+    }
+  ]
+}

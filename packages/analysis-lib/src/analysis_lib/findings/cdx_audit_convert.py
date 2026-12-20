@@ -231,6 +231,7 @@ def findings_from_cdx_audit_records(
         title = str(attributes.get("name") or "").strip() or rule
         confidence = (record.confidence or "").strip().lower()
         file = record.locations[0].file if record.locations else None
+        line = record.locations[0].line if record.locations else None
         # The subject's assets name what the finding is about when that is
         # not a package: a crypto asset a bom-ref named carries its
         # canonical identity, and the identity is what the fingerprint
@@ -317,7 +318,7 @@ def findings_from_cdx_audit_records(
             confidence=confidence if confidence in _CONFIDENCES else None,
             components=components,
             assets=assets or None,
-            locations=[Location(file=file)] if file else None,
+            locations=[Location(file=file, line=line)] if file else None,
             evidence=_evidence(attributes.get("evidence")),
             properties=properties or None,
         )

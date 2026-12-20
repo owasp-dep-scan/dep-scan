@@ -63,6 +63,7 @@ in ``tool``; the producer block records both, and the report is read
 whatever shape version it names, or none.
 """
 
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
@@ -408,6 +409,50 @@ def _declaring_files(finding: dict) -> List[str]:
     return files
 
 
+#: The property of a workflow action component that spells the ``uses:``
+#: reference the rule matched, as cdxgen writes it into the BOM.
+_WORKFLOW_USES_PROPERTY = "cdx:github:action:uses"
+
+
+def _workflow_line(source_root, relative_file: Optional[str], finding: dict) -> Optional[int]:
+    """The 1-based line of the workflow step a ci-permission finding names.
+
+    cdx-audit names the workflow file but no line, and in a source scan the
+    file sits in the scanned tree, so the adapter reads it: the line of the
+    ``uses:`` step that named the action (the matched component's ``uses``
+    property), or of the ``run:`` command the rule's evidence quotes. A
+    file that is not on disk, as in a scan of stored BOMs, leaves the line
+    out rather than guessing one.
+    """
+    if not source_root or not relative_file:
+        return None
+    path = os.path.join(str(source_root), *relative_file.split("/"))
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fp:
+            lines = fp.read().splitlines()
+    except OSError:
+        return None
+    evidence = as_dict(finding.get("evidence"))
+    command = as_str(evidence.get("stepCommand")).strip()
+    if command:
+        for number, text in enumerate(lines, start=1):
+            if command in text:
+                return number
+    uses = ""
+    properties = as_dict(finding.get("_match")).get("properties")
+    for prop in properties if isinstance(properties, list) else []:
+        prop = as_dict(prop)
+        if as_str(prop.get("name")) == _WORKFLOW_USES_PROPERTY:
+            uses = as_str(prop.get("value")).strip()
+            break
+    if uses:
+        for number, text in enumerate(lines, start=1):
+            stripped = text.strip().lstrip("-").strip()
+            if stripped.startswith("uses:") and uses in stripped:
+                return number
+    return None
+
+
 @dataclass
 class _PendingFinding:
     """One finding read and validated, waiting for the run's caveats."""
@@ -421,6 +466,7 @@ class _PendingFinding:
     upstream_file: Optional[str]
     result_caveats: Tuple[EvidenceCaveat, ...] = ()
     confidence: Optional[str] = None
+    line: Optional[int] = None
 
 
 def _finding_record(
@@ -487,7 +533,11 @@ def _finding_record(
         attributes["findingFile"] = pending.outside_file
     if pending.upstream_file:
         attributes["upstreamFile"] = paths.redact(pending.upstream_file)
-    locations = (EvidenceLocation(file=pending.file_relative),) if pending.file_relative else ()
+    locations = (
+        (EvidenceLocation(file=pending.file_relative, line=pending.line),)
+        if pending.file_relative
+        else ()
+    )
     # A subject that builds an asset carries it beside the ref: the record
     # keeps the ref in the spelling the subject allows, and the asset's
     # canonical identity is what findings and fingerprints use.
@@ -533,6 +583,7 @@ def _direct_pending(
     paths: SourcePaths,
     probe: SourcePaths,
     result_caveats: Tuple[EvidenceCaveat, ...],
+    source_root=None,
 ) -> List[_PendingFinding]:
     """The pending records of one direct finding: one per file it names.
 
@@ -564,6 +615,7 @@ def _direct_pending(
                 outside_file=outside,
                 upstream_file=None,
                 result_caveats=result_caveats,
+                line=_workflow_line(source_root, relative, finding),
             )
         )
     return pending
@@ -717,7 +769,9 @@ def extract(
                 if not as_str(finding.get("ruleId")):
                     skipped.add("findings carry no rule id and became no record")
                     continue
-                pending.extend(_direct_pending(finding, paths, probe, coverage_caveats))
+                pending.extend(
+                    _direct_pending(finding, paths, probe, coverage_caveats, source_root)
+                )
             continue
         # Predictive mode: one result per target.
         target = as_dict(entry.get("target"))

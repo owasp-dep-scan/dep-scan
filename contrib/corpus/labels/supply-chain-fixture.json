@@ -17,7 +17,8 @@
         "rules": [
           "CI-001"
         ],
-        "citation": ".github/workflows/unpinned.yml:6 grants contents write and :15 uses example-org/shared-workflows@main, a branch reference, where cdxgen's ci-permissions.yaml CI-001 flags an unpinned action in a write-permission workflow; dep-scan's supply-chain check requests only the package-integrity and dependency-source packs today, so this expectation measures the gap"
+        "citation": ".github/workflows/unpinned.yml:6 grants contents write, :13 uses actions/checkout@v4 and :15 uses example-org/shared-workflows@main, a branch reference; cdxgen's ci-permissions.yaml CI-001 flags the unpinned actions in a write-permission workflow, and the finding names the workflow file and the uses: line it matched",
+        "file": ".github/workflows/unpinned.yml"
       }
     ],
     "forbidden": [
