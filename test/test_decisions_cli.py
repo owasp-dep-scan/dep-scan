@@ -44,6 +44,15 @@ BOM_DOCUMENT = {
     ],
 }
 
+#: The advisory shape of the malware the corpus's malware fixture carries:
+#: a MAL- id on the version the malicious-packages corpus reports.
+VULN_MALWARE = {
+    "id": "MAL-2024-1000",
+    "bom-ref": "MAL-2024-1000/pkg:npm/custom-solutions@20.8.9",
+    "affects": [{"ref": "pkg:npm/custom-solutions@20.8.9"}],
+    "ratings": [{"severity": "critical", "score": 9.8, "method": "CVSSv31"}],
+}
+
 FULL_VDB_DATA = {
     "present": True,
     "directory": "/tmp/vdb",
@@ -119,6 +128,51 @@ def scan_stubs(monkeypatch):
     return calls
 
 
+@pytest.fixture
+def malware_scan_stubs(monkeypatch):
+    """The scan stubs, with the matching stage answering a malware advisory.
+
+    Everything but the advisory is the ``scan_stubs`` fixture: the same
+    positive controls apply, and the findings the run writes carry the
+    MAL- advisory the stub returned."""
+    calls = {"matching": [], "database": []}
+    monkeypatch.setattr(
+        vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb", False, "app-only")
+    )
+    monkeypatch.setattr(vdb_setup, "vdb_download_needed", lambda url, d: (False, ""))
+    monkeypatch.setattr(vdb_setup, "configure_vdb_readonly", lambda: None)
+    monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: calls["database"].append(1))
+    monkeypatch.setattr(pipeline, "get_pkgs_by_scope", lambda pkg_list: {})
+    monkeypatch.setattr(
+        pipeline,
+        "get_pkg_list",
+        lambda f: ([{"purl": "pkg:npm/custom-solutions@20.8.9", "name": "custom-solutions"}], []),
+    )
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
+    monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
+    monkeypatch.setattr(bom_mod_ref(), "_local_cdxgen_found", lambda logger=None: True)
+
+    class StubVDRAnalyzer:
+        def __init__(self, vdr_options):
+            calls["matching"].append(vdr_options)
+            self.vdr_options = vdr_options
+
+        def process(self):
+            from analysis_lib.findings.exploitability import annotate_exploitability
+
+            vulns = [dict(VULN_MALWARE)]
+            result = _StubVdrResult(vulns)
+            result.exploitability = annotate_exploitability(
+                vulns, self.vdr_options.exploitability_inputs
+            )
+            return result
+
+    monkeypatch.setattr(pipeline, "VDRAnalyzer", StubVDRAnalyzer)
+    monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
+    return calls
+
+
 def bom_mod_ref():
     from depscan.lib import bom
 
@@ -172,6 +226,46 @@ def test_exit_3_when_a_fail_expectation_matches(scan_stubs, tmp_path, monkeypatc
     document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
     assert document["summary"]["fail"] == 1
     assert document["results"][0]["status"] == "fail"
+
+
+def test_a_default_ci_run_fails_on_a_malware_finding(malware_scan_stubs, tmp_path, monkeypatch):
+    """The ci profile carries the default gate: a run of the malware
+    advisory the corpus fixture carries, under --profile ci and with no
+    policy of its own, stops the build with the policy code."""
+    bom = _write_bom(tmp_path / "app.cdx.json")
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(bom, reports, "--profile", "ci")) == 3
+    document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
+    assert document["summary"]["fail"] == 1
+    assert document["results"][0]["id"] == "fail-on:1"
+    assert document["results"][0]["status"] == "fail"
+
+
+def test_a_malware_finding_without_the_ci_profile_exits_zero(
+    malware_scan_stubs, tmp_path, monkeypatch
+):
+    """Positive control for the default gate: the same run without a gate
+    keeps the contract that findings never change the exit code."""
+    bom = _write_bom(tmp_path / "app.cdx.json")
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(bom, reports)) == 0
+    assert not (reports / scan_directory.EXPECTATIONS_FILE).exists()
+
+
+def test_an_explicit_policy_replaces_the_ci_malware_gate(
+    malware_scan_stubs, tmp_path, monkeypatch
+):
+    """An explicit --fail-on replaces the ci profile's default gate: the
+    named policy decides, and its selectors here match nothing."""
+    bom = _write_bom(tmp_path / "app.cdx.json")
+    reports = tmp_path / "reports"
+    assert (
+        run_main(
+            monkeypatch,
+            _scan_argv(bom, reports, "--profile", "ci", "--fail-on", "category=vulnerability"),
+        )
+        == 0
+    )
 
 
 def test_exit_4_when_a_requirement_was_not_assessed(scan_stubs, tmp_path, monkeypatch):

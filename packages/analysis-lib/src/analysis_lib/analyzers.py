@@ -579,9 +579,12 @@ _VDB_SPEC = AnalyzerSpec(
     run=RunSpec(always_on=True),
     findings="build_vuln_findings",
     categories=("vulnerability", "malware"),
-    # The package grader (analysis_lib.findings.exploitability) fills
-    # presence from the vdb match and the BOM's usage records of the package.
-    axes={"presence": ("occurrence", "callstack")},
+    # The package findings it builds are graded by the package grader
+    # (analysis_lib.findings.exploitability.annotate_exploitability), from
+    # the vdb match and the BOM's usage records. It declares no converter
+    # axes, so a converter finding is never graded by this spec, and the
+    # converter findings of its categories grade by the converter that
+    # emitted them.
     docs=Docs(doctor="Match components against the vulnerability database."),
     corpus=CorpusSpec(stage="matching"),
 )
@@ -777,7 +780,7 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="cdx_audit",
     findings="findings_from_cdx_audit_records",
-    categories=("supply-chain",),
+    categories=("supply-chain", "malware"),
     axes={"presence": ("annotation",)},
     selectors=("audit_mode",),
     docs=Docs(

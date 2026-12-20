@@ -89,6 +89,18 @@ GOLEM_CRYPTO_DUPLICATE_RULES = frozenset(
     {"GOLEM-SEC-003", "GOLEM-SEC-008", "GOLEM-SEC-009", "GOLEM-SEC-010", "GOLEM-SEC-011"}
 )
 
+#: The ``package-integrity`` rules that are ``malware`` findings instead of
+#: ``supply-chain`` ones: the install-time execution hooks an npm attack
+#: chain relies on (INT-001) and the obfuscated or encoded execution it
+#: hides inside a lifecycle hook (INT-009). The advisory and the audit rule
+#: are two detectors of the same malicious package, so the category and the
+#: gate a malware finding fails are the same whichever fired. A rule whose
+#: condition cannot tell a malicious install script from a benign one stays
+#: a supply-chain finding; cdxgen ships no rule yet for a tarball that
+#: differs from its repository or for a recently changed maintainer, and
+#: either would join this table when one lands.
+MALWARE_PACKAGE_INTEGRITY_RULES = frozenset({"INT-001", "INT-009"})
+
 
 def _golem_crypto_ran(records) -> bool:
     """Whether the records hold golem crypto output: when they do, the
@@ -143,6 +155,8 @@ def _category(attributes: dict) -> str:
     if name in CATEGORY_TO_FINDING_CATEGORY:
         return CATEGORY_TO_FINDING_CATEGORY[name]
     rule = str(attributes.get("id") or "")
+    if rule in MALWARE_PACKAGE_INTEGRITY_RULES:
+        return "malware"
     if rule.startswith("RFS-"):
         return "binary-hardening"
     return "supply-chain"

@@ -213,6 +213,12 @@ dep-scan 7 uses vulnerability-db 7 (`appthreat-vulnerability-db>=7.0.9,<8`), who
 
 - **A selector given twice in one expression is refused.** `--fail-on grade=moderate,grade=low` (and the same in `depscan query --where` and `api.query(where=...)`) gated on the last value in an earlier 7.0 alpha and now exits 2 naming the selector, as a decisions file's `[[expect]]` entry, which cannot hold a key twice, always did. Give each selector once; `rule` takes several ids joined by `|`.
 
+- **The `ci` profile fails on malware findings by default.** A scan that runs `--profile ci` with no `--fail-on` and no decisions file now gates on `category=malware` and exits 3 when a `MAL-` advisory or the audit's install-script rule (`INT-001`, `INT-009`) matched. Earlier 7.0 alphas carried no default gate, so such a run exited 0. An explicit `--fail-on` or a decisions file replaces the default, which is also how a policy that accepts one specific finding turns it off; a run without the `ci` profile keeps the old behaviour of gating nothing.
+
+- **The install-script audit rules report as malware, not supply-chain.** `INT-001` (npm install-time execution hooks) and `INT-009` (a lifecycle hook with obfuscated or encoded execution) now produce `malware` findings, so they fail the gates that select that category, including the `ci` profile's default gate. Earlier 7.0 alphas reported them as `supply-chain` findings. Suppress one with a triage entry keyed on its new category, and read the [finding categories](../results/finding-categories) for what moved.
+
+- **The `research` profile runs the supply-chain audit.** `--profile research` now includes the `supply-chain` check, so it runs cdx-audit with its predictive mode (bounded by a target cap and a time budget) on top of the checks it already ran. Earlier 7.0 alphas left the audit out unless `--checks` named it. A research scan of a large project takes longer now; pass an explicit `--checks` without `supply-chain` to keep the old set.
+
 ## Server mode
 
 - **A request that cannot be scanned answers HTTP 500.** v6 could answer with a BOM carrying no vulnerabilities when the scan did not run. The server also prepares the database once when it starts, rather than in each request.
