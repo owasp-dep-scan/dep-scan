@@ -1,0 +1,64 @@
+agent-plugin/.zcode-plugin/plugin.json
+  s_7318da1b9edd46::t_a05806ca2cc839 3
+agent-plugin/reference/tools.md
+  s_7318da1b9edd46::t_1b29cb560c9e9d 15
+documentation/docs/integrate/agent-skills-toolchain.mdx
+  s_7318da1b9edd46::t_1b29cb560c9e9d 42
+agent-plugin/plugin.json
+  s_7318da1b9edd46::t_a05806ca2cc839 5
+build/assets/Info.plist
+  s_7318da1b9edd46::t_06b6b1ec3bba07 12
+pyproject.toml
+  s_7318da1b9edd46::t_1b29cb560c9e9d 112
+  s_7318da1b9edd46::t_a05806ca2cc839 3,19-20,54-55,59-60
+.github/workflows/pythonpublish.yml
+  s_7318da1b9edd46::t_ffc7ae264d366a 75,275
+agent-plugin/skills/depscan-binary/SKILL.md
+  s_7318da1b9edd46::t_1b29cb560c9e9d 45
+.cursor-plugin/marketplace.json
+  s_7318da1b9edd46::t_06b6b1ec3bba07 9,16
+agent-plugin/skills/depscan-mobile-app/SKILL.md
+  s_7318da1b9edd46::t_1b29cb560c9e9d 48
+agent-plugin/gemini-extension.json
+  s_7318da1b9edd46::t_a05806ca2cc839 3
+agent-plugin/.claude-plugin/plugin.json
+  s_7318da1b9edd46::t_a05806ca2cc839 4
+.github/workflows/agent-plugin.yml
+  s_7318da1b9edd46::t_ffc7ae264d366a 107
+documentation/docs/reference/doctor.mdx
+  s_7318da1b9edd46::t_1b29cb560c9e9d 70
+documentation/docs/start/installation.mdx
+  s_7318da1b9edd46::t_1b29cb560c9e9d 84
+packages/analysis-lib/pyproject.toml
+  s_7318da1b9edd46::t_06b6b1ec3bba07 3
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7318da1b9edd46::t_1b29cb560c9e9d 195
+Dockerfile
+  s_7318da1b9edd46::t_a05806ca2cc839 77
+Dockerfile.al9
+  s_7318da1b9edd46::t_a05806ca2cc839 72
+packages/server-lib/pyproject.toml
+  s_7318da1b9edd46::t_f72fdc022e7e8f 3,13
+packages/xbom-lib/pyproject.toml
+  s_7318da1b9edd46::t_5ad568464ec208 3
+server.json
+  s_7318da1b9edd46::t_57a20eb353d75f 6,18,27
+uv.lock
+  s_7318da1b9edd46::t_e4e8d28c32de50 248-249,268-271,807,836,869,1528,1581-1582
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eb1d1f62b13a2eb329daf38d860dceec5d4bc590",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
