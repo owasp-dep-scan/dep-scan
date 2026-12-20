@@ -53,6 +53,8 @@ jobs:
             flavor: app-only
           - lesson: 09-vulnerable-repos
             flavor: app-only
+          - lesson: 10-crypto-pqc
+            flavor: full
     name: lesson ${{ matrix.lesson }}
     steps:
       - name: Report a lesson that is skipped

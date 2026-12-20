@@ -1,0 +1,333 @@
+---
+title: "Lesson 10: the crypto check and the post-quantum migration"
+sidebar_position: 10
+---
+
+# Lesson 10: the crypto check and the post-quantum migration
+
+This lesson runs dep-scan's crypto check over a polyglot tree, reads what it assessed and what it did not, lays the scan out under the six actions of the NSA's post-quantum advisory, turns the view into a migration plan, moves one readiness fact by editing one line, and runs the two gates a repository can put on the migration: a decisions-file expectation on crypto findings, and the diff recipe that fails a pull request on a new quantum-vulnerable key establishment.
+
+The projects are committed in this repository under `contrib/corpus/fixtures`, so nothing is cloned. `crypto-polyglot-fixture` holds small Go, Rust, .NET, JavaScript and TypeScript sources with labelled uses: weak hashes in a request handler, in a test and in dead code, a client that skips certificate verification, a server on a withdrawn TLS version, one self-signed certificate, and correct uses (AES-GCM with a random nonce, two non-security hashes) that must stay quiet. `crypto-clean-fixture`, a Go module whose cryptography is all correct, carries the progress section. The check needs `cdxgen` on the PATH; the language producers come with cdxgen's plugin packages, and dosai, the .NET producer, sits on the PATH of the machine this run used. The vulnerabilities check always runs beside the crypto check, so a vulnerability database is needed. The output below is from a run on 2026-12-20 with dep-scan 7.0.0rc1, cdxgen 13.10.0 with golem, rusi and kosi 4.4.0 from its plugin packages, dosai 5.0.0 and Go 1.27.5. Everything runs locally.
+
+## The script
+
+The commands live in `documentation/lessons/10-crypto-pqc/run.sh` (and `expect.txt` beside it holds the output lines the lesson's CI job greps for). The page embeds the script verbatim, so the page and the script cannot differ:
+
+```bash
+#!/usr/bin/env bash
+# Lesson 10: the crypto check and the post-quantum migration.
+#
+# Runs the crypto check over a copy of the polyglot crypto fixture committed
+# in this repository, reads the coverage block and the CBOM, lays the scan
+# out under the six migration actions, writes the migration plan, moves one
+# readiness fact by raising a go directive, and runs the two gates: a
+# decisions-file expectation on crypto misuse findings, and the diff recipe
+# of the crypto page over two recorded scans, which fails on a new
+# quantum-vulnerable key establishment.
+#
+# Needs: dep-scan, cdxgen on PATH (the check asks cdxgen for the crypto
+# assets), the Go toolchain for the progress and gate scans, and a
+# vulnerability database, because the vulnerabilities check always runs.
+# The language producers (golem, rusi, kosi, dosai) come with cdxgen's
+# plugin packages or sit on the PATH; a language whose producer cannot run
+# is reported as not assessed with the reason.
+set -euo pipefail
+
+WORK="${WORK:-/tmp/depscan-lesson-10}"
+REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
+SRC="$WORK/crypto-polyglot-fixture"
+CLEAN="$WORK/crypto-clean-fixture"
+mkdir -p "$WORK/scans"
+
+### Copy the fixtures
+# Fresh copies on every run: the progress section below edits its tree, and
+# a cached copy would carry the previous run's edit.
+rm -rf "$SRC" "$CLEAN"
+cp -R "$REPO/contrib/corpus/fixtures/crypto-polyglot-fixture" "$SRC"
+cp -R "$REPO/contrib/corpus/fixtures/crypto-clean-fixture" "$CLEAN"
+echo "project: crypto-polyglot-fixture"
+
+### Run the check
+depscan scan "$SRC" --bom-profile research --checks crypto \
+  --vdb-flavor full --no-banner -o "$WORK/scans/polyglot"
+
+### What was assessed, per language and producer
+python3 - "$WORK/scans/polyglot" <<'PY'
+import json, sys
+d = sys.argv[1]
+manifest = json.load(open(f"{d}/depscan.manifest.json"))
+entry = [a for a in manifest["analyzers"] if a["name"] == "crypto"][0]
+print("crypto analyzer:", entry["status"])
+coverage = entry["run"]["coverage"]["languages"]
+for lang in sorted(coverage):
+    c = coverage[lang]
+    if c["status"] == "assessed":
+        print(f"{lang}: assessed by {', '.join(c['producers'])}")
+    else:
+        print(f"{lang}: not assessed ({c['reason']})")
+findings = json.load(open(f"{d}/depscan.findings.json"))["findings"]
+crypto = [x for x in findings if x["category"] == "crypto"]
+kinds = {}
+for x in crypto:
+    kind = next((p["value"] for p in x.get("properties", []) if p["name"] == "crypto.kind"), "?")
+    kinds[kind] = kinds.get(kind, 0) + 1
+print("crypto findings:", len(crypto),
+      "kinds:", ", ".join(f"{k}: {v}" for k, v in sorted(kinds.items())))
+PY
+
+### The CBOM the scan wrote
+python3 - "$WORK/scans/polyglot" <<'PY'
+import json, sys
+d = sys.argv[1]
+cbom = json.load(open(f"{d}/depscan.cbom.json"))
+print("cbom spec:", cbom["specVersion"])
+redacted = [c["bom-ref"] for c in cbom.get("components", [])
+            if (c.get("bom-ref") or "").startswith("<redacted material>")]
+print("redacted bom-refs:", len(redacted))
+PY
+
+### The six migration actions
+depscan crypto "$WORK/scans/polyglot" --action ca || true
+depscan crypto "$WORK/scans/polyglot" --format json -o "$WORK/scans/polyglot-view.json"
+python3 - "$WORK/scans/polyglot-view.json" <<'PY'
+import json, sys
+v = json.load(open(sys.argv[1]))
+for a in v["actions"]:
+    print(f"action: {a['id']} | items: {a.get('count', 0)} | "
+          f"dependency rows: {len(a.get('dependencies') or [])}")
+ca = next(a for a in v["actions"] if a["id"] == "ca")
+item = ca["items"][0]
+print("ca item:", item["name"], "at", item["locations"][0]["file"],
+      "|", (item.get("actionNotes") or {}).get("ca"))
+PY
+
+### The migration plan
+depscan crypto "$WORK/scans/polyglot" --plan --format json -o "$WORK/scans/polyglot-plan.json"
+python3 - "$WORK/scans/polyglot-plan.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+print("plan outcome:", p["outcome"], "policy:", p["policy"])
+for s in p.get("steps", []):
+    print("step:", s["kind"], "|", s["title"])
+print("misuse findings, no step:", p["misuseFindings"]["count"])
+PY
+
+### Progress: raise the go directive the readiness row names
+depscan scan "$CLEAN" -t go --bom-profile research --checks crypto \
+  --vdb-flavor full --no-banner -o "$WORK/scans/clean-before"
+depscan crypto "$WORK/scans/clean-before" --format json -o "$WORK/scans/clean-before-view.json"
+python3 - "$WORK/scans/clean-before-view.json" <<'PY'
+import json, sys
+v = json.load(open(sys.argv[1]))
+tls = next(a for a in v["actions"] if a["id"] == "tls")
+row = tls["dependencies"][0]
+fact = row["readiness"]["tlsDefault"]
+print(f"before: tlsDefault {fact['value']} (override {fact['override']})")
+PY
+sed -i.bak 's/^go 1.22$/go 1.24/' "$CLEAN/go.mod" && rm -f "$CLEAN/go.mod.bak"
+depscan scan "$CLEAN" -t go --bom-profile research --checks crypto \
+  --vdb-flavor full --no-banner -o "$WORK/scans/clean-after"
+depscan crypto "$WORK/scans/clean-after" --since "$WORK/scans/clean-before" \
+  --format json -o "$WORK/scans/clean-since.json"
+python3 - "$WORK/scans/clean-since.json" <<'PY'
+import json, sys
+since = json.load(open(sys.argv[1]))["since"]
+print("since available:", since["available"], "matched:", since["matched"])
+for use in since["changed"]["uses"]:
+    for ch in use.get("changes", []):
+        print(f"changed: {use['name']} {ch['fact']}: {ch['before']} -> {ch['after']}")
+print("movements:", json.dumps(since["movements"]))
+PY
+
+### The decisions gate: fail on crypto misuse findings
+cat > "$WORK/decisions.toml" <<'TOML'
+[[expect]]
+id = "no-crypto-misuse"
+description = "No crypto misuse finding stands in the tree"
+category = "crypto"
+crypto_kind = "misuse"
+action = "fail"
+
+[[require]]
+capability = "crypto"
+TOML
+if depscan scan "$SRC" --bom-profile research --checks crypto \
+  --vdb-flavor full --no-banner --decisions "$WORK/decisions.toml" \
+  -o "$WORK/scans/gated"; then
+  echo "Gate exit code: 0"
+else
+  echo "Gate exit code: $?"
+fi
+
+### The diff gate: fail on a new quantum-vulnerable key establishment
+PROGRESS="$REPO/test/data/crypto-progress"
+depscan diff "$PROGRESS/baseline" "$PROGRESS/ecdh-added" --format json --limit 0 \
+  > "$WORK/diff.json"
+if python3 - "$WORK/diff.json" <<'PY'
+import json, sys
+doc = json.load(open(sys.argv[1]))
+crypto = doc.get("crypto") or {}
+problems = []
+assessed = crypto.get("assessed") or {}
+if not (assessed.get("old") and assessed.get("new")) or crypto.get("notAssessed"):
+    problems.append("the crypto inventories could not be compared")
+for name in ("added", "removed", "changed", "reIssued"):
+    listing = crypto.get(name) or {}
+    if listing.get("count") != listing.get("returned"):
+        problems.append(f"the {name} list is cut short ({listing.get('returned')} of {listing.get('count')})")
+added_kex = [u for u in (crypto.get("added") or {}).get("uses", [])
+             if (u.get("pqcClass") or "") == "quantum-vulnerable-key-establishment"]
+for u in added_kex:
+    problems.append(f"new quantum-vulnerable key establishment: {u.get('name')} at {u.get('file')}")
+if (crypto.get("movements") or {}).get("hybrid-group-removed", 0):
+    problems.append("hybrid group removed")
+if (crypto.get("movements") or {}).get("post-quantum-regressed", 0):
+    problems.append("post-quantum key or certificate replaced by a quantum-vulnerable one")
+if problems:
+    print("\n".join(problems))
+    sys.exit(1)
+print("crypto gate passed")
+PY
+then
+  echo "diff gate exit code: 0"
+else
+  echo "diff gate exit code: $?"
+fi
+```
+
+## Reading the run
+
+The scan is one command. The console names the check's own caveat first, and the verdict line counts every finding of the scan, the nine vulnerability advisories on the Java and Python dependencies included:
+
+```text
+project: crypto-polyglot-fixture
+WARNING The installed cdx-audit does not have the audit packs cbom-pqc, so they did not run.
+[...]
+Coverage
+  1 analysis step could not run.
+  - analyzers/universal (cdx-audit): the installed cdx-audit does not have the audit packs cbom-pqc,
+  so they did not run and their findings were not assessed
+[...]
+Verdict: No findings need your attention, out of 15 found. 1 analysis step could not run.
+```
+
+The reader the script runs next separates the six crypto findings from the rest and reads the manifest's `crypto` analyzer entry, which carries one coverage reading per language of the scan:
+
+```text
+crypto analyzer: completed
+dotnet: assessed by cdxgen, dosai
+go: assessed by golem
+java: not assessed (kosi: the kosi report's crypto section is empty (the syntax tier publishes no crypto evidence; the resolved tier does))
+js: assessed by cdxgen, dosai
+kotlin: not assessed (kosi: the kosi report's crypto section is empty (the syntax tier publishes no crypto evidence; the resolved tier does))
+python: not assessed (no crypto producer read python in this scan)
+rust: assessed by rusi
+crypto findings: 6 kinds: migration: 1, misuse: 5
+```
+
+Four languages read `assessed` and name the producers that read them; an MD5 in a JavaScript cache key is one asset whose record carries both cdxgen and dosai as its evidence. Three read `not-assessed` with the reason: kosi ran at its syntax tier, which publishes no crypto evidence, and no producer read Python. A `not-assessed` reading is never a clean one. The block reflects the machine the run sat on: on a machine without dosai, the `dotnet` line reads `not-assessed` with that reason, the `js` line names cdxgen alone, and the three dosai findings are absent.
+
+The five misuses sit on the labelled defects: golem's `GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY` and two `GOLEM-CRYPTO-WEAK-SHA1`, dosai's SHA-1 and disabled certificate validation in the C# client, and the audit pack's two `CBS-001` rows on the JavaScript sources. The one migration is `CBC-005` on the self-signed certificate, a classical certificate that must move for the transition. The correct uses stay quiet, as the fixture's labels say they must.
+
+## The CBOM
+
+`depscan.cbom.json` sits in the scan directory next to the other documents, listed in the manifest's file list with the `cbom` role. It is CycloneDX 1.7, and it holds the scan's algorithms, certificates, keys and protocols as cryptographic-asset components:
+
+```text
+cbom spec: 1.7
+redacted bom-refs: 2
+```
+
+Two bom-refs went through the redaction filter: the certificate's ref carries its fingerprint, so it reads `<redacted material>`, and the public key beside it reads the numbered `<redacted material>-2`, because CycloneDX requires unique refs. The producers report where key material is used, never its values, and every scan file was searched for the fixture's material as a test of that. Paths are spelled from the scanned root: the certificate sits at `certs/server.crt`.
+
+## The six actions
+
+`depscan crypto` lays the saved scan out under the advisory's six actions, plus a seventh group for the certificates the algorithm tables cannot assess. `--action ca` shows one of them in full: the self-signed certificate, its reach `not_assessed`, its grade `moderate`, and cdxgen's note in square brackets, why it sits there:
+
+```text
+3. Post-quantum CAs
+[...]
+p32-fixture.invalid at certs/server.crt (reach not_assessed, grade moderate)
+[certificate to re-issue under a PQ/composite signer]
+[...]
+count: 1
+```
+
+Under the table the view repeats what was not assessed, this time as facts: three rows, one per language the block above named. The reader the script runs prints one line per action from the JSON view:
+
+```text
+action: inventory | items: 21 | dependency rows: 0
+action: tls | items: 0 | dependency rows: 0
+action: ca | items: 1 | dependency rows: 0
+action: resign | items: 1 | dependency rows: 0
+action: update | items: 0 | dependency rows: 0
+action: triage | items: 0 | dependency rows: 0
+action: unassessed | items: 0 | dependency rows: 0
+ca item: p32-fixture.invalid at certs/server.crt | certificate to re-issue under a PQ/composite signer
+```
+
+The inventory holds 21 uses, from the SHA-256 digest to the TLS configuration of the legacy server. The certificate is the only item the policy selects into a migration action, under `ca` and, because it stays valid past the 2030 deprecation, under `resign` too. Readiness facts ride on every row: the agility fact reads `not assessed (cdxgen#4968)` because cdxgen wrote no project agility summary, and each row states each fact or its reason, never an empty value.
+
+## The migration plan
+
+`depscan crypto --plan` turns the view into ordered steps. On this tree it composes one:
+
+```text
+plan outcome: steps policy: nist-ir-8547
+step: re-issue | Re-issue the certificate p32-fixture.invalid (certs/server.crt)
+misuse findings, no step: 5
+```
+
+The step rests on the certificate's `cdx:crypto:signatureAlgorithm=SHA256-RSA` property and closes the `CBC-005` migration finding. The five misuse findings take no step: they are graded findings whose recommendation rides on the finding itself, golem's "Do not set InsecureSkipVerify except in tightly controlled test code." among them. The plan never edits files; `--format markdown` renders it for a ticket, and a person applies it and re-scans.
+
+## Progress across scans
+
+A migration takes years, so the second half of the lesson shows movement. The clean fixture's cryptography is all correct, and its scan finds nothing. Its readiness row sits under the TLS action for a different reason: the module's own TLS default is classical, held back by the `go` directive in its `go.mod`:
+
+```text
+before: tlsDefault classical (override go-directive:go1.22)
+```
+
+On this scan cdxgen states no first post-quantum version for the module, so the plan composes no step and the row says "no step stated by the toolchain". The edit the row names is still one line. Raise the directive to `go 1.24`, the release whose TLS default offers the hybrid group, and re-scan into a second scan directory. The comparison matches uses on the asset identity, the project and the place, never on a bom-ref, which changes between runs:
+
+```text
+since available: True matched: 5
+changed: example.com/cryptoclean tlsDefault: classical -> hybrid-pq
+movements: {"hybrid-group-added": 1, "re-issued": 0}
+```
+
+One matched use changed its facts, the readiness row moved from classical to hybrid, and the movements count states it the way the actions count it: a hybrid group added, nothing removed, nothing re-issued. `depscan diff <old> <new>` states the same comparison over a findings fingerprint view; `--since` keeps it under the actions.
+
+## Two gates
+
+The decisions file gate selects findings. The file the script writes fails the scan on any crypto misuse finding and, through `[[require]]`, refuses to pass at all when the crypto check did not run:
+
+```text
+Gate FAIL: no-crypto-misuse (No crypto misuse finding stands in the tree),
+matched 5 finding(s)
+Gate pass: require-crypto (require crypto)
+Gate exit code: 3
+```
+
+Exit code 3 is dep-scan's answer for an expectation that matched; without expectations the same scan exits 0, because an exit code of 0 means the scan ran, never that everything is fine.
+
+A quantum-vulnerable key establishment that is only an inventory use needs the other gate. The two recorded scans committed under `test/data/crypto-progress` differ by one `crypto/ecdh` X25519 key exchange, and no crypto finding names it in either scan, because the installed cdx-audit ships no `cbom-pqc` pack to raise one. The recipe of [the crypto page](../targets/crypto#progress-across-scans) gates on the diff instead, with `--limit 0` so the gate reads every use and not the first fifty of it:
+
+```text
+new quantum-vulnerable key establishment: x25519 at main.go
+diff gate exit code: 1
+```
+
+The recipe script also fails when it cannot judge: a side whose crypto inventory was not assessed, a list the diff cut short, a removed hybrid group, or a post-quantum key replaced by a quantum-vulnerable one. A scan directory that failed the gate never becomes the baseline.
+
+## What was not assessed
+
+The run above says four things it could not do, in its own words. The `cbom-pqc` audit pack did not run because cdx-audit 13.10.0 does not ship it, which is the caveat on the analyzer entry, the line in the coverage panel, and the reason the recorded pair raises no finding for its new key establishment. Java and Kotlin read `not-assessed` because kosi's syntax tier publishes no crypto evidence. Python read `not-assessed` because no producer read it. The agility facts read `not assessed` with the cdxgen issue named. On a machine without dosai, dotnet joins them with its own reason. A tree the producers could not read is never reported as free of quantum-vulnerable cryptography; the reading is `not-assessed`, with the reason beside it.
+
+The full behaviour of the check, the policies, the readiness facts and the roll-up of several scans are on [the crypto page](../targets/crypto).
+
+## Takeaways
+
+- `--bom-profile research --checks crypto` runs the producers over the tree and writes the CBOM and the manifest's `crypto` entry; the entry reads per language as `assessed` naming its producers, or `not-assessed` with the reason, and a not-assessed language is never a clean one.
+- The view, the plan and `--since` all read saved scan directories, matched on asset identity and place, never on a bom-ref, so an edit above a use leaves it the same use.
+- A findings gate exits 3 and selects findings by `crypto_kind`, `crypto_class` and the rest; a gate on a new quantum-vulnerable key establishment reads the diff of two scans and exits 1, because an inventory use that no finding names would pass a findings gate.
