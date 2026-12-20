@@ -1,0 +1,60 @@
+packages/analysis-lib/src/analysis_lib/search.py
+  s_36f57c4cabde50::t_20a3f1ad71a5f5 273-301,324-327,338
+documentation/docs/results/finding-out-why.mdx
+  s_36f57c4cabde50::t_da6be8f57e6e68 218-219
+test/data/blint4-apk-scan/depscan.manifest.json
+  s_36f57c4cabde50::t_8bb9bea8e1e344 203-204
+  s_36f57c4cabde50::t_99f53f47b33173 1-202,205-693
+test/test_blint_reviews.py
+  s_36f57c4cabde50::t_d75e215be04700 442-462
+test/data/blint4-apk-scan/README.md
+  s_36f57c4cabde50::t_b6b45514454b55 1-21
+documentation/docs/targets/memory-safety.mdx
+  s_36f57c4cabde50::t_6afd08b8041143 80,106
+depscan/lib/bom.py
+  s_36f57c4cabde50::t_90716b5b0d7ebe 3209-3215
+packages/xbom-lib/src/xbom_lib/blint.py
+  s_36f57c4cabde50::t_947608b115509f 479-488
+test/data/blint4-go-scan/README.md
+  s_36f57c4cabde50::t_733962e2bc5ecc 1-23
+packages/analysis-lib/src/analysis_lib/vdr.py
+  s_36f57c4cabde50::t_420b17e58ba0dd 10
+  s_36f57c4cabde50::t_b91b9e28648526 79-95
+test/test_bom.py
+  s_36f57c4cabde50::t_d75e215be04700 846-872
+test/test_blint4_acceptance.py
+  s_36f57c4cabde50::t_6090bae39ab01a 1-73,75-80,82-83,87-88,91-99,101,108-117,125,127-131,133
+  s_36f57c4cabde50::t_2b973cd0f7bd66 118-124
+  s_36f57c4cabde50::t_ade55a644ceeb5 81,84-86,89-90,100,102-107,126,132
+  s_36f57c4cabde50::t_8bc97c4a358767 74
+packages/analysis-lib/tests/test_search.py
+  s_36f57c4cabde50::t_d75e215be04700 92-138
+.gitattributes
+  s_36f57c4cabde50::t_62f444cc69124f 34-35
+test/data/blint4-apk-scan/depscan.findings.json
+  s_36f57c4cabde50::t_1fa972cd40d853 1-736
+test/data/blint4-apk-scan/sbom-apk.cdx.json
+  s_36f57c4cabde50::t_d17dedb6957046 1
+test/data/blint4-go-scan/depscan.findings.json
+  s_36f57c4cabde50::t_e0e8096e81f148 1-93
+test/data/blint4-go-scan/depscan.manifest.json
+  s_36f57c4cabde50::t_2dcd55c558ceab 1-695
+test/data/blint4-go-scan/sbom-binary.cdx.json
+  s_36f57c4cabde50::t_238d9e64a25f2c 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d660c1bdf5af88a2cb6492ed6eaa0558e9db24a0",
+  "prompts": {},
+  "sessions": {
+    "s_36f57c4cabde50": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_6b73e4af-4523-4f81-af12-c85a30f204a7",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

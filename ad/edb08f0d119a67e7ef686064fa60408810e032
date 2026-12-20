@@ -1,0 +1,39 @@
+.gitattributes
+  s_7318da1b9edd46::t_d71960437af9c1 36
+documentation/docs/targets/binaries.mdx
+  s_7318da1b9edd46::t_d371e4706ca4e9 56-63
+packages/analysis-lib/src/analysis_lib/dbcoverage.py
+  s_7318da1b9edd46::t_dd5163ad471bd2 106-109,240-254,359-368,448-460
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_7318da1b9edd46::t_f6292284f2b12a 513-537
+packages/analysis-lib/src/analysis_lib/search.py
+  s_7318da1b9edd46::t_b0107df7d2fa4a 277-278,284-302,305,307-324,351-352,364-379
+packages/analysis-lib/src/analysis_lib/vdr.py
+  s_7318da1b9edd46::t_5a63234f1645aa 80,83-86,88-105
+packages/analysis-lib/tests/test_search.py
+  s_7318da1b9edd46::t_a067d34341081a 111,128-148
+test/data/blint4-dotnet-sbom/README.md
+  s_7318da1b9edd46::t_1e26814607b613 1-22
+test/data/blint4-dotnet-sbom/sbom-with-source-bom.cdx.json
+  s_7318da1b9edd46::t_fa700be6efdc33 1-337
+test/data/blint4-dotnet-sbom/sbom-without-source-bom.cdx.json
+  s_7318da1b9edd46::t_b31effa1516574 1-337
+test/test_blint4_acceptance.py
+  s_7318da1b9edd46::t_b5c7a1c1ea9a7a 41-60,101-126,128,130-207,226-256,258-296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "adedb08f0d119a67e7ef686064fa60408810e032",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
