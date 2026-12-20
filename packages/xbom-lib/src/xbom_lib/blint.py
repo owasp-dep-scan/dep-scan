@@ -242,6 +242,24 @@ def blint_memory_safety_supported() -> bool:
     return "memory_safety" in parameters
 
 
+def _sbom_accepts(name: str) -> bool:
+    """Whether the installed ``blint.api.sbom`` takes the keyword ``name``,
+    read from its signature, as :func:`blint_memory_safety_supported` reads
+    ``analyze_many``."""
+    try:
+        parameters = inspect.signature(sbom).parameters.values()
+    except (TypeError, ValueError):  # pragma: no cover - a signature blint always gives
+        return False
+    return any(
+        parameter.name == name or parameter.kind is inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters
+    )
+
+
+#: The parts of blint's ``build_records`` dep-scan reads and stores.
+BUILD_RECORD_KEYS_KEPT = ("sources", "go_build_settings", "summary")
+
+
 def _symbol_names(metadata: Dict[str, Any]) -> Tuple[List[str], bool]:
     """The function symbol names of one binary's metadata, sorted and
     deduplicated, and whether the list is the whole table.
@@ -298,9 +316,13 @@ def _binary_facts(metadata: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]
         else {},
     }
     if isinstance(build_records, dict):
-        # blint's build records (ELF only): the recorded build attributes and
-        # the summary facts, kept as the producer wrote them.
-        facts["buildRecords"] = build_records
+        # blint's build records (ELF only), cut to what dep-scan reads: the
+        # sources, the Go build settings and the summary facts as the
+        # producer wrote them. The annobin notes, string notes and compile
+        # units hold one entry per function or unit and are not kept.
+        facts["buildRecords"] = {
+            key: build_records[key] for key in BUILD_RECORD_KEYS_KEPT if key in build_records
+        }
     symbols, complete = _symbol_names(metadata)
     facts["symbols"] = symbols
     facts["symbolsComplete"] = complete
@@ -476,19 +498,22 @@ class BlintGenerator(XBOMGenerator):
             if _offline_requested(self.options)
             else self.options.get("blintdb_image_url") or None,
             "exclude": exclude,
+            "output_file": bom_file,
+            "quiet": True,
+        }
+        source_boms = [
+            str(path)
+            for path in self.options.get("src_dir_boms") or []
+            if path and os.path.isfile(str(path))
+        ]
+        if _sbom_accepts("src_dir_boms"):
             # The scan's own earlier BOMs (the lifecycle pre-build and build
             # documents), whose purls enrich the component matching: an
             # overlay hit turns an assembly's version into the package
             # version the advisories name. BOMs that do not exist are not
-            # passed: blint raises on a missing path.
-            "src_dir_boms": [
-                str(path)
-                for path in self.options.get("src_dir_boms") or []
-                if path and os.path.isfile(str(path))
-            ],
-            "output_file": bom_file,
-            "quiet": True,
-        }
+            # passed: blint raises on a missing path. A blint whose sbom
+            # does not take the argument runs without the overlay.
+            sbom_args["src_dir_boms"] = source_boms
         try:
             try:
                 result = sbom(targets, use_blintdb=use_blintdb, **sbom_args)
