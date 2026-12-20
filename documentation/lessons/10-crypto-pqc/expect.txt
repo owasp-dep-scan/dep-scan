@@ -1,0 +1,24 @@
+project: crypto-polyglot-fixture
+crypto analyzer: completed
+go: assessed by golem
+rust: assessed by rusi
+java: not assessed
+kotlin: not assessed
+cbom spec: 1.7
+redacted bom-refs: 2
+3. Post-quantum CAs
+count: 1
+action: ca | items: 1
+action: resign | items: 1
+ca item: p32-fixture.invalid at certs/server.crt
+plan outcome: steps policy: nist-ir-8547
+step: re-issue
+before: tlsDefault classical (override go-directive:go1.22)
+since available: True
+changed: example.com/cryptoclean tlsDefault: classical -> hybrid-pq
+movements: {"hybrid-group-added": 1
+Gate FAIL: no-crypto-misuse
+Gate pass: require-crypto
+Gate exit code: 3
+new quantum-vulnerable key establishment: x25519 at main.go
+diff gate exit code: 1
