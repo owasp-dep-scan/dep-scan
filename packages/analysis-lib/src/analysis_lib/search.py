@@ -270,6 +270,35 @@ def get_scope_from_imports(project_type, pkg_list, all_imports):
     return scoped_pkgs
 
 
+#: The ``internal:version_source`` values blint writes on a component whose
+#: version is not the package version the advisories name: a .NET assembly
+#: version, a PE version resource, or an app-deployment identity. None of
+#: them matches a NuGet advisory range, and matching one would silently
+#: miss or misfire.
+NON_PACKAGE_VERSION_SOURCES = ("assembly_version", "version_info", "deployment_identity")
+
+_VERSION_SOURCE_PROPERTY = "internal:version_source"
+
+
+def version_source_not_package(pkg: Dict[str, Any]) -> bool:
+    """Whether the component states, through blint's
+    ``internal:version_source`` property, that its version is not the
+    package version. Components without the property, and the sources
+    that name a package version (``package_version``, ``package_identity``
+    and ``deployment_identity`` aside), are matchable as before."""
+    properties = pkg.get("properties")
+    if not isinstance(properties, list):
+        return False
+    for prop in properties:
+        if (
+            isinstance(prop, dict)
+            and str(prop.get("name") or "") == _VERSION_SOURCE_PROPERTY
+            and str(prop.get("value") or "") in NON_PACKAGE_VERSION_SOURCES
+        ):
+            return True
+    return False
+
+
 def find_vulns(
     project_type: str | None,
     pkg_list: List[Dict[str, Any]],
@@ -292,6 +321,10 @@ def find_vulns(
         shard store could not answer for, and the ones a ShardCoverageError
         turned away.
 
+    Components whose ``internal:version_source`` names a non-package
+    version are not searched: their version cannot match an advisory
+    range, and a name-only match would flood.
+
     :returns: raw_results, pkg_aliases, purl_aliases
     """
     expanded_list = []
@@ -302,6 +335,7 @@ def find_vulns(
     pkg_aliases = defaultdict(list)
     purl_aliases = {}
     expanded_list = []
+    pkg_list = [pkg for pkg in pkg_list or [] if not version_source_not_package(pkg)]
     if fuzzy_search:
         for pkg in pkg_list:
             tmp_expanded, pkg_aliases, tmp_purl_aliases = generate_variations(pkg, pkg_aliases)

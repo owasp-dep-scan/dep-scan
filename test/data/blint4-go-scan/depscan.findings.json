@@ -1,0 +1,93 @@
+{
+  "findings": [
+    {
+      "id": "dsf1:3bc8cd3536949cec8099005c68927f05bb1f0a2088448af68b09c3657cafbfb2",
+      "category": "vulnerability",
+      "rule": "GO-2026-5932",
+      "title": "GO-2026-5932 affects pkg:golang/golang.org/x/crypto@v0.58.0",
+      "severity": "low",
+      "coverage": {
+        "state": "assessed"
+      },
+      "producer": {
+        "name": "dep-scan",
+        "version": "7.0.0b4"
+      },
+      "components": [
+        "pkg:golang/golang.org/x/crypto@v0.58.0"
+      ],
+      "exploitability": {
+        "axes": {
+          "presence": "likely",
+          "reach": "not_assessed",
+          "exposure": "not_assessed",
+          "barrier": "not_assessed"
+        },
+        "grade": "moderate",
+        "rule": "assessed",
+        "unassessed": [
+          "reach",
+          "exposure",
+          "barrier"
+        ],
+        "sources": {
+          "presence": [
+            "vdb",
+            "cdxgen"
+          ]
+        }
+      },
+      "fix": {
+        "fixed_versions": [
+          "0.58.1-0.20261009181718-2f1f834330b2"
+        ],
+        "recommendation": "Upgrade golang/golang.org/x/crypto from v0.58.0 to v0.58.1-0.20261009181718-2f1f834330b2 to resolve 1 finding."
+      },
+      "properties": [
+        {
+          "name": "depscan:prioritized",
+          "value": "false"
+        },
+        {
+          "name": "depscan:insights",
+          "value": "Deployed dependency"
+        },
+        {
+          "name": "depscan:usage_data",
+          "value": "false"
+        },
+        {
+          "name": "depscan:deployed",
+          "value": "true"
+        },
+        {
+          "name": "depscan:exploitability:grade",
+          "value": "moderate"
+        },
+        {
+          "name": "depscan:exploitability:rule",
+          "value": "assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:presence",
+          "value": "likely"
+        },
+        {
+          "name": "depscan:exploitability:axis:reach",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:exposure",
+          "value": "not_assessed"
+        },
+        {
+          "name": "depscan:exploitability:axis:barrier",
+          "value": "not_assessed"
+        }
+      ],
+      "component_handles": [
+        "cmp-80da975fdc6b"
+      ]
+    }
+  ]
+}

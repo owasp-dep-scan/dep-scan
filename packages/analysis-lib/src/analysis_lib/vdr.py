@@ -7,6 +7,7 @@ from analysis_lib.findings.exploitability import annotate_exploitability
 from analysis_lib.findings.focus_rules import annotate_vdr_prioritized
 from analysis_lib.merge import dedupe_vdrs, remove_extra_metadata
 from analysis_lib.output import generate_console_output, output_priority_suggestions
+from analysis_lib import search
 from analysis_lib.packages import (
     get_all_lifecycle_pkgs,
     get_lifecycle_pkgs,
@@ -75,6 +76,23 @@ class VDRAnalyzer(XBOMAnalyzer):
             if options.logger:
                 options.logger.debug("The package list was empty.")
             return VDRResult(success=False, pkg_vulnerabilities=None)
+        not_package_versions = [pkg for pkg in pkg_list if search.version_source_not_package(pkg)]
+        if not_package_versions and options.logger:
+            # blint states, per component, when the version it carries is an
+            # assembly or file version rather than the package version the
+            # advisories name. None of those components is searched: the
+            # log says so instead of the result reading as checked and
+            # clean for them.
+            options.logger.info(
+                "%d component(s) were not matched against advisories: their version_source "
+                "is not a package version (assembly or file version); %s",
+                len(not_package_versions),
+                ", ".join(
+                    str(pkg.get("purl") or pkg.get("name") or "unnamed")
+                    for pkg in not_package_versions[:5]
+                ),
+            )
+            pkg_list = [pkg for pkg in pkg_list if not search.version_source_not_package(pkg)]
         if options.database_coverage is not None:
             # Every component the search is about to look up, versionless
             # ones included, is recorded against the database first: one of

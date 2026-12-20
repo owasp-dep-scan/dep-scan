@@ -476,6 +476,16 @@ class BlintGenerator(XBOMGenerator):
             if _offline_requested(self.options)
             else self.options.get("blintdb_image_url") or None,
             "exclude": exclude,
+            # The scan's own earlier BOMs (the lifecycle pre-build and build
+            # documents), whose purls enrich the component matching: an
+            # overlay hit turns an assembly's version into the package
+            # version the advisories name. BOMs that do not exist are not
+            # passed: blint raises on a missing path.
+            "src_dir_boms": [
+                str(path)
+                for path in self.options.get("src_dir_boms") or []
+                if path and os.path.isfile(str(path))
+            ],
             "output_file": bom_file,
             "quiet": True,
         }

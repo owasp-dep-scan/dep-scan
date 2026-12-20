@@ -843,6 +843,33 @@ def test_lifecycle_boms_report_stage_files_and_no_primary(tmp_path, monkeypatch)
     assert result.primary is None, "no single lifecycle document represents the project"
 
 
+def test_the_post_build_stage_hands_the_earlier_boms_to_blint(tmp_path, monkeypatch):
+    """The pre-build and build documents the stages wrote are the source
+    BOMs blint overlays its post-build matching with; only the ones that
+    exist are named."""
+    from depscan.lib import bom as bom_mod
+
+    prebuild = tmp_path / "sbom-prebuild-rust.cdx.json"
+    build = tmp_path / "sbom-build-rust.cdx.json"
+    prebuild.write_text("{}", encoding="utf-8")
+    seen_options = []
+    monkeypatch.setattr(
+        bom_mod,
+        "create_blint_bom",
+        lambda _file, _dir, options: seen_options.append(options) or True,
+    )
+    options = {
+        "prebuild_bom_file": str(prebuild),
+        "build_bom_file": str(build),
+        "postbuild_bom_file": str(tmp_path / "sbom-postbuild-rust.cdx.json"),
+        "container_bom_file": str(tmp_path / "sbom-container-rust.cdx.json"),
+        "reachability_analyzer": "off",
+    }
+    bom_mod.create_lifecycle_boms(_fake_generator(), str(tmp_path), options)
+    (postbuild_options,) = seen_options
+    assert postbuild_options["src_dir_boms"] == [str(prebuild), str(build)]
+
+
 def test_lifecycle_boms_report_failure_when_every_stage_fails(tmp_path, monkeypatch):
     from depscan.lib import bom as bom_mod
 

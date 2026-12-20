@@ -215,6 +215,8 @@ Findings located here (0)
 
 A file is explained by what the scan locates in it. The answer lists the components that records are about, with the lines and the record ids, and the findings whose own location is in the file. A file that nothing in the scan locates is not one the scan knows, and the answer says that no file matches it.
 
+For a binary blint reviewed, a "Memory-safety facts (blint)" section states what blint holds for the file: the hardening verdicts and the descriptive properties, the coverage per slice (the rules that ran, the functions analysed of the functions known, the counts below the threshold and suppressed by blint's safe-language gate, and the rules that did not run with the precision note blint gives them), and the mitigation ratios blint measured. The facts come from the scan's evidence store, so the section appears on a saved scan of any age that holds blint's records.
+
 ## A project
 
 ```bash

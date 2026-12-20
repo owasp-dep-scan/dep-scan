@@ -89,6 +89,53 @@ def test_find_vulns_batched_skips_versionless_purls(monkeypatch):
     assert {"cpe": "cpe:2.3:a:vendor:pkg:1.0.0"} in searched
 
 
+def test_find_vulns_skips_components_whose_version_is_not_a_package_version(monkeypatch):
+    """blint states, per component, when its version is the .NET assembly
+    version or the PE file version rather than the package version the
+    advisories name. Such a component is not searched (an assembly version
+    must never be matched as a package version); the control beside it
+    proves the search ran for a component without the property."""
+    searched = []
+
+    def fake_batched(locators, **kwargs):
+        searched.extend(locators)
+        return iter([])  # no results
+
+    monkeypatch.setattr(search, "search_packages_batched", fake_batched)
+    assembly = {
+        "purl": "pkg:nuget/Newtonsoft.Json@13.0.0.0",
+        "version": "13.0.0.0",
+        "properties": [{"name": "internal:version_source", "value": "assembly_version"}],
+    }
+    file_version = {
+        "purl": "pkg:nuget/Other@1.2.3.4",
+        "version": "1.2.3.4",
+        "properties": [{"name": "internal:version_source", "value": "version_info"}],
+    }
+    plain = {"purl": "pkg:nuget/Matched@2.0.0", "version": "2.0.0"}
+    package_version = {
+        "purl": "pkg:nuget/Named@3.0.0",
+        "version": "3.0.0",
+        "properties": [{"name": "internal:version_source", "value": "package_version"}],
+    }
+    search.find_vulns("nuget", [assembly, file_version, plain, package_version])
+    assert [loc["purl"] for loc in searched] == [
+        "pkg:nuget/matched@2.0.0",
+        "pkg:nuget/named@3.0.0",
+    ]
+
+
+def test_version_source_not_package_reads_only_the_property():
+    assert search.version_source_not_package(
+        {"properties": [{"name": "internal:version_source", "value": "deployment_identity"}]}
+    )
+    assert not search.version_source_not_package(
+        {"properties": [{"name": "internal:version_source", "value": "package_version"}]}
+    )
+    assert not search.version_source_not_package({"purl": "pkg:npm/x@1.0.0"})
+    assert not search.version_source_not_package({"properties": "not a list"})
+
+
 # ---------------------------------------------------------------------------
 # T4 — canonicalize purls before search
 # ---------------------------------------------------------------------------

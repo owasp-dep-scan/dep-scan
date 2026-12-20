@@ -3206,6 +3206,13 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         "deep": False,
         "use_blintdb": False,
         "lifecycles": ["post-build"],
+        # The earlier stages' documents are the source BOMs blint overlays
+        # its component matching with: a package the build BOM names with
+        # its package version upgrades the assembly's identity to the one
+        # the advisories use. Only the documents that exist are named.
+        "src_dir_boms": [
+            path for path in (prebuild_bom_file, build_bom_file) if path and os.path.isfile(path)
+        ],
     }
     # What if the build directory is different to the source
     build_dir = os.getenv("DEPSCAN_BUILD_DIR") or options.get("build_dir") or src_dir
