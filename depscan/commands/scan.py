@@ -1015,13 +1015,17 @@ def _resolve_targets(args: argparse.Namespace, offline: Optional[bool] = None):
     forced = getattr(args, "target_kind", None)
     if forced in _UNSCANNABLE_FORCED_KINDS:
         return None, _forced_kind_refusal(forced)
+    # Only the command line's own -t counts as explicit: the value on the
+    # parsed args is what the user passed, while the internal namespace also
+    # carries config-file, environment and check-added types.
+    explicit_types = vars(args).get("project_type")
     entries: List[Tuple[str, Optional[str], Optional[str]]] = []
     for target in getattr(args, "targets", None) or []:
         if forced:
             kind, reason = forced, f"forced with --target-kind {forced}"
         else:
             try:
-                kind, reason = detect_kind(target)
+                kind, reason = detect_kind(target, explicit_types)
             except OSError as exc:
                 message = f"The target {target} cannot be read: {exc.strerror or exc}"
                 LOG.error(message)

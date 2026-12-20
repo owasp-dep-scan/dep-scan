@@ -17,6 +17,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from argparse import Namespace
 
 import pytest
 
@@ -577,6 +578,83 @@ def test_a_bom_directory_with_slices_and_manifest_is_a_bom_directory(tmp_path):
     only_slices.mkdir()
     (only_slices / "app.slices.json").write_text("[]")
     assert detect_kind(str(only_slices))[0] == "source"
+
+
+def test_a_source_tree_with_a_root_bom_json_is_a_source_directory(tmp_path):
+    """A project that commits a bom.json next to its sources is a source
+    tree: the detection must not send it down the BOM inventory, whatever
+    its root JSON files are."""
+    proj = tmp_path / "proj"
+    (proj / "src").mkdir(parents=True)
+    (proj / "src" / "copy.c").write_text(
+        "#include <string.h>\nvoid copy(char *in) {\n  char buf[8];\n  strcpy(buf, in);\n}\n"
+    )
+    _write_bom(proj / "bom.json")
+    kind, reason = detect_kind(str(proj))
+    assert kind == "source"
+    assert "source files or manifests" in reason
+
+
+def test_a_source_tree_with_a_root_bom_json_is_a_source_target_for_explicit_types(tmp_path):
+    """An explicit -t other than bom asks for the source scan: the tree is
+    a source target even when it holds nothing but BOM documents."""
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "bom.json")
+    assert detect_kind(str(bom_dir))[0] == "bom-dir"
+    kind, reason = detect_kind(str(bom_dir), ["c"])
+    assert kind == "source"
+    assert "explicit --type other than bom" in reason
+
+
+def test_an_explicit_bom_type_still_detects_a_bom_directory(tmp_path):
+    """The one explicit type that keeps a BOM directory a BOM directory is
+    bom itself."""
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "bom.json")
+    kind, _reason = detect_kind(str(bom_dir), ["bom"])
+    assert kind == "bom-dir"
+
+
+def test_the_written_back_bom_directory_stays_a_bom_directory(tmp_path):
+    """A BOM directory a scan reused as its reports directory carries the
+    manifest, the findings, the VDR, the console and the HTML beside the
+    BOMs; none of that is source content, so the directory still detects
+    and loads as BOMs."""
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "bom.json")
+    (bom_dir / "depscan.manifest.json").write_text("{}")
+    (bom_dir / "depscan.findings.json").write_text("{}")
+    _write_bom(bom_dir / "depscan-universal.vdr.json")
+    (bom_dir / "depscan-universal.slices.json").write_text("[]")
+    (bom_dir / "depscan.html").write_text("<html></html>")
+    (bom_dir / "depscan.txt").write_text("console")
+    (bom_dir / "scan.log").write_text("log")
+    kind, _reason = detect_kind(str(bom_dir))
+    assert kind == "bom-dir"
+
+
+def test_target_resolution_makes_an_explicit_type_a_source_target(tmp_path):
+    """The scan verb resolves a directory with an explicit -t c as a source
+    target, so the source analysis runs instead of the BOM inventory."""
+    from depscan.commands.scan import _resolve_targets
+
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "bom.json")
+    args = Namespace(
+        offline=False,
+        profile=None,
+        target_kind=None,
+        targets=[str(bom_dir)],
+        project_type=["c"],
+    )
+    entries, refusal = _resolve_targets(args)
+    assert entries is not None
+    _target, kind, _message = entries[0]
+    assert kind == "source"
 
 
 @pytest.mark.parametrize("target", ["./missing", "/no/such/dir", "~/app", "Team/App"])
