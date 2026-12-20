@@ -261,16 +261,16 @@ def test_find_vulns_states_what_it_skips(monkeypatch, caplog):
     assert any("not matched against advisories" in r.getMessage() for r in caplog.records)
 
 
-def test_blints_own_functions_keep_the_overlay_hit_matchable():
+def test_blints_own_functions_mark_the_overlay_hit_as_a_package_version():
     """blint's `default_parent` and `upgrade_parent_to_original_filename`
     (the installed blint main) build the native-file parent. Real: those
     functions and the resulting component. Hand-built: the metadata dict,
     which has blint's `version_info` shape (a PE with a VERSIONINFO
     resource is not available here), and the source-BOM overlay map.
 
-    With an overlay hit the parent carries a versioned pkg:nuget purl and
-    still `version_info` (blint issue 380): it must stay matchable. Without
-    one it is a pkg:generic file version and is skipped."""
+    With an overlay hit the parent carries the build BOM's pkg:nuget purl
+    and `package_version` (blint 4.2.0, owasp-dep-scan/blint#381), so it is
+    matched. Without one it is a pkg:generic file version and is skipped."""
     from analysis_lib.search import version_source_not_package
     from blint.lib.sbom import default_parent, upgrade_parent_to_original_filename
 
@@ -287,7 +287,8 @@ def test_blints_own_functions_keep_the_overlay_hit_matchable():
 
     hit = parent({"pkg:nuget/Foo": "pkg:nuget/Foo@2.3.4"})
     assert hit["purl"] == "pkg:nuget/Foo@2.3.4"
-    assert {"name": "internal:version_source", "value": "version_info"} in hit["properties"]
+    assert {"name": "internal:version_source", "value": "package_version"} in hit["properties"]
+    assert {"name": "internal:version_source", "value": "version_info"} not in hit["properties"]
     assert not version_source_not_package(hit)
 
     miss = parent(None)
