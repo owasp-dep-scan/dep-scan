@@ -274,29 +274,54 @@ def get_scope_from_imports(project_type, pkg_list, all_imports):
 #: version is not the package version the advisories name: a .NET assembly
 #: version, a PE version resource, or an app-deployment identity. None of
 #: them matches a NuGet advisory range, and matching one would silently
-#: miss or misfire.
+#: miss or misfire. The values that do name a package version
+#: (``package_version`` and ``package_identity``) are matched as before.
 NON_PACKAGE_VERSION_SOURCES = ("assembly_version", "version_info", "deployment_identity")
 
 _VERSION_SOURCE_PROPERTY = "internal:version_source"
 
 
+def _has_versioned_nuget_purl(pkg: Dict[str, Any]) -> bool:
+    purl = pkg.get("purl")
+    return isinstance(purl, str) and purl.startswith("pkg:nuget/") and "@" in purl
+
+
+def non_package_version_source(pkg: Dict[str, Any]) -> Optional[str]:
+    """The ``internal:version_source`` value that says the component's
+    version is not the package version, or None when the component is
+    matchable.
+
+    blint keeps ``version_info`` on a native file's parent even when a
+    ``--src-dir-boms`` build BOM supplied a ``pkg:nuget`` purl carrying the
+    package version (blint issue 380). blint never derives a ``pkg:nuget``
+    purl from a VERSIONINFO name, so a ``version_info`` component with a
+    versioned ``pkg:nuget`` purl is an overlay hit: its version is the
+    package version and it stays matchable. A ``version_info`` component
+    with any other purl (``pkg:generic`` is the usual one) carries a file
+    version and is not matched.
+    """
+    properties = pkg.get("properties")
+    if not isinstance(properties, list):
+        return None
+    for prop in properties:
+        if not isinstance(prop, dict) or str(prop.get("name") or "") != _VERSION_SOURCE_PROPERTY:
+            continue
+        value = str(prop.get("value") or "")
+        if value not in NON_PACKAGE_VERSION_SOURCES:
+            continue
+        if value == "version_info" and _has_versioned_nuget_purl(pkg):
+            continue
+        return value
+    return None
+
+
 def version_source_not_package(pkg: Dict[str, Any]) -> bool:
     """Whether the component states, through blint's
     ``internal:version_source`` property, that its version is not the
-    package version. Components without the property, and the sources
-    that name a package version (``package_version``, ``package_identity``
-    and ``deployment_identity`` aside), are matchable as before."""
-    properties = pkg.get("properties")
-    if not isinstance(properties, list):
-        return False
-    for prop in properties:
-        if (
-            isinstance(prop, dict)
-            and str(prop.get("name") or "") == _VERSION_SOURCE_PROPERTY
-            and str(prop.get("value") or "") in NON_PACKAGE_VERSION_SOURCES
-        ):
-            return True
-    return False
+    package version (see :func:`non_package_version_source`). Components
+    without the property, and those whose source is ``package_version`` or
+    ``package_identity``, are matchable as before."""
+    return non_package_version_source(pkg) is not None
 
 
 def find_vulns(
@@ -323,7 +348,8 @@ def find_vulns(
 
     Components whose ``internal:version_source`` names a non-package
     version are not searched: their version cannot match an advisory
-    range, and a name-only match would flood.
+    range, and a name-only match would flood. The skip is recorded on
+    ``coverage_sink`` when there is one, and logged as a warning otherwise.
 
     :returns: raw_results, pkg_aliases, purl_aliases
     """
@@ -335,7 +361,22 @@ def find_vulns(
     pkg_aliases = defaultdict(list)
     purl_aliases = {}
     expanded_list = []
-    pkg_list = [pkg for pkg in pkg_list or [] if not version_source_not_package(pkg)]
+    skipped = [pkg for pkg in pkg_list or [] if version_source_not_package(pkg)]
+    if skipped:
+        # A caller that already filtered (the VDR analyzer) passes none. For
+        # any other caller the skip is recorded on the coverage record, or
+        # logged when there is none, never dropped without a statement.
+        if coverage_sink is not None:
+            coverage_sink.note_not_package_version_components(skipped)
+        else:
+            LOG.warning(
+                "%d component(s) were not matched against advisories: their version "
+                "is an assembly or file version, not a package version",
+                len(skipped),
+            )
+        pkg_list = [pkg for pkg in pkg_list if not version_source_not_package(pkg)]
+    else:
+        pkg_list = list(pkg_list or [])
     if fuzzy_search:
         for pkg in pkg_list:
             tmp_expanded, pkg_aliases, tmp_purl_aliases = generate_variations(pkg, pkg_aliases)
