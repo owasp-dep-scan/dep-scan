@@ -1,0 +1,25 @@
+test/test_blint4_acceptance.py
+  s_7318da1b9edd46::t_788e6112e5a2c6 264,271-273,290-291
+packages/analysis-lib/tests/test_search.py
+  s_7318da1b9edd46::t_788e6112e5a2c6 128-131,133-134,138
+documentation/docs/targets/binaries.mdx
+  s_7318da1b9edd46::t_788e6112e5a2c6 60
+packages/analysis-lib/src/analysis_lib/search.py
+  s_7318da1b9edd46::t_788e6112e5a2c6 287-290
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5919ea740f580822c05a9a988a1a95bcfda054f6",
+  "prompts": {},
+  "sessions": {
+    "s_7318da1b9edd46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec4cd02e-10f8-411b-a4d1-40ff6af5049b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
