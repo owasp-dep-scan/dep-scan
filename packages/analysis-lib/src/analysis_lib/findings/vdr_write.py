@@ -46,6 +46,14 @@ EVIDENCE_PROPERTY = "depscan:evidence"
 #: own to carry this, so the object sits on the entry.
 MATCHED_BY_PROPERTY = "depscan:matched-by"
 
+#: The component property that says the database could not check the
+#: component. Its value is the reason token (``data-missing``,
+#: ``identity-unknown``, ``version-not-comparable``). A component carries it
+#: because no vulnerability entry can: a component the database could not
+#: check has no finding, and its absence from ``vulnerabilities`` must not
+#: read as clean.
+NOT_ASSESSED_PROPERTY = "depscan:database:not-assessed"
+
 #: The property the triage annotation sets on the analysis it wrote from a
 #: person's decision; the analysis anything else carries is the matching
 #: stage's and is replaced here.
@@ -76,6 +84,31 @@ def _set_property(entry: Dict[str, Any], name: str, value: str) -> None:
         props = []
         entry["properties"] = props
     props.append({"name": name, "value": value})
+
+
+def annotate_unchecked_components(document: Dict[str, Any], gaps: Dict[str, str]) -> int:
+    """Mark the components of a CycloneDX document the database could not
+    check, matched by purl (exactly, then by the canonical search form).
+    ``gaps`` maps a BOM purl to its reason token. Returns the number of
+    components marked."""
+    if not gaps:
+        return 0
+    from analysis_lib.search import canonicalize_search_purl
+
+    canonical = {canonicalize_search_purl(purl): token for purl, token in gaps.items()}
+    marked = 0
+    pending = [c for c in document.get("components") or [] if isinstance(c, dict)]
+    while pending:
+        component = pending.pop()
+        pending.extend(c for c in component.get("components") or [] if isinstance(c, dict))
+        purl = component.get("purl")
+        if not isinstance(purl, str) or not purl:
+            continue
+        token = gaps.get(purl) or canonical.get(canonicalize_search_purl(purl))
+        if token:
+            _set_property(component, NOT_ASSESSED_PROPERTY, token)
+            marked += 1
+    return marked
 
 
 def _worst_finding(findings: List[Dict[str, Any]]) -> Dict[str, Any]:

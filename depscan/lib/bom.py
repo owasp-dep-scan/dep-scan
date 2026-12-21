@@ -3309,7 +3309,7 @@ def update_tools_metadata(tools, bom_data, ds_version):
     return bom_data
 
 
-def export_bom(bom_data, ds_version, pkg_vulnerabilities, vdr_file):
+def export_bom(bom_data, ds_version, pkg_vulnerabilities, vdr_file, component_gaps=None):
     """
     Exports the Bill of Materials (BOM) data along with package vulnerabilities
     to a Vulnerability Data Report (VDR) file.
@@ -3318,6 +3318,9 @@ def export_bom(bom_data, ds_version, pkg_vulnerabilities, vdr_file):
     :param ds_version: depscan version
     :param pkg_vulnerabilities: Package vulnerabilities
     :param vdr_file: VDR file path
+    :param component_gaps: BOM purl to reason token of the components the
+        vulnerability database could not check; each is marked with a
+        component property, because it has no vulnerability entry to say so
     """
     # Add depscan information as metadata
     metadata = bom_data.get("metadata", {})
@@ -3330,6 +3333,10 @@ def export_bom(bom_data, ds_version, pkg_vulnerabilities, vdr_file):
     if isinstance(tools, dict):
         bom_data = update_tools_metadata(tools, bom_data, ds_version)
     bom_data = trim_vdr_bom_data(bom_data)
+    if component_gaps:
+        from analysis_lib.findings.vdr_write import annotate_unchecked_components
+
+        annotate_unchecked_components(bom_data, component_gaps)
     bom_data["vulnerabilities"] = [
         _with_rfc3339_dates(vuln) if isinstance(vuln, dict) else vuln
         for vuln in pkg_vulnerabilities or []

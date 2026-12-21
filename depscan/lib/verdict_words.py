@@ -42,7 +42,11 @@ def coverage_sentence(verdict: Mapping[str, Any]) -> str:
     """What could not be assessed, or an empty string when everything was."""
     na_findings = int(verdict.get("notAssessedFindings") or 0)
     na_stages = int(verdict.get("notAssessedStagesTotal") or 0)
+    unchecked = int(verdict.get("notAssessedComponents") or 0)
     parts = []
+    if unchecked:
+        verb = "was" if unchecked == 1 else "were"
+        parts.append(f"{_count(unchecked, 'component')} {verb} not checked by the database")
     if na_findings:
         verb = "was" if na_findings == 1 else "were"
         parts.append(f"{_count(na_findings, 'finding')} {verb} not assessed")
@@ -96,7 +100,9 @@ def verdict_sentence(verdict: Mapping[str, Any]) -> str:
     baseline = verdict["baseline"]
 
     parts: List[str] = []
-    if total == 0:
+    if total == 0 and int(verdict.get("notAssessedComponents") or 0):
+        parts.append("No findings need your attention among the components the database checked.")
+    elif total == 0:
         parts.append("No findings need your attention: the scan found none.")
     elif focus_count == 0:
         parts.append(f"No findings need your attention, out of {total:,} found.")
