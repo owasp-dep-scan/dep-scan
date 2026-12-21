@@ -805,9 +805,12 @@ def _free_text(
     wanted, how = _findings_by_text(result, text)
     out += _finding_candidates(result, wanted, how, scan)
     if conn is None and not text.lower().startswith("pkg:"):
-        # Without the store only the findings are searched; the document's
+        # Without the store only the findings and the components the
+        # manifest names as not assessed are searched; the document's
         # notSearched names the kinds that were not.
-        return out
+        return out + _unchecked_components(
+            result, reports_dir, None, scan, _name_matcher(text), "name", set()
+        )
     if text.lower().startswith("pkg:"):
         with_version = lookup.split_purl_version(comparable_of(text))[1] is not None
         matched = "purl" if with_version else "purl-without-version"
@@ -830,13 +833,39 @@ def _free_text(
         if conn is None:
             return out
     else:
-        out += _components(
+        found = _components(
             reports_dir, conn, lookup.comparables_for_name(conn, text), scan, "name"
+        )
+        out += found
+        out += _unchecked_components(
+            result,
+            reports_dir,
+            conn,
+            scan,
+            _name_matcher(text),
+            "name",
+            {str(c.get("comparablePurl")) for c in found},
         )
         out += _unit_candidates(conn, text, scan, False)
         out += _project_candidates(conn, lookup.projects_named(conn, text), scan, False)
         out += _file_candidates(result, conn, text, scan, False)
     return out
+
+
+def _name_matcher(text: str) -> Callable[[str], bool]:
+    """A test for whether a BOM purl is a package a bare name names: the
+    name is the end of the purl's path, in the spellings the evidence store
+    accepts (``core`` also names ``pkg:npm/@babel/core``), at any version and
+    whatever the case."""
+    from analysis_lib.purls import comparable_purl
+
+    tails = tuple(tail.lower() for tail in lookup.name_spellings(text))
+
+    def matches(purl: str) -> bool:
+        head = lookup.split_purl_version(comparable_purl(purl))[0].lower()
+        return bool(tails) and head.endswith(tails)
+
+    return matches
 
 
 def _purl_matcher(text: str, with_version: bool) -> Callable[[str], bool]:

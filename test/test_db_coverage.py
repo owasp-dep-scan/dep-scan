@@ -1338,6 +1338,20 @@ def test_a_scan_that_could_not_check_components_does_not_read_clean(
         assert "the database could not check it" in explained
         assert expected in explained
         assert "No match" not in explained
+    # The bare package name finds the same component as its purl does.
+    for name, expected in (
+        ("private-recipe", "identity mapping"),
+        ("STB", "snapshot"),
+        ("rules_cc", "no rows for this package-url type"),
+    ):
+        assert _run_cli(monkeypatch, ["why", name, str(reports)]) == 0
+        explained = capfd.readouterr().out
+        assert "Component cmp-" in explained, explained
+        assert "the database could not check it" in explained
+        assert expected in explained
+    # A name that is not the end of any purl's path finds nothing.
+    assert _run_cli(monkeypatch, ["why", "rules", str(reports)]) != 0
+    capfd.readouterr()
     # Positive control: a component the database did check is no gap.
     assert NPM_PURL not in json.dumps(manifest["database"]["coverage"])
 
