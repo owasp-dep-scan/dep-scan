@@ -1,0 +1,22 @@
+documentation/docs/reference/cli.mdx
+  s_72d0ea0e06f60c::t_23cf7ce649835c 12,14,35
+test/test_docs_cli.py
+  s_72d0ea0e06f60c::t_5a434f78ae8b75 42-44
+  s_72d0ea0e06f60c::t_27508310d02962 206-231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "15f68fb7ba7091d32a16222e67760ace3ef2ed10",
+  "prompts": {},
+  "sessions": {
+    "s_72d0ea0e06f60c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_de65c512-537c-4d4e-9281-7a18d3db15c4",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
