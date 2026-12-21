@@ -109,10 +109,10 @@ Every v6 option and its v7 equivalent:
 | `--explanation-mode` | `depscan scan --explanation-mode` | Unchanged. |
 | `--annotate` | `depscan scan --annotate` | Unchanged. |
 | `-v`, `--version` | `depscan version` | Removed as a flag; use the version verb. |
-| `--config` | `depscan scan --config` | Unchanged; the flat TOML file keeps its v6 semantics. |
+| `--config` | `depscan scan --config` | The flat TOML file still loads, with one warning per key; the environment now outranks it (see below). |
 <!-- v6-to-v7 option table end -->
 
-- **`depscan.toml` gains sections, and the environment now wins over it.** The file's keys live in `[scan]`, `[checks]`, `[vdb]`, `[report]` and `[server]` beside the `[tools.<name>]` and `[crypto]` tables, and a file may set fewer surprises: the user's own `~/.config/depscan/depscan.toml` is a new level below the project's, and the environment now outranks both files, where the 6.x file outranked the environment. A 6.x flat file still loads, with one warning per key naming the section it moved to; `depscan config validate` reports unknown keys with their line number and points a `[policy]` or `[triage]` table at the decisions file, and the published `depscan-config` schema names every key. Move a value the environment also sets out of the file or into the environment, whichever the run should obey; `depscan config show` names the source that won.
+- **`depscan.toml` gains sections, and the environment now wins over it.** The file's keys live in `[scan]`, `[checks]`, `[vdb]`, `[report]` and `[server]` beside the `[tools.<name>]` and `[crypto]` tables, and a user file is new: the user's own `depscan.toml` (`$XDG_CONFIG_HOME/depscan/depscan.toml`, `~/.config/depscan/depscan.toml`, or `%APPDATA%\depscan\depscan.toml` on Windows) is a level below the project's, and the environment now outranks both files, where the 6.x file outranked the environment. A 6.x flat file still loads, with one warning per key naming the section it moved to; `depscan config validate` reports unknown keys with their line number and points a `[policy]` or `[triage]` table at the decisions file, and the published `depscan-config` schema names every key. Move a value the environment also sets out of the file or into the environment, whichever the run should obey; `depscan config show` names the source that won.
 
 ## Vulnerability database (BREAKING)
 
