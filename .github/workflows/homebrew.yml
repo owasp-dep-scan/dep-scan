@@ -1,0 +1,126 @@
+# Updates the Homebrew tap (owasp-dep-scan/homebrew-tap) when a final
+# release publishes its standalone binaries.
+#
+# The formula is rendered from the template in contrib/homebrew/dep-scan.rb
+# with the release version and the sha256 of each downloaded asset, and
+# pushed to the tap repository with a fine-grained personal access token
+# stored as the HOMEBREW_TAP_TOKEN secret (contents read and write on the
+# tap repository). Without the secret the workflow explains what to do and
+# succeeds, so a dry run in a fork needs nothing.
+#
+# Only final vX.Y.Z releases update the tap; a pre-release tag does not,
+# matching the release image tags and latest.
+
+name: Update the Homebrew tap
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update-tap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Name the release kind
+        id: release
+        # Only a final release tag (vX.Y.Z) updates the tap; a pre-release
+        # tag such as v7.0.0rc1 leaves it where it is.
+        run: |
+          if [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "final=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "final=false" >> "$GITHUB_OUTPUT"
+            echo "${GITHUB_REF_NAME} is not a final release tag; the tap stays where it is."
+          fi
+
+      - name: Check the tap token
+        id: token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -n "${HOMEBREW_TAP_TOKEN}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No HOMEBREW_TAP_TOKEN secret, so the tap is not updated. Create a fine-grained token with contents read and write on owasp-dep-scan/homebrew-tap and add it as HOMEBREW_TAP_TOKEN."
+          fi
+
+      - name: Wait for the standalone binaries
+        if: steps.release.outputs.final == 'true' && steps.token.outputs.enabled == 'true'
+        run: |
+          wanted="depscan-darwin-arm64 depscan-linux-arm64 depscan-linux-amd64"
+          for attempt in $(seq 1 40); do
+            have="$(gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json assets -q '.assets[].name' || true)"
+            missing=""
+            for asset in $wanted; do
+              grep -qx "$asset" <<< "$have" || missing="$missing $asset"
+            done
+            if [ -z "$missing" ]; then
+              exit 0
+            fi
+            echo "attempt ${attempt}: still waiting for${missing}"
+            sleep 60
+          done
+          echo "::error::Timed out waiting for the release assets:${missing}"
+          exit 1
+
+      - name: Render the formula from the release assets
+        if: steps.release.outputs.final == 'true' && steps.token.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p assets && cd assets
+          for asset in depscan-darwin-arm64 depscan-linux-arm64 depscan-linux-amd64; do
+            gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" -p "$asset" -p "$asset.sha256"
+            echo "$(awk '{print $1}' "$asset.sha256")  $asset" | sha256sum -c -
+          done
+          cd ..
+          version="${GITHUB_REF_NAME#v}"
+          darwin_arm64="$(awk '{print $1}' assets/depscan-darwin-arm64.sha256)"
+          linux_arm64="$(awk '{print $1}' assets/depscan-linux-arm64.sha256)"
+          linux_amd64="$(awk '{print $1}' assets/depscan-linux-amd64.sha256)"
+          sed -e "s/__DEPSCAN_VERSION__/${version}/g" \
+              -e "s/__SHA256_DARWIN_ARM64__/${darwin_arm64}/g" \
+              -e "s/__SHA256_LINUX_ARM64__/${linux_arm64}/g" \
+              -e "s/__SHA256_LINUX_AMD64__/${linux_amd64}/g" \
+              contrib/homebrew/dep-scan.rb > dep-scan.rb
+          grep -q "__DEPSCAN_VERSION__\|__SHA256_" dep-scan.rb && {
+            echo "::error::The formula template still holds a placeholder."
+            exit 1
+          }
+          echo "Rendered Formula/dep-scan.rb for ${version}:"
+          cat dep-scan.rb
+
+      - name: Push the formula to the tap
+        if: steps.release.outputs.final == 'true' && steps.token.outputs.enabled == 'true'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/owasp-dep-scan/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          cp dep-scan.rb tap/Formula/dep-scan.rb
+          git -C tap config user.name "owasp-dep-scan automation"
+          git -C tap config user.email "cloud@appthreat.com"
+          git -C tap add Formula/dep-scan.rb
+          if git -C tap diff --cached --quiet; then
+            echo "The tap formula is already at ${GITHUB_REF_NAME}."
+            exit 0
+          fi
+          git -C tap commit -m "dep-scan ${GITHUB_REF_NAME#v}"
+          git -C tap push origin HEAD:main
