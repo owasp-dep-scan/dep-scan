@@ -141,6 +141,10 @@ class DatabaseCoverage:
     #: database. The flavor's documented scope applies to a complete
     #: database only; a shard store says itself what it covers.
     shards_connected: bool = False
+    #: Whether the database stage connected a complete database and found it
+    #: usable. Only then is vdb asked, per component, whether it could check
+    #: it; a record built without the stage asks nothing.
+    complete_database: bool = False
     #: The build time of the connected database, as its metadata records it.
     build_date: Optional[str] = None
     uncovered: Dict[str, Set[str]] = field(default_factory=dict)
@@ -178,6 +182,9 @@ class DatabaseCoverage:
     #: purl the BOM carries, so a gap the search reports names the BOM's own
     #: purl.
     _bom_purls: Dict[str, str] = field(default_factory=dict, repr=False)
+    #: The canonical search form of each not-assessed purl, mapped to its
+    #: reason token, so a finding's ref is looked up in one step.
+    _not_assessed_canonical: Dict[str, str] = field(default_factory=dict, repr=False)
 
     def adopt_database_state(self, other: Optional["DatabaseCoverage"]) -> None:
         """Take the database stage's part of another record: the flavor, the
@@ -187,6 +194,7 @@ class DatabaseCoverage:
             return
         self.flavor = other.flavor
         self.shards_connected = other.shards_connected
+        self.complete_database = other.complete_database
         self.build_date = other.build_date
         self.shard_records = list(other.shard_records)
         self.lagging_shards = dict(other.lagging_shards)
@@ -314,7 +322,12 @@ class DatabaseCoverage:
         reason token it gave."""
         if not purl or not purl.startswith("pkg:"):
             return
-        self.not_assessed.setdefault(purl, token)
+        if purl in self.not_assessed:
+            return
+        from analysis_lib.search import canonicalize_search_purl
+
+        self.not_assessed[purl] = token
+        self._not_assessed_canonical.setdefault(canonicalize_search_purl(purl), token)
 
     def _lookup_probe(self) -> Optional[Any]:
         """vdb's ``lookup_coverage`` when this build of vdb has it.
@@ -415,8 +428,10 @@ class DatabaseCoverage:
         vdb answers it from: no shard is missing data, a lagging shard is
         old data. Against a complete database, vdb is asked per component
         whether it could check it once the database stage has connected one
-        (the build date is set); whatever that answer leaves out falls back
-        to the flavor's documented scope.
+        (``complete_database``). A type outside an application-only flavor's
+        scope is recorded by that scope first, with its fix hint, and is not
+        probed; whatever else the probe leaves out falls back to the
+        flavor's scope as well.
         """
         from analysis_lib.search import canonicalize_search_purl
 
@@ -425,10 +440,10 @@ class DatabaseCoverage:
             for purl in purls:
                 self._bom_purls.setdefault(canonicalize_search_purl(purl), purl)
             if not self.shards_connected:
-                answered = self._note_lookup_gaps(ptype, purls) if self.build_date else set()
-                for purl in purls:
-                    if purl not in answered:
-                        self.note_flavor_scope(ptype, purl)
+                scoped = {purl for purl in purls if self.note_flavor_scope(ptype, purl)}
+                rest = [purl for purl in purls if purl not in scoped]
+                if rest and self.complete_database:
+                    self._note_lookup_gaps(ptype, rest)
                 continue
             record = self.answering_shard(ptype)
             for purl in purls:
@@ -485,14 +500,32 @@ class DatabaseCoverage:
         if token is None and purl:
             from analysis_lib.search import canonicalize_search_purl
 
-            canonical = canonicalize_search_purl(purl)
-            for candidate, candidate_token in self.not_assessed.items():
-                if canonicalize_search_purl(candidate) == canonical:
-                    token = candidate_token
-                    break
+            token = self._not_assessed_canonical.get(canonicalize_search_purl(purl))
         if token is None:
             return None
         return token, not_assessed_reason_text(token)
+
+    def component_gaps(self) -> Dict[str, str]:
+        """Every component the database could not check, by BOM purl, with
+        the reason token: the component-level answer when the database gave
+        one, otherwise missing data for its purl type."""
+        gaps = {
+            purl: DATA_MISSING for components in self.uncovered.values() for purl in components
+        }
+        gaps.update(self.not_assessed)
+        return gaps
+
+    def unchecked_components(self, purls: Optional[Iterable[str]] = None) -> Set[str]:
+        """The components the database could not check: those of a type it
+        holds no data for and those a complete database said it cannot
+        check, by BOM purl. ``purls`` limits the answer to the components
+        of one package list."""
+        unchecked = set(self.not_assessed)
+        for components in self.uncovered.values():
+            unchecked.update(components)
+        if purls is not None:
+            unchecked &= set(purls)
+        return unchecked
 
     def _uncovered_with_components(self) -> List[Tuple[str, Set[str]]]:
         return [(t, c) for t, c in sorted(self.uncovered.items()) if c]
@@ -578,7 +611,7 @@ class DatabaseCoverage:
         """One line per not-assessed reason with its component count, in
         the words every output shares."""
         return [
-            f"{not_assessed_reason_text(token)}; {len(purls)} component(s) were not assessed"
+            f"{len(purls)} component(s) were not assessed: {not_assessed_reason_text(token)}"
             for token, purls in self._not_assessed_by_reason()
         ]
 
@@ -679,6 +712,21 @@ class DatabaseCoverage:
         return lines
 
 
+def unchecked_component_count(coverage: Any) -> int:
+    """The number of distinct components a manifest's ``database.coverage``
+    block says the database could not check."""
+    if not isinstance(coverage, dict):
+        return 0
+    purls: Set[str] = set()
+    for entry in coverage.get("uncoveredTypes") or []:
+        if isinstance(entry, dict):
+            purls.update(c for c in entry.get("components") or [] if isinstance(c, str))
+    for entry in coverage.get("notAssessedComponents") or []:
+        if isinstance(entry, dict) and isinstance(entry.get("purl"), str):
+            purls.add(entry["purl"])
+    return len(purls)
+
+
 def _rounded(value: Any) -> Optional[float]:
     return round(float(value), 1) if isinstance(value, (int, float)) else None
 
@@ -709,4 +757,5 @@ __all__ = [
     "missing_data_reason",
     "not_assessed_reason_text",
     "stale_shard_reason",
+    "unchecked_component_count",
 ]

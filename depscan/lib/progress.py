@@ -439,6 +439,8 @@ class RunReporter:
         try:
             if self.report and not log_console.quiet:
                 self._print_summary()
+            elif log_console.quiet:
+                self._print_quiet_warning()
         finally:
             if self.file_handler is not None:
                 self.file_handler.close()
@@ -472,7 +474,7 @@ class RunReporter:
             for label, status, text in rows:
                 line = Text(no_wrap=False)
                 line.append(f"  {label:<{width}}  ")
-                line.append(f"{status:<12}", style=_STATUS_STYLE.get(status, ""))
+                line.append(f"{status:<13}", style=_STATUS_STYLE.get(status, ""))
                 line.append(text)
                 log_console.print(line)
             if verdict_text:
@@ -499,7 +501,7 @@ class RunReporter:
         if rows:
             lines.append("Stages")
         for label, status, text in rows:
-            lines.append(f"  {label:<{width}}  {status:<12}{text}")
+            lines.append(f"  {label:<{width}}  {status:<13}{text}")
         if verdict_text:
             lines.append(f"Verdict: {verdict_text}")
         if reports_dir:
@@ -514,6 +516,23 @@ class RunReporter:
         stream = sys.stderr
         stream.write("\n".join(lines) + "\n")
         stream.flush()
+
+    def _print_quiet_warning(self) -> None:
+        """The one line a quiet run still prints when the database could
+        not check some components: no findings must not read as clean."""
+        coverage = getattr(self.ctx, "database_coverage", None)
+        if coverage is None:
+            return
+        count = len(coverage.unchecked_components())
+        if not count:
+            return
+        noun = "component was" if count == 1 else "components were"
+        sys.stderr.write(
+            f"Warning: {count:,} {noun} not checked by the vulnerability database, "
+            "so the absence of findings for them is not a clean result. "
+            "Run without --quiet for the reasons.\n"
+        )
+        sys.stderr.flush()
 
     def _database_summary_lines(self) -> List[str]:
         """The coverage conditions of the vulnerability database, one line
