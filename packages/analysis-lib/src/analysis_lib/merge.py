@@ -22,6 +22,8 @@ def remove_extra_metadata(vdrs):
         "insights",
         "matched_by",
         "purl_prefix",
+        "match_via",
+        "match_prefixes",
         "p_rich_tree",
         "fixed_location",
         # Carried from the database's metadata search for the grading
