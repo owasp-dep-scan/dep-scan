@@ -18,6 +18,7 @@ import json
 import os
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from typing import Any, Dict
 
 import pytest
 
@@ -317,7 +318,7 @@ def test_why_explains_the_basis(scan_result, tmp_path):
     conan = dict(_finding_for(scan_result, CONAN_OPENSSL_PURL))
 
     def full_document(body, notes):
-        return {
+        document: Dict[str, Any] = {
             "kind": "finding",
             "scan": None,
             "scanDir": str(tmp_path),
@@ -325,6 +326,7 @@ def test_why_explains_the_basis(scan_result, tmp_path):
             **body,
             "notAssessed": notes,
         }
+        return document
 
     document = full_document(
         why.why_finding(

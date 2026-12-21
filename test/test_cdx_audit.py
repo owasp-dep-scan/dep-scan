@@ -917,6 +917,7 @@ def test_the_ci_permission_pack_names_the_workflow_file_and_line(tmp_path, monke
     checkout = by_purl.get("pkg:github/actions/checkout@v4")
     shared = by_purl.get("pkg:github/example-org/shared-workflows@main")
     assert checkout is not None and shared is not None, "both unpinned uses fire CI-001"
+    assert checkout.locations and shared.locations, "both findings carry their location"
     assert (checkout.locations[0].file, checkout.locations[0].line) == (
         ".github/workflows/unpinned.yml",
         13,
@@ -929,7 +930,7 @@ def test_the_ci_permission_pack_names_the_workflow_file_and_line(tmp_path, monke
         f
         for f in findings
         if f.rule == "CI-001"
-        and (f.locations or [None])[0]
+        and f.locations
         and str(f.locations[0].file) == ".github/workflows/pinned.yml"
     ]
     assert not pinned, "the pinned control workflow carries no unpinned-action finding"

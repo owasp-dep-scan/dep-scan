@@ -902,7 +902,9 @@ def test_a_complete_database_records_the_components_it_cannot_check(complete_db_
     assert "1 with no rows for their purl type" in line
     assert "1 with no identity mapping" in line
     assert "1 with a snapshot version" in line
-    token, text = coverage.coverage_for_component(CONAN_PRIVATE_PURL)
+    answer = coverage.coverage_for_component(CONAN_PRIVATE_PURL)
+    assert answer is not None
+    token, text = answer
     assert token == IDENTITY_UNKNOWN and "identity mapping" in text
     assert coverage.coverage_for_component(NPM_PURL) is None
 
@@ -1016,14 +1018,14 @@ def test_a_finding_on_a_component_the_database_cannot_check_is_not_assessed(comp
         database_coverage=coverage,
     )
     assert finding.coverage.state == "not_assessed"
-    [reason] = finding.coverage.reasons
+    [reason] = finding.coverage.reasons or []
     assert reason.capability == "vulnerabilities"
     assert reason.reason == IDENTITY_UNKNOWN
-    assert "identity mapping" in reason.detail
+    assert "identity mapping" in str(reason.detail)
     # The component-level answer wins even when the type has its own gap.
     coverage.note_uncovered("conan", CONAN_SNAPSHOT_PURL)
-    token, _text = coverage.coverage_for_component(CONAN_PRIVATE_PURL)
-    assert token == IDENTITY_UNKNOWN
+    answer = coverage.coverage_for_component(CONAN_PRIVATE_PURL)
+    assert answer is not None and answer[0] == IDENTITY_UNKNOWN
     # A component with no answer of its own falls back to the type's, here
     # the conan type no data covers, and a checked type answers nothing.
     uncovered_finding = finding_from_entry(
@@ -1033,7 +1035,8 @@ def test_a_finding_on_a_component_the_database_cannot_check_is_not_assessed(comp
         database_coverage=coverage,
     )
     assert uncovered_finding.coverage.state == "not_assessed"
-    assert uncovered_finding.coverage.reasons[0].reason == DATA_MISSING
+    uncovered_reasons = uncovered_finding.coverage.reasons or []
+    assert uncovered_reasons and uncovered_reasons[0].reason == DATA_MISSING
     assert coverage.coverage_for_component(PYPI_PURL) is None
     assert coverage.coverage_for_type("pypi") is None
 
