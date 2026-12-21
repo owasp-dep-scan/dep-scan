@@ -520,7 +520,7 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         kind=FLAG,
         v7_flag="--config",
         v7_display="depscan scan --config",
-        note="Unchanged; the flat TOML file keeps its v6 semantics.",
+        note="The flat TOML file still loads, with one warning per key; the environment now outranks it (see below).",
     ),
 )
 

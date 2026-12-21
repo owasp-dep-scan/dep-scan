@@ -724,6 +724,76 @@
       "notes": "The direct audit of the github BOM makes no registry lookups: no component of it is registry-eligible."
     },
     {
+      "name": "ci-pipelines-fixture",
+      "description": "Workflows that misuse pull_request_target with an untrusted checkout beside a pull_request control, an official action beside one with a known advisory, and the run-injection shapes whose rules read the workflow step facts cdxgen records.",
+      "source": "fixture:ci-pipelines-fixture",
+      "sha256": "174d41a4ea921b10aa13c76038d5194d17108c6b3dca3d48b08d93e028d49193",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/ci-pipelines-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "github"
+        ],
+        "args": [
+          "--checks",
+          "supply-chain"
+        ]
+      },
+      "labels": "labels/ci-pipelines-fixture.json",
+      "notes": "The advisory finding comes from the vdb GitHub Actions ecosystem: the pkg:github purl type the workflow action components carry is the type the feed populates. The run-injection pair reads the steps cdxgen records in the BOM's formulation section, which the supply-chain check asks cdxgen for; the workflow that interpolates github.event.issue.title into its command draws CI-007, and the one that passes the title through an environment variable draws none (cdxgen's untrusted-input list names the title and body of an issue, not the user login)."
+    },
+    {
+      "name": "container-fixture",
+      "description": "A rootfs tree whose build marks one executable setuid, so the container-risk pack reports the GTFOBins primitive and the rootfs-hardening pack the retained helper, and a second executable stays ordinary.",
+      "source": "fixture:container-fixture",
+      "sha256": "cb696ed3c8981ec7fc62f4432896a0c32a6f6f13968cfd904cff0af935268236",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/container-fixture"
+      },
+      "kind": "fixture",
+      "build": "build.sh",
+      "scan": {
+        "types": [
+          "rootfs"
+        ],
+        "args": [
+          "--checks",
+          "supply-chain"
+        ]
+      },
+      "labels": "labels/container-fixture.json",
+      "notes": "The digest covers the committed tree; build.sh creates the setuid bit git cannot store, so the scorer computes the digest over the committed files only."
+    },
+    {
+      "name": "package-integrity-fixture",
+      "description": "An npm project whose lockfile records an install script for one dependency and none for another, so the package-integrity install-hook rule fires on one and not the other.",
+      "source": "fixture:package-integrity-fixture",
+      "sha256": "75fb5ce0df11c65932c742fb68a757888e5bd377772f4028cf4818028c767f02",
+      "license": "Apache-2.0",
+      "storage": {
+        "kind": "fixture",
+        "location": "contrib/corpus/fixtures/package-integrity-fixture"
+      },
+      "kind": "fixture",
+      "scan": {
+        "types": [
+          "js"
+        ],
+        "args": [
+          "--checks",
+          "supply-chain"
+        ]
+      },
+      "labels": "labels/package-integrity-fixture.json",
+      "notes": "The lockfile is committed, so the scan needs no install; the registry rules stay silent in the offline audit and the label reads only the install-hook finding."
+    },
+    {
       "name": "supply-chain-fixture-ci",
       "description": "The same fixture scanned the way the pull-request job does: the python type only, under the offline profile, whose direct audit asks for no registry lookup.",
       "source": "fixture:supply-chain-fixture",

@@ -137,7 +137,7 @@ positional arguments:
     vdb                 Download and inspect the vdb vulnerability database.
     doctor              Report the tools, data and capabilities a scan can use here.
     schema              Print the published finding schemas.
-    config              Show the effective scan options or write a config file.
+    config              Show the effective scan options, write a config file, or validate one.
     serve               Run depscan as a server.
     store               Rebuild, export or dump the evidence store of a scan directory.
     mcp                 Run the MCP server over stdio for agents and MCP clients.

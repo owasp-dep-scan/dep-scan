@@ -267,7 +267,22 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; }
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
+  {% endif %}
+  {% if database.not_assessed %}
+  <p>The database said, per component, that it could not check these, so none of them was assessed:</p>
+  <table class="plain">
+    <thead><tr><th>Component</th><th>Reason</th></tr></thead>
+    <tbody>
+    {% for entry in database.not_assessed_shown %}
+      <tr><td><code>{{ entry.purl }}</code></td><td>{{ entry.reason }} ({{ entry.reason_text }})</td></tr>
+    {% endfor %}
+    {% if database.not_assessed_more %}
+      <tr><td colspan="2">and {{ database.not_assessed_more }} more</td></tr>
+    {% endif %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if not database.uncovered_types and not database.not_assessed %}
   <p>The local database carried data for every package-url type of this scan.</p>
   {% endif %}
   {% if database.stale_shards %}
@@ -359,6 +374,11 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
       <ul class="plain-list components">
         {% for component in finding.components %}<li><code>{{ component }}</code></li>{% endfor %}
       </ul>
+      {% endif %}
+      {% if finding.match_basis.text %}
+      <p>{{ finding.match_basis.text }}</p>
+      {% elif finding.match_basis.missing %}
+      <p class="muted">{{ finding.match_basis.missing }}</p>
       {% endif %}
       {% if finding.cluster_dom_id %}<p>Remedy cluster <a href="#{{ finding.cluster_dom_id }}"><code>{{ finding.cluster_id }}</code></a>.</p>{% endif %}
     </section>

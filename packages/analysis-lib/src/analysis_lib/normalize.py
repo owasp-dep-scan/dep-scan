@@ -285,10 +285,17 @@ def dedup(project_type: Optional[str], pkg_list: List[Dict[str, Any]]) -> List[D
     should ideally be based on package alias but is kept simple for now.
 
     :param project_type: Project type
+    The row kept for an advisory and component also carries
+    ``match_prefixes``, the sorted prefixes of every database row of the
+    group: a component answered under several locators (a Conan recipe the
+    identity table maps to more than one) has one row per locator, and the
+    match basis needs all of them, not the one the database returned first.
+
     :param pkg_list: List of packages to dedup
     :return: List of packages with duplicates removed
     """
     dedup_dict = {}
+    prefixes: Dict[str, set] = {}
     ret_list = []
     for res in pkg_list:
         vid = res.get("cve_id") or res.get("id") or ""
@@ -316,5 +323,10 @@ def dedup(project_type: Optional[str], pkg_list: List[Dict[str, Any]]) -> List[D
         full_pkg = vid + ":" + full_pkg
         if full_pkg not in dedup_dict:
             ret_list.append(res)
-            dedup_dict[full_pkg] = True
+            dedup_dict[full_pkg] = res
+        if res.get("purl_prefix"):
+            prefixes.setdefault(full_pkg, set()).add(str(res["purl_prefix"]))
+    for key, kept in dedup_dict.items():
+        if key in prefixes and isinstance(kept, dict):
+            kept["match_prefixes"] = sorted(prefixes[key])
     return ret_list

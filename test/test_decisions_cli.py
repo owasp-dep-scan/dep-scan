@@ -16,8 +16,9 @@ from pathlib import Path
 import pytest
 
 from depscan import cli
+from depscan.lib import decisions as decisions_lib
 from depscan.lib import doctor as doctor_mod
-from depscan.lib import pipeline, scan_directory, vdb_setup
+from depscan.lib import pipeline, scan_directory, tomlparse, vdb_setup
 from depscan.lib import html_report
 from xbom_lib import cdxgen as cdxgen_mod
 
@@ -42,6 +43,15 @@ BOM_DOCUMENT = {
             "type": "library",
         }
     ],
+}
+
+#: The advisory shape of the malware the corpus's malware fixture carries:
+#: a MAL- id on the version the malicious-packages corpus reports.
+VULN_MALWARE = {
+    "id": "MAL-2024-1000",
+    "bom-ref": "MAL-2024-1000/pkg:npm/custom-solutions@20.8.9",
+    "affects": [{"ref": "pkg:npm/custom-solutions@20.8.9"}],
+    "ratings": [{"severity": "critical", "score": 9.8, "method": "CVSSv31"}],
 }
 
 FULL_VDB_DATA = {
@@ -119,6 +129,51 @@ def scan_stubs(monkeypatch):
     return calls
 
 
+@pytest.fixture
+def malware_scan_stubs(monkeypatch):
+    """The scan stubs, with the matching stage answering a malware advisory.
+
+    Everything but the advisory is the ``scan_stubs`` fixture: the same
+    positive controls apply, and the findings the run writes carry the
+    MAL- advisory the stub returned."""
+    calls = {"matching": [], "database": []}
+    monkeypatch.setattr(
+        vdb_setup, "resolve_scan_vdb_image", lambda args: ("oras://vdb", False, "app-only")
+    )
+    monkeypatch.setattr(vdb_setup, "vdb_download_needed", lambda url, d: (False, ""))
+    monkeypatch.setattr(vdb_setup, "configure_vdb_readonly", lambda: None)
+    monkeypatch.setattr(vdb_setup, "ensure_vdb_usable", lambda: calls["database"].append(1))
+    monkeypatch.setattr(pipeline, "get_pkgs_by_scope", lambda pkg_list: {})
+    monkeypatch.setattr(
+        pipeline,
+        "get_pkg_list",
+        lambda f: ([{"purl": "pkg:npm/custom-solutions@20.8.9", "name": "custom-solutions"}], []),
+    )
+    monkeypatch.setattr(html_report, "render_documents", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline.console, "save_text", lambda *a, **k: None)
+    monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
+    monkeypatch.setattr(bom_mod_ref(), "_local_cdxgen_found", lambda logger=None: True)
+
+    class StubVDRAnalyzer:
+        def __init__(self, vdr_options):
+            calls["matching"].append(vdr_options)
+            self.vdr_options = vdr_options
+
+        def process(self):
+            from analysis_lib.findings.exploitability import annotate_exploitability
+
+            vulns = [dict(VULN_MALWARE)]
+            result = _StubVdrResult(vulns)
+            result.exploitability = annotate_exploitability(
+                vulns, self.vdr_options.exploitability_inputs
+            )
+            return result
+
+    monkeypatch.setattr(pipeline, "VDRAnalyzer", StubVDRAnalyzer)
+    monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
+    return calls
+
+
 def bom_mod_ref():
     from depscan.lib import bom
 
@@ -172,6 +227,238 @@ def test_exit_3_when_a_fail_expectation_matches(scan_stubs, tmp_path, monkeypatc
     document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
     assert document["summary"]["fail"] == 1
     assert document["results"][0]["status"] == "fail"
+
+
+def test_a_default_ci_run_fails_on_a_malware_finding(malware_scan_stubs, tmp_path, monkeypatch):
+    """The ci profile carries the default gate: a run of the malware
+    advisory the corpus fixture carries, under --profile ci and with no
+    policy of its own, stops the build with the policy code. The gate is
+    recorded as the profile's default, not as a --fail-on expression the
+    user typed."""
+    bom = _write_bom(tmp_path / "app.cdx.json")
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(bom, reports, "--profile", "ci")) == 3
+    document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
+    assert document["summary"]["fail"] == 1
+    result = document["results"][0]
+    assert result["id"] == "default-gate:1"
+    assert result["status"] == "fail"
+    assert "the ci profile's default gate: category=malware" in result["description"]
+    assert "--fail-on" not in result["description"]
+    record = document["decisions"]
+    assert record["defaultGate"] == {"profile": "ci", "failOn": ["category=malware"]}
+    assert "failOn" not in record
+    manifest = json.loads((reports / "depscan.manifest.json").read_text())
+    assert manifest["decisions"]["defaultGate"] == record["defaultGate"]
+    assert "failOn" not in manifest["decisions"]
+    lines = decisions_lib.block_lines(document, 1)
+    assert "Default gate of the ci profile: category=malware" in lines
+    assert not any(line.startswith("--fail-on") for line in lines)
+
+
+#: The directories vdb bound when it was imported: the machine's own
+#: database, which the real-run test below reads and never writes. The
+#: autouse isolation fixture moves them for every test, so they are kept
+#: here before any test runs.
+def _real_vdb_directories():
+    from vdb.lib import config as vdb_config
+
+    return {
+        name: getattr(vdb_config, name)
+        for name in (
+            "DATA_DIR",
+            "CACHE_DIR",
+            "VDB_BIN_FILE",
+            "VDB_BIN_INDEX",
+            "VDB_METADATA_FILE",
+            "VDB_SHARDS_DIR",
+        )
+    }
+
+
+REAL_VDB = _real_vdb_directories()
+
+
+def test_a_real_ci_scan_of_the_malware_fixture_fails_the_default_gate(tmp_path, monkeypatch):
+    """The whole path with the real tools and no stub: cdxgen reads the
+    malware corpus fixture's manifest, the machine's local vulnerability
+    database answers the MAL- advisory for custom-solutions 20.8.9, and the
+    ci profile's default gate stops the run with exit 3, offline and
+    without a download. The same scan without the profile exits 0."""
+    import shutil
+
+    from vdb.lib import config as vdb_config
+    from vdb.lib import db as vdb_db
+    from analysis_lib.search import search_by_purl_like
+
+    if not shutil.which("cdxgen"):
+        pytest.skip("cdxgen is not installed; the real-run gate test needs its BOM")
+    if not Path(REAL_VDB["VDB_BIN_FILE"]).is_file():
+        pytest.skip("no local vulnerability database; the real-run gate test only reads one")
+    for name, value in REAL_VDB.items():
+        monkeypatch.setattr(vdb_config, name, value)
+    monkeypatch.setenv("VDB_HOME", REAL_VDB["DATA_DIR"])
+    monkeypatch.setenv("VDB_CACHE", REAL_VDB["CACHE_DIR"])
+    vdb_db.reset_connections()
+    purl = "pkg:npm/custom-solutions@20.8.9"
+    answered = search_by_purl_like(purl, with_data=True) or []
+    if not any("MAL-2024-1000" in str(entry.get("cve_id")) for entry in answered):
+        pytest.skip("the local vulnerability database holds no MAL-2024-1000 advisory")
+    corpus = Path(__file__).parent.parent / "contrib/corpus/fixtures/malware-fixture"
+    project = tmp_path / "project"
+    shutil.copytree(corpus, project)
+    gated = tmp_path / "gated"
+    argv = ["scan", str(project), "-t", "js", "--offline", "--no-banner", "--reports-dir"]
+    assert run_main(monkeypatch, [*argv, str(gated), "--profile", "ci"]) == 3
+    document = json.loads((gated / scan_directory.EXPECTATIONS_FILE).read_text())
+    failed = [result for result in document["results"] if result["status"] == "fail"]
+    assert [result["id"] for result in failed] == ["default-gate:1"]
+    findings = json.loads((gated / "depscan.findings.json").read_text())["findings"]
+    malware = [f for f in findings if f["category"] == "malware"]
+    assert [(f["rule"], f["components"]) for f in malware] == [("MAL-2024-1000", [purl])]
+    # Positive control: the same project and database without the profile.
+    assert run_main(monkeypatch, [*argv, str(tmp_path / "ungated")]) == 0
+
+
+def test_a_malware_finding_without_the_ci_profile_exits_zero(
+    malware_scan_stubs, tmp_path, monkeypatch
+):
+    """Positive control for the default gate: the same run without a gate
+    keeps the contract that findings never change the exit code."""
+    bom = _write_bom(tmp_path / "app.cdx.json")
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(bom, reports)) == 0
+    assert not (reports / scan_directory.EXPECTATIONS_FILE).exists()
+
+
+def test_an_explicit_policy_replaces_the_ci_malware_gate(
+    malware_scan_stubs, tmp_path, monkeypatch
+):
+    """An explicit --fail-on replaces the ci profile's default gate: the
+    named policy decides, and its selectors here match nothing."""
+    bom = _write_bom(tmp_path / "app.cdx.json")
+    reports = tmp_path / "reports"
+    assert (
+        run_main(
+            monkeypatch,
+            _scan_argv(bom, reports, "--profile", "ci", "--fail-on", "category=vulnerability"),
+        )
+        == 0
+    )
+
+
+WARN_MALWARE = "\n".join(
+    ["[[expect]]", 'id = "warn-malware"', 'category = "malware"', 'action = "warn"']
+)
+
+
+def _policy_by_route(route, tmp_path, monkeypatch, body=WARN_MALWARE):
+    """A warn-only decisions file put where the named route finds it; the
+    scan target to pass. The file states a gate of its own (a warning), so
+    the ci profile's default must not join it."""
+    if route == "default":
+        project = tmp_path / "project"
+        (project / ".depscan").mkdir(parents=True)
+        _write(project / ".depscan" / "decisions.toml", body)
+        return str(project), []
+    _write(tmp_path / "policy.toml", body)
+    bom = _write_bom(tmp_path / "app.cdx.json")
+    if route == "option":
+        return bom, ["--decisions", str(tmp_path / "policy.toml")]
+    if route == "environment":
+        monkeypatch.setenv("DEPSCAN_DECISIONS", str(tmp_path / "policy.toml"))
+        return bom, []
+    if route == "project-config":
+        config = _write(tmp_path / "depscan.toml", '[scan]\ndecisions = "policy.toml"\n')
+        return bom, ["--config", config]
+    assert route == "user-config"
+    user_file = Path(tomlparse.user_config_path())
+    user_file.parent.mkdir(parents=True, exist_ok=True)
+    _write(
+        user_file,
+        f'[scan]\ndecisions = "{(tmp_path / "policy.toml").as_posix()}"\n',
+    )
+    monkeypatch.setenv("DEPSCAN_CONFIG", str(tmp_path / "no-such-project-config.toml"))
+    return bom, []
+
+
+@pytest.mark.parametrize(
+    "route", ["option", "environment", "project-config", "user-config", "default"]
+)
+def test_a_decisions_file_found_any_way_replaces_the_ci_malware_gate(
+    route, malware_scan_stubs, tmp_path, monkeypatch
+):
+    """The project's own policy is the policy: a decisions file with a gate
+    of its own replaces the ci profile's default whichever way the scan
+    found it, so a repository can opt out of the default in its own tree.
+    The file here only warns on malware, so the run exits 0, the file's
+    warning is the one gate result, and nothing records the default."""
+    target, extra = _policy_by_route(route, tmp_path, monkeypatch)
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(target, reports, "--profile", "ci", *extra)) == 0
+    document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
+    assert [(r["id"], r["status"]) for r in document["results"]] == [("warn-malware", "warn")]
+    assert "defaultGate" not in document["decisions"]
+    assert document["decisions"]["selectedBy"] in (
+        "option",
+        "environment",
+        "project-config",
+        "user-config",
+        "default",
+    )
+
+
+TRIAGE_ONLY = "\n".join(
+    [
+        "[[triage]]",
+        'finding = "dsf1:' + "a" * 64 + '"',
+        'state = "false_positive"',
+        'author = "reviewer"',
+    ]
+)
+
+ROUTES = ["option", "environment", "project-config", "user-config", "default"]
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_triage_only_decisions_file_keeps_the_ci_malware_gate(
+    route, malware_scan_stubs, tmp_path, monkeypatch
+):
+    """A file that only holds triage decisions has no gate of its own, so
+    committing one decision does not turn the profile's default off."""
+    target, extra = _policy_by_route(route, tmp_path, monkeypatch, body=TRIAGE_ONLY)
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(target, reports, "--profile", "ci", *extra)) == 3
+    document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
+    assert [r["id"] for r in document["results"]] == ["default-gate:1"]
+    assert document["decisions"]["defaultGate"]["profile"] == "ci"
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_an_empty_expect_list_opts_out_of_the_ci_malware_gate(
+    route, malware_scan_stubs, tmp_path, monkeypatch
+):
+    """``expect = []`` declares an empty gate on purpose: the file is the
+    policy and the profile's default does not apply."""
+    target, extra = _policy_by_route(
+        route, tmp_path, monkeypatch, body="expect = []\n" + TRIAGE_ONLY
+    )
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(target, reports, "--profile", "ci", *extra)) == 0
+    document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
+    assert document["results"] == []
+    assert "defaultGate" not in document["decisions"]
+
+
+def test_a_directory_without_a_decisions_file_keeps_the_ci_malware_gate(
+    malware_scan_stubs, tmp_path, monkeypatch
+):
+    """Positive control for the route tests: the same directory target with
+    no file under .depscan runs the profile's default gate and fails."""
+    project = tmp_path / "project"
+    project.mkdir()
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(str(project), reports, "--profile", "ci")) == 3
 
 
 def test_exit_4_when_a_requirement_was_not_assessed(scan_stubs, tmp_path, monkeypatch):
@@ -683,6 +970,31 @@ def test_report_applies_the_fail_on_the_scan_recorded(scan_stubs, tmp_path, monk
     assert run_main(monkeypatch, ["report", str(reports)]) == 3
     # A --fail-on on the report replaces the recorded one.
     assert run_main(monkeypatch, ["report", str(reports), "--fail-on", "severity=critical"]) == 0
+
+
+def test_report_applies_the_recorded_default_gate_until_a_policy_replaces_it(
+    malware_scan_stubs, tmp_path, monkeypatch
+):
+    """A saved ci scan that ran on the profile's default gate is evaluated
+    again with that gate, labelled as the default and not as an expression
+    a user typed; a decisions file or a --fail-on given to the report
+    replaces it, as they do on a scan."""
+    bom = _write_bom(tmp_path / "app.cdx.json")
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(bom, reports, "--profile", "ci")) == 3
+    # Without the saved gate result the recorded default still applies.
+    (reports / scan_directory.EXPECTATIONS_FILE).unlink()
+    out = tmp_path / "replayed.json"
+    assert run_main(monkeypatch, ["report", str(reports), "--out", str(out)]) == 3
+    document = json.loads(out.read_text())
+    assert document["results"][0]["id"] == "default-gate:1"
+    assert document["decisions"]["defaultGate"]["profile"] == "ci"
+    assert "failOn" not in document["decisions"]
+    policy = _write(tmp_path / "policy.toml", WARN_MALWARE)
+    assert run_main(monkeypatch, ["report", str(reports), "--decisions", policy]) == 0
+    assert (
+        run_main(monkeypatch, ["report", str(reports), "--fail-on", "category=vulnerability"]) == 0
+    )
 
 
 def test_a_fail_on_scan_keeps_its_gate_beside_a_marking_baseline(

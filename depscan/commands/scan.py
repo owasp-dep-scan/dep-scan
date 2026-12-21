@@ -179,10 +179,11 @@ def _add_target_options(parser: argparse.ArgumentParser) -> None:
         choices=PROFILE_NAMES,
         default=argparse.SUPPRESS,
         help="Scan profile: quick (vulnerabilities only), ci (vulnerabilities "
-        "and reachability, no explanations), research (license and "
-        "semantic reachability with cdxgen's research BOM profile and the "
-        "crypto check, no supply-chain), offline (no database download, no "
-        "remote cdxgen). Explicit options win over the profile.",
+        "and reachability, no explanations, and a gate that fails on "
+        "malware findings), research (license, semantic reachability, the "
+        "crypto check and the supply-chain audit with cdxgen's research "
+        "BOM profile), offline (no database download, no remote cdxgen). "
+        "Explicit options win over the profile.",
     )
     parser.add_argument(
         "--offline",
@@ -1015,13 +1016,17 @@ def _resolve_targets(args: argparse.Namespace, offline: Optional[bool] = None):
     forced = getattr(args, "target_kind", None)
     if forced in _UNSCANNABLE_FORCED_KINDS:
         return None, _forced_kind_refusal(forced)
+    # Only the command line's own -t counts as explicit: the value on the
+    # parsed args is what the user passed, while the internal namespace also
+    # carries config-file, environment and check-added types.
+    explicit_types = vars(args).get("project_type")
     entries: List[Tuple[str, Optional[str], Optional[str]]] = []
     for target in getattr(args, "targets", None) or []:
         if forced:
             kind, reason = forced, f"forced with --target-kind {forced}"
         else:
             try:
-                kind, reason = detect_kind(target)
+                kind, reason = detect_kind(target, explicit_types)
             except OSError as exc:
                 message = f"The target {target} cannot be read: {exc.strerror or exc}"
                 LOG.error(message)
@@ -1133,12 +1138,17 @@ def _capability_gate(args: argparse.Namespace, names, skip_requirements: Tuple[s
 # --- the scans -------------------------------------------------------------------
 
 
-def _prepare_decisions(args) -> Tuple[Optional[Any], Optional[_Refusal]]:
+def _prepare_decisions(
+    args, default_gate: Optional[Tuple[str, ...]] = None
+) -> Tuple[Optional[Any], Optional[_Refusal]]:
     """Check the decisions options before any target resolves.
 
     A --fail-on expression, a VEX document or a named decisions file that
     cannot be used is a usage error whatever else is wrong, the same
-    treatment as a broken exploitability rule table.
+    treatment as a broken exploitability rule table. ``default_gate`` is
+    the expression list of the scan profile's default gate; a target runs
+    it only when the command line named no --fail-on expression and the
+    target has no decisions file.
     """
     try:
         return (
@@ -1149,6 +1159,8 @@ def _prepare_decisions(args) -> Tuple[Optional[Any], Optional[_Refusal]]:
                 vex=getattr(args, "vex", None) or (),
                 baseline=getattr(args, "baseline", None),
                 config=getattr(args, "config", None),
+                default_gate=default_gate or (),
+                default_gate_profile=getattr(args, "profile", None),
             ),
             None,
         )
@@ -1258,8 +1270,15 @@ def run(args: argparse.Namespace) -> int:
         LOG.warning(message)
     # The decisions options are validated before any target resolves, for
     # the same reason the rule table is; the default file of a directory
-    # target loads per target, because each target has its own.
-    prepared, refusal = _prepare_decisions(args)
+    # target loads per target, because each target has its own. A profile
+    # that carries a default gate runs it on each target that has no policy
+    # of its own: no --fail-on expression on the command line and no
+    # decisions file with a gate for the target, whether --decisions, the environment,
+    # the configuration or the target's own .depscan/decisions.toml named
+    # it. A file with an expect or require entry, or an empty expect list,
+    # replaces the profile's default; a file of triage decisions does not.
+    default_gate = tuple(checks_table.resolve(args, expand=False).fail_on)
+    prepared, refusal = _prepare_decisions(args, default_gate=default_gate)
     if refusal is not None:
         if json_output:
             print_error_document(refusal.exit_code, "scan", refusal.message, refusal.details)

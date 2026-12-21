@@ -1594,12 +1594,18 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     ):
         from depscan.lib import focus as focus_lib
 
+        database_coverage = getattr(ctx, "database_coverage", None)
         focus_doc = focus_lib.build_focus(
             findings,
             manifest={
                 "stages": list(getattr(scan_dir, "stages", None) or []),
                 "analyzers": list(getattr(scan_dir, "analyzers", None) or []),
                 "decisions": getattr(scan_dir, "decisions_record", None),
+                "database": {
+                    "coverage": database_coverage.to_manifest()
+                    if database_coverage is not None
+                    else {}
+                },
             },
             expectations=getattr(ctx, "expectations", None),
             vulns=ctx.all_pkg_vulnerabilities,
@@ -1994,6 +2000,10 @@ def stage_database(ctx):
         vdb_setup.ensure_vdb_usable()
     except vdb_setup.VdbUnusableError as e:
         raise ScanStageError(str(e)) from e
+    if not ctx.shards_connected:
+        # A complete database is connected and usable: from here vdb is asked,
+        # per component, whether it could check it.
+        ctx.database_coverage.complete_database = True
     ctx.database_coverage.build_date = _database_build_date()
 
 
@@ -2042,18 +2052,33 @@ def _database_build_date() -> Optional[str]:
     return str(created) if created else None
 
 
+def _component_phrase(count: int) -> str:
+    return f"{count:,} component was" if count == 1 else f"{count:,} components were"
+
+
+def _unchecked_count(ctx, scan) -> int:
+    """How many components of this scan's packages the database could not
+    check; zero when the scan carries no coverage record."""
+    coverage = getattr(ctx, "database_coverage", None)
+    if coverage is None:
+        return 0
+    purls = [pkg.get("purl") for pkg in (getattr(scan, "pkg_list", None) or [])]
+    return len(coverage.unchecked_components(p for p in purls if isinstance(p, str)))
+
+
 def record_database_coverage(ctx) -> None:
     """Write the scan's database coverage onto the database stage's
     manifest entry, once the matching of every project type has run.
 
     The conditions are scan-wide, so they are attached once, one line per
-    condition: a purl type with no data, a lagging shard that answered
-    components of the scan, a feature the metadata tables gate. Missing data
-    marks the stage not assessed, which a ``[[require]]`` entry for the
-    vulnerabilities capability fails on; old data is a caveat on a
-    completed stage, because the stale shard's matches are kept. A scan
-    whose database stage ran elsewhere (a server request) gets an entry of
-    its own. Calling this again replaces what an earlier call wrote.
+    condition: a purl type with no data, a component a complete database
+    said it cannot check, a lagging shard that answered components of the
+    scan, a feature the metadata tables gate. Missing data marks the stage
+    not assessed, which a ``[[require]]`` entry for the vulnerabilities
+    capability fails on; old data is a caveat on a completed stage,
+    because the stale shard's matches are kept. A scan whose database
+    stage ran elsewhere (a server request) gets an entry of its own.
+    Calling this again replaces what an earlier call wrote.
     """
     from analysis_lib.dbcoverage import MATCHING_CAPABILITY
 
@@ -2061,7 +2086,7 @@ def record_database_coverage(ctx) -> None:
     scan_dir = getattr(ctx, "scan_dir", None)
     if coverage is None or scan_dir is None:
         return
-    missing = coverage.missing_lines()
+    missing = coverage.missing_lines() + coverage.not_assessed_lines()
     caveats = coverage.stale_lines() + coverage.metadata_lines()
     entry = next(
         (
@@ -2080,7 +2105,7 @@ def record_database_coverage(ctx) -> None:
         entry["status"] = "not-assessed"
         entry["reason"] = "; ".join(missing)
         # Without a type to name, every requirement stays relevant.
-        project_types = _project_types_with_uncovered(ctx, coverage)
+        project_types = _project_types_with_gaps(ctx, coverage)
         if project_types:
             entry["projectTypes"] = project_types
         else:
@@ -2093,17 +2118,24 @@ def record_database_coverage(ctx) -> None:
         entry.pop("notAssessed", None)
 
 
-def _project_types_with_uncovered(ctx, coverage) -> List[str]:
+def _project_types_with_gaps(ctx, coverage) -> List[str]:
     """The project types whose packages include a component the database
-    had no data for, so a requirement naming another type is not failed by
-    a gap that is not its own."""
-    uncovered = set()
-    for entry in coverage.to_manifest().get("uncoveredTypes") or []:
-        uncovered.update(entry.get("components") or [])
+    had no data for or said it cannot check, so a requirement naming
+    another type is not failed by a gap that is not its own. The match is
+    on the packages' purls, so a cpp project is named whether its
+    components arrived as pkg:conan, pkg:vcpkg, pkg:generic or pkg:github."""
+    gapped = set()
+    document = coverage.to_manifest()
+    for entry in document.get("uncoveredTypes") or []:
+        gapped.update(entry.get("components") or [])
+    for entry in document.get("notAssessedComponents") or []:
+        purl = entry.get("purl")
+        if isinstance(purl, str):
+            gapped.add(purl)
     found = set()
     for tscan in getattr(ctx, "scans", None) or []:
         purls = {pkg.get("purl") for pkg in (getattr(tscan, "pkg_list", None) or [])}
-        if purls & uncovered:
+        if purls & gapped:
             found.add(tscan.project_type)
     return sorted(found)
 
@@ -2265,22 +2297,40 @@ def write_config_file(options: Dict[str, Any], run_config_file: str) -> bool:
     set (:data:`depscan.lib.tomlparse.CLI_ONLY_KEYS`).
 
     The sample config a scan writes and the file ``depscan config init``
-    writes are the same document: the effective options minus those.
-    Options whose value is None are dropped by the TOML encoder.
+    writes are the same document: the effective options minus those,
+    grouped into the sections the published ``depscan-config`` schema
+    names, in the section order of :data:`CONFIG_SECTIONS`. An option no
+    section names (a 6.x leftover) stays at the top level. Options whose
+    value is None are dropped by the TOML encoder.
     Returns False when the file could not be written.
     """
-    from depscan.lib.tomlparse import CLI_ONLY_KEYS
+    from depscan.lib.tomlparse import CLI_ONLY_KEYS, CONFIG_SECTIONS, SECTION_OF_DEST
 
+    # The file's own path is never a key of the file: it is how this run
+    # found it, and writing it back would name a file inside itself.
     run_config = {
         key: value
         for key, value in options.items()
-        if key not in UNWRITTEN_OPTIONS and key not in CLI_ONLY_KEYS
+        if key not in UNWRITTEN_OPTIONS and key not in CLI_ONLY_KEYS and key != "config"
     }
+    document: Dict[str, Any] = {}
+    for key, value in run_config.items():
+        if key in SECTION_OF_DEST:
+            section = document.setdefault(SECTION_OF_DEST[key], {})
+            if isinstance(section, dict):
+                section[key] = value
+        else:
+            document[key] = value
+    ordered: Dict[str, Any] = {}
+    for section in CONFIG_SECTIONS:
+        if section in document:
+            ordered[section] = document.pop(section)
+    ordered.update(document)
     try:
         import toml as _toml
 
         with open(run_config_file, "w") as _fh:
-            _fh.write(_toml.dumps(run_config))
+            _fh.write(_toml.dumps(ordered))
     except OSError as exc:
         LOG.debug("Could not write config to %s: %s", run_config_file, exc)
         return False
@@ -8497,7 +8547,14 @@ def stage_analysis_vdr(ctx, scan):
                     scan.project_type,
                     ", ".join(dropped[:5]),
                 )
-            export_bom(cdx_vdr_data, ds_version, rendered, vdr_file)
+            coverage = getattr(ctx, "database_coverage", None)
+            export_bom(
+                cdx_vdr_data,
+                ds_version,
+                rendered,
+                vdr_file,
+                component_gaps=coverage.component_gaps() if coverage is not None else None,
+            )
             vdr_result.pkg_vulnerabilities = rendered
             LOG.debug(f"The VDR file '{vdr_file}' was created successfully.")
         else:
@@ -8505,10 +8562,17 @@ def stage_analysis_vdr(ctx, scan):
         summary = summary_stats(pkg_vulnerabilities)
     elif scan.bom_dir or scan.bom_file or scan.pkg_list:
         # A result line, so it goes where the results go: the stdout console.
-        if scan.project_type != "bom":
-            console.print(f"No vulnerabilities found for project type '{scan.project_type}'.")
+        # A scan whose database could not check some of its components has
+        # not found nothing: the line says how many were left unchecked.
+        unchecked = _unchecked_count(ctx, scan)
+        scope = "" if scan.project_type == "bom" else f" for project type '{scan.project_type}'"
+        if unchecked:
+            console.print(
+                f"No vulnerabilities found{scope} among the components the database "
+                f"checked; {_component_phrase(unchecked)} not checked."
+            )
         else:
-            console.print("No vulnerabilities found.")
+            console.print(f"No vulnerabilities found{scope}.")
     scan.summary = summary
     if vdr_result.pkg_vulnerabilities:
         ctx.all_pkg_vulnerabilities += rendered or vdr_result.pkg_vulnerabilities

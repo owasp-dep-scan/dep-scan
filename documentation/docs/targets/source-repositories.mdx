@@ -55,11 +55,17 @@ A typed scan starts the language's analyzer directly when needed; a universal sc
 | Profile | Checks | Other settings |
 | --- | --- | --- |
 | `quick` | `vulnerabilities` | reachability off |
-| `ci` | `vulnerabilities,reachability` | explanations off |
-| `research` | `vulnerabilities,reachability,license,crypto,services,ai` | semantic reachability, cdxgen's research BOM profile, no supply-chain audit (name it in `--checks` to add it) |
+| `ci` | `vulnerabilities,reachability` | explanations off; fails the run (exit 3) on a malware finding, until a `--fail-on` expression or a decisions file for the target, found any way, replaces the gate |
+| `research` | `vulnerabilities,reachability,license,crypto,services,ai,supply-chain` | semantic reachability, cdxgen's research BOM profile, the supply-chain audit with its predictive mode |
 | `offline` | `vulnerabilities,reachability` | no database download, local cdxgen, golem offline, no supply-chain audit unless `--checks` names it, then an offline one |
 
 `--profile` and `--bom-profile` answer different questions and are easy to confuse: `--bom-profile` is cdxgen's own flag for how the BOM is generated (`appsec`, `research`, `operational`, `threat-modeling`, `license-compliance`, the machine-learning profiles), and it is the v6 `--profile` renamed; the v7 `--profile` shapes the scan. A scan that wants call-level reachability and nothing else passes `--bom-profile research`; one that also wants the licence and supply-chain checks passes `--profile research`, which implies it.
+
+## How a directory is told from a BOM directory
+
+A directory target is a BOM directory when every JSON file directly inside it is a CycloneDX document (the manifest, findings, slices and other files a scan writes beside BOMs do not count) and nothing else is in its tree. Many projects commit a `bom.json` next to their sources, so the JSON test alone is not enough, and no list of manifest names could be: a Bazel `WORKSPACE`, a Helm `Chart.yaml`, a `flake.nix`, a `Jenkinsfile` or a `.gitlab-ci.yml` are source markers too. The rule is therefore the other way round. A directory is a BOM directory only when every file in it, at any depth, is one of these: a CycloneDX JSON document, a file dep-scan wrote back (any name starting with `depscan`, `scan.log`, `evidence.db`, `evidence.jsonl`, `*.slices.json`), a hidden file (`.gitignore`, `.DS_Store`), or plain documentation (`README*`, `LICENSE*`, `*.md` and `*.txt`, except `requirements*.txt` and the other manifests that happen to end in `.txt`, such as `CMakeLists.txt`). Any other file, under any name or extension, makes the directory a source target, and so do a dependency directory (`node_modules`, `venv` or `.venv`), a hidden configuration file ending in `.yml`, `.yaml`, `.toml`, `.json`, `.lock` or `.xml` (`.gitlab-ci.yml`), and a YAML file in `.github`, `.circleci`, `.gitlab`, `.buildkite`, `.azuredevops`, `.drone` or `.woodpecker`. The walk goes into subdirectories and follows a symbolic link to a directory once, skips version control data and other hidden directories, and stops at 20000 entries or 12 levels, past which the directory counts as a project tree.
+
+An explicit `-t` overrides the content check. `-t bom` keeps a directory that holds a CycloneDX document a BOM directory whatever else it holds, which is how a directory of lifecycle BOMs that sits inside a source tree is scanned as BOMs. Any `-t` list without `bom` makes the directory a source target, so `-t c` on a tree holding only a `bom.json` runs the source scan. `--target-kind source` and `--target-kind bom-dir` force the kind without looking at the content. The type list that counts is the one on the command line; a type set by a profile, the environment or the configuration file does not.
 
 ## Excluding trees from a scan
 

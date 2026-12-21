@@ -248,6 +248,17 @@ class Finding(_SchemaObject):
     cwes: Optional[List[int]] = None
     components: Optional[List[str]] = None
     component_handles: Optional[List[str]] = None
+    #: How the vulnerability database was asked and which rows answered, for
+    #: a finding a database match produced. ``matched_by`` is the purl the
+    #: search was asked for, as the BOM spells it; ``purl_prefixes`` are the
+    #: sorted prefixes of every stored row that answered, which differ from
+    #: the component's own prefix when a name fold or vdb's C/C++ recipe
+    #: identity table mediated the match; ``match_via`` says how they
+    #: answered (direct, folded, identity-table or fuzzy). All three stay
+    #: unset for producer findings.
+    matched_by: Optional[str] = None
+    purl_prefixes: Optional[List[str]] = None
+    match_via: Optional[List[str]] = None
     assets: Optional[List[Asset]] = None
     locations: Optional[List[Location]] = None
     evidence: Optional[List[str]] = None

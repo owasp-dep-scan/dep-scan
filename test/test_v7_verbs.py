@@ -862,19 +862,18 @@ def test_config_show_reports_what_a_profile_and_checks_set(monkeypatch, capsys, 
 
 
 @pytest.mark.parametrize(
-    "extra, risk_audit",
+    "extra",
     [
-        ([], False),
-        (["--checks", "vulnerabilities,reachability,license,supply-chain"], True),
+        ([]),
+        (["--checks", "vulnerabilities,reachability,license,supply-chain"]),
     ],
     ids=["research", "research-with-supply-chain"],
 )
-def test_config_show_probes_no_tool_for_a_profile(
-    monkeypatch, capsys, clean_option_env, extra, risk_audit
-):
+def test_config_show_probes_no_tool_for_a_profile(monkeypatch, capsys, clean_option_env, extra):
     """config show collects no doctor report, so whether cdx-audit is
     installed never changes the options it prints. The research profile
-    leaves the supply-chain audit out unless --checks names it."""
+    implies the supply-chain check, so the audit is on either way, named
+    or not."""
     from depscan.lib import doctor as doctor_lib
 
     def no_probe(*args, **kwargs):
@@ -886,7 +885,8 @@ def test_config_show_probes_no_tool_for_a_profile(
     )
     assert code == 0
     options = json.loads(capsys.readouterr().out)["options"]
-    assert options["risk_audit"]["value"] is risk_audit
+    assert options["risk_audit"]["value"] is True
+    assert options["risk_audit"]["source"] == "checks or profile"
     # Positive control: the profile's own settings reached the options.
     assert options["reachability_analyzer"]["value"] == "SemanticReachability"
 

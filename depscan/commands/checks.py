@@ -91,10 +91,16 @@ CHECK_NAMES: Tuple[str, ...] = check_names(analyzers_registry.REGISTRY)
 
 @dataclass(frozen=True)
 class ProfileSpec:
-    """One profile: the checks it runs and the internal options it sets."""
+    """One profile: the checks it runs and the internal options it sets.
+
+    ``fail_on`` is the gate the profile runs by default, as ``--fail-on``
+    expressions. It applies when the invocation names no ``--fail-on`` and
+    no decisions file, so an explicit policy always wins over the profile's.
+    """
 
     checks: Tuple[str, ...]
     options: Tuple[Tuple[str, Any], ...] = ()
+    fail_on: Tuple[str, ...] = ()
 
 
 def _reachability_analyzer(
@@ -121,20 +127,33 @@ def profiles(registry: Optional[analyzers_registry.Registry] = None) -> Dict[str
         # Vulnerabilities only; the checks set alone turns reachability off.
         "quick": ProfileSpec(checks=("vulnerabilities",)),
         # Framework reachability (the default analyzer) and no explanations, so
-        # no LLM prompt file is ever written.
+        # no LLM prompt file is ever written. The job-shaped scan carries the
+        # one gate every CI run wants: a malware advisory stops the build,
+        # whatever else the run's own policy selects. An explicit --fail-on
+        # or a decisions file that holds a gate replaces it.
         "ci": ProfileSpec(
             checks=("vulnerabilities", "reachability"),
             options=(("explain", False),),
+            fail_on=("category=malware",),
         ),
         # Semantic reachability and license with cdxgen's research BOM profile,
         # and the crypto check: the inventory and findings the CBOM producers
         # report. The services and ai checks ride along: the research profile
         # already produces the evidence their rules read. The supply-chain
-        # check is left out: its predictive audit can
-        # take up to half an hour per type and is not needed for reachability
-        # work. Name it in --checks to add it, with the predictive audit.
+        # check rides along too: a scan this deep is the one that can afford
+        # its audit, and its predictive mode is bounded by a target cap and a
+        # time budget. Name no supply-chain check explicitly to drop it, with
+        # an explicit --checks that leaves it out.
         "research": ProfileSpec(
-            checks=("vulnerabilities", "reachability", "license", "crypto", "services", "ai"),
+            checks=(
+                "vulnerabilities",
+                "reachability",
+                "license",
+                "crypto",
+                "services",
+                "ai",
+                "supply-chain",
+            ),
             options=(*_reachability_analyzer(registry, "research"), ("profile", "research")),
         ),
         # No database download, no remote cdxgen, no image pulls.
@@ -178,6 +197,9 @@ class Resolution:
     append_techniques: Tuple[str, ...] = ()
     not_assessed: List[Dict[str, str]] = field(default_factory=list)
     checks_defined: bool = False
+    #: The gate expressions the profile runs when the invocation names none
+    #: of its own; empty for every profile that carries no default gate.
+    fail_on: Tuple[str, ...] = ()
 
 
 def parse_checks(value) -> List[str]:
@@ -224,6 +246,7 @@ def resolve(
     checks_defined = bool(names) or profile_name is not None
     not_assessed: List[Dict[str, str]] = []
     options: Dict[str, Any] = {}
+    fail_on: Tuple[str, ...] = ()
     if ALL_CHECKS in names and expand:
         report = doctor_report if doctor_report is not None else doctor_lib.doctor()
         expanded, not_assessed = expand_all(report, skip_requirements, registry)
@@ -232,6 +255,7 @@ def resolve(
     if profile_name is not None:
         profile = profiles(registry)[profile_name]
         options.update(dict(profile.options))
+        fail_on = tuple(profile.fail_on)
         if not names:
             names = list(profile.checks)
         # The profile's name rides with its options: the scan profile and
@@ -251,6 +275,11 @@ def resolve(
         options["reachability_analyzer"] = "off"
     if "supply-chain" in enabled:
         options["risk_audit"] = True
+        # The audit's workflow rules read the run steps of a workflow (an
+        # untrusted expression in a run: block, an outbound command that
+        # sends a secret), which cdxgen records in the BOM's formulation
+        # section only when it is asked for one.
+        options["include_formulation"] = True
     if "memory-safety" in enabled:
         options["memory_safety"] = True
     if "crypto" in enabled:
@@ -282,6 +311,7 @@ def resolve(
         append_techniques=tuple(append_techniques),
         not_assessed=not_assessed,
         checks_defined=checks_defined,
+        fail_on=fail_on,
     )
 
 

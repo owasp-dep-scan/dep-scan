@@ -1,0 +1,42 @@
+{
+  "item": "container-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "supply-chain",
+        "purl": "pkg:generic/env",
+        "rules": [
+          "CTR-001"
+        ],
+        "citation": "build.sh:10 marks rootfs/usr/bin/env setuid, a binary the GTFOBins table names as a shell primitive, which cdxgen's container-risk.yaml CTR-001 flags as combining execution features with setuid permissions"
+      },
+      {
+        "category": "binary-hardening",
+        "purl": "pkg:generic/env",
+        "rules": [
+          "RFS-004"
+        ],
+        "citation": "build.sh:10 keeps the setuid bit on rootfs/usr/bin/env, a GTFOBins shell primitive the offline image retains, which cdxgen's rootfs-hardening.yaml RFS-004 flags"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "supply-chain",
+        "purl": "pkg:generic/ls",
+        "rules": [
+          "CTR-001"
+        ],
+        "reason": "the ordinary executable carries no setuid bit and matches no GTFOBins primitive, so a container-risk finding on it is a false positive"
+      },
+      {
+        "category": "binary-hardening",
+        "purl": "pkg:generic/ls",
+        "rules": [
+          "RFS-004"
+        ],
+        "reason": "the ordinary executable keeps no privileged helper capability, so a rootfs-hardening finding on it is a false positive"
+      }
+    ]
+  }
+}

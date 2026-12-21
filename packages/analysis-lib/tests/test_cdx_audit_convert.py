@@ -293,6 +293,44 @@ def test_audit_categories_map_onto_their_own_finding_categories():
     }
 
 
+def test_only_the_obfuscated_lifecycle_rule_is_a_malware_finding():
+    """INT-009, an obfuscated or encoded execution inside an install-time
+    hook, is a malware finding like a MAL- advisory. INT-001 fires on every
+    npm package with an install script, so it stays a supply-chain finding
+    with the rest of the package-integrity pack."""
+    from analysis_lib.evidence import (
+        Evidence,
+        EvidenceProducer,
+        EvidenceSubject,
+    )
+
+    def record_with(rule):
+        return Evidence(
+            schema_version="1",
+            id=f"ev-{rule}",
+            producer=EvidenceProducer(
+                name="cdx-audit", version="13.11.0", report_schema_version="1"
+            ),
+            kind="annotation",
+            polarity="negative",
+            subject=EvidenceSubject(purls=["pkg:npm/left-pad@1.3.0"]),
+            source="audit.json",
+            locations=[],
+            caveats=[],
+            attributes={"id": rule, "category": "package-integrity", "severity": "high"},
+        )
+
+    findings = findings_from_cdx_audit_records(
+        [record_with("INT-001"), record_with("INT-009"), record_with("INT-017")]
+    )
+    categories = {finding.rule: finding.category for finding in findings}
+    assert categories == {
+        "INT-001": "supply-chain",
+        "INT-009": "malware",
+        "INT-017": "supply-chain",
+    }
+
+
 def test_the_golem_crypto_duplicate_rules_stay_out_when_the_crypto_report_ran():
     """GOLEM-SEC-003 and its crypto restatements restate a golem crypto
     finding the scan already has with its own rule and place; they stay

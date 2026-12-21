@@ -1,5 +1,6 @@
 import os
 import re
+from typing import Dict, Optional, Tuple
 
 from analysis_lib import get_version
 
@@ -187,6 +188,27 @@ LANG_PKG_TYPES = {
     "github actions": "github",
     "github": "github",
 }
+
+#: The purl types each project type's packages may carry. Most project
+#: types have exactly their :data:`LANG_PKG_TYPES` type; cpp is wider
+#: because C and C++ dependency manifests arrive as Conan recipes
+#: (``pkg:conan``), vcpkg ports (``pkg:vcpkg``), CMake and Meson finds the
+#: SBOM spells as ``pkg:generic``, and source or action components as
+#: ``pkg:github``. Consumers that attribute a coverage gap or a diff to a
+#: project type read this, so a gap in any of the cpp types names the cpp
+#: project. :data:`LANG_PKG_TYPES` keeps its scalar values: callers compare
+#: its ``.values()``.
+PROJECT_TYPE_PURL_TYPES: Dict[str, Tuple[str, ...]] = {
+    name: (purl_type,) for name, purl_type in LANG_PKG_TYPES.items()
+}
+PROJECT_TYPE_PURL_TYPES["cpp"] = ("conan", "vcpkg", "generic", "github")
+
+
+def project_type_purl_types(project_type: Optional[str]) -> Tuple[str, ...]:
+    """The purl types a project type's packages may carry, or the empty
+    tuple for an unknown project type."""
+    return PROJECT_TYPE_PURL_TYPES.get((project_type or "").strip().lower(), ())
+
 
 # List of CWEs that could lead to damages, exploits, and container escapes
 OS_VULN_KEY_CWES = (

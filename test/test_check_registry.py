@@ -165,6 +165,10 @@ def test_the_pack_categories_cover_every_pack():
     assert categories["golem-security"] == "code"
     assert categories["kosi-security"] == "code"
     assert categories["rusi-security"] == "code"
+    # The pack that holds an abuse indicator among ordinary integrity
+    # risks names the exception by rule, and no other rule moves.
+    assert categories["package-integrity"] == "supply-chain"
+    assert dict(cdx_audit.run.rule_categories) == {"INT-009": "malware"}
 
 
 def test_the_scorer_stage_map_matches_the_registry():

@@ -1181,3 +1181,25 @@ def test_report_verb_exits_with_the_gate_and_the_page_shows_it(tmp_path):
     assert 'gate-fail">fail</span>' in entries
     assert "<td>fail</td>" in entries, "the entry's action"
     validate_with_vnu(tmp_path / "depscan.html")
+
+
+def test_components_the_database_cannot_check_are_listed(tmp_path):
+    """The coverage section lists the components a complete database said
+    it cannot check, with the reason each, and drops the sentence that
+    claims every type was covered."""
+    scan_dir = tmp_path / "scan"
+    shutil.copytree(SAVED_SCAN, scan_dir)
+    path = scan_dir / "depscan.manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["database"]["coverage"]["notAssessedComponents"] = [
+        {"purl": "pkg:conan/private-recipe@1.0.0", "reason": "identity-unknown"},
+        {"purl": "pkg:conan/stb@cci.20240531", "reason": "version-not-comparable"},
+    ]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    html = render_saved_scan(tmp_path, scan_dir=scan_dir)
+    assert "pkg:conan/private-recipe@1.0.0" in html
+    assert "identity-unknown" in html
+    assert "version-not-comparable" in html
+    assert "none of them was assessed" in html
+    assert "carried data for every package-url type" not in html
+    validate_with_vnu(tmp_path / "depscan.html")

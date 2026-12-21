@@ -23,7 +23,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from analysis_lib.dbcoverage import OS_TYPES, DatabaseCoverage
+from analysis_lib.dbcoverage import (
+    DATA_MISSING,
+    IDENTITY_UNKNOWN,
+    OS_TYPES,
+    VERSION_NOT_COMPARABLE,
+    DatabaseCoverage,
+)
 from analysis_lib.vdr import VDRAnalyzer
 from depscan.lib import scan_directory
 from depscan.lib.vdb_setup import connect_shard_as_main
@@ -785,3 +791,632 @@ def test_an_offline_scan_puts_the_auto_fetch_settings_back(tmp_path, monkeypatch
         )
     assert "VDB_AUTO_FETCH" not in os.environ
     assert vdb_lib_config.VDB_AUTO_FETCH is True
+
+
+# --- components a complete database cannot check ------------------------------
+
+
+BAZEL_PURL = "pkg:bazel/rules_cc@0.0.9"
+CONAN_OPENSSL_PURL = "pkg:conan/openssl@3.0.5"
+CONAN_SNAPSHOT_PURL = "pkg:conan/stb@cci.20240531"
+CONAN_PRIVATE_PURL = "pkg:conan/private-recipe@1.0.0"
+
+#: A vuln entry shaped like the ones the search returns, for the finding
+#: coverage tests.
+UNMAPPED_VULN = {
+    "id": "CVE-2024-0101",
+    "bom-ref": "CVE-2024-0101/pkg:conan/private-recipe@1.0.0",
+    "affects": [{"ref": "pkg:conan/private-recipe@1.0.0"}],
+    "ratings": [{"severity": "high", "score": 8.1, "method": "CVSSv31"}],
+}
+
+
+@pytest.fixture
+def complete_db_env(tmp_path, monkeypatch):
+    """A complete (non-shard) synthetic database connected as the main one:
+    npm and pypi rows, and no rows for any other type. Searches and row
+    probes read it, and shard mode stays off."""
+    from vdb.lib import config, db as db_lib, shard_store
+
+    home = tmp_path.resolve() / "vdb-home"
+    home.mkdir()
+    monkeypatch.setenv("VDB_HOME", str(home))
+    monkeypatch.setattr(config, "DATA_DIR", str(home))
+    db_file, index_file = _ingest_synthetic_db(str(home))
+    monkeypatch.setattr(config, "VDB_BIN_FILE", db_file)
+    monkeypatch.setattr(config, "VDB_BIN_INDEX", index_file)
+    monkeypatch.setattr(config, "VDB_METADATA_FILE", str(home / "vdb.meta"))
+    monkeypatch.setattr(config, "VDB_SHARDS_DIR", str(home / "shards"))
+    db_lib.reset_connections()
+    db_lib.get(db_file, index_file)
+    shard_store.reset()
+    yield home
+    db_lib.reset_connections()
+    shard_store.reset()
+
+
+def _run_complete_matching(pkg_list, coverage=None):
+    """The matching stage's analyzer over a package list against the
+    connected complete database. There is no shard report: a complete
+    database is the main one, not a store. The record says a complete
+    database is connected, as the database stage sets it before matching runs."""
+    from analysis_lib import VdrAnalysisKV
+    from analysis_lib.vdr import VDRAnalyzer
+
+    if coverage is None:
+        coverage = DatabaseCoverage(
+            complete_database=True, build_date="2026-12-01T00:00:00+00:00", flavor="full"
+        )
+    options = VdrAnalysisKV(
+        "bom",
+        [],
+        pkg_aliases={},
+        purl_aliases={},
+        suggest_mode=False,
+        scoped_pkgs={},
+        no_vuln_table=True,
+        pkg_list=pkg_list,
+        logger=None,
+        database_coverage=coverage,
+    )
+    result = VDRAnalyzer(vdr_options=options).process()
+    return coverage, result
+
+
+def test_a_complete_database_records_the_components_it_cannot_check(complete_db_env):
+    """A scan against a complete database: the npm component
+    is matched and assessed, the mapped Conan recipe is a normal answer,
+    and the components vdb says it cannot check (no rows for the type, a
+    snapshot version, a recipe with no identity mapping) are recorded per
+    component instead of reading as clean."""
+    coverage, result = _run_complete_matching(
+        [
+            _purl_pkg(NPM_PURL),
+            _purl_pkg(CONAN_OPENSSL_PURL),
+            _purl_pkg(BAZEL_PURL),
+            _purl_pkg(CONAN_SNAPSHOT_PURL),
+            _purl_pkg(CONAN_PRIVATE_PURL),
+        ]
+    )
+    npm_findings = _findings_for(result, NPM_PURL)
+    assert npm_findings, "the npm component must still be matched"
+    for finding in npm_findings:
+        assert finding["coverage"]["state"] == "assessed"
+    # The mapped recipe is answered by vdb's identity table and checked
+    # through its upstream locators: no record.
+    assert CONAN_OPENSSL_PURL not in coverage.not_assessed
+    assert coverage.not_assessed == {
+        BAZEL_PURL: DATA_MISSING,
+        CONAN_SNAPSHOT_PURL: VERSION_NOT_COMPARABLE,
+        CONAN_PRIVATE_PURL: IDENTITY_UNKNOWN,
+    }
+    document = coverage.to_manifest()
+    assert document["notAssessedComponents"] == [
+        {"purl": BAZEL_PURL, "reason": DATA_MISSING},
+        {"purl": CONAN_PRIVATE_PURL, "reason": IDENTITY_UNKNOWN},
+        {"purl": CONAN_SNAPSHOT_PURL, "reason": VERSION_NOT_COMPARABLE},
+    ]
+    # A complete database reports no uncovered types; this gap lives in
+    # the per-component list, and the console names it with its count.
+    assert document["uncoveredTypes"] == []
+    [line] = [line for line in coverage.summary_lines() if line.startswith("Database lookup")]
+    assert "3 component(s) were not assessed" in line
+    assert "1 with no rows for their purl type" in line
+    assert "1 with no identity mapping" in line
+    assert "1 with a snapshot version" in line
+    token, text = _component_answer(coverage, CONAN_PRIVATE_PURL)
+    assert token == IDENTITY_UNKNOWN and "identity mapping" in text
+    assert coverage.coverage_for_component(NPM_PURL) is None
+
+
+def test_the_lookup_answers_are_batched_and_map_to_reason_tokens(complete_db_env, monkeypatch):
+    """Each vdb answer means one dep-scan token. The questions are batched:
+    a row-probed type is asked once for all its purls, a recipe type once
+    per purl (a snapshot and a release of one recipe differ), and a probe
+    that fails leaves its component with the flavor scope, never fails the
+    scan."""
+    from vdb.lib import search as vdb_search
+
+    calls = []
+    answers = {
+        "pkg:npm/left-pad@1.0.0": {"status": "covered", "answerable": True},
+        "pkg:conan/openssl@3.0.5": {
+            "status": "mapped",
+            "answerable": True,
+            "locators": ["pkg:generic/openssl"],
+        },
+        "pkg:conan/private-recipe@1.0.0": {"status": "unmapped_recipe", "answerable": False},
+        "pkg:conan/stb@cci.20240531": {"status": "unsupported_version", "answerable": False},
+        "pkg:conan/stb@1.0.0": {"status": "mapped", "answerable": True},
+        "pkg:bazel/rules_cc@0.0.9": {"status": "no_rows_for_type", "answerable": False},
+    }
+
+    def probe(purl):
+        calls.append(purl)
+        if purl == "pkg:zig/zig@0.11":
+            raise RuntimeError("the probe blew up")
+        return answers[purl]
+
+    monkeypatch.setattr(vdb_search, "lookup_coverage", probe)
+    coverage = DatabaseCoverage(complete_database=True, build_date="2026-12-01T00:00:00+00:00")
+    coverage.record_components(
+        [
+            {"purl": p}
+            for p in [
+                "pkg:npm/left-pad@1.0.0",
+                "pkg:npm/left-pad@1.0.1",
+                "pkg:conan/openssl@3.0.5",
+                "pkg:conan/private-recipe@1.0.0",
+                "pkg:conan/stb@cci.20240531",
+                "pkg:conan/stb@1.0.0",
+                "pkg:bazel/rules_cc@0.0.9",
+                "pkg:zig/zig@0.11",
+            ]
+        ]
+    )
+    assert coverage.not_assessed == {
+        "pkg:conan/private-recipe@1.0.0": IDENTITY_UNKNOWN,
+        "pkg:conan/stb@cci.20240531": VERSION_NOT_COMPARABLE,
+        "pkg:bazel/rules_cc@0.0.9": DATA_MISSING,
+    }
+    # One call for npm's two versions and one for bazel (the answer is the
+    # type's), one per conan purl, and the one zig call that raised.
+    assert calls == [
+        "pkg:npm/left-pad@1.0.0",
+        "pkg:conan/openssl@3.0.5",
+        "pkg:conan/private-recipe@1.0.0",
+        "pkg:conan/stb@cci.20240531",
+        "pkg:conan/stb@1.0.0",
+        "pkg:bazel/rules_cc@0.0.9",
+        "pkg:zig/zig@0.11",
+    ]
+
+
+def test_an_older_vdb_records_nothing_new(complete_db_env, monkeypatch):
+    """A vdb without ``lookup_coverage`` and without the ``vdb.meta`` type
+    list behaves exactly as before: nothing lands in the per-component
+    list, and the application flavor's documented scope still records the
+    OS types it was built without."""
+    from vdb.lib import search as vdb_search
+
+    monkeypatch.setattr(vdb_search, "lookup_coverage", None)
+    coverage = DatabaseCoverage(
+        flavor="app-only", complete_database=True, build_date="2026-12-01T00:00:00+00:00"
+    )
+    coverage.record_components([{"purl": NPM_PURL}, {"purl": "pkg:deb/debian/zlib@1.2"}])
+    assert coverage.not_assessed == {}
+    assert coverage.uncovered == {"deb": {"pkg:deb/debian/zlib@1.2"}}
+
+
+def test_the_metadata_type_list_answers_when_the_helper_is_missing(complete_db_env, monkeypatch):
+    """A vdb without the helper but with the ``purl_types.with_rows`` list
+    in its metadata still names the types it holds no rows for, as
+    ``data-missing``."""
+    from vdb.lib import config, search as vdb_search
+
+    monkeypatch.setattr(vdb_search, "lookup_coverage", None)
+    meta_path = config.VDB_METADATA_FILE
+    meta = json.loads(open(meta_path, encoding="utf-8").read())
+    meta["purl_types"] = {"with_rows": ["npm", "pypi", "maven"]}
+    with open(meta_path, "w", encoding="utf-8") as fh:
+        json.dump(meta, fh)
+    coverage = DatabaseCoverage(complete_database=True, build_date="2026-12-01T00:00:00+00:00")
+    coverage.record_components([{"purl": NPM_PURL}, {"purl": BAZEL_PURL}])
+    assert coverage.not_assessed == {BAZEL_PURL: DATA_MISSING}
+
+
+def test_a_finding_on_a_component_the_database_cannot_check_is_not_assessed(complete_db_env):
+    """A component-level answer outranks the type-level one and turns the
+    finding's coverage state to ``not_assessed`` with its token, while a
+    component of a checked type stays assessed."""
+    from analysis_lib.findings.build import finding_from_entry
+
+    coverage = DatabaseCoverage(complete_database=True, build_date="2026-12-01T00:00:00+00:00")
+    coverage.note_not_assessed(CONAN_PRIVATE_PURL, IDENTITY_UNKNOWN)
+    finding = finding_from_entry(
+        UNMAPPED_VULN,
+        CONAN_PRIVATE_PURL,
+        producer_version="7.0.0.dev0",
+        database_coverage=coverage,
+    )
+    assert finding.coverage is not None
+    assert finding.coverage.state == "not_assessed"
+    assert finding.coverage.reasons is not None
+    [reason] = finding.coverage.reasons
+    assert reason.capability == "vulnerabilities"
+    assert reason.reason == IDENTITY_UNKNOWN
+    assert reason.detail is not None and "identity mapping" in reason.detail
+    # The component-level answer wins even when the type has its own gap.
+    coverage.note_uncovered("conan", CONAN_SNAPSHOT_PURL)
+    token, _text = _component_answer(coverage, CONAN_PRIVATE_PURL)
+    assert token == IDENTITY_UNKNOWN
+    # A component with no answer of its own falls back to the type's, here
+    # the conan type no data covers, and a checked type answers nothing.
+    uncovered_finding = finding_from_entry(
+        UNMAPPED_VULN,
+        CONAN_SNAPSHOT_PURL,
+        producer_version="7.0.0.dev0",
+        database_coverage=coverage,
+    )
+    assert uncovered_finding.coverage is not None
+    assert uncovered_finding.coverage.state == "not_assessed"
+    assert uncovered_finding.coverage.reasons is not None
+    assert uncovered_finding.coverage.reasons[0].reason == DATA_MISSING
+    assert coverage.coverage_for_component(PYPI_PURL) is None
+    assert coverage.coverage_for_type("pypi") is None
+
+
+def test_the_manifest_schema_carries_the_not_assessed_block(complete_db_env, tmp_path):
+    """A manifest built from a record with not-assessed components carries
+    the new block, and validates against the published schema."""
+    import jsonschema
+    from analysis_lib.findings.schemas import load_schema
+
+    coverage, _result = _run_complete_matching([_purl_pkg(BAZEL_PURL)])
+    reports_dir = tmp_path / "reports"
+    reports_dir.mkdir(parents=True)
+    manifest = scan_directory.ScanDirectory(str(reports_dir), depscan_version="7.0.0.dev0").build(
+        options={}, database_flavor="full", shards_used=[], database_coverage=coverage
+    )
+    db_block = manifest["database"]["coverage"]
+    assert db_block["notAssessedComponents"] == [{"purl": BAZEL_PURL, "reason": DATA_MISSING}]
+    jsonschema.validate(
+        db_block,
+        load_schema("depscan-manifest")["$defs"]["database"]["properties"]["coverage"],
+    )
+
+
+def test_a_component_the_database_cannot_check_marks_the_stage(tmp_path, complete_db_env):
+    """The database stage is not assessed, with the affected project type
+    named, when a component of that type was not checked; the gap counts
+    in the focus verdict the way an uncovered shard type does."""
+    from depscan.lib import focus as focus_lib, pipeline
+
+    coverage = DatabaseCoverage(complete_database=True, build_date="2026-12-01T00:00:00+00:00")
+    pkg = _purl_pkg(CONAN_PRIVATE_PURL)
+    coverage.record_components([pkg])
+    scan_dir = _scan_dir_with_stages(tmp_path, project_types=("cpp",))
+    ctx = SimpleNamespace(
+        database_coverage=coverage,
+        scan_dir=scan_dir,
+        scans=[SimpleNamespace(project_type="cpp", pkg_list=[pkg])],
+    )
+    pipeline.record_database_coverage(ctx)
+    database = next(s for s in scan_dir.stages if s["name"] == "database")
+    assert database["status"] == "not-assessed"
+    assert database["reason"] == coverage.not_assessed_lines()[0]
+    assert database["projectTypes"] == ["cpp"]
+    _gaps, total = focus_lib.coverage_gaps({"stages": scan_dir.stages})
+    assert total >= 1
+
+
+def test_the_summary_ends_on_the_database_line_when_components_were_not_assessed(
+    complete_db_env, capsys
+):
+    """The summary's last line names the not-assessed components, so a scan
+    whose database could not check anything does not end on a count that
+    reads clean; a scan with no gap ends on the counts line as before."""
+    from depscan.lib import progress
+
+    coverage = DatabaseCoverage(complete_database=True, build_date="2026-12-01T00:00:00+00:00")
+    coverage.record_components([_purl_pkg(CONAN_PRIVATE_PURL)])
+    ctx = SimpleNamespace(
+        scan_dir=SimpleNamespace(stages=[{"name": "setup", "status": "completed"}]),
+        reports_dir=None,
+        focus_document=None,
+        database_coverage=coverage,
+    )
+    progress.RunReporter(ctx, report=True)._print_summary()
+    lines = [line for line in capsys.readouterr().err.splitlines() if line.strip()]
+    assert lines[-1].startswith("Database lookup:")
+    assert "1 component(s) were not assessed" in lines[-1]
+    # Positive control: no gap, no database line, counts line last.
+    clean = DatabaseCoverage(complete_database=True, build_date="2026-12-01T00:00:00+00:00")
+    ctx = SimpleNamespace(
+        scan_dir=SimpleNamespace(stages=[{"name": "setup", "status": "completed"}]),
+        reports_dir=None,
+        focus_document=None,
+        database_coverage=clean,
+    )
+    progress.RunReporter(ctx, report=True)._print_summary()
+    lines = [line for line in capsys.readouterr().err.splitlines() if line.strip()]
+    assert lines[-1].startswith("0 warning")
+    assert not any(line.startswith("Database") for line in lines)
+
+
+# --- the probe's gating, flavor scope and lookups -----------------------------
+
+
+def test_the_probe_runs_for_a_connected_complete_database_not_for_a_build_date(monkeypatch):
+    """vdb is asked whenever the database stage connected a complete
+    database, whether or not its metadata recorded a build date; a record
+    that never saw the stage asks nothing."""
+    from vdb.lib import search as vdb_search
+
+    calls = []
+
+    def probe(purl):
+        calls.append(purl)
+        return {"status": "no_rows_for_type", "answerable": False}
+
+    monkeypatch.setattr(vdb_search, "lookup_coverage", probe)
+    pkgs = [{"purl": BAZEL_PURL}]
+    no_stage = DatabaseCoverage(build_date="2026-12-01T00:00:00+00:00")
+    no_stage.record_components(pkgs)
+    assert calls == [] and no_stage.not_assessed == {}
+    no_date = DatabaseCoverage(complete_database=True)
+    no_date.record_components(pkgs)
+    assert calls == [BAZEL_PURL]
+    assert no_date.not_assessed == {BAZEL_PURL: DATA_MISSING}
+
+
+def test_an_application_flavor_keeps_its_os_scope_whatever_the_probe_answers(monkeypatch):
+    """An application-only database answers an OS component with no rows
+    for the type. The flavor's documented scope records it under the
+    uncovered types with the fix command, and the probe is not asked about
+    it; a non-OS component of the same scan is still probed."""
+    from vdb.lib import search as vdb_search
+
+    calls = []
+
+    def probe(purl):
+        calls.append(purl)
+        return {"status": "no_rows_for_type", "answerable": False}
+
+    monkeypatch.setattr(vdb_search, "lookup_coverage", probe)
+    deb = "pkg:deb/debian/openssl@1.0"
+    coverage = DatabaseCoverage(
+        flavor="app-only", complete_database=True, build_date="2026-01-01T00:00:00+00:00"
+    )
+    coverage.record_components([{"purl": deb}, {"purl": BAZEL_PURL}])
+    assert coverage.uncovered == {"deb": {deb}}
+    assert coverage.to_manifest()["uncoveredTypes"] == [{"type": "deb", "components": [deb]}]
+    assert coverage.not_assessed == {BAZEL_PURL: DATA_MISSING}
+    assert calls == [BAZEL_PURL]
+    [line] = [x for x in coverage.summary_lines() if x.startswith("Database coverage")]
+    assert "--vdb-flavor full" in line
+
+
+def test_a_finding_ref_is_found_in_one_step_whatever_the_gap_count(monkeypatch):
+    """The lookup by a differently spelled ref reads an index built when the
+    gap is recorded: the canonical form is computed once per recorded
+    component and once per lookup, never once per pair."""
+    from analysis_lib import search
+
+    coverage = DatabaseCoverage(complete_database=True)
+    calls = []
+    real = search.canonicalize_search_purl
+
+    def counting(purl):
+        calls.append(purl)
+        return real(purl)
+
+    monkeypatch.setattr(search, "canonicalize_search_purl", counting)
+    for index in range(40):
+        coverage.note_not_assessed(f"pkg:conan/Recipe{index}@1.0", IDENTITY_UNKNOWN)
+    recorded = len(calls)
+    assert recorded == 40
+    for index in range(40):
+        assert coverage.coverage_for_component(f"pkg:npm/pkg{index}@1.0") is None
+    assert len(calls) - recorded == 40
+    # A differently spelled ref still finds its record.
+    coverage.note_not_assessed("pkg:github/Owner/Repo@1.0", DATA_MISSING)
+    token, _text = _component_answer(coverage, "pkg:github/owner/repo@1.0")
+    assert token == DATA_MISSING
+
+
+def test_the_reason_lines_put_the_count_before_the_reason():
+    coverage = DatabaseCoverage(complete_database=True)
+    coverage.note_not_assessed(CONAN_PRIVATE_PURL, IDENTITY_UNKNOWN)
+    coverage.note_not_assessed(CONAN_SNAPSHOT_PURL, VERSION_NOT_COMPARABLE)
+    lines = coverage.not_assessed_lines()
+    assert len(lines) == 2
+    for line in lines:
+        assert line.startswith("1 component(s) were not assessed: ")
+    assert lines[0].endswith("so no upstream advisory location could be checked")
+
+
+def test_a_stage_row_does_not_run_into_a_not_assessed_status(capsys):
+    from depscan.lib import progress
+
+    scan_dir = SimpleNamespace(
+        stages=[
+            {"name": "setup", "status": "completed"},
+            {
+                "name": "database",
+                "status": "not-assessed",
+                "reason": "1 component(s) were not assessed",
+            },
+        ]
+    )
+    ctx = SimpleNamespace(
+        scan_dir=scan_dir, reports_dir=None, focus_document=None, database_coverage=None
+    )
+    progress.RunReporter(ctx, report=True)._print_summary()
+    err = capsys.readouterr().err
+    assert "not-assessed database" in err
+    assert "not-assesseddatabase" not in err
+
+
+# --- a real scan through the command line ------------------------------------
+
+
+def _component_answer(coverage, purl):
+    """The coverage answer for a component, which the test expects to exist."""
+    answer = coverage.coverage_for_component(purl)
+    assert answer is not None, purl
+    return answer
+
+
+def _run_cli(monkeypatch, argv):
+    """Run ``depscan`` with ``argv``; the exit code."""
+    import sys
+
+    from depscan import cli
+
+    monkeypatch.setattr(sys, "argv", ["depscan", *argv])
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main()
+    return excinfo.value.code
+
+
+def _write_bom(path, purls):
+    components = [
+        {
+            "type": "library",
+            "name": purl.split("/")[-1].split("@")[0],
+            "version": purl.rsplit("@", 1)[1],
+            "purl": purl,
+            "bom-ref": purl,
+        }
+        for purl in purls
+    ]
+    path.write_text(
+        json.dumps(
+            {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.6",
+                "metadata": {"component": {"name": "app", "type": "application"}},
+                "components": components,
+            }
+        )
+    )
+    return str(path)
+
+
+@pytest.fixture
+def offline_scan_env(complete_db_env, monkeypatch):
+    """The synthetic complete database behind a real offline scan: nothing
+    in the database stage, the matching or the reports is stubbed."""
+    from depscan.lib import pipeline
+
+    monkeypatch.setenv("VDB_AUTO_FETCH", "false")
+    monkeypatch.setenv("NO_COLOR", "1")
+    # A quiet scan switches the shared consoles and the logger off for the
+    # process; the values come back when the test ends.
+    monkeypatch.setattr(pipeline.console, "quiet", pipeline.console.quiet)
+    monkeypatch.setattr(pipeline.log_console, "quiet", pipeline.log_console.quiet)
+    monkeypatch.setattr(pipeline.LOG, "disabled", pipeline.LOG.disabled)
+    return complete_db_env
+
+
+UNCHECKED_PURLS = [BAZEL_PURL, CONAN_SNAPSHOT_PURL, CONAN_PRIVATE_PURL]
+
+
+def _scan(monkeypatch, tmp_path, purls, name, *extra):
+    bom = _write_bom(tmp_path / f"{name}.cdx.json", purls)
+    reports = tmp_path / name
+    code = _run_cli(
+        monkeypatch,
+        ["scan", bom, "--offline", "-o", str(reports), "--no-banner", *extra],
+    )
+    return code, reports
+
+
+def test_a_scan_that_could_not_check_components_does_not_read_clean(
+    offline_scan_env, monkeypatch, tmp_path, capfd
+):
+    """Components the database cannot check are in the manifest with their
+    reasons, `depscan why` explains each of them although none has a finding
+    or a store row, and the result lines on stdout and stderr name how many
+    were not checked instead of reading clean."""
+    code, reports = _scan(monkeypatch, tmp_path, UNCHECKED_PURLS, "gaps")
+    captured = capfd.readouterr()
+    assert code == 0, captured.err
+    manifest = json.loads((reports / "depscan.manifest.json").read_text())
+    assert manifest["database"]["coverage"]["notAssessedComponents"] == [
+        {"purl": BAZEL_PURL, "reason": DATA_MISSING},
+        {"purl": CONAN_PRIVATE_PURL, "reason": IDENTITY_UNKNOWN},
+        {"purl": CONAN_SNAPSHOT_PURL, "reason": VERSION_NOT_COMPARABLE},
+    ]
+    assert "No vulnerabilities found." not in captured.out
+    # The console wraps at its own width, so compare with whitespace folded.
+    assert "among the components the database checked; 3 components were not checked" in (
+        " ".join(captured.out.split())
+    )
+    assert "the scan found none" not in captured.out
+    assert "3 components were not checked by the database" in " ".join(captured.out.split())
+    focus = json.loads((reports / "depscan.focus.json").read_text())
+    assert focus["verdict"]["notAssessedComponents"] == 3
+    assert captured.err.strip().splitlines()[-1].startswith("Database lookup: 3 component(s)")
+    for purl, expected in (
+        (CONAN_PRIVATE_PURL, "identity mapping"),
+        (CONAN_SNAPSHOT_PURL, "snapshot"),
+        (BAZEL_PURL, "no rows for this package-url type"),
+    ):
+        assert _run_cli(monkeypatch, ["why", purl, str(reports)]) == 0
+        explained = capfd.readouterr().out
+        assert "Component cmp-" in explained, explained
+        assert "the database could not check it" in explained
+        assert expected in explained
+        assert "No match" not in explained
+    # The bare package name finds the same component as its purl does.
+    for name, expected in (
+        ("private-recipe", "identity mapping"),
+        ("STB", "snapshot"),
+        ("rules_cc", "no rows for this package-url type"),
+    ):
+        assert _run_cli(monkeypatch, ["why", name, str(reports)]) == 0
+        explained = capfd.readouterr().out
+        assert "Component cmp-" in explained, explained
+        assert "the database could not check it" in explained
+        assert expected in explained
+    # A name that is not the end of any purl's path finds nothing.
+    assert _run_cli(monkeypatch, ["why", "rules", str(reports)]) != 0
+    capfd.readouterr()
+    # Positive control: a component the database did check is no gap.
+    assert NPM_PURL not in json.dumps(manifest["database"]["coverage"])
+
+
+def test_the_not_assessed_components_are_marked_in_the_vdr(
+    offline_scan_env, monkeypatch, tmp_path, capfd
+):
+    """A scan with a finding writes a VDR; the components the database could
+    not check carry the ``depscan:database:not-assessed`` property with the
+    reason, and the matched component does not. The document validates as
+    CycloneDX 1.7."""
+    code, reports = _scan(monkeypatch, tmp_path, [NPM_PURL, *UNCHECKED_PURLS], "vdr")
+    capfd.readouterr()
+    assert code == 0
+    [vdr_file] = sorted(reports.glob("*.vdr.json"))
+    vdr = json.loads(vdr_file.read_text())
+    assert vdr["specVersion"] == "1.7"
+    assert vdr["vulnerabilities"], "the npm component must still produce a finding"
+    marked = {}
+    for component in vdr["components"]:
+        for prop in component.get("properties") or []:
+            if prop["name"] == "depscan:database:not-assessed":
+                marked[component["purl"]] = prop["value"]
+    assert marked == {
+        BAZEL_PURL: DATA_MISSING,
+        CONAN_PRIVATE_PURL: IDENTITY_UNKNOWN,
+        CONAN_SNAPSHOT_PURL: VERSION_NOT_COMPARABLE,
+    }
+    from analysis_lib.validation import validate_cyclonedx
+
+    assert validate_cyclonedx(vdr) == []
+
+
+def test_a_quiet_scan_still_warns_that_components_were_not_checked(
+    offline_scan_env, monkeypatch, tmp_path, capfd
+):
+    """``--quiet`` prints one warning line and nothing else."""
+    code, _reports = _scan(monkeypatch, tmp_path, UNCHECKED_PURLS, "quiet", "--quiet")
+    captured = capfd.readouterr()
+    assert code == 0
+    assert captured.out == ""
+    [line] = captured.err.strip().splitlines()
+    assert line.startswith("Warning: 3 components were not checked by the vulnerability database")
+    # Positive control: a scan of a checked component prints nothing.
+    _scan(monkeypatch, tmp_path, [NPM_PURL], "checked", "--quiet")
+    assert capfd.readouterr().err == ""
+
+
+def test_a_json_scan_keeps_stdout_one_document_and_says_components_were_not_checked(
+    offline_scan_env, monkeypatch, tmp_path, capfd
+):
+    code, _reports = _scan(monkeypatch, tmp_path, UNCHECKED_PURLS, "json", "--format", "json")
+    captured = capfd.readouterr()
+    assert code == 0
+    assert isinstance(json.loads(captured.out), dict)
+    assert "Database lookup: 3 component(s)" in captured.err

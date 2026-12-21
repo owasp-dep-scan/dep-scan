@@ -51,7 +51,9 @@ def test_offline_applies_the_profile_options_over_a_chosen_profile(tmp_path):
     resolution = checks_table.resolve(args, expand=False)
     internal, sources = resolved_namespace(args, resolution)
     assert internal.vdb_offline is True
-    assert internal.risk_audit is False
+    # The research profile implies the supply-chain check, so its audit
+    # keeps running; the offline flag makes it an offline audit.
+    assert internal.risk_audit is True
     assert internal.cdxgen_server is None
     assert internal.bom_engine == "CdxgenGenerator"
     assert internal.go_analyzer_network == "offline"

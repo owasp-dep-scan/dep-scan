@@ -67,8 +67,11 @@ def test_comparable_purl_folds_spelling():
     )
 
 
-def _finding(category, rule, purls):
-    return {"category": category, "rule": rule, "components": purls, "id": "dsf1:x"}
+def _finding(category, rule, purls, locations=None):
+    finding = {"category": category, "rule": rule, "components": purls, "id": "dsf1:x"}
+    if locations:
+        finding["locations"] = locations
+    return finding
 
 
 def test_expected_finding_scores_recall_and_precision():
@@ -514,7 +517,11 @@ def test_pinned_control_does_not_fire_on_the_unpinned_expectation():
         section = json.load(fp)["findings"]
     expected = [e for e in section["expected"] if e["rules"] == ["CI-001"]]
     forbidden = [e for e in section["forbidden"] if e["rules"] == ["CI-001"]]
-    on_main = _finding("supply-chain", "CI-001", ["pkg:github/example-org/shared-workflows@main"])
+    # The expectation names the workflow file the finding must locate.
+    location = [{"file": ".github/workflows/unpinned.yml", "line": 15}]
+    on_main = _finding(
+        "supply-chain", "CI-001", ["pkg:github/example-org/shared-workflows@main"], location
+    )
     scored = corpus_score.score_findings([on_main], expected, forbidden)
     assert scored["hits"] == 1
     assert scored["forbiddenFired"] == []

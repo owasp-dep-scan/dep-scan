@@ -17,6 +17,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from argparse import Namespace
 
 import pytest
 
@@ -577,6 +578,280 @@ def test_a_bom_directory_with_slices_and_manifest_is_a_bom_directory(tmp_path):
     only_slices.mkdir()
     (only_slices / "app.slices.json").write_text("[]")
     assert detect_kind(str(only_slices))[0] == "source"
+
+
+def test_a_source_tree_with_a_root_bom_json_is_a_source_directory(tmp_path):
+    """A project that commits a bom.json next to its sources is a source
+    tree: the detection must not send it down the BOM inventory, whatever
+    its root JSON files are."""
+    proj = tmp_path / "proj"
+    (proj / "src").mkdir(parents=True)
+    (proj / "src" / "copy.c").write_text(
+        "#include <string.h>\nvoid copy(char *in) {\n  char buf[8];\n  strcpy(buf, in);\n}\n"
+    )
+    _write_bom(proj / "bom.json")
+    kind, reason = detect_kind(str(proj))
+    assert kind == "source"
+    assert "files other than BOM documents" in reason
+
+
+def test_a_source_tree_with_a_root_bom_json_is_a_source_target_for_explicit_types(tmp_path):
+    """An explicit -t other than bom asks for the source scan: the tree is
+    a source target even when it holds nothing but BOM documents."""
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "bom.json")
+    assert detect_kind(str(bom_dir))[0] == "bom-dir"
+    kind, reason = detect_kind(str(bom_dir), ["c"])
+    assert kind == "source"
+    assert "explicit --type other than bom" in reason
+
+
+def test_an_explicit_bom_type_still_detects_a_bom_directory(tmp_path):
+    """The one explicit type that keeps a BOM directory a BOM directory is
+    bom itself."""
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "bom.json")
+    kind, _reason = detect_kind(str(bom_dir), ["bom"])
+    assert kind == "bom-dir"
+
+
+def test_an_explicit_bom_type_keeps_a_tree_with_sources_a_bom_directory(tmp_path):
+    """The user's choice of ``-t bom`` is honoured even when the directory
+    also holds sources, the way an explicit other type forces a source scan;
+    without the option the same tree is a source tree."""
+    tree = tmp_path / "lifecycle"
+    (tree / "tests").mkdir(parents=True)
+    (tree / "tests" / "t.py").write_text("print(1)\n")
+    _write_bom(tree / "bom.json")
+    assert detect_kind(str(tree))[0] == "source"
+    kind, reason = detect_kind(str(tree), ["bom"])
+    assert kind == "bom-dir"
+    assert "explicit --type bom" in reason
+    assert detect_kind(str(tree), ["BOM "])[0] == "bom-dir"
+    assert detect_kind(str(tree), ["c"])[0] == "source"
+
+
+def test_an_explicit_bom_type_over_a_directory_without_boms_is_a_source_target(tmp_path):
+    """``-t bom`` cannot make a directory with no CycloneDX document a BOM
+    directory: there would be nothing to read."""
+    tree = tmp_path / "plain"
+    tree.mkdir()
+    (tree / "main.py").write_text("print(1)\n")
+    assert detect_kind(str(tree), ["bom"])[0] == "source"
+
+
+def _tree_with_one_file(tmp_path, relative):
+    """A directory with a root CycloneDX bom.json and one other file."""
+    tree = tmp_path / "proj"
+    tree.mkdir()
+    _write_bom(tree / "bom.json")
+    path = tree / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("x\n")
+    return tree
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "x.gemspec",
+        "foo.cabal",
+        "requirements-prod.txt",
+        "go.work",
+        "Dockerfile",
+        "Dockerfile.prod",
+        "main.tf",
+        "docker-compose.yml",
+        ".github/workflows/ci.yml",
+        "a/b/c/d/main.go",
+        "vendor_like/third_party/deep/x.c",
+        "app.csproj",
+        "uv.lock",
+        "tool.gemspec",
+        "WORKSPACE",
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "Chart.yaml",
+        "flake.nix",
+        "cpanfile",
+        "Jenkinsfile",
+        ".gitlab-ci.yml",
+        ".travis.yml",
+        ".circleci/config.yml",
+        ".github/dependabot.yml",
+        "azure-pipelines.yml",
+        "action.yml",
+        "kustomization.yaml",
+        "notes.unknownext",
+        "data/nested.json",
+        "CMakeLists.txt",
+    ],
+)
+def test_every_kind_of_source_marker_makes_a_tree_with_a_root_bom_a_source_tree(
+    tmp_path, relative
+):
+    kind, reason = detect_kind(str(_tree_with_one_file(tmp_path, relative)))
+    assert kind == "source", relative
+    assert "files other than BOM documents" in reason
+
+
+def test_a_directory_with_only_documents_and_hidden_files_beside_the_boms_stays_a_bom_directory(
+    tmp_path,
+):
+    """The positive control of the marker tests above: the same layout with
+    only what the rule allows (plain documents, hidden files, written-back
+    output, nested BOMs) is a BOM directory, so the tests above fail for
+    the file they add and not for the layout."""
+    tree = tmp_path / "proj"
+    tree.mkdir()
+    _write_bom(tree / "bom.json")
+    (tree / "nested").mkdir()
+    _write_bom(tree / "nested" / "other.cdx.json")
+    for name in ("README.rst", "LICENSE", "CHANGES.md", "notes.txt", ".gitignore", ".DS_Store"):
+        (tree / name).write_text("x\n")
+    (tree / ".git").mkdir()
+    (tree / ".git" / "HEAD").write_text("x\n")
+    assert detect_kind(str(tree))[0] == "bom-dir"
+
+
+def test_the_marker_lists_of_the_project_walk_count_as_source_markers(tmp_path):
+    """Every marker the per-type project walk knows makes a tree with a
+    root bom.json a source tree, so the two lists cannot drift apart."""
+    from depscan.lib.projects import PROJECT_TYPE_MARKERS
+
+    for index, markers in enumerate(PROJECT_TYPE_MARKERS.values()):
+        for position, marker in enumerate(markers):
+            name = marker.replace("*", "sample")
+            tree = tmp_path / f"t{index}-{position}"
+            tree.mkdir()
+            _write_bom(tree / "bom.json")
+            (tree / name).write_text("x\n")
+            assert detect_kind(str(tree))[0] == "source", name
+
+
+def test_a_root_with_only_dependency_directories_is_a_source_tree(tmp_path):
+    for name in ("node_modules", ".venv", "venv"):
+        tree = tmp_path / name.strip(".")
+        (tree / name).mkdir(parents=True)
+        _write_bom(tree / "bom.json")
+        assert detect_kind(str(tree))[0] == "source", name
+
+
+def test_a_symlink_to_a_source_directory_is_followed_once_and_loops_end(tmp_path):
+    sources = tmp_path / "elsewhere"
+    sources.mkdir()
+    (sources / "lib.rs").write_text("fn main() {}\n")
+    tree = tmp_path / "proj"
+    tree.mkdir()
+    _write_bom(tree / "bom.json")
+    try:
+        (tree / "src").symlink_to(sources, target_is_directory=True)
+    except OSError:
+        pytest.skip("this account cannot create symbolic links")
+    assert detect_kind(str(tree))[0] == "source"
+    loop = tmp_path / "loop"
+    loop.mkdir()
+    _write_bom(loop / "bom.json")
+    (loop / "back").symlink_to(loop, target_is_directory=True)
+    assert detect_kind(str(loop))[0] == "bom-dir"
+
+
+def test_a_directory_of_boms_with_reports_and_hidden_data_stays_a_bom_directory(tmp_path):
+    """The positive control of the marker tests: a BOM directory with the
+    files a scan writes beside it, and hidden directories, is still one."""
+    tree = tmp_path / "boms"
+    tree.mkdir()
+    _write_bom(tree / "bom.json")
+    for name in ("depscan.report.html", "depscan.console.txt", "scan.log", "notes.md"):
+        (tree / name).write_text("x\n")
+    (tree / ".git").mkdir()
+    (tree / ".git" / "config.py").write_text("x\n")
+    assert detect_kind(str(tree))[0] == "bom-dir"
+
+
+def test_the_source_walk_is_bounded_by_entries_and_depth(tmp_path, monkeypatch):
+    """A tree past the entry or depth bound is read as a project tree
+    without being walked to the end; below the bound the same layout is a
+    BOM directory."""
+    from depscan.commands import targets
+
+    wide = tmp_path / "wide"
+    wide.mkdir()
+    _write_bom(wide / "bom.json")
+    for index in range(30):
+        (wide / f"notes-{index}.md").write_text("x\n")
+    deep = tmp_path / "deep"
+    level = deep
+    for index in range(5):
+        level = level / f"d{index}"
+    level.mkdir(parents=True)
+    _write_bom(deep / "bom.json")
+    assert detect_kind(str(wide))[0] == "bom-dir"
+    assert detect_kind(str(deep))[0] == "bom-dir"
+    monkeypatch.setattr(targets, "_SOURCE_WALK_MAX_ENTRIES", 10)
+    monkeypatch.setattr(targets, "_SOURCE_WALK_MAX_DEPTH", 3)
+    assert detect_kind(str(wide))[0] == "source"
+    assert detect_kind(str(deep))[0] == "source"
+
+
+def test_the_written_back_bom_directory_stays_a_bom_directory(tmp_path):
+    """A BOM directory a scan reused as its reports directory carries the
+    manifest, the findings, the VDR, the console and the HTML beside the
+    BOMs; none of that is source content, so the directory still detects
+    and loads as BOMs."""
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "bom.json")
+    (bom_dir / "depscan.manifest.json").write_text("{}")
+    (bom_dir / "depscan.findings.json").write_text("{}")
+    _write_bom(bom_dir / "depscan-universal.vdr.json")
+    (bom_dir / "depscan-universal.slices.json").write_text("[]")
+    (bom_dir / "depscan.html").write_text("<html></html>")
+    (bom_dir / "depscan.txt").write_text("console")
+    (bom_dir / "scan.log").write_text("log")
+    kind, _reason = detect_kind(str(bom_dir))
+    assert kind == "bom-dir"
+
+
+def test_target_resolution_makes_an_explicit_type_a_source_target(tmp_path):
+    """The scan verb resolves a directory with an explicit -t c as a source
+    target, so the source analysis runs instead of the BOM inventory."""
+    from depscan.commands.scan import _resolve_targets
+
+    bom_dir = tmp_path / "boms"
+    bom_dir.mkdir()
+    _write_bom(bom_dir / "bom.json")
+    args = Namespace(
+        offline=False,
+        profile=None,
+        target_kind=None,
+        targets=[str(bom_dir)],
+        project_type=["c"],
+    )
+    entries, refusal = _resolve_targets(args)
+    assert entries is not None
+    _target, kind, _message = entries[0]
+    assert kind == "source"
+
+
+def test_target_resolution_keeps_a_bom_directory_for_an_explicit_bom_type(tmp_path):
+    """``-t bom`` through the scan verb's own resolution keeps a tree that
+    also holds sources a BOM directory."""
+    from depscan.commands.scan import _resolve_targets
+
+    tree = tmp_path / "lifecycle"
+    tree.mkdir()
+    (tree / "main.go").write_text("package main\n")
+    _write_bom(tree / "bom.json")
+    base = dict(offline=False, profile=None, target_kind=None, targets=[str(tree)])
+    entries, _refusal = _resolve_targets(Namespace(project_type=["bom"], **base))
+    assert entries is not None
+    assert entries[0][1] == "bom-dir"
+    entries, _refusal = _resolve_targets(Namespace(**base))
+    assert entries is not None
+    assert entries[0][1] == "source"
 
 
 @pytest.mark.parametrize("target", ["./missing", "/no/such/dir", "~/app", "Team/App"])
@@ -1729,29 +2004,26 @@ def _research_scan(monkeypatch, tmp_path, *extra):
     return run_main(monkeypatch, argv), reports
 
 
-def test_profile_research_runs_the_audit_for_the_crypto_pack_alone(
+def test_profile_research_implies_the_supply_chain_audit(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
     """The research profile runs license and semantic reachability with
-    cdxgen's research BOM profile. The crypto check the profile carries
-    starts cdx-audit for the cbom-security pack alone, so no supply-chain
-    finding can come out of it."""
+    cdxgen's research BOM profile, and implies the supply-chain check: the
+    audit runs with the source packs beside the crypto check's cbom packs,
+    without naming supply-chain in --checks."""
     code, reports = _research_scan(monkeypatch, tmp_path)
     assert code == 0
     manifest = _manifest_of(reports)
-    assert manifest["options"]["risk_audit"] is False
+    assert manifest["options"]["risk_audit"] is True
     assert manifest["options"]["reachability_analyzer"] == "SemanticReachability"
     assert manifest["options"]["profile"] == "research"
     stages = {stage["name"]: stage for stage in manifest["stages"]}
     assert stages["licenses"]["status"] == "completed"
-    assert stages["risk"]["status"] == "completed", "the crypto pack's audit ran"
-    assert scan_stubs["risk"], "the research profile runs the audit for the crypto pack"
-    findings = (
-        json.loads((Path(reports) / "depscan.findings.json").read_text()).get("findings") or []
-    )
-    assert not [f for f in findings if f.get("category") == "supply-chain"], (
-        "the crypto-only audit reported no supply-chain finding"
-    )
+    assert stages["risk"]["status"] == "completed", "the implied audit ran"
+    assert scan_stubs["risk"], "the research profile implies the supply-chain audit"
+    categories = scan_stubs["risk"][0][scan_stubs["risk"][0].index("--categories") + 1]
+    for pack in ("package-integrity", "cbom-security"):
+        assert pack in categories, "the source and cbom packs both audit"
     # Positive control: the scan itself ran.
     assert scan_stubs["cdxgen"], "the cdxgen process never ran"
 
@@ -1759,11 +2031,12 @@ def test_profile_research_runs_the_audit_for_the_crypto_pack_alone(
 def test_the_crypto_only_audit_is_the_crypto_capability_and_asks_for_no_registry_lookup(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
-    """The audit the research profile runs for the cbom-security pack reads
-    the BOM alone: no registry lookup, no predictive pass, and its manifest
-    entry and stage name the crypto capability, so a supply-chain gate never
-    reads it as a supply-chain assessment."""
-    code, reports = _research_scan(monkeypatch, tmp_path)
+    """The audit a crypto check without the supply-chain check runs for the
+    cbom-security pack reads the BOM alone: no registry lookup, no
+    predictive pass, and its manifest entry and stage name the crypto
+    capability, so a supply-chain gate never reads it as a supply-chain
+    assessment."""
+    code, reports = _research_scan(monkeypatch, tmp_path, "--checks", "vulnerabilities,crypto")
     assert code == 0
     assert scan_stubs["risk"], "the audit never ran"
     for run in scan_stubs["risk"]:
@@ -1875,13 +2148,12 @@ def test_supply_chain_without_research_runs_no_predictive_audit(
     assert all("--direct-bom-audit" in run for run in scan_stubs["risk"]), scan_stubs["risk"]
 
 
-def test_research_without_cdx_audit_records_why(
+def test_research_without_cdx_audit_gates_like_its_checks(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
-    """The research profile needs cdx-audit for its crypto pack, so a
-    machine without a usable binary reads the risk stage's reason in the
-    analyzer entry and the scan still completes; naming supply-chain in
-    --checks on such a machine stops the verb with exit 4."""
+    """The research profile carries the supply-chain check, so a machine
+    without a usable cdx-audit stops the verb with exit 4, the same gate an
+    explicit --checks naming supply-chain hits."""
     # The doctor reads locate_cdx_audit, which is how the beside-cdxgen
     # fallback and the PATH both stay out of the gate; the stage reads
     # find_cdx_audit_cmd, which the scan_stubs fixture has pinned to the
@@ -1899,16 +2171,8 @@ def test_research_without_cdx_audit_records_why(
     reports = tmp_path / "reports"
     argv = ["scan", str(src), "-t", "js", "--bom-engine", "CdxgenGenerator", "--no-banner"]
     code = run_main(monkeypatch, [*argv, "--profile", "research", "--reports-dir", str(reports)])
-    assert code == 0
-    manifest = _manifest_of(reports)
-    stages = {stage["name"]: stage for stage in manifest["stages"]}
-    assert "check-supply-chain" not in stages
-    assert scan_stubs["risk"] == [], "the audit did not run"
-    analyzers = {entry.get("name"): entry for entry in manifest.get("analyzers") or []}
-    audit = analyzers.get("cdx-audit") or {}
-    assert audit.get("status") == "not-assessed", "the missing binary reads as a reason"
-    assert "cdx-audit" in str(audit.get("reason"))
-    assert stages["licenses"]["status"] == "completed", "the profile's checks ran"
+    assert code == 4, "the profile's own supply-chain check is gated like a named one"
+    assert scan_stubs["risk"] == [], "no audit ran"
 
     code = run_main(
         monkeypatch,

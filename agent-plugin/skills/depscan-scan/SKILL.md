@@ -178,8 +178,11 @@ project type, `--severity <level>` limits the reported findings,
 looks for known malicious packages only, and several targets can be passed
 in one run.
 
-Profiles: `quick` (vulnerabilities only), `ci`, `research` (license and semantic
-reachability with cdxgen's research BOM profile, no supply-chain), `offline` (no database download, no remote cdxgen).
+Profiles: `quick` (vulnerabilities only), `ci` (no explanations, and a default gate
+that exits 3 on a malware finding unless a `--fail-on` expression or a decisions file with a gate
+replaces it; `expect = []` in a decisions file opts out), `research` (license, crypto, services, AI and the supply-chain audit with
+its predictive mode, and semantic reachability with cdxgen's research BOM profile),
+`offline` (no database download, no remote cdxgen).
 An explicit `--checks` list defines the whole optional set.
 
 ## What this proves and what it does not

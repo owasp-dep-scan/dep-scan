@@ -1,0 +1,12 @@
+name: Reporter greeting through an environment variable
+
+on: [issues]
+
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Thank the reporter
+        env:
+          REPORTER: ${{ github.event.issue.title }}
+        run: echo "Thanks for the report, $REPORTER"

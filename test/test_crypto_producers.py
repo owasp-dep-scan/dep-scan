@@ -145,6 +145,8 @@ def test_rusi_on_the_rust_subtree(tmp_path, rusi_cmd):
         check=False,
         timeout=300,
     )
+    assert run.returncode == 0, f"rusi exited {run.returncode}: {run.stderr}"
+    assert run.stdout.strip(), f"rusi printed no report; stderr: {run.stderr}"
     report = json.loads(run.stdout)
     result = crypto_adapter.extract_rusi(
         report,

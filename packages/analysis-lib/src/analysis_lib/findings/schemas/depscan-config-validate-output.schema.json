@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:config-validate-output:1",
+  "title": "dep-scan config validate output",
+  "description": "The document `depscan config validate --format json` writes on stdout for a file that loads: exit 0, with the warnings the loader would print. A file with an unknown key, a value of the wrong type, an unusable [tools] or [crypto] table, a missing path or broken TOML produces the error document instead, whose details carry the path, the errors and the warnings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["path", "valid", "warnings"],
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The file that was checked, absolute and normalised, with / as the separator on every platform."
+    },
+    "valid": {
+      "const": true,
+      "description": "Always true: a file that is not valid produces the error document."
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "One sentence per 6.x flat key, ignored key or moved table, each with its line number."
+    }
+  }
+}

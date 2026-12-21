@@ -87,6 +87,26 @@
       },
       "description": "The handle of each entry of components, in the same order: cmp- and the first hex digits of the SHA-256 of the comparable purl (percent-decoded, without qualifiers or subpath, NuGet lower-cased). The handle names the package at its version across the scan, so two findings on one component carry the same handle. Optional: a document written before findings 2.1 has none, and a reader computes the same values from components."
     },
+    "matched_by": {
+      "type": "string",
+      "description": "The package URL the vulnerability database was asked for, as the BOM spells it: the component's own purl, including its version. Present with purl_prefixes and match_via on a finding a database match produced; absent for a finding with no database match behind it (a producer finding, for example) and for a finding from a scan that recorded no match basis."
+    },
+    "purl_prefixes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "The package-url prefix of every database row that answered the match, sorted and without duplicates, so the order never depends on the order the database returned its rows in. A component can be answered under several locators, for example a Conan zlib recipe through both pkg:generic/zlib and pkg:github/madler/zlib, and an advisory stored under more than one of them names each. Absent together with matched_by."
+    },
+    "match_via": {
+      "type": "array",
+      "items": {
+        "enum": ["direct", "folded", "identity-table", "fuzzy"]
+      },
+      "uniqueItems": true,
+      "description": "How the rows in purl_prefixes answered, each value once. direct: the row is the component's own purl prefix. folded: the row is a folded spelling of it (npm case, a PEP 503 name, a distro release in the path). identity-table: the row is an upstream locator vdb's C/C++ recipe identity table lists for a Conan or vcpkg recipe. fuzzy: the row was found by the fuzzy search through the component's vendor and name after the purl matched nothing. Absent together with matched_by."
+    },
     "locations": {
       "type": "array",
       "items": {

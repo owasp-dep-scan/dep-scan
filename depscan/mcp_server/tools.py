@@ -1612,7 +1612,10 @@ def _confined_target(target: str, roots: Tuple[str, ...]) -> str:
     but an existing tar archive or OCI layout directory is one too, and an
     ios target is an existing .ipa file, so those confine when the target
     names a local file or directory and pass through as references when it
-    does not.
+    does not. The run_scan tool takes no project type, so there is no
+    explicit type to pass; the real run resolves its target through the scan
+    verb's own resolution, and the two filesystem kinds of a directory
+    (source and bom-dir) confine the same way.
     """
     kind, _reason = detect_kind(target)
     names_a_path = kind in _FILESYSTEM_TARGET_KINDS or (

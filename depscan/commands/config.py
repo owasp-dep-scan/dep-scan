@@ -1,34 +1,49 @@
-"""The ``depscan config`` verb: show effective options, write a config file.
+"""The ``depscan config`` verb: show effective options, write a config file,
+validate one.
 
 ``config show`` accepts the scan options, builds the internal namespace the
 same way the scan verb will (the v6 parser's environment-backed defaults,
-overridden by the TOML file ``--config`` names or the default config path),
-and prints every internal option with its value and where the value came
-from: the command line, ``--checks`` or ``--profile``, the TOML file, an
-environment variable or the default. Precedence: command line, then the
-checks and profile, then the TOML file, then environment-backed defaults,
-then defaults.
+the user's depscan.toml (:func:`depscan.lib.tomlparse.user_config_path`), the project's
+``depscan.toml``), and prints every internal option with its value and
+where the value came from: the command line, ``--checks`` or ``--profile``,
+the environment, the project's ``depscan.toml``, the user's
+``depscan.toml``, or the default. Precedence: command line, then the
+checks and profile, then the environment, then the project file, then the
+user file, then defaults.
 
 ``config init`` writes the file the next scan reads by default, which is
 ``$DEPSCAN_CONFIG`` when that variable is set and ``.config/depscan.toml``
 under the current directory otherwise, creating its directory when needed.
-The content is the same a scan writes to ``depscan.toml.sample``, and the
+The content is the same a scan writes to ``depscan.toml.sample``, grouped
+into the sections of the published ``depscan-config`` schema, and the
 command refuses to overwrite an existing file.
+
+``config validate`` reads one depscan.toml (the path given, or the file the
+next scan here would read; the user's file only when its path is given).
+It reports unknown keys and keys in the wrong section with their line
+number, values of the wrong type against the published schema, the
+``[tools]`` and ``[crypto]`` tables as a scan checks them, a 6.x flat key
+or an ignored key as a warning, and a ``[policy]`` or ``[triage]`` table as
+moved to the decisions file. It exits 0 when the file loads and carries no
+error, 2 when it does.
 
 In json format each subcommand writes exactly one document to stdout:
 ``{"options": ..., "tools": ...}`` for show (``tools`` is the ``[tools.<name>]``
-tables of the config file, which are no scan options) and ``{"written": ...}``
-for init, with
-``show``'s values verbatim, as the scan receives them. A failure writes the
-error document instead, with the unknown check names or the failed path in
-``details``, and carries the same message on stderr as text.
+tables of the config file, which are no scan options), ``{"written": ...}``
+for init, and ``{"path": ..., "valid": ...}`` for validate, with ``show``'s
+values verbatim, as the scan receives them. A failure writes the error
+document instead, with the unknown check names, the failed path or the
+unknown keys in ``details``, and carries the same message on stderr as
+text.
 """
 
 import argparse
+import bisect
 import json
 import os
 import sys
 import tomllib
+from typing import Dict, List, Optional, Tuple
 
 from depscan.cli_options import build_parser
 from depscan.commands import checks as checks_table
@@ -47,36 +62,33 @@ from depscan.commands.scan import (
 )
 from depscan.lib import pipeline
 
-#: Maps an internal option dest to the environment variable that feeds its
-#: default in the internal parser. ``config show`` reports the variable as the
-#: value's source when removing it changes the parsed value.
-DEST_TO_ENV = {
-    "src_dir_image": "DEPSCAN_SOURCE_DIR_IMAGE",
-    "reports_dir": "DEPSCAN_REPORTS_DIR",
-    "risk_audit": "ENABLE_OSS_RISK",
-    "fail_on_error": "DEPSCAN_FAIL_ON_ERROR",
-    "cdxgen_args": "CDXGEN_ARGS",
-    "private_ns": "PKG_PRIVATE_NAMESPACE",
-    "project_type": "DEPSCAN_PROJECT_TYPE",
-    "severity": "DEPSCAN_SEVERITY",
-    "server_host": "DEPSCAN_HOST",
-    "server_port": "DEPSCAN_PORT",
-    "cdxgen_server": "CDXGEN_SERVER_URL",
-    "config": "DEPSCAN_CONFIG",
-    "memory_safety_configure": "DEPSCAN_MEMORY_SAFETY_CONFIGURE",
-}
+from depscan.lib.tomlparse import (  # noqa: F401 - DEST_TO_ENV re-exported for ``config show``
+    CRYPTO_TABLE,
+    CONFIG_SECTIONS,
+    CLI_ONLY_KEYS,
+    DEST_TO_ENV,
+    FILE_ONLY_KEYS,
+    IGNORED_KEYS,
+    MOVED_TABLES,
+    SECTION_OF_DEST,
+    SEVEN_ONLY_KEYS,
+    TOOLS_TABLE,
+    key_status,
+    user_config_path,
+)
 
 SOURCE_COMMAND_LINE = "command line"
 SOURCE_CHECKS = "checks or profile"
-SOURCE_CONFIG_FILE = "depscan.toml"
 SOURCE_ENVIRONMENT = "environment"
+SOURCE_CONFIG_FILE = "depscan.toml"
+SOURCE_USER_FILE = "user depscan.toml"
 SOURCE_DEFAULT = "default"
 
 
 def register(subparsers) -> None:
     parser = subparsers.add_parser(
         "config",
-        help="Show the effective scan options or write a config file.",
+        help="Show the effective scan options, write a config file, or validate one.",
     )
     sub = parser.add_subparsers(dest="subcommand", required=True)
     show = sub.add_parser(
@@ -97,11 +109,36 @@ def register(subparsers) -> None:
         default="text",
         help="text for people, json for scripts (default: text)",
     )
+    validate = sub.add_parser(
+        "validate",
+        help=(
+            "Check a depscan.toml: unknown keys with their line number are "
+            "errors, a 6.x flat key is a warning naming its section."
+        ),
+    )
+    validate.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help=(
+            "The file to validate. Default: the file the next scan here "
+            "reads ($DEPSCAN_CONFIG, or .config/depscan.toml in the "
+            "current directory)."
+        ),
+    )
+    validate.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="text for people, json for scripts (default: text)",
+    )
 
 
 def run(args: argparse.Namespace) -> int:
     if args.subcommand == "init":
         return _run_init(args)
+    if args.subcommand == "validate":
+        return _run_validate(args)
     return _run_show(args)
 
 
@@ -120,9 +157,8 @@ def _internal_dests() -> list:
     ]
 
 
-def _toml_dests(internal) -> set:
-    """The dests the TOML file the internal parser loaded has set."""
-    path = getattr(internal, "config", None)
+def _file_dests(path) -> set:
+    """The option dests one depscan.toml sets, in sectioned or flat form."""
     if not path or not os.path.isfile(path):
         return set()
     try:
@@ -130,7 +166,18 @@ def _toml_dests(internal) -> set:
             data = tomllib.load(fp)
     except (OSError, tomllib.TOMLDecodeError):
         return set()
-    return {key.replace("-", "_") for key, value in data.items() if not isinstance(value, dict)}
+    dests = set()
+    for key, value in data.items():
+        if isinstance(value, dict) and key in CONFIG_SECTIONS:
+            dests.update(str(sub).replace("-", "_") for sub in value)
+        elif not isinstance(value, dict):
+            dests.add(key.replace("-", "_"))
+    return dests & set(SECTION_OF_DEST)
+
+
+def _toml_dests(internal) -> set:
+    """The dests the project's TOML file has set."""
+    return _file_dests(getattr(internal, "config", None))
 
 
 def _env_produced(argv: list, dest: str, env_var: str, internal) -> bool:
@@ -151,22 +198,28 @@ def _env_produced(argv: list, dest: str, env_var: str, internal) -> bool:
 
 
 def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
-    """Every internal option with its value and its source."""
-    toml_dests = _toml_dests(internal)
+    """Every internal option with its value and its source, named in the
+    order the levels rank: the command line, the checks and profile, the
+    environment, the project's depscan.toml, the user's depscan.toml and
+    the defaults."""
+    project_dests = _toml_dests(internal)
+    user_dests = _file_dests(user_config_path()) - project_dests
     entries = {}
     for dest in _internal_dests():
         if set_by.get(dest) == "command line":
             source = SOURCE_COMMAND_LINE
         elif dest in set_by:
             source = SOURCE_CHECKS
-        elif dest in toml_dests:
-            source = SOURCE_CONFIG_FILE
         elif (
             dest in DEST_TO_ENV
             and os.environ.get(DEST_TO_ENV[dest]) is not None
             and _env_produced(internal_argv(args), dest, DEST_TO_ENV[dest], internal)
         ):
             source = SOURCE_ENVIRONMENT
+        elif dest in project_dests:
+            source = SOURCE_CONFIG_FILE
+        elif dest in user_dests:
+            source = SOURCE_USER_FILE
         else:
             source = SOURCE_DEFAULT
         entries[dest] = {"value": getattr(internal, dest), "source": source}
@@ -269,6 +322,360 @@ def _run_show(args: argparse.Namespace) -> int:
     print(f"Crypto table: {crypto_origin['source']}{detail}")
     print(f"Exploitability rules: {origin['path']} ({origin['source']})")
     print(f"Focus rules: {focus_origin['path']} ({focus_origin['source']})")
+    return 0
+
+
+#: The tables a depscan.toml may carry that name no option: the tool and
+#: crypto tables are settings of their own, and the decisions file's tables
+#: moved there (:data:`depscan.lib.tomlparse.MOVED_TABLES`).
+_KNOWN_TABLES = frozenset(CONFIG_SECTIONS) | {TOOLS_TABLE, CRYPTO_TABLE}
+
+
+class _KeyLocator:
+    """Scans the text of a TOML document for the line each key sits on.
+
+    tomllib keeps no positions, and ``config validate`` names the line of
+    every problem, so the text is read beside the parse: the scanner follows
+    table headers, dotted keys and inline tables to any depth, and steps over
+    strings (basic, literal and multi-line), comments, arrays and scalars so
+    a ``key =`` inside a value is never taken for a key. The text has already
+    parsed as TOML, so the scanner assumes it is well formed and stops at the
+    first surprise with what it found so far.
+    """
+
+    _BARE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.size = len(text)
+        self._starts = [0] + [index + 1 for index, char in enumerate(text) if char == "\n"]
+        self.lines: Dict[Tuple[str, ...], int] = {}
+
+    def _line_of(self, index: int) -> int:
+        return bisect.bisect_right(self._starts, index)
+
+    def _record(self, path: Tuple[str, ...], index: int) -> None:
+        line = self._line_of(index)
+        for length in range(1, len(path) + 1):
+            self.lines.setdefault(path[:length], line)
+
+    def _skip(self, index: int, newlines: bool) -> int:
+        text, size = self.text, self.size
+        while index < size:
+            char = text[index]
+            if char in " \t" or (newlines and char in "\r\n"):
+                index += 1
+            elif char == "#":
+                while index < size and text[index] != "\n":
+                    index += 1
+            else:
+                break
+        return index
+
+    def _string(self, index: int) -> Tuple[str, int]:
+        """The string that starts at ``index`` and the index after it."""
+        text = self.text
+        quote = text[index]
+        if text.startswith(quote * 3, index):
+            end = index + 3
+            while end < self.size:
+                if quote == '"' and text[end] == "\\":
+                    end += 2
+                    continue
+                if text.startswith(quote * 3, end):
+                    # Up to two further quotes belong to the string.
+                    end += 3
+                    while end < self.size and text[end] == quote:
+                        end += 1
+                    return text[index + 3 : end - 3], end
+                end += 1
+            return text[index + 3 :], self.size
+        end = index + 1
+        while end < self.size and text[end] != quote and text[end] != "\n":
+            end += 2 if quote == '"' and text[end] == "\\" else 1
+        return text[index + 1 : end], min(end + 1, self.size)
+
+    def _key(self, index: int) -> Tuple[List[str], int]:
+        """A possibly dotted key at ``index``: its parts and the index after."""
+        parts: List[str] = []
+        while True:
+            index = self._skip(index, False)
+            if index >= self.size:
+                break
+            if self.text[index] in "\"'":
+                part, index = self._string(index)
+            else:
+                start = index
+                while index < self.size and self.text[index] in self._BARE:
+                    index += 1
+                part = self.text[start:index]
+            parts.append(part)
+            index = self._skip(index, False)
+            if index < self.size and self.text[index] == ".":
+                index += 1
+                continue
+            break
+        return parts, index
+
+    def _value(self, index: int, path: Tuple[str, ...]) -> int:
+        """Step over one value, recording the keys of the inline tables in it
+        under ``path``, and return the index after it."""
+        text = self.text
+        if index >= self.size:
+            return index
+        char = text[index]
+        if char in "\"'":
+            return self._string(index)[1]
+        if char == "[":
+            index += 1
+            while True:
+                index = self._skip(index, True)
+                if index >= self.size:
+                    return index
+                if text[index] == "]":
+                    return index + 1
+                if text[index] == ",":
+                    index += 1
+                    continue
+                before = index
+                index = self._value(index, path)
+                if index == before:
+                    index += 1
+        if char == "{":
+            index += 1
+            while True:
+                index = self._skip(index, True)
+                if index >= self.size:
+                    return index
+                if text[index] == "}":
+                    return index + 1
+                if text[index] == ",":
+                    index += 1
+                    continue
+                start = index
+                parts, index = self._key(index)
+                index = self._skip(index, False)
+                if not parts or index >= self.size or text[index] != "=":
+                    index = max(index, start + 1)
+                    continue
+                inner = path + tuple(parts)
+                self._record(inner, start)
+                index = self._skip(index + 1, False)
+                index = self._value(index, inner)
+        while index < self.size and text[index] not in ",]}#\r\n":
+            index += 1
+        return index
+
+    def locate(self) -> Dict[Tuple[str, ...], int]:
+        """``{key path: first line}`` for every table, key and dotted prefix."""
+        text, index, current = self.text, 0, ()
+        while index < self.size:
+            index = self._skip(index, True)
+            if index >= self.size:
+                break
+            start = index
+            if text[index] == "[":
+                width = 2 if text.startswith("[[", index) else 1
+                parts, index = self._key(index + width)
+                current = tuple(parts)
+                self._record(current, start)
+                while index < self.size and text[index] != "]":
+                    index += 1
+                index += width
+                continue
+            parts, index = self._key(index)
+            index = self._skip(index, False)
+            if parts and index < self.size and text[index] == "=":
+                path = current + tuple(parts)
+                self._record(path, start)
+                index = self._value(self._skip(index + 1, False), path)
+            else:
+                index = max(index, start + 1)
+        return self.lines
+
+
+def _toml_key_lines(text: str) -> Dict[Tuple[str, ...], int]:
+    """The first line each table and key of a TOML document sits on, keyed by
+    the full path of names (``("tools", "cdxgen", "args")``), whether it was
+    written as a header, a dotted key or an inline table."""
+    return _KeyLocator(text).locate()
+
+
+def _line_note(key_lines: dict, path: Tuple[str, ...]) -> str:
+    """`` at line N`` for the deepest part of ``path`` the text locates, or
+    nothing when none is found."""
+    for length in range(len(path), 0, -1):
+        line = key_lines.get(tuple(path[:length]))
+        if line:
+            return f" at line {line}"
+    return ""
+
+
+def _validate_document(data: dict, key_lines: dict, path: str) -> Tuple[List[str], List[str]]:
+    """The errors and warnings of one parsed depscan.toml.
+
+    The key names come from the loader's own rules
+    (:func:`depscan.lib.tomlparse.key_status`): an unknown key or a key in
+    the wrong section is an error with its line number, while a 6.x flat
+    key, a key this version ignores and a table that moved to the decisions
+    file are warnings the file still loads with. The values come from the
+    published schema, and the ``[tools]`` and ``[crypto]`` tables from the
+    checks a scan makes of them before it starts."""
+    errors: List[str] = []
+    warnings: List[str] = []
+    for key, value in data.items():
+        where = _line_note(key_lines, (str(key),))
+        if key in MOVED_TABLES:
+            warnings.append(
+                f"the [{key}] table{where} moved: {MOVED_TABLES[key]}; its keys do nothing here"
+            )
+            continue
+        if key in _KNOWN_TABLES:
+            if not isinstance(value, dict):
+                errors.append(f"[{key}]{where} must be a table; got {type(value).__name__}")
+            continue
+        if isinstance(value, dict):
+            errors.append(
+                f"unknown table [{key}]{where}; the known sections are "
+                f"{', '.join(CONFIG_SECTIONS)}"
+            )
+            continue
+        status, text = key_status(key, None)
+        if status == "unknown":
+            errors.append(f"unknown key '{key}'{where}")
+        else:
+            warnings.append(f"the key '{key}'{where} {text}")
+    for section, values in data.items():
+        if section not in CONFIG_SECTIONS or not isinstance(values, dict):
+            continue
+        for key in values:
+            where = _line_note(key_lines, (str(section), str(key)))
+            status, text = key_status(key, section)
+            if status == "unknown":
+                holds = list(CONFIG_SECTIONS[section])
+                if section == "scan":
+                    holds += [*FILE_ONLY_KEYS, *SEVEN_ONLY_KEYS]
+                errors.append(
+                    f"unknown key '{key}' in [{section}]{where}; this section holds "
+                    f"{', '.join(dict.fromkeys(holds))}"
+                )
+            elif status == "misplaced":
+                errors.append(f"the key '{key}' in [{section}]{where} {text}")
+            elif status == "ignored":
+                warnings.append(f"the key '{key}' in [{section}]{where} {text}")
+    flagged = set()
+    for error in config_schema_errors(data):
+        location = tuple(str(part) for part in error.absolute_path)
+        if error.validator == "additionalProperties":
+            # The top level and the sections report their unknown names
+            # above, with the keys each section holds.
+            if len(location) == 0 or (len(location) == 1 and location[0] in CONFIG_SECTIONS):
+                continue
+            known = list(error.schema.get("properties", ()))
+            for name in error.instance:
+                if name not in known:
+                    errors.append(
+                        f"unknown key '{name}' in [{'.'.join(location)}]"
+                        f"{_line_note(key_lines, (*location, str(name)))}; the keys are "
+                        f"{', '.join(known)}"
+                    )
+            flagged.add(location[:1])
+            continue
+        flagged.add(location[:1])
+        label = ".".join(location) if location else "the file"
+        errors.append(f"{label}{_line_note(key_lines, location)}: {error.message}")
+    for table, check in ((TOOLS_TABLE, _tools_problem), (CRYPTO_TABLE, _crypto_problem)):
+        if table in data and (table,) not in flagged:
+            problem = check(data[table])
+            if problem:
+                errors.append(f"{problem}{_line_note(key_lines, (table,))}")
+    return errors, warnings
+
+
+def config_schema_errors(data: dict) -> list:
+    """The violations of the published ``depscan-config`` schema, sorted."""
+    from analysis_lib.findings import schemas
+
+    return schemas.validation_errors("depscan-config", data)
+
+
+def _tools_problem(value) -> Optional[str]:
+    """Why a ``[tools]`` table is unusable, or None."""
+    from xbom_lib import tool_settings
+
+    try:
+        tool_settings.validate(value)
+    except tool_settings.ToolSettingsError as exc:
+        return str(exc)
+    return None
+
+
+def _crypto_problem(value) -> Optional[str]:
+    """Why a ``[crypto]`` table is unusable, or None."""
+    from depscan.lib import crypto_settings
+
+    try:
+        crypto_settings.validate(value)
+    except crypto_settings.CryptoSettingsError as exc:
+        return str(exc)
+    return None
+
+
+def _run_validate(args: argparse.Namespace) -> int:
+    path = args.path or default_config_path()
+    if not os.path.isfile(path):
+        message = f"depscan config validate: {path} does not exist."
+        if args.format == "json":
+            print_error_document(EXIT_USAGE, "config", message, {"path": json_path(path)})
+        else:
+            print(message, file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        with open(path, "rb") as fp:
+            text = fp.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        message = f"depscan config validate: {path} could not be read: {exc}"
+        if args.format == "json":
+            print_error_document(EXIT_USAGE, "config", message, {"path": json_path(path)})
+        else:
+            print(message, file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        message = f"depscan config validate: {path} is not valid TOML: {exc}"
+        if args.format == "json":
+            print_error_document(EXIT_USAGE, "config", message, {"path": json_path(path)})
+        else:
+            print(message, file=sys.stderr)
+        return EXIT_USAGE
+    key_lines = _toml_key_lines(text)
+    errors, warnings = _validate_document(data, key_lines, path)
+    shown = path.replace(os.sep, "/")
+    if errors:
+        message = (
+            f"depscan config validate: {path.replace(os.sep, '/')} is not a valid depscan.toml."
+        )
+        if args.format == "json":
+            print_error_document(
+                EXIT_USAGE,
+                "config",
+                message,
+                {"path": json_path(path), "errors": errors, "warnings": warnings},
+            )
+        else:
+            print(message, file=sys.stderr)
+            for warning in warnings:
+                print(f"{shown}: warning: {warning}", file=sys.stderr)
+            for error in errors:
+                print(f"{shown}: {error}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.format == "json":
+        print_json_document({"path": json_path(path), "valid": True, "warnings": warnings})
+    else:
+        print(f"{shown} is a valid depscan.toml.")
+        for warning in warnings:
+            print(f"{shown}: warning: {warning}")
     return 0
 
 

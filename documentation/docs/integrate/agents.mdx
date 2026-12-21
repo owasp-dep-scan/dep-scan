@@ -33,6 +33,7 @@ Each row names the document a verb writes in json format and the published schem
 | `schema` | `{"schemas": [{"name", "$id", "title"}, ...]}` for the listing; with a name, the schema document itself, a JSON Schema that `depscan-schema-output` does not describe | `depscan-schema-output` |
 | `config show` | `{"options": {"<option>": {"value", "source"}}}` | `depscan-config-show-output` |
 | `config init` | `{"written": "..."}`, the configuration file's path | `depscan-config-init-output` |
+| `config validate` | `{"path", "valid", "warnings"}` for a file that loads, with each warning as one sentence that names its line | `depscan-config-validate-output` |
 | `serve` | `{"serving": {"host", "port", "url"}}` once the server is listening | `depscan-serve-output` |
 | `validate` | `{"results": [entry, ...]}`, one entry per given file with `file`, `format`, `valid` and `errors` | `depscan-validate-output` |
 | `version` | `{"version", "tools"}`, the dep-scan version and every tool's version | `depscan-version-output` |
@@ -110,6 +111,7 @@ When a verb in json format stops with a failure that ends it as a whole, it exit
 | `serve` exit 4, a server whose requirements are refused | `{"capability": "server", "reason": "..."}` |
 | `config` exit 2, unknown check names | `{"unknownChecks": [...]}` |
 | `config init` exit 1, the file it refuses to overwrite or could not write | `{"path": "..."}` |
+| `config validate` exit 2, a missing, unreadable or broken file, or a file with errors | `{"path": "...", "errors": [...], "warnings": [...]}` for a file with errors, `{"path": "..."}` otherwise |
 | every other failure | no `details` |
 
 A failure that does not stop the verb keeps the verb's own document and still exits 1: a scan whose targets fail keeps the `{"scans": [...]}` object, and `validate` with invalid documents keeps its results document. The error document is what stdout carries when nothing else can be: a usage error, a scan refused before any target runs, a failed vdb download, a report or config command that cannot run, a doctor requirement, a server that cannot start.
@@ -234,6 +236,14 @@ depscan config show --format json
 ```
 
 Exits 0 and prints every effective scan option with its value and where the value came from.
+
+### config validate
+
+```bash
+depscan config validate .config/depscan-dev.toml --format json
+```
+
+Exits 0 and prints `{"path", "valid", "warnings"}` when the file loads, and exits 2 with the error document when it does not. The check covers the key names (an unknown key, or a key in the wrong section, is an error with its line number), the value types against the published `depscan-config` schema, and the `[tools]` and `[crypto]` tables the way a scan checks them. A 6.x flat key, a key this version ignores and a `[policy]` or `[triage]` table are warnings. Without a path it checks the file the next scan here reads; the user file is checked only when its path is given.
 
 ### serve
 

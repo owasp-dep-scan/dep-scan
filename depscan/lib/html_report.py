@@ -27,6 +27,7 @@ from urllib.parse import unquote
 from jinja2 import Environment, FileSystemLoader
 
 from analysis_lib import analyzers as analyzers_lib
+from analysis_lib import matchbasis
 from depscan.lib import markdown_report
 from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
 
@@ -279,6 +280,19 @@ def _dependency_views(
     }
 
 
+def _match_basis_text(doc: Dict[str, Any]) -> Dict[str, str]:
+    """The match basis of a finding as the detail shows it: its sentence,
+    or for a database-match finding without one the sentence that says the
+    scan records none. Both read as ``depscan why`` words them."""
+    basis = matchbasis.basis_of(doc)
+    if basis is not None:
+        return {"text": matchbasis.basis_sentence(basis), "missing": ""}
+    if matchbasis.lacks_basis(doc):
+        reason = matchbasis.NO_BASIS_REASON
+        return {"text": "", "missing": reason[0].upper() + reason[1:] + "."}
+    return {"text": "", "missing": ""}
+
+
 def _finding_view(
     finding: Any,
     index: int,
@@ -305,6 +319,7 @@ def _finding_view(
         "confidence": _s(doc.get("confidence")),
         "cwes": [cwe for cwe in _l(doc.get("cwes")) if isinstance(cwe, int)],
         "components": [_s(component) for component in _l(doc.get("components")) if _s(component)],
+        "match_basis": _match_basis_text(doc),
         "producer": _d(doc.get("producer")),
         "baseline": _s(doc.get("baseline")),
         "cluster_id": cluster_of.get(_s(doc.get("id")), ""),
@@ -562,6 +577,20 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
                 "components": len(components),
             }
         )
+    # The components a complete database said it cannot check, with the
+    # shared sentence for their reason token.
+    from analysis_lib.dbcoverage import not_assessed_reason_text
+
+    not_assessed = []
+    for entry in _l(coverage.get("notAssessedComponents")):
+        doc = _d(entry)
+        not_assessed.append(
+            {
+                "purl": _s(doc.get("purl")) or "-",
+                "reason": _s(doc.get("reason")) or "-",
+                "reason_text": not_assessed_reason_text(_s(doc.get("reason")) or ""),
+            }
+        )
     return {
         "flavor": _s(database.get("flavorUsed")),
         "shards_used": [_s(s) for s in _l(database.get("shardsUsed")) if _s(s)],
@@ -570,6 +599,9 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
         else None,
         "coverage_present": database.get("coverage") is not None,
         "uncovered_types": uncovered,
+        "not_assessed": not_assessed,
+        "not_assessed_shown": not_assessed[:8],
+        "not_assessed_more": max(0, len(not_assessed) - 8),
         "stale_shards": stale,
         "shards_connected": bool(coverage.get("shardsConnected")),
         "coverage_flavor": _s(coverage.get("flavor")),
@@ -689,6 +721,7 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
             {
                 "notAssessedFindings": _int("notAssessedFindings"),
                 "notAssessedStagesTotal": _int("notAssessedStagesTotal"),
+                "notAssessedComponents": _int("notAssessedComponents"),
             }
         ),
         "excluded_summary": exclusion_summary(

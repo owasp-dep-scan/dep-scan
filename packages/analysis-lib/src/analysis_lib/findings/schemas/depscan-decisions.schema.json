@@ -186,7 +186,7 @@
           "id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
-            "description": "The expectation's id, named by the gate result: letters, digits, dot, underscore and hyphen. Ids are unique across the expect and require entries; --fail-on entries take ids of the form fail-on:<n>, which this pattern cannot produce."
+            "description": "The expectation's id, named by the gate result: letters, digits, dot, underscore and hyphen. Ids are unique across the expect and require entries; --fail-on entries take ids of the form fail-on:<n>, and a profile's default gate default-gate:<n>, which this pattern cannot produce."
           },
           "description": {
             "type": "string",
@@ -374,7 +374,7 @@
           }
         }
       },
-      "description": "The expectations the gate evaluates. The selectors combine with AND."
+      "description": "The expectations the gate evaluates. The selectors combine with AND. A file that writes this key, even as an empty list, is the run's gate policy, so the scan profile's default gate does not apply; a file without expect and require entries keeps the default."
     },
     "require": {
       "type": "array",

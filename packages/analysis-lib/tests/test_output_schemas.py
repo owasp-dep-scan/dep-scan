@@ -530,6 +530,19 @@ def test_config_init_output_validates():
     _invalid("depscan-config-init-output", {"written": None})
 
 
+def test_config_validate_output_validates():
+    _valid(
+        "depscan-config-validate-output",
+        {
+            "path": "/tmp/project/depscan.toml",
+            "valid": True,
+            "warnings": ["the key 'severity' at line 1 uses the 6.x flat form"],
+        },
+    )
+    _invalid("depscan-config-validate-output", {"path": "/x", "valid": False, "warnings": []})
+    _invalid("depscan-config-validate-output", {"path": "/x", "valid": True})
+
+
 # --- the serve, validate, version and help outputs -------------------------------
 
 

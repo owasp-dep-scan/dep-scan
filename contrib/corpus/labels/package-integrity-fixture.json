@@ -1,0 +1,35 @@
+{
+  "item": "package-integrity-fixture",
+  "findings": {
+    "source": "hand",
+    "expected": [
+      {
+        "category": "supply-chain",
+        "purl": "pkg:npm/core-js@3.37.1",
+        "rules": [
+          "INT-001"
+        ],
+        "citation": "package-lock.json:20 records hasInstallScript for core-js 3.37.1, the install-time execution hooks cdxgen's package-integrity.yaml INT-001 flags as an integrity risk of the package, which dep-scan reports as a supply-chain finding"
+      }
+    ],
+    "forbidden": [
+      {
+        "category": "malware",
+        "purl": "pkg:npm/core-js@3.37.1",
+        "rules": [
+          "INT-001",
+          "INT-009"
+        ],
+        "reason": "core-js declares an install script and nothing obfuscated, so an install script alone is no evidence of a malicious package and no malware finding may name it"
+      },
+      {
+        "category": "supply-chain",
+        "purl": "pkg:npm/lodash@4.17.21",
+        "rules": [
+          "INT-001"
+        ],
+        "reason": "lodash declares no install scripts, so an install-hook finding on it is a false positive"
+      }
+    ]
+  }
+}

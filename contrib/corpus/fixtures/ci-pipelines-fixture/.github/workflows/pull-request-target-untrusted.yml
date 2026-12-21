@@ -1,0 +1,14 @@
+name: Untrusted checkout inside pull_request_target
+
+on: [pull_request_target]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pull request head
+        uses: actions/checkout@1d96c7ea4c2e3c6508a2f6b0cb1d8a1dcd70e8b6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Build
+        run: make build

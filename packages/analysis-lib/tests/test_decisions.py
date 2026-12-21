@@ -737,6 +737,17 @@ def test_parse_fail_on_builds_the_same_grammar_as_the_file():
     assert entry.id == "fail-on:1"
 
 
+def test_parse_fail_on_labels_a_profile_default_gate_as_the_default():
+    entry = parse_fail_on("category=malware", default_gate="ci")
+    assert entry.id == "default-gate:1"
+    assert entry.description == "the ci profile's default gate: category=malware"
+    assert entry.selectors == {"category": "malware"}
+    assert entry.action == "fail"
+    typed = parse_fail_on("category=malware")
+    assert typed.id == "fail-on:1"
+    assert typed.description == "the --fail-on expression: category=malware"
+
+
 def test_parse_fail_on_takes_lists_and_booleans():
     entry = parse_fail_on("rule=CVE-2020-8203|GHSA-p6mc-m468-83gw,new=true")
     assert entry.selectors["rule"] == ["CVE-2020-8203", "GHSA-p6mc-m468-83gw"]
@@ -1389,3 +1400,24 @@ def test_focus_is_refused_in_the_decisions_file_with_the_reason():
 
     with pytest.raises(DecisionsError, match="query-only selector"):
         check_selectors({"focus": "in"}, origin="query")
+
+
+@pytest.mark.parametrize(
+    ("text", "replaces"),
+    [
+        ('[[expect]]\nid = "e"\ncategory = "malware"\naction = "warn"\n', True),
+        ('[[require]]\ncapability = "reachability"\n', True),
+        ("expect = []\n", True),
+        ("require = []\n", True),
+        (
+            '[[triage]]\nfinding = "dsf1:'
+            + "a" * 64
+            + '"\nstate = "false_positive"\nauthor = "a"\n',
+            False,
+        ),
+        ("", False),
+    ],
+)
+def test_only_a_file_with_a_gate_replaces_the_default_gate(tmp_path, text, replaces):
+    decisions = load_decisions(_write(tmp_path / "decisions.toml", text))
+    assert decisions.replaces_default_gate is replaces

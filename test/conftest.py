@@ -17,6 +17,13 @@ from vdb.lib import config as _vdb_config  # noqa: E402
 _REAL_VDB_DIR = _vdb_config.DATA_DIR
 
 
+#: The write-ahead log and shared-memory files sqlite keeps beside a database
+#: it has open: a read of the database touches them, and they hold no data
+#: of their own, so a test that only reads the real database leaves it as it
+#: was.
+_SQLITE_SIDECARS = ("-shm", "-wal")
+
+
 def _snapshot(directory):
     """Name, size and mtime of every entry directly in ``directory``, and the
     text of the small marker files, or None when it does not exist."""
@@ -24,6 +31,8 @@ def _snapshot(directory):
         return None
     entries = {}
     for entry in sorted(os.scandir(directory), key=lambda e: e.name):
+        if entry.name.endswith(_SQLITE_SIDECARS):
+            continue
         stat = entry.stat(follow_symlinks=False)
         content = None
         if entry.is_file(follow_symlinks=False) and stat.st_size < 4096:
@@ -118,6 +127,43 @@ def _isolate_vdb_data_dir(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(vdb_config, "VDB_BIN_INDEX", os.path.join(home, "data.index.vdb7"))
     monkeypatch.setattr(vdb_config, "VDB_METADATA_FILE", os.path.join(home, "vdb.meta"))
     monkeypatch.setattr(vdb_config, "VDB_SHARDS_DIR", os.path.join(home, "shards"))
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_user_config(monkeypatch, tmp_path_factory):
+    """Keep a test's configuration independent of the machine it runs on.
+
+    The user's own depscan.toml is read from the home or configuration
+    directory (``HOME``, ``XDG_CONFIG_HOME``, or ``APPDATA`` on Windows),
+    and the scan options read ``DEPSCAN_*`` and a few older variables, so a
+    developer's file or shell would change what a test sees. Every test gets
+    an empty home with those directories inside it and none of the variables.
+    ``RUSTUP_HOME`` and ``CARGO_HOME`` keep pointing at the real toolchain.
+    ``USERPROFILE`` is left alone: Windows resolves its known folders
+    (``LOCALAPPDATA`` among them, which vulnerability-db reads at import)
+    from the profile, and a profile path that is not a real profile makes
+    that lookup fail.
+    A test that needs a user file writes one at
+    ``depscan.lib.tomlparse.user_config_path()``.
+    """
+    from depscan.lib import tomlparse
+
+    # Toolchains that keep their state under the real home (rustup's default
+    # toolchain, cargo's registry) stay where they are, so a test that runs
+    # one of them still finds it.
+    for variable, directory in (("RUSTUP_HOME", ".rustup"), ("CARGO_HOME", ".cargo")):
+        kept = os.path.join(os.path.expanduser("~"), directory)
+        if variable not in os.environ and os.path.isdir(kept):
+            monkeypatch.setenv(variable, kept)
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+    for name in [*os.environ, *tomlparse.DEST_TO_ENV.values()]:
+        if name.startswith("DEPSCAN_") or name in tomlparse.DEST_TO_ENV.values():
+            monkeypatch.delenv(name, raising=False)
+    tomlparse.reset_warnings()
+    return home
 
 
 #: The smallest cdx-audit report a completed direct audit writes: no

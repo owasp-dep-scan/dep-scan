@@ -24,7 +24,7 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 | `vdb` | Download and inspect the vdb vulnerability database. |
 | `doctor` | Report the tools, data and capabilities a scan can use here. |
 | `schema` | Print the published finding schemas. |
-| `config` | Show the effective scan options or write a config file. |
+| `config` | Show the effective scan options, write a config file, or validate one. |
 | `serve` | Run depscan as a server. |
 | `store` | Rebuild, export or dump the evidence store of a scan directory. |
 | `mcp` | Run the MCP server over stdio for agents and MCP clients. |
@@ -52,7 +52,7 @@ positional arguments:
     vdb                 Download and inspect the vdb vulnerability database.
     doctor              Report the tools, data and capabilities a scan can use here.
     schema              Print the published finding schemas.
-    config              Show the effective scan options or write a config file.
+    config              Show the effective scan options, write a config file, or validate one.
     serve               Run depscan as a server.
     store               Rebuild, export or dump the evidence store of a scan directory.
     mcp                 Run the MCP server over stdio for agents and MCP clients.
@@ -97,8 +97,9 @@ options:
   --checks CHECKS       Comma-separated list of checks to run: all, vulnerabilities, reachability, license, supply-chain, services, ai, binary, crypto, memory-safety, mobile, code. An explicit list
                         defines the whole optional set; vulnerabilities always runs.
   --profile {quick,ci,research,offline}
-                        Scan profile: quick (vulnerabilities only), ci (vulnerabilities and reachability, no explanations), research (license and semantic reachability with cdxgen's research BOM
-                        profile and the crypto check, no supply-chain), offline (no database download, no remote cdxgen). Explicit options win over the profile.
+                        Scan profile: quick (vulnerabilities only), ci (vulnerabilities and reachability, no explanations, and a gate that fails on malware findings), research (license, semantic
+                        reachability, the crypto check and the supply-chain audit with cdxgen's research BOM profile), offline (no database download, no remote cdxgen). Explicit options win over the
+                        profile.
   --offline             Guarantee no network access, on top of whatever --profile is chosen: no database download or freshness check, no registry lookups, cdxgen without installs or remote metadata,
                         golem with GOPROXY=off, blintdb only if already present, and no remote image pulls or fetches. A requested check that needs the network is recorded as not assessed with the
                         reason; a target that cannot be read without the network (a git URL, an image reference) stops the scan with an error, and so does an option that would reach the network
@@ -248,7 +249,7 @@ The scan verb takes what to scan as positional targets, and detects each target'
 | `git` | a git URL (`http://`, `https://`, `git://`, `ssh://` or `git@`) that does not end in an archive extension | the remote source |
 | `container` | a string that is not an existing path and has the shape of an image reference (`name:tag`, `registry/name[:tag]` with lowercase path components, or `name@sha256:<digest>`), a `.tar` or `.tar.gz` archive file, or a directory holding an `oci-layout` file | the container image |
 | `bom` | an existing JSON file whose document is a CycloneDX BOM | that BOM |
-| `bom-dir` | an existing directory whose JSON files are all CycloneDX documents, not counting the `*.slices.json` reachability slices and dep-scan's own `depscan.manifest.json` and `depscan.findings.json` | every BOM in the directory |
+| `bom-dir` | an existing directory whose JSON files are all CycloneDX documents, not counting the `*.slices.json` reachability slices and dep-scan's own `depscan*` files, and whose tree holds nothing else but hidden files and plain documentation (a README, a licence, Markdown or text) | every BOM in the directory |
 | `binary` | an existing file that starts with an ELF, PE or Mach-O header | blint binary analysis |
 | `android` | an existing `.apk` or `.aab` file | blint app analysis |
 | `ios` | an existing `.ipa` file | refused (see below) |
@@ -256,7 +257,7 @@ The scan verb takes what to scan as positional targets, and detects each target'
 
 An existing path beats a same-shaped image reference: a string that is both a possible image reference and an existing path is scanned as the path, whatever kind the path itself gives.
 
-`--target-kind KIND` forces the kind of every target instead of detecting it. `ios` and `firmware` have no inventory path in this version: naming either (or scanning a `.ipa` file) stops the scan with exit 4 and the reason on stderr. A `source` target that does not exist is refused with exit 1, and so is an `http://` or `https://` URL to an archive file, which dep-scan does not download. A path such as `./app`, `/srv/app` or `~/app` is never read as an image reference. A directory that holds other JSON files next to its BOMs is detected as a source directory; pass `--target-kind bom-dir` for it. A forced `bom-dir` scan reads the files named `*bom*.json` or `*.cdx.json` that hold a JSON object, and skips the outputs a scan writes next to them (`*.vdr.json`, `*.csaf.json`, `cdx-audit-*`, `license-*.json` and cdxgen's `*.introspection.json`), so a reports directory that is also the BOM directory can be scanned again. Keeping the BOMs and the reports in separate directories is still the clearer layout. A `bom` target, and every BOM a `bom-dir` target reads, must be CycloneDX 1.x JSON, because dep-scan writes its VDR at CycloneDX 1.7 on top of the source BOM: a CycloneDX 2.0 BOM is refused before the scan starts, with a message that names `cdx-convert` to convert it to 1.7. Detection logs, on stderr, the kind chosen for each target and the evidence behind it.
+`--target-kind KIND` forces the kind of every target instead of detecting it. `ios` and `firmware` have no inventory path in this version: naming either (or scanning a `.ipa` file) stops the scan with exit 4 and the reason on stderr. A `source` target that does not exist is refused with exit 1, and so is an `http://` or `https://` URL to an archive file, which dep-scan does not download. A path such as `./app`, `/srv/app` or `~/app` is never read as an image reference. A directory that holds other JSON files, or any other file than plain documentation, next to its BOMs is detected as a source directory; pass `--target-kind bom-dir` for it. A forced `bom-dir` scan reads the files named `*bom*.json` or `*.cdx.json` that hold a JSON object, and skips the outputs a scan writes next to them (`*.vdr.json`, `*.csaf.json`, `cdx-audit-*`, `license-*.json` and cdxgen's `*.introspection.json`), so a reports directory that is also the BOM directory can be scanned again. Keeping the BOMs and the reports in separate directories is still the clearer layout. A `bom` target, and every BOM a `bom-dir` target reads, must be CycloneDX 1.x JSON, because dep-scan writes its VDR at CycloneDX 1.7 on top of the source BOM: a CycloneDX 2.0 BOM is refused before the scan starts, with a message that names `cdx-convert` to convert it to 1.7. Detection logs, on stderr, the kind chosen for each target and the evidence behind it.
 
 When the user passed no `-t`, the kind names the project type too: a `container` target scans as `docker`, a `binary` target as `binary` and an `android` target as `apk`.
 
@@ -289,8 +290,8 @@ The binary check on a source scan never replaces the scan's own inventory: the c
 | Profile | Checks | Other settings |
 | --- | --- | --- |
 | `quick` | `vulnerabilities` | reachability off |
-| `ci` | `vulnerabilities,reachability` | explanations off, so no LLM prompt file is ever written |
-| `research` | `vulnerabilities,reachability,license,crypto` | semantic reachability (`SemanticReachability`), `--bom-profile research` implied, no supply-chain audit (name it in `--checks` to add it, with its predictive mode) |
+| `ci` | `vulnerabilities,reachability` | explanations off, so no LLM prompt file is ever written; a default gate that fails the run (exit 3) on a malware finding, unless the run has a `--fail-on` expression or the target has a decisions file with a gate (an `[[expect]]` or `[[require]]` entry, or `expect = []`), however it was found |
+| `research` | `vulnerabilities,reachability,license,crypto,services,ai,supply-chain` | semantic reachability (`SemanticReachability`), `--bom-profile research` implied, the supply-chain audit with its predictive mode (an explicit `--checks` without `supply-chain` leaves it out) |
 | `offline` | `vulnerabilities,reachability` | no database download, local cdxgen only, golem offline, no supply-chain audit unless `--checks` names it, then an offline one |
 
 `--offline` applies this profile's settings on top of any chosen `--profile`, so a research scan can run without a network; [the offline page](../start/offline) lists everything it turns off and how to prepare an air-gapped bundle.
@@ -625,7 +626,7 @@ Suggest mode is on by default and retrieves the optimal fix version for each vul
 
 ## The supply-chain audit
 
-`--checks supply-chain` runs cdxgen's `cdx-audit` over the BOM the scan produced or was given, in its direct BOM audit mode. The findings it reports become dep-scan's `supply-chain` findings, with cdxgen's rule ids, severities and the components each finding names; the audit's raw report lands in the scan directory under `analysis/cdx-audit/<type>/<token>/` as `cdx-audit-<type>.json`, and the per-finding evidence goes into the evidence store with `cdx-audit` as the producer. Source and BOM scans audit the `package-integrity` and `dependency-source` rule packs; a BOM that carries Cargo crates adds `cargo-security`, and container scans (the `docker`, `image`, `oci`, `container`, `podman`, `rootfs` and `oci-dir` types, or a BOM whose root component is a container) add `container-risk`, `rootfs-hardening` and `cbom-security` to those packs. A container scan's `cbom-security` findings are `crypto` findings and its `rootfs-hardening` findings `binary-hardening` findings, all with `cdx-audit` as their producer. A BOM directory scan audits every BOM in the directory, with one `cdx-audit-bom-<path>.json` report per BOM named from its relative path without the `.cdx.json` or `.json` extension, so no report reads as a BOM to a `*.cdx.json` glob (a JSON file that is no CycloneDX document, such as cdxgen's introspection report, is skipped), and a lifecycle scan audits the documents each project type produced. The scan prints the findings as a Supply-Chain Audit Results table, which `--no-vuln-table` leaves out, and `depscan report` prints the same table from a saved scan directory; the `crypto` findings are printed in a separate Crypto Findings table under the same rules.
+`--checks supply-chain` runs cdxgen's `cdx-audit` over the BOM the scan produced or was given, in its direct BOM audit mode. The findings it reports become dep-scan's `supply-chain` findings, with cdxgen's rule ids, severities and the components each finding names; the audit's raw report lands in the scan directory under `analysis/cdx-audit/<type>/<token>/` as `cdx-audit-<type>.json`, and the per-finding evidence goes into the evidence store with `cdx-audit` as the producer. Source and BOM scans audit the `package-integrity`, `dependency-source` and `ci-permission` rule packs; a BOM that carries Cargo crates adds `cargo-security`, and container scans (the `docker`, `image`, `oci`, `container`, `podman`, `rootfs` and `oci-dir` types, or a BOM whose root component is a container) add `container-risk`, `rootfs-hardening` and `cbom-security` to those packs. A container scan's `cbom-security` findings are `crypto` findings and its `rootfs-hardening` findings `binary-hardening` findings, all with `cdx-audit` as their producer. A BOM directory scan audits every BOM in the directory, with one `cdx-audit-bom-<path>.json` report per BOM named from its relative path without the `.cdx.json` or `.json` extension, so no report reads as a BOM to a `*.cdx.json` glob (a JSON file that is no CycloneDX document, such as cdxgen's introspection report, is skipped), and a lifecycle scan audits the documents each project type produced. The scan prints the findings as a Supply-Chain Audit Results table, which `--no-vuln-table` leaves out, and `depscan report` prints the same table from a saved scan directory; the `crypto` findings are printed in a separate Crypto Findings table under the same rules.
 
 Before the rules run, the audit looks the BOM's npm, PyPI and Cargo components up in their registries, one request per package, because for dependencies only the registry states whether a version is deprecated or yanked, whether it exists at all, and how old the package is. Whatever the audit could not assess is stated, never folded into a clean result: a target its predictive mode skipped or failed, a target cap or time budget that cut its queue, a registry lookup that did not run, and each component no registry answered for. Each of these is a coverage reason on every finding of that audit and a not-assessed reason on the manifest's `risk` stage, and the last two are stated even when the audit found nothing.
 

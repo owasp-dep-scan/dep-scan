@@ -13,10 +13,12 @@ one without a decision.
 
 The 6.x fields stay: affects, ratings, advisories, fix recommendations and
 the ``depscan:*`` property names a 6.x reader looks for are all carried from
-the advisory record. Two properties are new:
+the advisory record. Three properties are new:
 ``depscan:exploitability:unassessed`` names the axes no analyzer assessed
-for the worst-graded component, and ``depscan:evidence`` lists the ids of
-the records that set the axes. Evidence paths stay in the evidence file;
+for the worst-graded component, ``depscan:evidence`` lists the ids of
+the records that set the axes, and ``depscan:matched-by`` states, per
+affected component, the prefixes of the rows that answered and how they
+answered. Evidence paths stay in the evidence file;
 the property carries ids only, and no pressure property is written.
 """
 
@@ -38,6 +40,20 @@ from analysis_lib.vex.status import (
 #: The VDR properties this writer adds, beside the 6.x names it keeps.
 UNASSESSED_PROPERTY = "depscan:exploitability:unassessed"
 EVIDENCE_PROPERTY = "depscan:evidence"
+#: How the database was asked, per affected component: a JSON object keyed
+#: by affect ref (the purl the search was asked for), each naming the sorted
+#: prefixes of every row that answered (``purlPrefixes``) and how they
+#: answered (``via``). Affects entries have no place of their own to carry
+#: this, so the object sits on the entry.
+MATCHED_BY_PROPERTY = "depscan:matched-by"
+
+#: The component property that says the database could not check the
+#: component. Its value is the reason token (``data-missing``,
+#: ``identity-unknown``, ``version-not-comparable``). A component carries it
+#: because no vulnerability entry can: a component the database could not
+#: check has no finding, and its absence from ``vulnerabilities`` must not
+#: read as clean.
+NOT_ASSESSED_PROPERTY = "depscan:database:not-assessed"
 
 #: The property the triage annotation sets on the analysis it wrote from a
 #: person's decision; the analysis anything else carries is the matching
@@ -69,6 +85,31 @@ def _set_property(entry: Dict[str, Any], name: str, value: str) -> None:
         props = []
         entry["properties"] = props
     props.append({"name": name, "value": value})
+
+
+def annotate_unchecked_components(document: Dict[str, Any], gaps: Dict[str, str]) -> int:
+    """Mark the components of a CycloneDX document the database could not
+    check, matched by purl (exactly, then by the canonical search form).
+    ``gaps`` maps a BOM purl to its reason token. Returns the number of
+    components marked."""
+    if not gaps:
+        return 0
+    from analysis_lib.search import canonicalize_search_purl
+
+    canonical = {canonicalize_search_purl(purl): token for purl, token in gaps.items()}
+    marked = 0
+    pending = [c for c in document.get("components") or [] if isinstance(c, dict)]
+    while pending:
+        component = pending.pop()
+        pending.extend(c for c in component.get("components") or [] if isinstance(c, dict))
+        purl = component.get("purl")
+        if not isinstance(purl, str) or not purl:
+            continue
+        token = gaps.get(purl) or canonical.get(canonicalize_search_purl(purl))
+        if token:
+            _set_property(component, NOT_ASSESSED_PROPERTY, token)
+            marked += 1
+    return marked
 
 
 def _worst_finding(findings: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -172,8 +213,8 @@ def _render_affects(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None:
 
 
 def _render_properties(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None:
-    """Add the unassessed axes and the evidence ids of the worst-graded
-    finding of the entry."""
+    """Add the unassessed axes, the evidence ids and the match basis of the
+    findings of the entry."""
     if not group:
         return
     worst = _worst_finding(group)
@@ -185,13 +226,25 @@ def _render_properties(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> No
         if unassessed:
             _set_property(entry, UNASSESSED_PROPERTY, ",".join(unassessed))
     evidence: List[str] = []
+    basis: Dict[str, Dict[str, List[str]]] = {}
     for finding in group:
         for record_id in finding.get("evidence") or []:
             record_id = str(record_id)
             if record_id not in evidence:
                 evidence.append(record_id)
+        finding_basis: Dict[str, List[str]] = {}
+        if finding.get("purl_prefixes"):
+            finding_basis["purlPrefixes"] = sorted({str(p) for p in finding["purl_prefixes"]})
+        if finding.get("match_via"):
+            finding_basis["via"] = [str(v) for v in finding["match_via"]]
+        if not finding_basis:
+            continue
+        for component in finding.get("components") or []:
+            basis.setdefault(str(component), finding_basis)
     if evidence:
         _set_property(entry, EVIDENCE_PROPERTY, json.dumps(sorted(evidence)))
+    if basis:
+        _set_property(entry, MATCHED_BY_PROPERTY, json.dumps(basis, sort_keys=True))
 
 
 def _decided_sentence(finding: Dict[str, Any]) -> str:

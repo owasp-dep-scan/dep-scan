@@ -249,7 +249,7 @@ def build_scan_options(item: dict, payload, reports_dir: str, profile=None):
     args = build_parser().parse_args(tokens)
     resolution = checks_table.resolve(args)
     options = argparse.Namespace(**vars(scan_namespace(args, resolution=resolution)))
-    kind, _ = detect_kind(str(payload))
+    kind, _ = detect_kind(str(payload), vars(args).get("project_type"))
     _apply_target_options(options, str(payload), kind, args, resolution)
     options.reports_dir = reports_dir
     options.no_banner = True

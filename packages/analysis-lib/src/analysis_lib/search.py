@@ -568,6 +568,17 @@ def search_expanded(
         if pkg.get("version"):
             alt_search_term = f"{alt_search_term}@{pkg.get('version')}"
         if res := search_logic(alt_search_term, with_data=True, filters=filters):
+            # The rows name the alternative term the search was asked for,
+            # which is not a purl the BOM spells. The component the rows
+            # answer for is named by its purl, or by its bom-ref when it has
+            # none, so matched_by goes back to that and the finding links to
+            # the component; the search term never stands in for it.
+            # match_via records that the rows came from the fuzzy search,
+            # which the purl alone does not tell.
+            component_ref = original_purl or str(pkg.get("bom-ref") or "")
+            for row in res:
+                row["match_via"] = "fuzzy"
+                row["matched_by"] = component_ref
             raw_results.extend(res)
     return raw_results
 

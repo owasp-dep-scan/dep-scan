@@ -1,5 +1,6 @@
 import inspect
 
+import pytest
 import vdb.lib.db as vdb_db
 import vdb.lib.search as vsearch
 
@@ -258,6 +259,46 @@ def test_find_vulns_falls_back_to_serial_for_fuzzy(monkeypatch):
     search.find_vulns(None, [{"purl": "pkg:npm/a@1.0.0", "version": "1.0.0"}], fuzzy_search=True)
     assert serial_calls  # serial path was used
     assert not batched_calls  # batched path was NOT used
+
+
+def _fuzzy_rows(monkeypatch, alternative):
+    """Make the first search miss and the one for ``alternative`` answer
+    with a row whose matched_by is its own search term, as the database
+    search sets it. Returns the list of terms searched."""
+    terms = []
+
+    def fake_search_by_any(term, with_data=False, filters=None):
+        terms.append(term)
+        return [{"cve_id": "CVE-1", "matched_by": term}] if term == alternative else []
+
+    monkeypatch.setattr(search, "search_by_any", fake_search_by_any)
+    return terms
+
+
+@pytest.mark.parametrize(
+    ("pkg", "expected"),
+    [
+        # A component with a purl keeps it, as the BOM spells it.
+        (
+            {"name": "pkg:npm/lodash", "version": "4.17.20", "purl": "pkg:npm/Zzz@1.0"},
+            "pkg:npm/Zzz@1.0",
+        ),
+        # Without a purl the component's bom-ref names it, never the
+        # alternative search term.
+        (
+            {"name": "pkg:npm/lodash", "version": "4.17.20", "bom-ref": "ref-1", "cpe": "cpe:x"},
+            "ref-1",
+        ),
+        # Without a purl or a bom-ref nothing names it.
+        ({"name": "pkg:npm/lodash", "version": "4.17.20", "cpe": "cpe:x"}, ""),
+    ],
+)
+def test_a_fuzzy_match_never_records_the_search_term_as_the_component(monkeypatch, pkg, expected):
+    terms = _fuzzy_rows(monkeypatch, "pkg:npm/lodash@4.17.20")
+    rows = search.search_expanded(pkg, True, "pcu")
+    assert "pkg:npm/lodash@4.17.20" in terms  # positive control: the fuzzy search ran
+    assert [row["matched_by"] for row in rows] == [expected]
+    assert rows[0]["match_via"] == "fuzzy"
 
 
 # ---------------------------------------------------------------------------

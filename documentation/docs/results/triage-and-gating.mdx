@@ -249,6 +249,21 @@ The command line speaks the same grammar: `--fail-on
 the run, with the selectors as `key=value` pairs and list values joined by
 `|`, checked by the same schema as the file. Its expectations take the ids
 `fail-on:1`, `fail-on:2` and so on, which a file id cannot collide with.
+The `ci` profile carries a default gate of its own, `category=malware`: a
+scan that runs `--profile ci` fails on a malware finding unless something
+else is the run's policy. A `--fail-on` expression replaces it, and so
+does a decisions file for the target that holds a gate (an `[[expect]]` or
+`[[require]]` entry), found any of the ways listed below (`--decisions`,
+`DEPSCAN_DECISIONS`, `[scan] decisions` in a configuration file, or the
+scanned directory's own `.depscan/decisions.toml`). A file with only triage
+decisions or a baseline keeps the default, so the first `depscan triage set`
+in a repository does not turn it off. A repository opts out by writing
+`expect = []` in its decisions file, an empty gate declared on purpose. The default is recorded as the profile's, not as a `--fail-on`
+expression the user typed: its gate result has the id `default-gate:1`
+and the description "the ci profile's default gate", and the manifest
+and `depscan.expectations.json` carry it under `decisions.defaultGate`.
+`depscan report` applies a recorded default again, until a decisions
+file or a `--fail-on` expression of the report run replaces it.
 The scan's decisions file is resolved from `--decisions`, then
 `DEPSCAN_DECISIONS`, then `[scan] decisions` in the configuration file
 (`--config`, `DEPSCAN_CONFIG` or `.config/depscan.toml`) or the user's
@@ -322,7 +337,11 @@ project_type = "js"
 
 Warn on supply-chain findings and fail on malware. Findings from a `MAL-`
 advisory, or from one the vulnerability database flags as malicious, have
-the category `malware`:
+the category `malware`, and so do the audit's obfuscated-lifecycle-hook
+findings (`INT-009`); a plain install script (`INT-001`) is a
+`supply-chain` finding. The `ci` profile gates on this category by
+default, so this file states it mainly for the profiles that carry no
+default gate:
 
 ```toml
 [[expect]]

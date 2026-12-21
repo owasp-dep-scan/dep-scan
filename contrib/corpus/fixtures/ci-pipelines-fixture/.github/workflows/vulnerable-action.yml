@@ -1,0 +1,10 @@
+name: Third-party action with a known advisory
+
+on: [workflow_dispatch]
+
+jobs:
+  changed-files:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List changed files
+        uses: tj-actions/changed-files@v44
