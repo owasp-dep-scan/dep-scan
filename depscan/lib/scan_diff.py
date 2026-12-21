@@ -700,8 +700,10 @@ def _covered_types(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, str
 
     A purl type that is in one scan's map and not in the other's is a type
     one scan did not look at, so its findings can neither be fixed nor new
-    between the two."""
-    from analysis_lib.config import LANG_PKG_TYPES
+    between the two. A project type may carry several purl types (cpp
+    arrives as pkg:conan, pkg:vcpkg, pkg:generic and pkg:github), and every
+    one of them is covered when its inventory and matching completed."""
+    from analysis_lib.config import project_type_purl_types
 
     if not manifest:
         return None
@@ -712,8 +714,7 @@ def _covered_types(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, str
             continue
         if statuses.get(("matching", project_type)) != "completed":
             continue
-        purl_type = LANG_PKG_TYPES.get(project_type)
-        if purl_type:
+        for purl_type in project_type_purl_types(project_type):
             covered.setdefault(purl_type, project_type)
     return covered
 

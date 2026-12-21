@@ -1007,6 +1007,7 @@ def _note_database_coverage(ctx: Context, comparable: str) -> None:
                 "whether the component has known vulnerabilities",
                 f"{missing_data_reason(str(entry.get('type')))}, so the database did not check it",
             )
+    _note_not_assessed_component(ctx, coverage, comparable)
     for entry in coverage.get("staleShards") or []:
         if not isinstance(entry, dict):
             continue
@@ -1016,6 +1017,26 @@ def _note_database_coverage(ctx: Context, comparable: str) -> None:
                 f"{stale_shard_reason(str(entry.get('name')), entry.get('lagDays'))}; "
                 "advisories newer than its build are not checked",
             )
+
+
+def _note_not_assessed_component(ctx: Context, coverage: Dict[str, Any], comparable: str) -> None:
+    """Say when a complete database answered, for this component alone,
+    that it could not check it: no rows for the type, a recipe its C/C++
+    identity mapping does not know, or a snapshot version it cannot
+    compare. The manifest's ``notAssessedComponents`` entries carry the
+    reason token; the words are the shared ones."""
+    from analysis_lib.dbcoverage import not_assessed_reason_text
+
+    for entry in coverage.get("notAssessedComponents") or []:
+        if not isinstance(entry, dict):
+            continue
+        if comparable != handles_comparable(str(entry.get("purl"))):
+            continue
+        ctx.note(
+            "whether the component has known vulnerabilities",
+            f"the database could not check it ({not_assessed_reason_text(str(entry.get('reason')))}); "
+            "it was not assessed",
+        )
 
 
 def _note_no_usage(ctx: Context, declarations: Sequence[Dict[str, Any]]) -> None:

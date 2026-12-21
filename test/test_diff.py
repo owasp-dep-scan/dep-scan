@@ -1527,3 +1527,32 @@ def test_a_baseline_from_before_grading_shows_no_change_from_the_upgrade_alone(t
     assert document["changed"]["findings"] == []
     assert document["new"]["findings"] == []
     assert document["fixed"]["findings"] == []
+
+
+def test_a_cpp_project_covers_every_purl_type_its_components_carry():
+    """A cpp scan's covered types are the four its manifests arrive as
+    (conan, vcpkg, generic, github), so a gap in one is attributed to the
+    cpp project and its findings are comparable across two scans; a stage
+    that did not complete covers nothing."""
+    manifest = {
+        "stages": [
+            {"name": "inventory", "projectType": "cpp", "status": "completed"},
+            {"name": "matching", "projectType": "cpp", "status": "completed"},
+        ]
+    }
+    covered = scan_diff._covered_types(manifest)
+    assert covered == {"conan": "cpp", "vcpkg": "cpp", "generic": "cpp", "github": "cpp"}
+    manifest["stages"][1]["status"] = "not-assessed"
+    assert scan_diff._covered_types(manifest) == {}
+    # A project type with no purl-type mapping covers nothing.
+    assert (
+        scan_diff._covered_types(
+            {
+                "stages": [
+                    {"name": "inventory", "projectType": "unknown-lang", "status": "completed"},
+                    {"name": "matching", "projectType": "unknown-lang", "status": "completed"},
+                ]
+            }
+        )
+        == {}
+    )

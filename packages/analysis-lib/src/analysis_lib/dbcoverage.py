@@ -10,7 +10,10 @@ setup and the search path observed:
   of this scan, with the lag, the types they answered and the components
   ("database shard <name> is <n> days behind its siblings"),
 - the features the database's metadata tables gate, which could not run
-  when the tables are absent.
+  when the tables are absent,
+- the individual components a complete database says it cannot check: a
+  type it holds no rows for, a C/C++ recipe its identity mapping does not
+  know, or a snapshot version it cannot compare.
 
 The record travels on the scan context: the database stage fills the shard
 store, flavor and build-date parts, and the matching stage records every
@@ -22,10 +25,13 @@ results and in focus; the shard is named as a separate freshness caveat,
 so neither kind of component reads as clean.
 """
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from vdb.lib.shard_store import GROUP_SHARDS, purl_type_of
+
+LOG = logging.getLogger("depscan.analysis_lib")
 
 #: The doctor capability the vulnerability matching runs under; the finding
 #: coverage reasons name it.
@@ -35,6 +41,48 @@ MATCHING_CAPABILITY = "vulnerabilities"
 #: schema gives as examples for ``coverage.reason``.
 DATA_MISSING = "data-missing"
 DATA_STALE = "data-stale"
+#: A C/C++ recipe (conan, vcpkg) the database's identity mapping does not
+#: know, so no upstream advisory location could be probed for it.
+IDENTITY_UNKNOWN = "identity-unknown"
+#: A version the database cannot compare, such as a ConanCenter snapshot
+#: (``cci.20240531``) that pins an upstream commit instead of a release.
+VERSION_NOT_COMPARABLE = "version-not-comparable"
+
+#: What each not-assessed reason means, in the words the manifest, the
+#: console, ``depscan why`` and the HTML report share. The tokens are the
+#: keys; vdb's ``lookup_coverage`` answers map onto them.
+NOT_ASSESSED_REASONS = {
+    DATA_MISSING: "the database holds no rows for this package-url type",
+    IDENTITY_UNKNOWN: (
+        "the recipe has no entry in the database's C/C++ identity mapping, "
+        "so no upstream advisory location could be checked"
+    ),
+    VERSION_NOT_COMPARABLE: (
+        "the version is a snapshot the database cannot compare against stored version ranges"
+    ),
+}
+
+#: The vdb ``lookup_coverage`` status a complete database answers with, and
+#: the not-assessed token it means. ``covered`` and ``mapped`` are normal
+#: answers and record nothing; ``invalid_purl`` is not a coverage answer.
+_LOOKUP_STATUS_TOKENS = {
+    "no_rows_for_type": DATA_MISSING,
+    "unmapped_recipe": IDENTITY_UNKNOWN,
+    "unsupported_version": VERSION_NOT_COMPARABLE,
+}
+
+#: Short labels for the console summary line, one per not-assessed reason.
+_NOT_ASSESSED_LABELS = {
+    DATA_MISSING: "with no rows for their purl type",
+    IDENTITY_UNKNOWN: "with no identity mapping",
+    VERSION_NOT_COMPARABLE: "with a snapshot version",
+}
+
+
+def not_assessed_reason_text(token: str) -> str:
+    """The shared sentence for one not-assessed reason token."""
+    return NOT_ASSESSED_REASONS.get(token, f"the database could not check it ({token})")
+
 
 APP_FLAVOR_PREFIX = "app"
 
@@ -107,6 +155,15 @@ class DatabaseCoverage:
     #: than a package version, by ``internal:version_source`` value. They
     #: are never matched against advisories, so each reads as not assessed.
     not_package_version: Dict[str, Set[str]] = field(default_factory=dict)
+    #: The components a complete database says it cannot check, by BOM purl,
+    #: with their reason token: a type it holds no rows for
+    #: (:data:`DATA_MISSING`), a recipe its identity mapping does not know
+    #: (:data:`IDENTITY_UNKNOWN`) or a version it cannot compare
+    #: (:data:`VERSION_NOT_COMPARABLE`). Separate from ``uncovered``, which
+    #: is the shard-store condition, and from the flavor scope, which is the
+    #: flavor's documented type list: this is the database's own per-component
+    #: answer. Keyed by purl so a component cannot be recorded twice.
+    not_assessed: Dict[str, str] = field(default_factory=dict)
     stale_shards: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     metadata_gated: List[Dict[str, str]] = field(default_factory=list)
     #: Whether the metadata tables the search filters read are present, as
@@ -252,14 +309,114 @@ class DatabaseCoverage:
             label = str(component.get("purl") or component.get("name") or "unnamed")
             self.not_package_version.setdefault(source, set()).add(label)
 
+    def note_not_assessed(self, purl: str, token: str) -> None:
+        """Record one component the database said it cannot check, with the
+        reason token it gave."""
+        if not purl or not purl.startswith("pkg:"):
+            return
+        self.not_assessed.setdefault(purl, token)
+
+    def _lookup_probe(self) -> Optional[Any]:
+        """vdb's ``lookup_coverage`` when this build of vdb has it.
+
+        The feature is probed on the shape of what vdb offers, never on a
+        version: an older vdb without the helper returns None and the
+        scan falls back to the metadata's type list, if that exists."""
+        try:
+            from vdb.lib import search as vdb_search
+        except ImportError:  # pragma: no cover - vdb is a hard dependency
+            return None
+        return getattr(vdb_search, "lookup_coverage", None)
+
+    def _recipe_purl_types(self) -> Tuple[str, ...]:
+        """The purl types vdb answers through its C/C++ recipe identity
+        mapping. For these, versions matter: a snapshot version is not
+        comparable while a release of the same recipe is, so each distinct
+        purl is asked on its own."""
+        try:
+            from vdb.lib.cpp_identities import IDENTITY_PURL_TYPES
+
+            return tuple(IDENTITY_PURL_TYPES)
+        except ImportError:
+            return ("conan", "vcpkg")
+
+    def _note_lookup_gaps(self, ptype: str, purls: List[str]) -> Set[str]:
+        """Ask a connected complete database, per component, whether it
+        could check it, and record the components it cannot.
+
+        The questions are batched: a recipe type (conan, vcpkg) is asked
+        once per distinct purl, because its snapshot versions differ from
+        its releases; every other type is asked once, because the answer
+        (rows for the type or none) is the same for all of its purls. An
+        older vdb without the helper falls back to the type list in
+        ``vdb.meta``, and one without that records nothing new, exactly as
+        before. Returns the purls the probe answered (checked or not), so
+        the caller can still apply the flavor's documented scope to the
+        rest.
+        """
+        probe = self._lookup_probe()
+        if probe is None:
+            return self._note_lookup_gaps_from_metadata(ptype, purls)
+        recipe = ptype in self._recipe_purl_types()
+        if recipe:
+            candidates: List[List[str]] = [[purl] for purl in dict.fromkeys(purls)]
+        else:
+            # One representative answers for the type.
+            candidates = [purls[:1]]
+        answered: Set[str] = set()
+        for group in candidates:
+            try:
+                answer = probe(group[0])
+            except Exception as exc:  # noqa: BLE001 - a probe failure must not fail the scan
+                LOG.debug(
+                    "lookup_coverage failed for %s; the component stays with the "
+                    "flavor's documented scope: %s: %s",
+                    group[0],
+                    type(exc).__name__,
+                    exc,
+                )
+                continue
+            if answer.get("status") == "invalid_purl":
+                continue
+            answered.update(group)
+            token = _LOOKUP_STATUS_TOKENS.get(answer.get("status"))
+            if token is None:
+                continue
+            for purl in group:
+                self.note_not_assessed(purl, token)
+        return answered
+
+    def _note_lookup_gaps_from_metadata(self, ptype: str, purls: List[str]) -> Set[str]:
+        """The fallback for a vdb without ``lookup_coverage``: the type list
+        its ``vdb.meta`` records under ``purl_types.with_rows``. A type the
+        list leaves out has no rows and no mapping, so every component of
+        it is not assessed; a listed type is answered normally. Without the
+        list in the metadata at all, nothing new is recorded."""
+        from vdb.lib import db as vdb_db
+
+        try:
+            metadata = vdb_db.get_db_file_metadata() or {}
+            with_rows = ((metadata.get("purl_types") or {}).get("with_rows")) or None
+        except (OSError, ValueError):
+            with_rows = None
+        if not isinstance(with_rows, (list, tuple, set)):
+            return set()
+        if ptype in with_rows:
+            return set(purls)
+        for purl in purls:
+            self.note_not_assessed(purl, DATA_MISSING)
+        return set(purls)
+
     def record_components(self, pkg_list: List[Dict[str, Any]]) -> None:
         """Record what the database can say about every component a search
         is about to look up, versionless ones included.
 
         Against a shard store, each purl type is resolved to the one shard
         vdb answers it from: no shard is missing data, a lagging shard is
-        old data. Against a complete database, the flavor's documented
-        scope decides.
+        old data. Against a complete database, vdb is asked per component
+        whether it could check it once the database stage has connected one
+        (the build date is set); whatever that answer leaves out falls back
+        to the flavor's documented scope.
         """
         from analysis_lib.search import canonicalize_search_purl
 
@@ -268,8 +425,10 @@ class DatabaseCoverage:
             for purl in purls:
                 self._bom_purls.setdefault(canonicalize_search_purl(purl), purl)
             if not self.shards_connected:
+                answered = self._note_lookup_gaps(ptype, purls) if self.build_date else set()
                 for purl in purls:
-                    self.note_flavor_scope(ptype, purl)
+                    if purl not in answered:
+                        self.note_flavor_scope(ptype, purl)
                 continue
             record = self.answering_shard(ptype)
             for purl in purls:
@@ -310,6 +469,31 @@ class DatabaseCoverage:
             return DATA_STALE, stale
         return None
 
+    def coverage_for_component(self, purl: str) -> Optional[Tuple[str, str]]:
+        """The finding-coverage ``(reason token, reason text)`` for one
+        component the database said it cannot check, or None.
+
+        The component-level answer outranks the type-level one: a conan
+        component whose recipe the identity mapping does not know is not
+        checked even though other conan components (mapped recipes) were.
+        The BOM purl is matched exactly first, then by its canonical search
+        form, so a differently spelled ``affects`` ref still finds its
+        record."""
+        if not self.not_assessed:
+            return None
+        token = self.not_assessed.get(purl)
+        if token is None and purl:
+            from analysis_lib.search import canonicalize_search_purl
+
+            canonical = canonicalize_search_purl(purl)
+            for candidate, candidate_token in self.not_assessed.items():
+                if canonicalize_search_purl(candidate) == canonical:
+                    token = candidate_token
+                    break
+        if token is None:
+            return None
+        return token, not_assessed_reason_text(token)
+
     def _uncovered_with_components(self) -> List[Tuple[str, Set[str]]]:
         return [(t, c) for t, c in sorted(self.uncovered.items()) if c]
 
@@ -317,8 +501,10 @@ class DatabaseCoverage:
         """The ``database.coverage`` block of the scan manifest.
 
         ``uncoveredTypes`` is the missing-data list and ``staleShards`` the
-        old-data list; they are separate conditions and never merge. A type
-        no component of the scan carried is left out.
+        old-data list; they are separate conditions and never merge.
+        ``notAssessedComponents`` lists the components a complete database
+        said it cannot check, one entry per component with its reason
+        token. A type no component of the scan carried is left out.
         """
         document: Dict[str, Any] = {
             "uncoveredTypes": [
@@ -346,6 +532,11 @@ class DatabaseCoverage:
             document["metadataTablesPresent"] = self.metadata_tables_present
         if self.metadata_gated:
             document["metadataGated"] = list(self.metadata_gated)
+        if self.not_assessed:
+            document["notAssessedComponents"] = [
+                {"purl": purl, "reason": token}
+                for purl, token in sorted(self.not_assessed.items())
+            ]
         no_source = [
             (ptype, components)
             for ptype, components in sorted(self.no_advisory_source.items())
@@ -374,6 +565,21 @@ class DatabaseCoverage:
         return [
             f"{missing_data_reason(ptype)}: {len(components)} component(s) were not assessed"
             for ptype, components in self._uncovered_with_components()
+        ]
+
+    def _not_assessed_by_reason(self) -> List[Tuple[str, List[str]]]:
+        """The not-assessed components grouped by reason token, sorted."""
+        grouped: Dict[str, List[str]] = {}
+        for purl, token in self.not_assessed.items():
+            grouped.setdefault(token, []).append(purl)
+        return [(token, sorted(purls)) for token, purls in sorted(grouped.items())]
+
+    def not_assessed_lines(self) -> List[str]:
+        """One line per not-assessed reason with its component count, in
+        the words every output shares."""
+        return [
+            f"{not_assessed_reason_text(token)}; {len(purls)} component(s) were not assessed"
+            for token, purls in self._not_assessed_by_reason()
         ]
 
     def stale_lines(self) -> List[str]:
@@ -415,6 +621,18 @@ class DatabaseCoverage:
             lines.append(
                 f"Database coverage: {len(uncovered)} purl type(s) with no local data "
                 f"({types}), {count} component(s) not assessed. Fix: {fix}."
+            )
+        if self.not_assessed:
+            grouped = self._not_assessed_by_reason()
+            count = len(self.not_assessed)
+            detail = ", ".join(
+                f"{len(purls)} {_NOT_ASSESSED_LABELS.get(token, token)}"
+                for token, purls in grouped
+            )
+            lines.append(
+                f"Database lookup: {count} component(s) were not assessed because the "
+                f"database could not check them ({detail}). Their components carry the "
+                "reason in the manifest."
             )
         if self.stale_shards:
             names = ", ".join(
@@ -481,10 +699,14 @@ __all__ = [
     "OS_TYPES",
     "DATA_MISSING",
     "DATA_STALE",
+    "IDENTITY_UNKNOWN",
+    "VERSION_NOT_COMPARABLE",
+    "NOT_ASSESSED_REASONS",
     "DatabaseCoverage",
     "MATCHING_CAPABILITY",
     "components_by_type",
     "metadata_reason",
     "missing_data_reason",
+    "not_assessed_reason_text",
     "stale_shard_reason",
 ]

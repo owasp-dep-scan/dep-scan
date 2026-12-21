@@ -475,8 +475,6 @@ class RunReporter:
                 line.append(f"{status:<12}", style=_STATUS_STYLE.get(status, ""))
                 line.append(text)
                 log_console.print(line)
-            for db_line in database_lines:
-                log_console.print(Text(db_line), soft_wrap=True)
             if verdict_text:
                 log_console.print(Text(f"Verdict: {verdict_text}"), soft_wrap=True)
             if reports_dir:
@@ -491,13 +489,17 @@ class RunReporter:
                     soft_wrap=True,
                 )
             log_console.print(Text(f"{counts}.{log_note}"), soft_wrap=True)
+            # The database coverage lines close the summary: a scan whose
+            # database could not check components must not end on a count
+            # that reads clean.
+            for db_line in database_lines:
+                log_console.print(Text(db_line), soft_wrap=True)
             return
         lines = []
         if rows:
             lines.append("Stages")
         for label, status, text in rows:
             lines.append(f"  {label:<{width}}  {status:<12}{text}")
-        lines.extend(database_lines)
         if verdict_text:
             lines.append(f"Verdict: {verdict_text}")
         if reports_dir:
@@ -505,6 +507,10 @@ class RunReporter:
                 f"Outputs: {reports_dir} ({', '.join(out)})" if out else f"Outputs: {reports_dir}"
             )
         lines.append(f"{counts}.{log_note}")
+        # The database coverage lines close the summary: a scan whose
+        # database could not check components must not end on a count that
+        # reads clean.
+        lines.extend(database_lines)
         stream = sys.stderr
         stream.write("\n".join(lines) + "\n")
         stream.flush()

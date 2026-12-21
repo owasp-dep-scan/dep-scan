@@ -2047,13 +2047,14 @@ def record_database_coverage(ctx) -> None:
     manifest entry, once the matching of every project type has run.
 
     The conditions are scan-wide, so they are attached once, one line per
-    condition: a purl type with no data, a lagging shard that answered
-    components of the scan, a feature the metadata tables gate. Missing data
-    marks the stage not assessed, which a ``[[require]]`` entry for the
-    vulnerabilities capability fails on; old data is a caveat on a
-    completed stage, because the stale shard's matches are kept. A scan
-    whose database stage ran elsewhere (a server request) gets an entry of
-    its own. Calling this again replaces what an earlier call wrote.
+    condition: a purl type with no data, a component a complete database
+    said it cannot check, a lagging shard that answered components of the
+    scan, a feature the metadata tables gate. Missing data marks the stage
+    not assessed, which a ``[[require]]`` entry for the vulnerabilities
+    capability fails on; old data is a caveat on a completed stage,
+    because the stale shard's matches are kept. A scan whose database
+    stage ran elsewhere (a server request) gets an entry of its own.
+    Calling this again replaces what an earlier call wrote.
     """
     from analysis_lib.dbcoverage import MATCHING_CAPABILITY
 
@@ -2061,7 +2062,7 @@ def record_database_coverage(ctx) -> None:
     scan_dir = getattr(ctx, "scan_dir", None)
     if coverage is None or scan_dir is None:
         return
-    missing = coverage.missing_lines()
+    missing = coverage.missing_lines() + coverage.not_assessed_lines()
     caveats = coverage.stale_lines() + coverage.metadata_lines()
     entry = next(
         (
@@ -2080,7 +2081,7 @@ def record_database_coverage(ctx) -> None:
         entry["status"] = "not-assessed"
         entry["reason"] = "; ".join(missing)
         # Without a type to name, every requirement stays relevant.
-        project_types = _project_types_with_uncovered(ctx, coverage)
+        project_types = _project_types_with_gaps(ctx, coverage)
         if project_types:
             entry["projectTypes"] = project_types
         else:
@@ -2093,17 +2094,24 @@ def record_database_coverage(ctx) -> None:
         entry.pop("notAssessed", None)
 
 
-def _project_types_with_uncovered(ctx, coverage) -> List[str]:
+def _project_types_with_gaps(ctx, coverage) -> List[str]:
     """The project types whose packages include a component the database
-    had no data for, so a requirement naming another type is not failed by
-    a gap that is not its own."""
-    uncovered = set()
-    for entry in coverage.to_manifest().get("uncoveredTypes") or []:
-        uncovered.update(entry.get("components") or [])
+    had no data for or said it cannot check, so a requirement naming
+    another type is not failed by a gap that is not its own. The match is
+    on the packages' purls, so a cpp project is named whether its
+    components arrived as pkg:conan, pkg:vcpkg, pkg:generic or pkg:github."""
+    gapped = set()
+    document = coverage.to_manifest()
+    for entry in document.get("uncoveredTypes") or []:
+        gapped.update(entry.get("components") or [])
+    for entry in document.get("notAssessedComponents") or []:
+        purl = entry.get("purl")
+        if isinstance(purl, str):
+            gapped.add(purl)
     found = set()
     for tscan in getattr(ctx, "scans", None) or []:
         purls = {pkg.get("purl") for pkg in (getattr(tscan, "pkg_list", None) or [])}
-        if purls & uncovered:
+        if purls & gapped:
             found.add(tscan.project_type)
     return sorted(found)
 

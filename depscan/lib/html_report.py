@@ -562,6 +562,20 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
                 "components": len(components),
             }
         )
+    # The components a complete database said it cannot check, with the
+    # shared sentence for their reason token.
+    from analysis_lib.dbcoverage import not_assessed_reason_text
+
+    not_assessed = []
+    for entry in _l(coverage.get("notAssessedComponents")):
+        doc = _d(entry)
+        not_assessed.append(
+            {
+                "purl": _s(doc.get("purl")) or "-",
+                "reason": _s(doc.get("reason")) or "-",
+                "reason_text": not_assessed_reason_text(_s(doc.get("reason")) or ""),
+            }
+        )
     return {
         "flavor": _s(database.get("flavorUsed")),
         "shards_used": [_s(s) for s in _l(database.get("shardsUsed")) if _s(s)],
@@ -570,6 +584,9 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
         else None,
         "coverage_present": database.get("coverage") is not None,
         "uncovered_types": uncovered,
+        "not_assessed": not_assessed,
+        "not_assessed_shown": not_assessed[:8],
+        "not_assessed_more": max(0, len(not_assessed) - 8),
         "stale_shards": stale,
         "shards_connected": bool(coverage.get("shardsConnected")),
         "coverage_flavor": _s(coverage.get("flavor")),

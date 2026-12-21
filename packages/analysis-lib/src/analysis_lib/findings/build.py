@@ -197,9 +197,11 @@ def finding_from_entry(
 
     ``database_coverage`` is the scan's
     analysis_lib.dbcoverage.DatabaseCoverage record. When the component's
-    purl type has no local data, the finding's coverage state is
-    ``not_assessed`` with the ``data-missing`` reason. When a shard whose
-    build lags its siblings answered the type, the match is real and the
+    purl type has no local data, or the component itself is one the
+    database said it cannot check (no rows for the type, an unmapped
+    recipe, a snapshot version), the finding's coverage state is
+    ``not_assessed`` with the matching reason. When a shard whose build
+    lags its siblings answered the type, the match is real and the
     finding stays assessed, in the results and in focus; the ``data-stale``
     reason beside it names the shard, so the freshness caveat is shown
     without hiding the finding.
@@ -214,13 +216,19 @@ def finding_from_entry(
     coverage = Coverage(state="assessed")
     coverage_reasons: List[CoverageReason] = []
     if database_coverage is not None:
-        from analysis_lib.dbcoverage import DATA_MISSING
+        from analysis_lib.dbcoverage import (
+            DATA_MISSING,
+            IDENTITY_UNKNOWN,
+            VERSION_NOT_COMPARABLE,
+        )
         from vdb.lib.shard_store import purl_type_of
 
-        database_gap = database_coverage.coverage_for_type(purl_type_of(component_ref))
+        database_gap = database_coverage.coverage_for_component(component_ref)
+        if database_gap is None:
+            database_gap = database_coverage.coverage_for_type(purl_type_of(component_ref))
         if database_gap is not None:
             token, detail = database_gap
-            if token == DATA_MISSING:
+            if token in (DATA_MISSING, IDENTITY_UNKNOWN, VERSION_NOT_COMPARABLE):
                 coverage = Coverage(state="not_assessed")
             coverage_reasons.append(
                 CoverageReason(
