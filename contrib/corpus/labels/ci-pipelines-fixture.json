@@ -9,7 +9,7 @@
         "rules": [
           "CVE-2025-30066"
         ],
-        "citation": ".github/workflows/vulnerable-action.yml:13 uses tj-actions/changed-files@v44, the version the GitHub Actions advisory feed tracks under CVE-2025-30066, and the vulnerability database holds the advisory under the pkg:github purl type"
+        "citation": ".github/workflows/vulnerable-action.yml:10 uses tj-actions/changed-files@v44, the version the GitHub Actions advisory feed tracks under CVE-2025-30066, and the vulnerability database holds the advisory under the pkg:github purl type"
       },
       {
         "category": "supply-chain",
@@ -17,7 +17,7 @@
         "rules": [
           "CI-020"
         ],
-        "citation": ".github/workflows/pull-request-target-untrusted.yml:7 checks out github.event.pull_request.head.sha inside a pull_request_target workflow, which cdxgen's ci-permissions.yaml CI-020 flags as executing untrusted fork code with base-repository privileges"
+        "citation": ".github/workflows/pull-request-target-untrusted.yml:10 checks out the action with ref github.event.pull_request.head.sha (line 12) inside a pull_request_target workflow, which cdxgen's ci-permissions.yaml CI-020 flags as executing untrusted fork code with base-repository privileges"
       },
       {
         "category": "supply-chain",
@@ -25,7 +25,7 @@
         "rules": [
           "CI-021"
         ],
-        "citation": ".github/workflows/pull-request-target-untrusted.yml:3 declares the high-risk pull_request_target trigger and no permissions block beside a sensitive checkout, which cdxgen's ci-permissions.yaml CI-021 flags as a review heuristic"
+        "citation": ".github/workflows/pull-request-target-untrusted.yml:3 declares the high-risk pull_request_target trigger and the workflow carries no permissions block beside the sensitive checkout at line 10, which cdxgen's ci-permissions.yaml CI-021 flags as a review heuristic"
       },
       {
         "category": "supply-chain",
@@ -33,7 +33,7 @@
         "rules": [
           "CI-003"
         ],
-        "citation": ".github/workflows/vulnerable-action.yml:13 pins the action to the mutable tag v44, which cdxgen's ci-permissions.yaml CI-003 flags as a mutable tag"
+        "citation": ".github/workflows/vulnerable-action.yml:10 pins the action to the mutable tag v44, which cdxgen's ci-permissions.yaml CI-003 flags as a mutable tag"
       },
       {
         "category": "supply-chain",
@@ -41,7 +41,23 @@
         "rules": [
           "CI-003"
         ],
-        "citation": ".github/workflows/benign-action.yml:13 pins the action to the mutable tag v4, which cdxgen's ci-permissions.yaml CI-003 flags as a mutable tag"
+        "citation": ".github/workflows/benign-action.yml:10 pins the action to the mutable tag v4, which cdxgen's ci-permissions.yaml CI-003 flags as a mutable tag"
+      },
+      {
+        "category": "supply-chain",
+        "rules": [
+          "CI-007"
+        ],
+        "file": ".github/workflows/script-injection.yml",
+        "citation": ".github/workflows/script-injection.yml:10 interpolates github.event.issue.title, an input the issue author controls, straight into a run: command, which cdxgen's ci-permissions.yaml CI-007 flags as script injection; cdxgen records the run step in the BOM's formulation section, which the scan asks for"
+      },
+      {
+        "category": "supply-chain",
+        "rules": [
+          "CI-004"
+        ],
+        "file": ".github/workflows/pull-request-target-untrusted.yml",
+        "citation": ".github/workflows/pull-request-target-untrusted.yml:3 triggers on pull_request_target, which cdxgen's ci-permissions.yaml CI-004 flags on the workflow itself, so the finding names the file and no component"
       }
     ],
     "forbidden": [
@@ -49,10 +65,25 @@
         "category": "supply-chain",
         "purl": "pkg:github/actions/checkout@eef1c7ba4d2f3a5b6c7d8e9f0a1b2c3d4e5f6a7b",
         "rules": [
-          "CI-020",
+          "CI-020"
+        ],
+        "reason": "the safe control workflow checks out its own merge commit under the pull_request trigger, so the untrusted-checkout rule may not fire on it"
+      },
+      {
+        "category": "supply-chain",
+        "file": ".github/workflows/pull-request-safe.yml",
+        "rules": [
           "CI-004"
         ],
-        "reason": "the safe control workflow checks out its own merge commit under the pull_request trigger, so neither the untrusted-checkout rule nor the pull_request_target rule may fire on it"
+        "reason": "the safe control workflow runs on the pull_request trigger, so the pull_request_target rule may not fire on it"
+      },
+      {
+        "category": "supply-chain",
+        "file": ".github/workflows/script-injection-safe.yml",
+        "rules": [
+          "CI-007"
+        ],
+        "reason": "the control passes the same issue title through an environment variable and quotes the variable in the command, so the script-injection rule may not fire on it"
       },
       {
         "category": "vulnerability",

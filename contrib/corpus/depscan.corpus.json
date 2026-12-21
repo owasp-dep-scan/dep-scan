@@ -727,7 +727,7 @@
       "name": "ci-pipelines-fixture",
       "description": "Workflows that misuse pull_request_target with an untrusted checkout beside a pull_request control, an official action beside one with a known advisory, and the run-injection shapes whose rules read the workflow step facts cdxgen records.",
       "source": "fixture:ci-pipelines-fixture",
-      "sha256": "0be6544521323e803dd4734c31874f6c4f864b9e254f45493b49d2c911d1303d",
+      "sha256": "174d41a4ea921b10aa13c76038d5194d17108c6b3dca3d48b08d93e028d49193",
       "license": "Apache-2.0",
       "storage": {
         "kind": "fixture",
@@ -744,7 +744,7 @@
         ]
       },
       "labels": "labels/ci-pipelines-fixture.json",
-      "notes": "The advisory finding comes from the vdb GitHub Actions ecosystem: the pkg:github purl type the workflow action components carry is the type the feed populates. The run-injection workflows carry the shapes CI-007 reads, but cdxgen master records no workflow step component for them, so no CI-007 finding fires yet."
+      "notes": "The advisory finding comes from the vdb GitHub Actions ecosystem: the pkg:github purl type the workflow action components carry is the type the feed populates. The run-injection pair reads the steps cdxgen records in the BOM's formulation section, which the supply-chain check asks cdxgen for; the workflow that interpolates github.event.issue.title into its command draws CI-007, and the one that passes the title through an environment variable draws none (cdxgen's untrusted-input list names the title and body of an issue, not the user login)."
     },
     {
       "name": "container-fixture",

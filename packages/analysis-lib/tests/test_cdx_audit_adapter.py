@@ -704,27 +704,21 @@ def test_a_workflow_finding_carries_the_uses_line(tmp_path):
 
 
 def test_a_run_step_finding_carries_the_command_line(tmp_path):
-    """A script-injection finding names the ``run:`` line its evidence
-    quotes when the workflow file sits in the scanned tree."""
-    workflow = tmp_path / ".github" / "workflows" / "greet.yml"
-    workflow.parent.mkdir(parents=True)
-    workflow.write_text(
-        "name: Greet\n"
-        "on: [issues]\n"
-        "jobs:\n"
-        "  greet:\n"
-        "    steps:\n"
-        "      - name: Thank\n"
-        '        run: echo "Thanks, ${{ github.event.issue.user.login }}"\n',
-        encoding="utf-8",
+    """A script-injection finding cdx-audit wrote names the ``run:`` line its
+    evidence quotes when the workflow file sits in the scanned tree. The
+    report is cdx-audit 13.11.0's own output for the corpus workflow
+    (``run-step-report.json``, cut to that one finding), and the workflow is
+    the corpus file the audit read."""
+    corpus_workflow = (
+        Path(__file__).resolve().parents[3]
+        / "contrib/corpus/fixtures/ci-pipelines-fixture/.github/workflows/script-injection.yml"
     )
-    command = 'echo "Thanks, ${{ github.event.issue.user.login }}"'
-    finding = {
-        "ruleId": "CI-007",
-        "location": {"bomRef": "job_greet-step-1", "file": ".github/workflows/greet.yml"},
-        "evidence": {"stepCommand": command},
-    }
-    report = {"results": [{"findings": [finding], "coverage": {"registryMetadata": "skipped"}}]}
+    workflow = tmp_path / ".github" / "workflows" / "script-injection.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_bytes(corpus_workflow.read_bytes())
+    report = load("run-step-report.json")
+    command = report["results"][0]["findings"][0]["evidence"]["stepCommand"]
+    assert command in workflow.read_text(encoding="utf-8"), "the report quotes the corpus file"
     located = adapter.extract(
         report,
         source="audit.json",
@@ -732,6 +726,7 @@ def test_a_run_step_finding_carries_the_command_line(tmp_path):
         source_root=str(tmp_path),
         mode="direct",
     )
-    assert located.records
-    line = located.records[0].locations[0].line
-    assert line == 7, "the quoted run command is the seventh line of the workflow"
+    assert [record.attributes["id"] for record in located.records] == ["CI-007"]
+    location = located.records[0].locations[0]
+    assert location.file == ".github/workflows/script-injection.yml"
+    assert location.line == 10, "the quoted run command is the tenth line of the workflow"

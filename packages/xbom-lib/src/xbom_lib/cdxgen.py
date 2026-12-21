@@ -121,7 +121,7 @@ def deep_enabled(options: Dict) -> bool:
     ``deep`` reaches the generators either as a real boolean (depscan's blint
     fallback and the depscan server normalize it) or as the strings the
     lifecycle stages pass ("true"/"false"). A bare truthiness test would treat
-    the string "false" as enabled (issue #536), and a membership test against
+    the string "false" as enabled, and a membership test against
     ("true", "1") alone would drop a boolean True, so normalize both forms
     here and keep every generator consistent.
     """
@@ -571,6 +571,11 @@ class CdxgenGenerator(XBOMGenerator):
             args.append("--deep")
         if options.get("fail_on_error"):
             args.append("--fail-on-error")
+        if options.get("include_formulation"):
+            # The workflow run steps the audit's CI rules read are recorded
+            # in the formulation section, which cdxgen leaves out unless it
+            # is asked for it (it is on by default in a CI environment).
+            args.append("--include-formulation")
         if options.get("include_crypto"):
             # cdxgen writes the cryptographic-asset components into the BOM
             # and runs its crypto evidence pass, whose golem, rusi, kosi and
@@ -608,7 +613,7 @@ class CdxgenGenerator(XBOMGenerator):
         args += ["--introspect", "--introspect-json", f"{self.bom_file}.introspection.json"]
         if len(lifecycles) == 1:
             args = args + ["--lifecycle", lifecycles[0]]
-        # Bug #233 - Source directory could be None when working with url
+        # The source directory is None when the scan works from a url.
         if self.source_dir:
             args.append(cdxgen_source_arg(self.source_dir))
         # Setup cdxgen thought logging
@@ -702,12 +707,16 @@ class CdxgenServerGenerator(CdxgenGenerator):
             payload = {
                 key: value
                 for key, value in options.items()
-                if key not in ("install_deps", "include_crypto", "tools")
+                if key not in ("install_deps", "include_crypto", "include_formulation", "tools")
             }
             payload["installDeps"] = bool(options.get("install_deps"))
             # The crypto collection is asked for under its own name, and
             # only when the scan runs the crypto check.
             payload["includeCrypto"] = bool(options.get("include_crypto"))
+            # Formulation is asked for only by the supply-chain check; an
+            # absent key leaves the server's own default (on in CI).
+            if options.get("include_formulation"):
+                payload["includeFormulation"] = True
             try:
                 r = client.post(
                     sbom_url,

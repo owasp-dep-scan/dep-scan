@@ -7,4 +7,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Thank the reporter
-        run: echo "Thanks for the report, ${{ github.event.issue.user.login }}"
+        run: echo "Thanks for the report, ${{ github.event.issue.title }}"
