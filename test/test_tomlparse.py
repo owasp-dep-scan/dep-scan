@@ -33,11 +33,11 @@ def test_hyphenated_toml_key_fills_when_absent_on_cli(tmp_path):
 
 
 def test_underscore_toml_key_fills_when_absent_on_cli(tmp_path):
-    """Underscore TOML keys keep working unchanged."""
+    """Underscore spellings of a real option key keep working unchanged."""
     parser = ArgumentParser()
-    parser.add_argument("--foo-bar")
-    args = _parse_with_config(parser, 'foo_bar = "fromtoml"\n', [], tmp_path)
-    assert args.foo_bar == "fromtoml"
+    parser.add_argument("--private-ns", default="ignored-ns")
+    args = _parse_with_config(parser, 'private_ns = "fromtoml"\n', [], tmp_path)
+    assert args.private_ns == "fromtoml"
 
 
 def test_cli_overrides_hyphenated_toml_string_key(tmp_path):

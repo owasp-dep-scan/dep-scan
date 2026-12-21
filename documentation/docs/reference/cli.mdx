@@ -24,7 +24,7 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 | `vdb` | Download and inspect the vdb vulnerability database. |
 | `doctor` | Report the tools, data and capabilities a scan can use here. |
 | `schema` | Print the published finding schemas. |
-| `config` | Show the effective scan options or write a config file. |
+| `config` | Show the effective scan options, write a config file, or validate one. |
 | `serve` | Run depscan as a server. |
 | `store` | Rebuild, export or dump the evidence store of a scan directory. |
 | `mcp` | Run the MCP server over stdio for agents and MCP clients. |
@@ -52,7 +52,7 @@ positional arguments:
     vdb                 Download and inspect the vdb vulnerability database.
     doctor              Report the tools, data and capabilities a scan can use here.
     schema              Print the published finding schemas.
-    config              Show the effective scan options or write a config file.
+    config              Show the effective scan options, write a config file, or validate one.
     serve               Run depscan as a server.
     store               Rebuild, export or dump the evidence store of a scan directory.
     mcp                 Run the MCP server over stdio for agents and MCP clients.
@@ -97,8 +97,9 @@ options:
   --checks CHECKS       Comma-separated list of checks to run: all, vulnerabilities, reachability, license, supply-chain, services, ai, binary, crypto, memory-safety, mobile, code. An explicit list
                         defines the whole optional set; vulnerabilities always runs.
   --profile {quick,ci,research,offline}
-                        Scan profile: quick (vulnerabilities only), ci (vulnerabilities and reachability, no explanations), research (license and semantic reachability with cdxgen's research BOM
-                        profile and the crypto check, no supply-chain), offline (no database download, no remote cdxgen). Explicit options win over the profile.
+                        Scan profile: quick (vulnerabilities only), ci (vulnerabilities and reachability, no explanations, and a gate that fails on malware findings), research (license, semantic
+                        reachability, the crypto check and the supply-chain audit with cdxgen's research BOM profile), offline (no database download, no remote cdxgen). Explicit options win over the
+                        profile.
   --offline             Guarantee no network access, on top of whatever --profile is chosen: no database download or freshness check, no registry lookups, cdxgen without installs or remote metadata,
                         golem with GOPROXY=off, blintdb only if already present, and no remote image pulls or fetches. A requested check that needs the network is recorded as not assessed with the
                         reason; a target that cannot be read without the network (a git URL, an image reference) stops the scan with an error, and so does an option that would reach the network

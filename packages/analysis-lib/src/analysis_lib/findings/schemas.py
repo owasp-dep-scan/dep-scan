@@ -27,9 +27,13 @@ block beside the finding (``:2``). The evidence
 schema is the one file that lives outside this package: it ships with the
 ``analysis_lib.evidence`` package, whose ``schemas/`` directory it
 documents, and the loader serves it from there without moving the others.
-The fingerprint test vectors next to the schemas are data, not a schema, and
-are not listed. The legacy short name ``finding`` and the short name
-``evidence`` stay accepted as aliases so existing callers keep working. The
+The depscan-config schema is the sections of a depscan.toml, the one input
+file of the set; the decision, focus and exploitability tables have their
+own entries in the same list. The fingerprint test vectors next to the
+schemas are data, not a schema, and are not listed. The legacy short name ``finding`` and the short name
+``evidence`` stay accepted as aliases so existing callers keep working, and
+the short name ``config`` reaches the configuration file's schema the same
+way. The
 published names are listed in registration order: the document schemas
 first, then the output schemas verb by verb, then the input and output
 schemas of the ``depscan mcp`` tools, then the error schema.
@@ -57,6 +61,8 @@ _SCHEMA_FILES = (
     "depscan-finding.schema.json",
     "depscan-doctor.schema.json",
     "depscan-manifest.schema.json",
+    # The input-file schema: the sections of a depscan.toml.
+    "depscan-config.schema.json",
     # The data-file schema: the shape of one line of the scan directory's
     # evidence store.
     "depscan-evidence.schema.json",
@@ -167,6 +173,7 @@ _SCHEMA_FILES = (
 _ALIASES = {
     "finding": "depscan-finding",
     "evidence": "depscan-evidence",
+    "config": "depscan-config",
 }
 
 # jsonschema checks format: date-time only when a checker for it is

@@ -19,7 +19,6 @@ from depscan.lib.logger import LOG
 # object is passed in, that same object (type included) is returned.
 _NamespaceT = TypeVar("_NamespaceT", bound=argparse.Namespace)
 
-
 #: Path keys that a relative value in depscan.toml resolves against the
 #: directory of that file, so a rule table or a memory-API file kept next
 #: to the config is found whatever directory the scan runs from. Keys
@@ -51,6 +50,129 @@ TOOLS_TABLE = "tools"
 #: a scan starts.
 CRYPTO_TABLE = "crypto"
 
+#: The user's own configuration file, the level below the project's in the
+#: precedence: the command line, then the environment, then the project's
+#: depscan.toml, then this file, then the built-in defaults.
+USER_CONFIG_PATH = os.path.join("~", ".config", "depscan", "depscan.toml")
+
+#: The sections a depscan.toml carries, and the internal option dests each
+#: holds. ``[policy]`` and ``[triage]`` are deliberately absent: triage
+#: decisions, the baseline and the gate live in the decisions file
+#: (``.depscan/decisions.toml`` or the ``[scan] decisions`` key that names
+#: it). ``[tools]`` and ``[crypto]`` are tables of their own, not groups of
+#: these dests.
+CONFIG_SECTIONS: Dict[str, Tuple[str, ...]] = {
+    "scan": (
+        "src_dir_image",
+        "bom",
+        "bom_dir",
+        "search_purl",
+        "project_type",
+        "exclude_types",
+        "lifecycles",
+        "bom_engine",
+        "custom_data",
+        "cdxgen_args",
+        "private_ns",
+        "install_deps",
+        "include_fixtures",
+        "non_universal_scan",
+        "fail_on_error",
+        "no_banner",
+        "enable_debug",
+        "quiet",
+    ),
+    "checks": (
+        "profile",
+        "techniques",
+        "vuln_analyzer",
+        "reachability_analyzer",
+        "suggest",
+        "risk_audit",
+        "memory_safety_deps",
+        "memory_safety_min_confidence",
+        "memory_external_paths",
+        "memory_api_config",
+        "memory_api_profiles",
+        "c_build_contexts",
+        "exploitability_rules",
+        "focus_rules",
+        "focus_limit",
+    ),
+    "vdb": (
+        "fuzzy_search",
+        "search_order",
+        "severity",
+        "malware_only",
+        "vdb_flavor",
+        "vdb_scope",
+        "vdb_time",
+        "vdb_extended",
+        "vdb_compression",
+        "vdb_distro",
+        "vdb_image",
+        "vdb_offline",
+    ),
+    "report": (
+        "reports_dir",
+        "csaf",
+        "csaf_version",
+        "report_level",
+        "report_template",
+        "report_name",
+        "no_vuln_table",
+        "explain",
+        "explanation_mode",
+        "annotate",
+        "export_evidence_jsonl",
+    ),
+    "server": (
+        "server_mode",
+        "server_host",
+        "server_port",
+        "server_allowed_hosts",
+        "server_allowed_paths",
+        "cdxgen_server",
+    ),
+}
+
+#: The section each option dest lives in, one lookup for the loader, the
+#: validator and the writers.
+SECTION_OF_DEST: Dict[str, str] = {
+    dest: section for section, dests in CONFIG_SECTIONS.items() for dest in dests
+}
+
+#: Maps an internal option dest to the environment variable that feeds its
+#: default in the internal parser. The environment outranks every config
+#: file, so a dest whose variable is set takes no value from a file; and
+#: ``config show`` reports the variable as the value's source when removing
+#: it changes the parsed value.
+DEST_TO_ENV = {
+    "src_dir_image": "DEPSCAN_SOURCE_DIR_IMAGE",
+    "reports_dir": "DEPSCAN_REPORTS_DIR",
+    "risk_audit": "ENABLE_OSS_RISK",
+    "fail_on_error": "DEPSCAN_FAIL_ON_ERROR",
+    "cdxgen_args": "CDXGEN_ARGS",
+    "private_ns": "PKG_PRIVATE_NAMESPACE",
+    "project_type": "DEPSCAN_PROJECT_TYPE",
+    "severity": "DEPSCAN_SEVERITY",
+    "server_host": "DEPSCAN_HOST",
+    "server_port": "DEPSCAN_PORT",
+    "cdxgen_server": "CDXGEN_SERVER_URL",
+    "config": "DEPSCAN_CONFIG",
+    "memory_safety_configure": "DEPSCAN_MEMORY_SAFETY_CONFIGURE",
+}
+
+#: Keys with no command-line option that a depscan.toml still sets, each in
+#: its section: the lifecycle inputs, which the environment overrides at
+#: read time (``DEPSCAN_SOURCE_IMAGE`` and ``DEPSCAN_BUILD_DIR``), and the
+#: offline guarantee switch, whose command line form the scan verb applies
+#: through the offline profile's options.
+FILE_ONLY_KEYS = {
+    "source_image": "scan",
+    "build_dir": "scan",
+    "offline": "scan",
+}
 
 #: Keys an older depscan.toml may still carry that this version ignores,
 #: with what to do instead. A key here is warned about and not applied, so
@@ -61,6 +183,11 @@ IGNORED_KEYS = {
         "documents with cdx-convert when a consumer needs another version"
     ),
 }
+
+
+def user_config_path() -> str:
+    """The expanded path of the user's own depscan.toml."""
+    return os.path.expanduser(USER_CONFIG_PATH)
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -77,15 +204,13 @@ class ArgumentParser(argparse.ArgumentParser):
         >>> parser.add_argument('--foo', type=int, help='An example argument')
         >>> args = parser.parse_args()
 
-    The above code will work as with the standard argparse.ArgumentParser class. We can also
-    specify the default values for the arguments in a TOML file. For this the TOML ArgumentParser
-    has one additional argument: `--config`. The `--config` argument is used
-    to specify the path to the TOML file.
-
-    We have the following hierarchy of arguments:
+    The above code will work as with the standard argparse.ArgumentParser. We also
+    have the following hierarchy of arguments:
         1. Arguments passed through the command line are selected over TOML
            arguments, even if both are passed
-        2. Arguments from the TOML file are preferred over the default arguments
+        2. The environment outranks the files: a dest whose environment
+           variable is set takes no value from either file
+        3. The project's depscan.toml is preferred over the user's
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -151,6 +276,32 @@ class ArgumentParser(argparse.ArgumentParser):
             self.error(f'Configuration file "{path}" doesn\'t exist')
         return config
 
+    def load_user_toml(self) -> Dict[str, Any]:
+        """The user's own configuration file, as a table.
+
+        A file that is missing contributes nothing. One that cannot be parsed
+        is warned about and contributes nothing: the user's file must never
+        break a scan of a project, and ``config validate`` is where a broken
+        file becomes an error. The project's own file keeps its stricter
+        behaviour through :meth:`load_toml`.
+        """
+        path = user_config_path()
+        if not os.path.isfile(path):
+            return {}
+        try:
+            with open(path, "rb") as f:
+                return tomllib.load(f)
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            LOG.warning(
+                "The user configuration file %s could not be read and is "
+                "ignored for this run: %s. Run `depscan config validate %s` "
+                "to see the problem.",
+                path,
+                exc,
+                path,
+            )
+            return {}
+
     def remove_nested_keys(self, dictionary: Dict[str, Any]) -> Dict[str, Any]:
         new_dict = {}
         for key, value in dictionary.items():
@@ -166,44 +317,99 @@ class ArgumentParser(argparse.ArgumentParser):
         args: Optional[Iterable[str]] = None,
         namespace: Optional[_NamespaceT] = None,
     ) -> Union[argparse.Namespace, _NamespaceT]:
-        """Parse the arguments from the command line and the TOML file
-        and return the updated arguments. Same functionality as the
-        `argparse.ArgumentParser.parse_args` method."""
+        """Parse the arguments from the command line, the environment and the
+        TOML files, and return the updated arguments.
+
+        The files are the project's ``--config`` file and the user's own
+        ``~/.config/depscan/depscan.toml``. The project file wins over the
+        user's per key, the environment wins over both, and the command line
+        wins over everything. Every sectioned file also still loads a 6.x
+        flat key, with one warning naming the section the key moved to."""
         _, sys_args = self.extract_args(args, namespace)
-        config = sys_args.config
-        # These are the default arguments options updated by the command line
-        if not config or not os.path.exists(config):
-            return sys_args
-
-        # If a config file is passed, update the cmdl args with the config file unless
-        # the argument is already specified in the command line
-        toml_data = self.load_toml(config)
         changed_args = self.find_changed_args(args)
-        toml_args = self.remove_nested_keys(toml_data)
-
-        # Replaced unchanged command line arguments with arguments from
-        # the TOML file.
-        for key, value in toml_args.items():
-            # ``changed_args`` holds argparse dest names, which are normalized
-            # to underscores (e.g. ``risk_audit``). TOML keys may mirror the
-            # hyphenated CLI flags (e.g. ``risk-audit``), so normalize the key
-            # to the argparse dest and use it for both the precedence check and
-            # the assignment, keeping the documented precedence where
-            # command-line arguments win over the TOML config.
-            dest = key.replace("-", "_")
-            if dest in IGNORED_KEYS:
-                LOG.warning("The key '%s' in %s is ignored: %s.", key, config, IGNORED_KEYS[dest])
-                continue
-            if dest in CLI_ONLY_KEYS:
-                LOG.warning("The key '%s' in %s is ignored: %s.", key, config, CLI_ONLY_KEYS[dest])
-                continue
-            if dest not in changed_args:
-                if dest in CONFIG_RELATIVE_PATHS and isinstance(value, str) and value:
-                    value = os.path.join(os.path.dirname(os.path.abspath(config)), value)
-                setattr(sys_args, dest, value)
-        if TOOLS_TABLE in toml_data:
-            setattr(sys_args, TOOLS_TABLE, toml_data[TOOLS_TABLE])
-        if CRYPTO_TABLE in toml_data:
-            setattr(sys_args, CRYPTO_TABLE, toml_data[CRYPTO_TABLE])
-
+        project_data: Dict[str, Any] = {}
+        project_path = sys_args.config
+        if project_path and os.path.exists(project_path):
+            project_data = self.load_toml(project_path)
+        user_data = self.load_user_toml()
+        if not project_data and not user_data:
+            return sys_args
+        for data, path in ((user_data, user_config_path()), (project_data, project_path)):
+            self._apply_options(data, path, sys_args, changed_args)
+        for table in (TOOLS_TABLE, CRYPTO_TABLE):
+            merged: Dict[str, Any] = {}
+            for data in (user_data, project_data):
+                value = data.get(table)
+                if isinstance(value, dict):
+                    merged.update(value)
+            if merged:
+                setattr(sys_args, table, merged)
         return sys_args
+
+    def _apply_options(
+        self,
+        data: Dict[str, Any],
+        path: str,
+        sys_args: argparse.Namespace,
+        changed_args: List[str],
+    ) -> None:
+        """Apply one file's option values onto the parsed namespace.
+
+        Only the dests this parser owns are set, and only when the command
+        line and the environment left them free. The sectioned form reads a
+        dest from its section; the 6.x flat form still loads it, with one
+        warning per key naming the section it moved to."""
+        sections: Dict[str, Dict[str, Any]] = {}
+        for key, value in data.items():
+            if isinstance(value, dict) and key in CONFIG_SECTIONS:
+                sections[key] = value
+        flat = self.remove_nested_keys(data)
+        # The flat keys first, then the sectioned ones, so a file that
+        # carries both spellings of one dest reads as its sectioned form.
+        for key, value in flat.items():
+            self._apply_one(key, value, path, sys_args, changed_args, flat_form=True)
+        for section, values in sections.items():
+            for key, value in values.items():
+                self._apply_one(key, value, path, sys_args, changed_args, flat_form=False)
+
+    def _apply_one(
+        self,
+        key: str,
+        value: Any,
+        path: str,
+        sys_args: argparse.Namespace,
+        changed_args: List[str],
+        flat_form: bool,
+    ) -> None:
+        dest = key.replace("-", "_")
+        if dest in IGNORED_KEYS:
+            LOG.warning("The key '%s' in %s is ignored: %s.", key, path, IGNORED_KEYS[dest])
+            return
+        if dest in CLI_ONLY_KEYS:
+            LOG.warning("The key '%s' in %s is ignored: %s.", key, path, CLI_ONLY_KEYS[dest])
+            return
+        section = SECTION_OF_DEST.get(dest)
+        if section is None:
+            if dest in FILE_ONLY_KEYS:
+                section = FILE_ONLY_KEYS[dest]
+            else:
+                # A key this parser does not own: the decisions reader and
+                # the tool tables read their own keys, and an unknown one is
+                # ``config validate``'s to refuse.
+                return
+        if dest in changed_args:
+            return
+        env_var = DEST_TO_ENV.get(dest)
+        if env_var and os.environ.get(env_var) is not None:
+            return
+        if flat_form:
+            LOG.warning(
+                "The key '%s' in %s uses the 6.x flat form; move it to the "
+                "[%s] section. The flat form still loads.",
+                key,
+                path,
+                section,
+            )
+        if dest in CONFIG_RELATIVE_PATHS and isinstance(value, str) and value:
+            value = os.path.join(os.path.dirname(os.path.abspath(path)), value)
+        setattr(sys_args, dest, value)

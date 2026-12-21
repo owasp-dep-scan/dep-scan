@@ -60,6 +60,7 @@ def test_schema_names():
         "depscan-finding",
         "depscan-doctor",
         "depscan-manifest",
+        "depscan-config",
         "depscan-evidence",
         "depscan-exploitability-rules",
         "depscan-focus-rules",

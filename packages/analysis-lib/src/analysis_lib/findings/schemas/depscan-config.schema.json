@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:owasp:depscan:schema:config:1",
+  "title": "dep-scan configuration file",
+  "description": "The sections of a depscan.toml. Every option key lives in the section that names it; a 6.x flat file still loads, with one warning per key naming the section the key moved to, and `depscan config validate` reports such keys as warnings while refusing unknown keys with their line number. Precedence when several levels set one option: the command line, then the environment, then the project's depscan.toml, then the user's ~/.config/depscan/depscan.toml, then the default. The [policy] and [triage] tables of an early 7.0 draft are not options of this file: the gate, the triage decisions and the baseline live in the decisions file (.depscan/decisions.toml or the [scan] decisions key that names it). The [tools.<name>] tables carry the arguments and environment of the external tools, and the [crypto] table the project context of the post-quantum migration view; both are settings of their own and their contents have their own checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "scan": {
+      "type": "object",
+      "description": "The [scan] section: src_dir_image, bom, bom_dir, search_purl, project_type, exclude_types, lifecycles, bom_engine, custom_data, cdxgen_args, private_ns, install_deps, include_fixtures, non_universal_scan, fail_on_error, no_banner, enable_debug, quiet, decisions., source_image, build_dir, offline, decisions.",
+      "additionalProperties": false,
+      "properties": {
+        "src_dir_image": {
+          "type": "string",
+          "description": "Source directory or container image or binary file"
+        },
+        "bom": {
+          "type": "string",
+          "description": "Examine using the given Software Bill-of-Materials (SBOM) file in CycloneDX format. Use cdxgen command to produce one."
+        },
+        "bom_dir": {
+          "type": "string",
+          "description": "Examine all the Bill-of-Materials (BOM) files in the given directory."
+        },
+        "search_purl": {
+          "type": "string",
+          "description": "Scan a single package url."
+        },
+        "project_type": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Override project types if auto-detection is incorrect. Multiple values supported."
+        },
+        "exclude_types": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Project types dropped from the detected list before any stage runs, so no inventory or scan runs for them (an excluded os or docker type stops the OS and container scans), and passed to cdxgen as repeated --exclude-type arguments so the BOM contents are filtered the same way."
+        },
+        "lifecycles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Product lifecycle for the generated BOM. Multiple values allowed."
+        },
+        "bom_engine": {
+          "type": "string",
+          "description": "BOM generation engine to use. Defaults to automatic selection based on project type and lifecycle."
+        },
+        "custom_data": {
+          "type": "string",
+          "description": "Path to directory containing custom vulnerability data (JSON/YAML/TOML) to override/augment results."
+        },
+        "cdxgen_args": {
+          "type": "string",
+          "description": "Additional arguments to pass to cdxgen"
+        },
+        "private_ns": {
+          "type": "string",
+          "description": "Private package namespaces or name prefixes, comma separated. The supply-chain audit reports a package whose name starts with one of them and that a public registry holds (dependency confusion)."
+        },
+        "install_deps": {
+          "type": "boolean",
+          "description": "Let cdxgen run the package managers and build tools that install dependencies. Off by default, so a scan leaves the tree it reads unchanged."
+        },
+        "include_fixtures": {
+          "type": "boolean",
+          "description": "Scan the fixture projects (test, tests, __tests__, fixtures, testdata, *-repotest and pytest test paths) instead of only listing them."
+        },
+        "non_universal_scan": {
+          "type": "boolean",
+          "description": "Depscan would attempt to perform a single universal scan instead of individual scans per language type."
+        },
+        "fail_on_error": {
+          "type": "boolean",
+          "description": "Abort the scan with a non-zero exit code instead of silently degrading. Passed through to cdxgen so extractor failures fail BOM generation, and applied to blint, rusi, golem, and dosai failures, unreadable reachability reports, empty slices, and empty package lists."
+        },
+        "no_banner": {
+          "type": "boolean",
+          "description": "Do not display the logo and donation banner. Please make a donation to OWASP before using this argument."
+        },
+        "enable_debug": {
+          "type": "boolean",
+          "description": "Run depscan in debug mode."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Makes depscan quiet."
+        },
+        "decisions": {
+          "type": "string",
+          "description": "The decisions file the scan applies, as the --decisions option names it. The gate, triage and baseline entries live in that file, not here."
+        },
+        "source_image": {
+          "type": "string",
+          "description": "Source image name for lifecycle analysis; no command-line option. The DEPSCAN_SOURCE_IMAGE variable wins over this key."
+        },
+        "build_dir": {
+          "type": "string",
+          "description": "Build directory for lifecycle analysis; no command-line option. The DEPSCAN_BUILD_DIR variable wins over this key."
+        },
+        "offline": {
+          "type": "boolean",
+          "description": "Guarantee no network access, exactly as --offline does on the command line: no database download or freshness check, no registry lookups, cdxgen without installs or remote metadata, and no remote image pulls or fetches."
+        }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "description": "The [checks] section: profile, techniques, vuln_analyzer, reachability_analyzer, suggest, risk_audit, memory_safety_deps, memory_safety_min_confidence, memory_external_paths, memory_api_config, memory_api_profiles, c_build_contexts, exploitability_rules, focus_rules, focus_limit.",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "type": "string",
+          "description": "Profile to use while generating the BOM. For granular control, use the arguments --bom-engine, --vulnerability-analyzer, or --reachability-analyzer."
+        },
+        "techniques": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Analysis technique to use for BOM generation. Multiple values allowed."
+        },
+        "vuln_analyzer": {
+          "type": "string",
+          "description": "Vulnerability analyzer to use. Defaults to automatic selection based on bom_dir argument."
+        },
+        "reachability_analyzer": {
+          "type": "string",
+          "description": "Reachability analyzer to use. Default FrameworkReachability."
+        },
+        "suggest": {
+          "type": "boolean",
+          "description": "Disable suggest mode"
+        },
+        "risk_audit": {
+          "type": "boolean",
+          "description": "Run the supply-chain audit through cdx-audit (the supply-chain check sets this)."
+        },
+        "memory_safety_deps": {
+          "type": "boolean",
+          "description": "With the memory-safety check, also run atom memory-safety on the installed dependency directories that carry C or C++ sources, one budget per package. Nothing is installed to get here: the packages come from cdxgen's occurrence evidence, and a tree without installs reports its native dependencies as not assessed."
+        },
+        "memory_safety_min_confidence": {
+          "type": "string",
+          "description": "Drop memory-safety findings below this confidence (default: medium)."
+        },
+        "memory_external_paths": {
+          "type": "string",
+          "description": "Regular expression of vendored input paths atom marks as external beside the directories the BOM already names (passed to atom as --external-paths)."
+        },
+        "memory_api_config": {
+          "type": "string",
+          "description": "Path to a memory-apis.json declaring in-house allocation and copy wrappers (passed to atom as --memory-api-config; its digest is recorded in the manifest)."
+        },
+        "memory_api_profiles": {
+          "type": "string",
+          "description": "Which declared memory-API library profiles the memory-safety overlay applies: auto selects per translation unit, none turns profiles off, or a comma list forces exactly those (default: auto)."
+        },
+        "c_build_contexts": {
+          "type": "string",
+          "description": "With a compilation database that compiles one file more than once, analyse the first entry's build context (first, the default) or every distinct one (all, at a multiplied cost)."
+        },
+        "exploitability_rules": {
+          "type": "string",
+          "description": "Path to a replacement exploitability rule table (YAML), validated against the depscan-exploitability-rules schema before the scan starts; an invalid file is a usage error. Default: the bundled table, analysis_lib/data/exploitability_rules.yaml."
+        },
+        "focus_rules": {
+          "type": "string",
+          "description": "Path to a replacement focus rule table (YAML), validated against the depscan-focus-rules schema before the scan starts; an invalid file is a usage error. Default: the bundled table, analysis_lib/data/focus_rules.yaml."
+        },
+        "focus_limit": {
+          "type": "integer",
+          "description": "Maximum number of findings in the focus set (5 to 12; default 10 or the limit set by the focus rule table)."
+        }
+      }
+    },
+    "vdb": {
+      "type": "object",
+      "description": "The [vdb] section: fuzzy_search, search_order, severity, malware_only, vdb_flavor, vdb_scope, vdb_time, vdb_extended, vdb_compression, vdb_distro, vdb_image, vdb_offline.",
+      "additionalProperties": false,
+      "properties": {
+        "fuzzy_search": {
+          "type": "boolean",
+          "description": "Perform fuzzy search by creating variations of package names. Use this when the input SBOM lacks a PURL."
+        },
+        "search_order": {
+          "type": "string",
+          "description": "Attributes to use while searching for vulnerabilities. Default: PURL, CPE, URL (pcu)."
+        },
+        "severity": {
+          "type": "string",
+          "description": "Minimum severity threshold to report (low, medium, high, critical). Only advisories at or above this severity are returned. depscan applies this floor to the final VDR on any database; on the extended vdb (VDB_INCLUDE_METADATA) it is additionally pushed down into the search for speed. Findings with no rated severity are kept."
+        },
+        "malware_only": {
+          "type": "boolean",
+          "description": "Report only malware advisories (MAL-*). Works on the default vdb because is_malware is always populated via the MAL- fallback."
+        },
+        "vdb_flavor": {
+          "type": "string",
+          "description": "Which published database flavor to use: 'full' (app+OS, NVD 2020+) or 'app-only' (application ecosystems, NVD 2020+), each with a '-2y' (NVD 2024+, smaller) and '-10y' (NVD 2016+) variant, and an '-extended' form of all three that adds the metadata tables for severity, text, alias, reference, symbol and date search (full-extended, app-extended, full-2y-extended, ...). Default: full."
+        },
+        "vdb_scope": {
+          "type": "string",
+          "description": "Deprecated alias for --vdb-flavor: 'app' maps to app-only and 'app+os' to full, or to their 2y, 10y or -extended flavor with the other deprecated options. Default: app+os."
+        },
+        "vdb_time": {
+          "type": "string",
+          "description": "Deprecated alias for --vdb-flavor: '2y' selects the two-year and '10y' the 10-year flavor of the chosen scope. Default: default."
+        },
+        "vdb_extended": {
+          "type": "boolean",
+          "description": "Deprecated alias selecting the -extended (metadata) flavor of the chosen scope and window, needed for severity, text, alias, reference, symbol, and date search. Auto-selected when --severity is set."
+        },
+        "vdb_compression": {
+          "type": "string",
+          "description": "Compression format. 'xz' (tar.xz) always works; 'zst' (zstd) is faster to decompress but needs a zstd decompressor. Default: xz."
+        },
+        "vdb_distro": {
+          "type": "string",
+          "description": "Rejected: vdb 7 publishes no per-distro complete database. Pass --vdb-flavor full and scan the distro packages, or fetch type shards with `depscan vdb download`."
+        },
+        "vdb_image": {
+          "type": "string",
+          "description": "Override the vdb image URL verbatim (bypasses the resolver). Equivalent to setting VDB_DATABASE_URL."
+        },
+        "vdb_offline": {
+          "type": "boolean",
+          "description": "Use the local vulnerability database as it is: the freshness check, the download and the image marker are all skipped, and shard mode (VDB_USE_SHARDS) is ignored so the local complete database is read as it is. A missing or empty database still stops the scan with an error instead of answering with zero findings."
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "description": "The [report] section: reports_dir, csaf, csaf_version, report_level, report_template, report_name, no_vuln_table, explain, explanation_mode, annotate, export_evidence_jsonl.",
+      "additionalProperties": false,
+      "properties": {
+        "reports_dir": {
+          "type": "string",
+          "description": "Reports directory"
+        },
+        "csaf": {
+          "type": "boolean",
+          "description": "Generate a OASIS CSAF VEX document"
+        },
+        "csaf_version": {
+          "type": "string",
+          "description": "CSAF schema version to target (default: 2.1). CSAF 2.1 retains CVSS v4 scores; 2.0 drops them because the schema has no cvss_v4 slot."
+        },
+        "report_level": {
+          "type": "integer",
+          "description": "Console report detail level: 0 verdict only, 1 adds the focus set, remedy clusters and coverage panel (default), 2 restores the full per-category tables, 3 adds evidence ids and focus rule rows."
+        },
+        "report_template": {
+          "type": "string",
+          "description": "Jinja template file used for rendering a custom report"
+        },
+        "report_name": {
+          "type": "string",
+          "description": "Filename of the custom report written to the --reports-dir"
+        },
+        "no_vuln_table": {
+          "type": "boolean",
+          "description": "Do not print the table with the full list of vulnerabilities. This can help reduce console output."
+        },
+        "explain": {
+          "type": "boolean",
+          "description": "Makes depscan to explain the various analysis. Useful for creating detailed reports."
+        },
+        "explanation_mode": {
+          "type": "string",
+          "description": "Style of explanation needed. Defaults to Endpoints and Reachables."
+        },
+        "annotate": {
+          "type": "boolean",
+          "description": "Include the generated text VDR report as an annotation. Defaults to true when explain is enabled; false otherwise."
+        },
+        "export_evidence_jsonl": {
+          "type": "boolean",
+          "description": "Also write the evidence records as evidence.jsonl (an export format; the scan reads and writes the SQLite store evidence.db). The same export is available after the scan with `depscan store export`."
+        }
+      }
+    },
+    "server": {
+      "type": "object",
+      "description": "The [server] section: server_mode, server_host, server_port, server_allowed_hosts, server_allowed_paths, cdxgen_server.",
+      "additionalProperties": false,
+      "properties": {
+        "server_mode": {
+          "type": "boolean",
+          "description": "Run depscan as a server"
+        },
+        "server_host": {
+          "type": "string",
+          "description": "depscan server host"
+        },
+        "server_port": {
+          "type": "string",
+          "description": "depscan server port"
+        },
+        "server_allowed_hosts": {
+          "type": "string",
+          "description": "List of allowed hostnames or IPs that can access the server (e.g., 'localhost 192.168.1.10'). If unspecified, no host allowlist is enforced."
+        },
+        "server_allowed_paths": {
+          "type": "string",
+          "description": "List of allowed filesystem paths that can be scanned by the server. Restricts `path` parameter in /scan requests."
+        },
+        "cdxgen_server": {
+          "type": "string",
+          "description": "cdxgen server url. Eg: http://cdxgen:9090"
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "description": "The [tools.<name>] tables: the arguments and environment of the external tools, one table per tool name. Validated by dep-scan's tool settings before a scan starts.",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "crypto": {
+      "type": "object",
+      "description": "The [crypto] table: the project context the post-quantum migration view ranks by. Validated by the crypto settings before a scan starts.",
+      "additionalProperties": true
+    }
+  }
+}

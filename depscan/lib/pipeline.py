@@ -2265,22 +2265,40 @@ def write_config_file(options: Dict[str, Any], run_config_file: str) -> bool:
     set (:data:`depscan.lib.tomlparse.CLI_ONLY_KEYS`).
 
     The sample config a scan writes and the file ``depscan config init``
-    writes are the same document: the effective options minus those.
-    Options whose value is None are dropped by the TOML encoder.
+    writes are the same document: the effective options minus those,
+    grouped into the sections the published ``depscan-config`` schema
+    names, in the section order of :data:`CONFIG_SECTIONS`. An option no
+    section names (a 6.x leftover) stays at the top level. Options whose
+    value is None are dropped by the TOML encoder.
     Returns False when the file could not be written.
     """
-    from depscan.lib.tomlparse import CLI_ONLY_KEYS
+    from depscan.lib.tomlparse import CLI_ONLY_KEYS, CONFIG_SECTIONS, SECTION_OF_DEST
 
+    # The file's own path is never a key of the file: it is how this run
+    # found it, and writing it back would name a file inside itself.
     run_config = {
         key: value
         for key, value in options.items()
-        if key not in UNWRITTEN_OPTIONS and key not in CLI_ONLY_KEYS
+        if key not in UNWRITTEN_OPTIONS and key not in CLI_ONLY_KEYS and key != "config"
     }
+    document: Dict[str, Any] = {}
+    for key, value in run_config.items():
+        if key in SECTION_OF_DEST:
+            section = document.setdefault(SECTION_OF_DEST[key], {})
+            if isinstance(section, dict):
+                section[key] = value
+        else:
+            document[key] = value
+    ordered: Dict[str, Any] = {}
+    for section in CONFIG_SECTIONS:
+        if section in document:
+            ordered[section] = document.pop(section)
+    ordered.update(document)
     try:
         import toml as _toml
 
         with open(run_config_file, "w") as _fh:
-            _fh.write(_toml.dumps(run_config))
+            _fh.write(_toml.dumps(ordered))
     except OSError as exc:
         LOG.debug("Could not write config to %s: %s", run_config_file, exc)
         return False

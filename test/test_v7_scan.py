@@ -1807,29 +1807,26 @@ def _research_scan(monkeypatch, tmp_path, *extra):
     return run_main(monkeypatch, argv), reports
 
 
-def test_profile_research_runs_the_audit_for_the_crypto_pack_alone(
+def test_profile_research_implies_the_supply_chain_audit(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
     """The research profile runs license and semantic reachability with
-    cdxgen's research BOM profile. The crypto check the profile carries
-    starts cdx-audit for the cbom-security pack alone, so no supply-chain
-    finding can come out of it."""
+    cdxgen's research BOM profile, and implies the supply-chain check: the
+    audit runs with the source packs beside the crypto check's cbom packs,
+    without naming supply-chain in --checks."""
     code, reports = _research_scan(monkeypatch, tmp_path)
     assert code == 0
     manifest = _manifest_of(reports)
-    assert manifest["options"]["risk_audit"] is False
+    assert manifest["options"]["risk_audit"] is True
     assert manifest["options"]["reachability_analyzer"] == "SemanticReachability"
     assert manifest["options"]["profile"] == "research"
     stages = {stage["name"]: stage for stage in manifest["stages"]}
     assert stages["licenses"]["status"] == "completed"
-    assert stages["risk"]["status"] == "completed", "the crypto pack's audit ran"
-    assert scan_stubs["risk"], "the research profile runs the audit for the crypto pack"
-    findings = (
-        json.loads((Path(reports) / "depscan.findings.json").read_text()).get("findings") or []
-    )
-    assert not [f for f in findings if f.get("category") == "supply-chain"], (
-        "the crypto-only audit reported no supply-chain finding"
-    )
+    assert stages["risk"]["status"] == "completed", "the implied audit ran"
+    assert scan_stubs["risk"], "the research profile implies the supply-chain audit"
+    categories = scan_stubs["risk"][0][scan_stubs["risk"][0].index("--categories") + 1]
+    for pack in ("package-integrity", "cbom-security"):
+        assert pack in categories, "the source and cbom packs both audit"
     # Positive control: the scan itself ran.
     assert scan_stubs["cdxgen"], "the cdxgen process never ran"
 
@@ -1837,11 +1834,12 @@ def test_profile_research_runs_the_audit_for_the_crypto_pack_alone(
 def test_the_crypto_only_audit_is_the_crypto_capability_and_asks_for_no_registry_lookup(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
-    """The audit the research profile runs for the cbom-security pack reads
-    the BOM alone: no registry lookup, no predictive pass, and its manifest
-    entry and stage name the crypto capability, so a supply-chain gate never
-    reads it as a supply-chain assessment."""
-    code, reports = _research_scan(monkeypatch, tmp_path)
+    """The audit a crypto check without the supply-chain check runs for the
+    cbom-security pack reads the BOM alone: no registry lookup, no
+    predictive pass, and its manifest entry and stage name the crypto
+    capability, so a supply-chain gate never reads it as a supply-chain
+    assessment."""
+    code, reports = _research_scan(monkeypatch, tmp_path, "--checks", "vulnerabilities,crypto")
     assert code == 0
     assert scan_stubs["risk"], "the audit never ran"
     for run in scan_stubs["risk"]:
@@ -1953,13 +1951,12 @@ def test_supply_chain_without_research_runs_no_predictive_audit(
     assert all("--direct-bom-audit" in run for run in scan_stubs["risk"]), scan_stubs["risk"]
 
 
-def test_research_without_cdx_audit_records_why(
+def test_research_without_cdx_audit_gates_like_its_checks(
     scan_stubs, fake_tools, monkeypatch, tmp_path, no_license_env
 ):
-    """The research profile needs cdx-audit for its crypto pack, so a
-    machine without a usable binary reads the risk stage's reason in the
-    analyzer entry and the scan still completes; naming supply-chain in
-    --checks on such a machine stops the verb with exit 4."""
+    """The research profile carries the supply-chain check, so a machine
+    without a usable cdx-audit stops the verb with exit 4, the same gate an
+    explicit --checks naming supply-chain hits."""
     # The doctor reads locate_cdx_audit, which is how the beside-cdxgen
     # fallback and the PATH both stay out of the gate; the stage reads
     # find_cdx_audit_cmd, which the scan_stubs fixture has pinned to the
@@ -1977,16 +1974,8 @@ def test_research_without_cdx_audit_records_why(
     reports = tmp_path / "reports"
     argv = ["scan", str(src), "-t", "js", "--bom-engine", "CdxgenGenerator", "--no-banner"]
     code = run_main(monkeypatch, [*argv, "--profile", "research", "--reports-dir", str(reports)])
-    assert code == 0
-    manifest = _manifest_of(reports)
-    stages = {stage["name"]: stage for stage in manifest["stages"]}
-    assert "check-supply-chain" not in stages
-    assert scan_stubs["risk"] == [], "the audit did not run"
-    analyzers = {entry.get("name"): entry for entry in manifest.get("analyzers") or []}
-    audit = analyzers.get("cdx-audit") or {}
-    assert audit.get("status") == "not-assessed", "the missing binary reads as a reason"
-    assert "cdx-audit" in str(audit.get("reason"))
-    assert stages["licenses"]["status"] == "completed", "the profile's checks ran"
+    assert code == 4, "the profile's own supply-chain check is gated like a named one"
+    assert scan_stubs["risk"] == [], "no audit ran"
 
     code = run_main(
         monkeypatch,
