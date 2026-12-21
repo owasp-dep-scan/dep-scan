@@ -39,6 +39,9 @@ COMMAND_LANGUAGES = frozenset({"bash", "sh", "shell", "zsh"})
 TABLE_START = "<!-- v6-to-v7 option table start -->"
 TABLE_END = "<!-- v6-to-v7 option table end -->"
 
+VERB_TABLE_START = "<!-- verb table start -->"
+VERB_TABLE_END = "<!-- verb table end -->"
+
 EXIT_TABLE_START = "<!-- exit code table start -->"
 EXIT_TABLE_END = "<!-- exit code table end -->"
 
@@ -198,6 +201,32 @@ def test_migration_page_embeds_the_generated_option_table():
     assert start != -1 and end != -1, "the migration page must carry both table markers"
     region = text[start + len(TABLE_START) + 1 : end]
     assert region == option_table_markdown()
+
+
+def verb_table_markdown() -> str:
+    """The verb table as the built parser itself lists its verbs."""
+    parser = build_parser()
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            rows = "\n".join(
+                f"| `{choice.dest}` | {choice.help} |"
+                for choice in action._choices_actions
+            )
+            return "| Verb | What it does |\n| --- | --- |\n" + rows
+    raise AssertionError("the verb registry registered no subparsers")
+
+
+def test_usage_page_embeds_the_generated_verb_table():
+    """The verbs table between its markers is the parser's own list."""
+    text = _read(USAGE_PAGE)
+    start = text.find(VERB_TABLE_START + "\n")
+    end = text.find(VERB_TABLE_END)
+    assert start != -1 and end != -1, "the usage page must carry both verb table markers"
+    region = text[start + len(VERB_TABLE_START) + 1 : end]
+    assert region == verb_table_markdown() + "\n", (
+        "the verb table drifted from the registry; regenerate it from "
+        "build_parser()'s subparser list"
+    )
 
 
 @pytest.mark.parametrize(

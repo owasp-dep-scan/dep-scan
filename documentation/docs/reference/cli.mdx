@@ -9,8 +9,9 @@ This page is the reference for the verbs, their options and the sections of beha
 
 ## The verbs
 
-The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `depscan serve` and so on. Each verb owns its options, and `depscan <verb> --help` prints them.
+The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `depscan serve` and so on. Each verb owns its options, and `depscan <verb> --help` prints them. The table is the registry's own list, and a test keeps it in step with the parser:
 
+<!-- verb table start -->
 | Verb | What it does |
 | --- | --- |
 | `scan` | Scan a project, BOM, purl or container image for vulnerabilities. |
@@ -31,6 +32,7 @@ The dep-scan 7 command line starts with a verb: `depscan scan`, `depscan vdb`, `
 | `validate` | Validate CSAF VEX or CycloneDX VDR/VEX documents against their schema. |
 | `version` | Print the dep-scan version, with tool versions as JSON. |
 | `help` | Show the top-level help, or one verb's help. |
+<!-- verb table end -->
 
 The table rows are the verbs' own help descriptions. The two blocks below are the parsers' own help output, printed at a fixed terminal width (`COLUMNS=200 uv run depscan --help` and `COLUMNS=200 uv run depscan scan --help`); a test regenerates them from the built parsers, so they cannot drift:
 
