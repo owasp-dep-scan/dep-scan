@@ -3,7 +3,7 @@ validate one.
 
 ``config show`` accepts the scan options, builds the internal namespace the
 same way the scan verb will (the v6 parser's environment-backed defaults,
-the user's ``~/.config/depscan/depscan.toml``, the project's
+the user's depscan.toml (:func:`depscan.lib.tomlparse.user_config_path`), the project's
 ``depscan.toml``), and prints every internal option with its value and
 where the value came from: the command line, ``--checks`` or ``--profile``,
 the environment, the project's ``depscan.toml``, the user's
@@ -19,10 +19,13 @@ into the sections of the published ``depscan-config`` schema, and the
 command refuses to overwrite an existing file.
 
 ``config validate`` reads one depscan.toml (the path given, or the file the
-next scan here would read), and reports unknown keys with their line
-number, a 6.x flat key as one warning naming the section it moved to, and
-a ``[policy]`` or ``[triage]`` table as moved to the decisions file. It
-exits 0 when the file loads and carries no error, 2 when it does.
+next scan here would read; the user's file only when its path is given).
+It reports unknown keys and keys in the wrong section with their line
+number, values of the wrong type against the published schema, the
+``[tools]`` and ``[crypto]`` tables as a scan checks them, a 6.x flat key
+or an ignored key as a warning, and a ``[policy]`` or ``[triage]`` table as
+moved to the decisions file. It exits 0 when the file loads and carries no
+error, 2 when it does.
 
 In json format each subcommand writes exactly one document to stdout:
 ``{"options": ..., "tools": ...}`` for show (``tools`` is the ``[tools.<name>]``
@@ -35,11 +38,12 @@ text.
 """
 
 import argparse
+import bisect
 import json
 import os
 import sys
 import tomllib
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from depscan.cli_options import build_parser
 from depscan.commands import checks as checks_table
@@ -65,8 +69,11 @@ from depscan.lib.tomlparse import (  # noqa: F401 - DEST_TO_ENV re-exported for 
     DEST_TO_ENV,
     FILE_ONLY_KEYS,
     IGNORED_KEYS,
+    MOVED_TABLES,
     SECTION_OF_DEST,
+    SEVEN_ONLY_KEYS,
     TOOLS_TABLE,
+    key_status,
     user_config_path,
 )
 
@@ -320,127 +327,298 @@ def _run_show(args: argparse.Namespace) -> int:
 
 #: The tables a depscan.toml may carry that name no option: the tool and
 #: crypto tables are settings of their own, and the decisions file's tables
-#: moved there.
+#: moved there (:data:`depscan.lib.tomlparse.MOVED_TABLES`).
 _KNOWN_TABLES = frozenset(CONFIG_SECTIONS) | {TOOLS_TABLE, CRYPTO_TABLE}
 
-#: The tables a 6.x or an early 7.0 depscan.toml may still carry, with
-#: where their keys live now. A moved table is a warning, not an error: the
-#: file loads and the keys it carries do nothing.
-_MOVED_TABLES = {
-    "policy": (
-        "the gate lives in the decisions file (.depscan/decisions.toml) as "
-        "[[expect]] and [[require]] entries, or on the command line as --fail-on"
-    ),
-    "triage": (
-        "the triage decisions live in the decisions file "
-        "(.depscan/decisions.toml) as [[triage]] entries, or are written by "
-        "the depscan triage verb"
-    ),
-}
 
+class _KeyLocator:
+    """Scans the text of a TOML document for the line each key sits on.
 
-def _toml_key_lines(text: str) -> dict:
-    """The first line each key of a TOML document sits on, as
-    ``{(table, key): line}`` with the table spelled as the key's own
-    parent (``""`` at the top level, ``tools`` inside ``[tools.cdxgen]``).
+    tomllib keeps no positions, and ``config validate`` names the line of
+    every problem, so the text is read beside the parse: the scanner follows
+    table headers, dotted keys and inline tables to any depth, and steps over
+    strings (basic, literal and multi-line), comments, arrays and scalars so
+    a ``key =`` inside a value is never taken for a key. The text has already
+    parsed as TOML, so the scanner assumes it is well formed and stops at the
+    first surprise with what it found so far.
+    """
 
-    tomllib keeps no line numbers, and ``config validate`` rejects an
-    unknown key with its line, so the text is scanned beside the parse:
-    headers name the current table and a ``key =`` line records the key.
-    A line inside a multi-line array or string that happens to look like
-    ``key =`` records a wrong line for that key, which only softens the
-    message's pointer, never the verdict."""
-    lines: Dict[Tuple[str, str], int] = {}
-    current = ""
-    for number, raw in enumerate(text.splitlines(), start=1):
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("["):
-            end = line.find("]")
-            if end == -1:
+    _BARE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.size = len(text)
+        self._starts = [0] + [index + 1 for index, char in enumerate(text) if char == "\n"]
+        self.lines: Dict[Tuple[str, ...], int] = {}
+
+    def _line_of(self, index: int) -> int:
+        return bisect.bisect_right(self._starts, index)
+
+    def _record(self, path: Tuple[str, ...], index: int) -> None:
+        line = self._line_of(index)
+        for length in range(1, len(path) + 1):
+            self.lines.setdefault(path[:length], line)
+
+    def _skip(self, index: int, newlines: bool) -> int:
+        text, size = self.text, self.size
+        while index < size:
+            char = text[index]
+            if char in " \t" or (newlines and char in "\r\n"):
+                index += 1
+            elif char == "#":
+                while index < size and text[index] != "\n":
+                    index += 1
+            else:
+                break
+        return index
+
+    def _string(self, index: int) -> Tuple[str, int]:
+        """The string that starts at ``index`` and the index after it."""
+        text = self.text
+        quote = text[index]
+        if text.startswith(quote * 3, index):
+            end = index + 3
+            while end < self.size:
+                if quote == '"' and text[end] == "\\":
+                    end += 2
+                    continue
+                if text.startswith(quote * 3, end):
+                    # Up to two further quotes belong to the string.
+                    end += 3
+                    while end < self.size and text[end] == quote:
+                        end += 1
+                    return text[index + 3 : end - 3], end
+                end += 1
+            return text[index + 3 :], self.size
+        end = index + 1
+        while end < self.size and text[end] != quote and text[end] != "\n":
+            end += 2 if quote == '"' and text[end] == "\\" else 1
+        return text[index + 1 : end], min(end + 1, self.size)
+
+    def _key(self, index: int) -> Tuple[List[str], int]:
+        """A possibly dotted key at ``index``: its parts and the index after."""
+        parts: List[str] = []
+        while True:
+            index = self._skip(index, False)
+            if index >= self.size:
+                break
+            if self.text[index] in "\"'":
+                part, index = self._string(index)
+            else:
+                start = index
+                while index < self.size and self.text[index] in self._BARE:
+                    index += 1
+                part = self.text[start:index]
+            parts.append(part)
+            index = self._skip(index, False)
+            if index < self.size and self.text[index] == ".":
+                index += 1
                 continue
-            current = line[1:end].strip().strip('"')
-            continue
-        if "=" in line:
-            key = line.split("=", 1)[0].strip().strip('"').strip("'")
-            table = current.rsplit(".", 1)[0] if "." in current else current
-            lines.setdefault((table, key), number)
-    return lines
+            break
+        return parts, index
+
+    def _value(self, index: int, path: Tuple[str, ...]) -> int:
+        """Step over one value, recording the keys of the inline tables in it
+        under ``path``, and return the index after it."""
+        text = self.text
+        if index >= self.size:
+            return index
+        char = text[index]
+        if char in "\"'":
+            return self._string(index)[1]
+        if char == "[":
+            index += 1
+            while True:
+                index = self._skip(index, True)
+                if index >= self.size:
+                    return index
+                if text[index] == "]":
+                    return index + 1
+                if text[index] == ",":
+                    index += 1
+                    continue
+                before = index
+                index = self._value(index, path)
+                if index == before:
+                    index += 1
+        if char == "{":
+            index += 1
+            while True:
+                index = self._skip(index, True)
+                if index >= self.size:
+                    return index
+                if text[index] == "}":
+                    return index + 1
+                if text[index] == ",":
+                    index += 1
+                    continue
+                start = index
+                parts, index = self._key(index)
+                index = self._skip(index, False)
+                if not parts or index >= self.size or text[index] != "=":
+                    index = max(index, start + 1)
+                    continue
+                inner = path + tuple(parts)
+                self._record(inner, start)
+                index = self._skip(index + 1, False)
+                index = self._value(index, inner)
+        while index < self.size and text[index] not in ",]}#\r\n":
+            index += 1
+        return index
+
+    def locate(self) -> Dict[Tuple[str, ...], int]:
+        """``{key path: first line}`` for every table, key and dotted prefix."""
+        text, index, current = self.text, 0, ()
+        while index < self.size:
+            index = self._skip(index, True)
+            if index >= self.size:
+                break
+            start = index
+            if text[index] == "[":
+                width = 2 if text.startswith("[[", index) else 1
+                parts, index = self._key(index + width)
+                current = tuple(parts)
+                self._record(current, start)
+                while index < self.size and text[index] != "]":
+                    index += 1
+                index += width
+                continue
+            parts, index = self._key(index)
+            index = self._skip(index, False)
+            if parts and index < self.size and text[index] == "=":
+                path = current + tuple(parts)
+                self._record(path, start)
+                index = self._value(self._skip(index + 1, False), path)
+            else:
+                index = max(index, start + 1)
+        return self.lines
+
+
+def _toml_key_lines(text: str) -> Dict[Tuple[str, ...], int]:
+    """The first line each table and key of a TOML document sits on, keyed by
+    the full path of names (``("tools", "cdxgen", "args")``), whether it was
+    written as a header, a dotted key or an inline table."""
+    return _KeyLocator(text).locate()
+
+
+def _line_note(key_lines: dict, path: Tuple[str, ...]) -> str:
+    """`` at line N`` for the deepest part of ``path`` the text locates, or
+    nothing when none is found."""
+    for length in range(len(path), 0, -1):
+        line = key_lines.get(tuple(path[:length]))
+        if line:
+            return f" at line {line}"
+    return ""
 
 
 def _validate_document(data: dict, key_lines: dict, path: str) -> Tuple[List[str], List[str]]:
     """The errors and warnings of one parsed depscan.toml.
 
-    An unknown key is an error with its line number; a 6.x flat option
-    key, a key this version ignores, and a table that moved to the
-    decisions file are warnings the file still loads with."""
+    The key names come from the loader's own rules
+    (:func:`depscan.lib.tomlparse.key_status`): an unknown key or a key in
+    the wrong section is an error with its line number, while a 6.x flat
+    key, a key this version ignores and a table that moved to the decisions
+    file are warnings the file still loads with. The values come from the
+    published schema, and the ``[tools]`` and ``[crypto]`` tables from the
+    checks a scan makes of them before it starts."""
     errors: List[str] = []
     warnings: List[str] = []
     for key, value in data.items():
+        where = _line_note(key_lines, (str(key),))
+        if key in MOVED_TABLES:
+            warnings.append(
+                f"the [{key}] table{where} moved: {MOVED_TABLES[key]}; its keys do nothing here"
+            )
+            continue
+        if key in _KNOWN_TABLES:
+            if not isinstance(value, dict):
+                errors.append(f"[{key}]{where} must be a table; got {type(value).__name__}")
+            continue
         if isinstance(value, dict):
-            if key in _KNOWN_TABLES or key in _MOVED_TABLES:
-                if key in _MOVED_TABLES:
-                    line = key_lines.get(("", key))
-                    warnings.append(
-                        f"the [{key}] table at line {line} moved to {_MOVED_TABLES[key]}; "
-                        "its keys do nothing here"
-                    )
-                continue
             errors.append(
-                f"unknown table [{key}] at line {key_lines.get(('', key))}; the known "
-                f"sections are {', '.join(CONFIG_SECTIONS)}"
+                f"unknown table [{key}]{where}; the known sections are "
+                f"{', '.join(CONFIG_SECTIONS)}"
             )
             continue
-        dest = str(key).replace("-", "_")
-        line = key_lines.get(("", str(key)))
-        if dest in IGNORED_KEYS:
-            warnings.append(f"the key '{key}' at line {line} is ignored: {IGNORED_KEYS[dest]}")
-            continue
-        if dest in CLI_ONLY_KEYS:
-            warnings.append(f"the key '{key}' at line {line} is ignored: {CLI_ONLY_KEYS[dest]}")
-            continue
-        if dest in SECTION_OF_DEST:
-            warnings.append(
-                f"the key '{key}' at line {line} uses the 6.x flat form; move it to "
-                f"the [{SECTION_OF_DEST[dest]}] section. The flat form still loads"
-            )
-            continue
-        if dest in FILE_ONLY_KEYS:
-            warnings.append(
-                f"the key '{key}' at line {line} uses the 6.x flat form; move it to "
-                f"the [{FILE_ONLY_KEYS[dest]}] section. The flat form still loads"
-            )
-            continue
-        if dest == "decisions":
-            warnings.append(
-                f"the key '{key}' at line {line} uses the 6.x flat form; move it to "
-                "the [scan] section. The flat form still loads"
-            )
-            continue
-        errors.append(f"unknown key '{key}' at line {line}")
+        status, text = key_status(key, None)
+        if status == "unknown":
+            errors.append(f"unknown key '{key}'{where}")
+        else:
+            warnings.append(f"the key '{key}'{where} {text}")
     for section, values in data.items():
-        if (
-            not isinstance(values, dict)
-            or section in (TOOLS_TABLE, CRYPTO_TABLE)
-            or section in _MOVED_TABLES
-        ):
+        if section not in CONFIG_SECTIONS or not isinstance(values, dict):
             continue
-        allowed = set(CONFIG_SECTIONS.get(section, ()))
-        if section == "scan":
-            allowed.update(FILE_ONLY_KEYS)
-            allowed.add("decisions")
         for key in values:
-            dest = str(key).replace("-", "_")
-            line = key_lines.get((str(section), str(key)))
-            if dest in IGNORED_KEYS or dest in CLI_ONLY_KEYS:
-                continue
-            if dest not in allowed:
+            where = _line_note(key_lines, (str(section), str(key)))
+            status, text = key_status(key, section)
+            if status == "unknown":
+                holds = list(CONFIG_SECTIONS[section])
+                if section == "scan":
+                    holds += [*FILE_ONLY_KEYS, *SEVEN_ONLY_KEYS]
                 errors.append(
-                    f"unknown key '{key}' in [{section}] at line {line}; this section "
-                    f"holds {', '.join(CONFIG_SECTIONS.get(section, ()))}"
+                    f"unknown key '{key}' in [{section}]{where}; this section holds "
+                    f"{', '.join(dict.fromkeys(holds))}"
                 )
+            elif status == "misplaced":
+                errors.append(f"the key '{key}' in [{section}]{where} {text}")
+            elif status == "ignored":
+                warnings.append(f"the key '{key}' in [{section}]{where} {text}")
+    flagged = set()
+    for error in config_schema_errors(data):
+        location = tuple(str(part) for part in error.absolute_path)
+        if error.validator == "additionalProperties":
+            # The top level and the sections report their unknown names
+            # above, with the keys each section holds.
+            if len(location) == 0 or (len(location) == 1 and location[0] in CONFIG_SECTIONS):
+                continue
+            known = list(error.schema.get("properties", ()))
+            for name in error.instance:
+                if name not in known:
+                    errors.append(
+                        f"unknown key '{name}' in [{'.'.join(location)}]"
+                        f"{_line_note(key_lines, (*location, str(name)))}; the keys are "
+                        f"{', '.join(known)}"
+                    )
+            flagged.add(location[:1])
+            continue
+        flagged.add(location[:1])
+        label = ".".join(location) if location else "the file"
+        errors.append(f"{label}{_line_note(key_lines, location)}: {error.message}")
+    for table, check in ((TOOLS_TABLE, _tools_problem), (CRYPTO_TABLE, _crypto_problem)):
+        if table in data and (table,) not in flagged:
+            problem = check(data[table])
+            if problem:
+                errors.append(f"{problem}{_line_note(key_lines, (table,))}")
     return errors, warnings
+
+
+def config_schema_errors(data: dict) -> list:
+    """The violations of the published ``depscan-config`` schema, sorted."""
+    from analysis_lib.findings import schemas
+
+    return schemas.validation_errors("depscan-config", data)
+
+
+def _tools_problem(value) -> Optional[str]:
+    """Why a ``[tools]`` table is unusable, or None."""
+    from xbom_lib import tool_settings
+
+    try:
+        tool_settings.validate(value)
+    except tool_settings.ToolSettingsError as exc:
+        return str(exc)
+    return None
+
+
+def _crypto_problem(value) -> Optional[str]:
+    """Why a ``[crypto]`` table is unusable, or None."""
+    from depscan.lib import crypto_settings
+
+    try:
+        crypto_settings.validate(value)
+    except crypto_settings.CryptoSettingsError as exc:
+        return str(exc)
+    return None
 
 
 def _run_validate(args: argparse.Namespace) -> int:
@@ -473,6 +651,7 @@ def _run_validate(args: argparse.Namespace) -> int:
         return EXIT_USAGE
     key_lines = _toml_key_lines(text)
     errors, warnings = _validate_document(data, key_lines, path)
+    shown = path.replace(os.sep, "/")
     if errors:
         message = (
             f"depscan config validate: {path.replace(os.sep, '/')} is not a valid depscan.toml."
@@ -486,15 +665,17 @@ def _run_validate(args: argparse.Namespace) -> int:
             )
         else:
             print(message, file=sys.stderr)
+            for warning in warnings:
+                print(f"{shown}: warning: {warning}", file=sys.stderr)
             for error in errors:
-                print(f"{path.replace(os.sep, '/')}: {error}", file=sys.stderr)
+                print(f"{shown}: {error}", file=sys.stderr)
         return EXIT_USAGE
     if args.format == "json":
         print_json_document({"path": json_path(path), "valid": True, "warnings": warnings})
     else:
-        print(f"{path.replace(os.sep, '/')} is a valid depscan.toml.")
+        print(f"{shown} is a valid depscan.toml.")
         for warning in warnings:
-            print(f"{path.replace(os.sep, '/')}: {warning}")
+            print(f"{shown}: warning: {warning}")
     return 0
 
 

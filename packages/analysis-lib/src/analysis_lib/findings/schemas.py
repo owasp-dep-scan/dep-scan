@@ -109,6 +109,7 @@ _SCHEMA_FILES = (
     "depscan-schema-output.schema.json",
     "depscan-config-show-output.schema.json",
     "depscan-config-init-output.schema.json",
+    "depscan-config-validate-output.schema.json",
     "depscan-serve-output.schema.json",
     "depscan-validate-output.schema.json",
     "depscan-version-output.schema.json",

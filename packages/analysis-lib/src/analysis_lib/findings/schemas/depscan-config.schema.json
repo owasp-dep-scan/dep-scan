@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:config:1",
   "title": "dep-scan configuration file",
-  "description": "The sections of a depscan.toml. Every option key lives in the section that names it; a 6.x flat file still loads, with one warning per key naming the section the key moved to, and `depscan config validate` reports such keys as warnings while refusing unknown keys with their line number. Precedence when several levels set one option: the command line, then the environment, then the project's depscan.toml, then the user's ~/.config/depscan/depscan.toml, then the default. The [policy] and [triage] tables of an early 7.0 draft are not options of this file: the gate, the triage decisions and the baseline live in the decisions file (.depscan/decisions.toml or the [scan] decisions key that names it). The [tools.<name>] tables carry the arguments and environment of the external tools, and the [crypto] table the project context of the post-quantum migration view; both are settings of their own and their contents have their own checks.",
+  "description": "The sections of a depscan.toml. Every option key lives in the section that names it, spelled with underscores or with hyphens. A 6.x flat file still loads: its keys are listed here as deprecated top-level properties, and the loader and `depscan config validate` report each one as a warning naming the section it moved to, while unknown keys and keys in the wrong section are refused with their line number. `spec_version` and `memory_safety_configure` are accepted and ignored with a warning (the second only from the command line or the environment). Precedence when several levels set one option: the command line, then the environment, then the project's depscan.toml, then the user's depscan.toml, then the default. The user's file is $XDG_CONFIG_HOME/depscan/depscan.toml when that variable names an absolute directory, ~/.config/depscan/depscan.toml otherwise, and %APPDATA%\\depscan\\depscan.toml on Windows. The [policy] and [triage] tables of an early 7.0 draft are not options of this file: the gate, the triage decisions and the baseline live in the decisions file (.depscan/decisions.toml or the [scan] decisions key that names it); the loader accepts the tables with a warning and ignores their keys. The [tools.<name>] tables carry the arguments and environment of the external tools, and the [crypto] table the project context of the post-quantum migration view. The two files merge per key everywhere; for a tool that both configure, the tables merge per key and the environment per variable.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "scan": {
       "type": "object",
-      "description": "The [scan] section: src_dir_image, bom, bom_dir, search_purl, project_type, exclude_types, lifecycles, bom_engine, custom_data, cdxgen_args, private_ns, install_deps, include_fixtures, non_universal_scan, fail_on_error, no_banner, enable_debug, quiet, decisions., source_image, build_dir, offline, decisions.",
+      "description": "The [scan] section: src_dir_image, bom, bom_dir, search_purl, project_type, exclude_types, lifecycles, bom_engine, custom_data, cdxgen_args, private_ns, install_deps, include_fixtures, non_universal_scan, fail_on_error, no_banner, enable_debug, quiet, source_image, build_dir, offline, decisions. A key may be spelled with hyphens in place of underscores.",
       "additionalProperties": false,
       "properties": {
         "src_dir_image": {
@@ -107,12 +107,77 @@
         "offline": {
           "type": "boolean",
           "description": "Guarantee no network access, exactly as --offline does on the command line: no database download or freshness check, no registry lookups, cdxgen without installs or remote metadata, and no remote image pulls or fetches."
+        },
+        "src-dir-image": {
+          "$ref": "#/properties/scan/properties/src_dir_image"
+        },
+        "bom-dir": {
+          "$ref": "#/properties/scan/properties/bom_dir"
+        },
+        "search-purl": {
+          "$ref": "#/properties/scan/properties/search_purl"
+        },
+        "project-type": {
+          "$ref": "#/properties/scan/properties/project_type"
+        },
+        "exclude-types": {
+          "$ref": "#/properties/scan/properties/exclude_types"
+        },
+        "bom-engine": {
+          "$ref": "#/properties/scan/properties/bom_engine"
+        },
+        "custom-data": {
+          "$ref": "#/properties/scan/properties/custom_data"
+        },
+        "cdxgen-args": {
+          "$ref": "#/properties/scan/properties/cdxgen_args"
+        },
+        "private-ns": {
+          "$ref": "#/properties/scan/properties/private_ns"
+        },
+        "install-deps": {
+          "$ref": "#/properties/scan/properties/install_deps"
+        },
+        "include-fixtures": {
+          "$ref": "#/properties/scan/properties/include_fixtures"
+        },
+        "non-universal-scan": {
+          "$ref": "#/properties/scan/properties/non_universal_scan"
+        },
+        "fail-on-error": {
+          "$ref": "#/properties/scan/properties/fail_on_error"
+        },
+        "no-banner": {
+          "$ref": "#/properties/scan/properties/no_banner"
+        },
+        "enable-debug": {
+          "$ref": "#/properties/scan/properties/enable_debug"
+        },
+        "source-image": {
+          "$ref": "#/properties/scan/properties/source_image"
+        },
+        "build-dir": {
+          "$ref": "#/properties/scan/properties/build_dir"
+        },
+        "spec_version": {
+          "deprecated": true,
+          "description": "Ignored by this version: dep-scan writes CycloneDX 1.7 only; remove the key, and convert the documents with cdx-convert when a consumer needs another version."
+        },
+        "spec-version": {
+          "$ref": "#/properties/scan/properties/spec_version"
+        },
+        "memory_safety_configure": {
+          "deprecated": true,
+          "description": "Ignored by this version: running the project's CMake configure is allowed only with --memory-safety-configure or DEPSCAN_MEMORY_SAFETY_CONFIGURE=true."
+        },
+        "memory-safety-configure": {
+          "$ref": "#/properties/scan/properties/memory_safety_configure"
         }
       }
     },
     "checks": {
       "type": "object",
-      "description": "The [checks] section: profile, techniques, vuln_analyzer, reachability_analyzer, suggest, risk_audit, memory_safety_deps, memory_safety_min_confidence, memory_external_paths, memory_api_config, memory_api_profiles, c_build_contexts, exploitability_rules, focus_rules, focus_limit.",
+      "description": "The [checks] section: profile, techniques, vuln_analyzer, reachability_analyzer, suggest, risk_audit, memory_safety_deps, memory_safety_min_confidence, memory_external_paths, memory_api_config, memory_api_profiles, c_build_contexts, exploitability_rules, focus_rules, focus_limit. A key may be spelled with hyphens in place of underscores.",
       "additionalProperties": false,
       "properties": {
         "profile": {
@@ -177,12 +242,62 @@
         "focus_limit": {
           "type": "integer",
           "description": "Maximum number of findings in the focus set (5 to 12; default 10 or the limit set by the focus rule table)."
+        },
+        "vuln-analyzer": {
+          "$ref": "#/properties/checks/properties/vuln_analyzer"
+        },
+        "reachability-analyzer": {
+          "$ref": "#/properties/checks/properties/reachability_analyzer"
+        },
+        "risk-audit": {
+          "$ref": "#/properties/checks/properties/risk_audit"
+        },
+        "memory-safety-deps": {
+          "$ref": "#/properties/checks/properties/memory_safety_deps"
+        },
+        "memory-safety-min-confidence": {
+          "$ref": "#/properties/checks/properties/memory_safety_min_confidence"
+        },
+        "memory-external-paths": {
+          "$ref": "#/properties/checks/properties/memory_external_paths"
+        },
+        "memory-api-config": {
+          "$ref": "#/properties/checks/properties/memory_api_config"
+        },
+        "memory-api-profiles": {
+          "$ref": "#/properties/checks/properties/memory_api_profiles"
+        },
+        "c-build-contexts": {
+          "$ref": "#/properties/checks/properties/c_build_contexts"
+        },
+        "exploitability-rules": {
+          "$ref": "#/properties/checks/properties/exploitability_rules"
+        },
+        "focus-rules": {
+          "$ref": "#/properties/checks/properties/focus_rules"
+        },
+        "focus-limit": {
+          "$ref": "#/properties/checks/properties/focus_limit"
+        },
+        "spec_version": {
+          "deprecated": true,
+          "description": "Ignored by this version: dep-scan writes CycloneDX 1.7 only; remove the key, and convert the documents with cdx-convert when a consumer needs another version."
+        },
+        "spec-version": {
+          "$ref": "#/properties/checks/properties/spec_version"
+        },
+        "memory_safety_configure": {
+          "deprecated": true,
+          "description": "Ignored by this version: running the project's CMake configure is allowed only with --memory-safety-configure or DEPSCAN_MEMORY_SAFETY_CONFIGURE=true."
+        },
+        "memory-safety-configure": {
+          "$ref": "#/properties/checks/properties/memory_safety_configure"
         }
       }
     },
     "vdb": {
       "type": "object",
-      "description": "The [vdb] section: fuzzy_search, search_order, severity, malware_only, vdb_flavor, vdb_scope, vdb_time, vdb_extended, vdb_compression, vdb_distro, vdb_image, vdb_offline.",
+      "description": "The [vdb] section: fuzzy_search, search_order, severity, malware_only, vdb_flavor, vdb_scope, vdb_time, vdb_extended, vdb_compression, vdb_distro, vdb_image, vdb_offline. A key may be spelled with hyphens in place of underscores.",
       "additionalProperties": false,
       "properties": {
         "fuzzy_search": {
@@ -232,12 +347,59 @@
         "vdb_offline": {
           "type": "boolean",
           "description": "Use the local vulnerability database as it is: the freshness check, the download and the image marker are all skipped, and shard mode (VDB_USE_SHARDS) is ignored so the local complete database is read as it is. A missing or empty database still stops the scan with an error instead of answering with zero findings."
+        },
+        "fuzzy-search": {
+          "$ref": "#/properties/vdb/properties/fuzzy_search"
+        },
+        "search-order": {
+          "$ref": "#/properties/vdb/properties/search_order"
+        },
+        "malware-only": {
+          "$ref": "#/properties/vdb/properties/malware_only"
+        },
+        "vdb-flavor": {
+          "$ref": "#/properties/vdb/properties/vdb_flavor"
+        },
+        "vdb-scope": {
+          "$ref": "#/properties/vdb/properties/vdb_scope"
+        },
+        "vdb-time": {
+          "$ref": "#/properties/vdb/properties/vdb_time"
+        },
+        "vdb-extended": {
+          "$ref": "#/properties/vdb/properties/vdb_extended"
+        },
+        "vdb-compression": {
+          "$ref": "#/properties/vdb/properties/vdb_compression"
+        },
+        "vdb-distro": {
+          "$ref": "#/properties/vdb/properties/vdb_distro"
+        },
+        "vdb-image": {
+          "$ref": "#/properties/vdb/properties/vdb_image"
+        },
+        "vdb-offline": {
+          "$ref": "#/properties/vdb/properties/vdb_offline"
+        },
+        "spec_version": {
+          "deprecated": true,
+          "description": "Ignored by this version: dep-scan writes CycloneDX 1.7 only; remove the key, and convert the documents with cdx-convert when a consumer needs another version."
+        },
+        "spec-version": {
+          "$ref": "#/properties/vdb/properties/spec_version"
+        },
+        "memory_safety_configure": {
+          "deprecated": true,
+          "description": "Ignored by this version: running the project's CMake configure is allowed only with --memory-safety-configure or DEPSCAN_MEMORY_SAFETY_CONFIGURE=true."
+        },
+        "memory-safety-configure": {
+          "$ref": "#/properties/vdb/properties/memory_safety_configure"
         }
       }
     },
     "report": {
       "type": "object",
-      "description": "The [report] section: reports_dir, csaf, csaf_version, report_level, report_template, report_name, no_vuln_table, explain, explanation_mode, annotate, export_evidence_jsonl.",
+      "description": "The [report] section: reports_dir, csaf, csaf_version, report_level, report_template, report_name, no_vuln_table, explain, explanation_mode, annotate, export_evidence_jsonl. A key may be spelled with hyphens in place of underscores.",
       "additionalProperties": false,
       "properties": {
         "reports_dir": {
@@ -283,12 +445,50 @@
         "export_evidence_jsonl": {
           "type": "boolean",
           "description": "Also write the evidence records as evidence.jsonl (an export format; the scan reads and writes the SQLite store evidence.db). The same export is available after the scan with `depscan store export`."
+        },
+        "reports-dir": {
+          "$ref": "#/properties/report/properties/reports_dir"
+        },
+        "csaf-version": {
+          "$ref": "#/properties/report/properties/csaf_version"
+        },
+        "report-level": {
+          "$ref": "#/properties/report/properties/report_level"
+        },
+        "report-template": {
+          "$ref": "#/properties/report/properties/report_template"
+        },
+        "report-name": {
+          "$ref": "#/properties/report/properties/report_name"
+        },
+        "no-vuln-table": {
+          "$ref": "#/properties/report/properties/no_vuln_table"
+        },
+        "explanation-mode": {
+          "$ref": "#/properties/report/properties/explanation_mode"
+        },
+        "export-evidence-jsonl": {
+          "$ref": "#/properties/report/properties/export_evidence_jsonl"
+        },
+        "spec_version": {
+          "deprecated": true,
+          "description": "Ignored by this version: dep-scan writes CycloneDX 1.7 only; remove the key, and convert the documents with cdx-convert when a consumer needs another version."
+        },
+        "spec-version": {
+          "$ref": "#/properties/report/properties/spec_version"
+        },
+        "memory_safety_configure": {
+          "deprecated": true,
+          "description": "Ignored by this version: running the project's CMake configure is allowed only with --memory-safety-configure or DEPSCAN_MEMORY_SAFETY_CONFIGURE=true."
+        },
+        "memory-safety-configure": {
+          "$ref": "#/properties/report/properties/memory_safety_configure"
         }
       }
     },
     "server": {
       "type": "object",
-      "description": "The [server] section: server_mode, server_host, server_port, server_allowed_hosts, server_allowed_paths, cdxgen_server.",
+      "description": "The [server] section: server_mode, server_host, server_port, server_allowed_hosts, server_allowed_paths, cdxgen_server. A key may be spelled with hyphens in place of underscores.",
       "additionalProperties": false,
       "properties": {
         "server_mode": {
@@ -314,19 +514,872 @@
         "cdxgen_server": {
           "type": "string",
           "description": "cdxgen server url. Eg: http://cdxgen:9090"
+        },
+        "server-mode": {
+          "$ref": "#/properties/server/properties/server_mode"
+        },
+        "server-host": {
+          "$ref": "#/properties/server/properties/server_host"
+        },
+        "server-port": {
+          "$ref": "#/properties/server/properties/server_port"
+        },
+        "server-allowed-hosts": {
+          "$ref": "#/properties/server/properties/server_allowed_hosts"
+        },
+        "server-allowed-paths": {
+          "$ref": "#/properties/server/properties/server_allowed_paths"
+        },
+        "cdxgen-server": {
+          "$ref": "#/properties/server/properties/cdxgen_server"
+        },
+        "spec_version": {
+          "deprecated": true,
+          "description": "Ignored by this version: dep-scan writes CycloneDX 1.7 only; remove the key, and convert the documents with cdx-convert when a consumer needs another version."
+        },
+        "spec-version": {
+          "$ref": "#/properties/server/properties/spec_version"
+        },
+        "memory_safety_configure": {
+          "deprecated": true,
+          "description": "Ignored by this version: running the project's CMake configure is allowed only with --memory-safety-configure or DEPSCAN_MEMORY_SAFETY_CONFIGURE=true."
+        },
+        "memory-safety-configure": {
+          "$ref": "#/properties/server/properties/memory_safety_configure"
         }
       }
     },
     "tools": {
       "type": "object",
-      "description": "The [tools.<name>] tables: the arguments and environment of the external tools, one table per tool name. Validated by dep-scan's tool settings before a scan starts.",
-      "additionalProperties": {
-        "type": "object"
+      "description": "The [tools.<name>] tables: the arguments and environment of the external tools, one table per tool name. When the user file and the project file configure the same tool, the tables merge per key and the environment per variable. The arguments dep-scan builds itself are refused by the tool settings checks.",
+      "additionalProperties": false,
+      "properties": {
+        "cdxgen": {
+          "type": "object",
+          "description": "Extra arguments and environment for cdxgen.",
+          "additionalProperties": false,
+          "properties": {
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Arguments appended after dep-scan's own, none of the ones dep-scan sets itself."
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Environment variables merged over the tool's environment, one string per name."
+            }
+          }
+        },
+        "cdx-audit": {
+          "type": "object",
+          "description": "Extra arguments and environment for cdx-audit.",
+          "additionalProperties": false,
+          "properties": {
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Arguments appended after dep-scan's own, none of the ones dep-scan sets itself."
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Environment variables merged over the tool's environment, one string per name."
+            }
+          }
+        },
+        "dosai": {
+          "type": "object",
+          "description": "Extra arguments and environment for dosai.",
+          "additionalProperties": false,
+          "properties": {
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Arguments appended after dep-scan's own, none of the ones dep-scan sets itself."
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Environment variables merged over the tool's environment, one string per name."
+            }
+          }
+        },
+        "golem": {
+          "type": "object",
+          "description": "Extra arguments and environment for golem.",
+          "additionalProperties": false,
+          "properties": {
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Arguments appended after dep-scan's own, none of the ones dep-scan sets itself."
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Environment variables merged over the tool's environment, one string per name."
+            }
+          }
+        },
+        "kosi": {
+          "type": "object",
+          "description": "Extra arguments and environment for kosi.",
+          "additionalProperties": false,
+          "properties": {
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Arguments appended after dep-scan's own, none of the ones dep-scan sets itself."
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Environment variables merged over the tool's environment, one string per name."
+            }
+          }
+        },
+        "rusi": {
+          "type": "object",
+          "description": "Extra arguments and environment for rusi.",
+          "additionalProperties": false,
+          "properties": {
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Arguments appended after dep-scan's own, none of the ones dep-scan sets itself."
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Environment variables merged over the tool's environment, one string per name."
+            }
+          }
+        }
       }
     },
     "crypto": {
       "type": "object",
-      "description": "The [crypto] table: the project context the post-quantum migration view ranks by. Validated by the crypto settings before a scan starts.",
+      "description": "The [crypto] table: the project context the post-quantum migration view ranks by.",
+      "additionalProperties": false,
+      "properties": {
+        "data_lifetime_years": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many years the protected data must stay secret."
+        },
+        "impact": {
+          "enum": [
+            "low",
+            "moderate",
+            "high"
+          ],
+          "description": "The impact level of the system."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who owns the system."
+        },
+        "internet_facing": {
+          "type": "boolean",
+          "description": "Whether the system faces the internet."
+        },
+        "non_upgradable": {
+          "type": "array",
+          "description": "What cannot be upgraded: one subject (purl, image or path) and the reason.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "purl": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "oneOf": [
+              {
+                "required": [
+                  "purl"
+                ]
+              },
+              {
+                "required": [
+                  "image"
+                ]
+              },
+              {
+                "required": [
+                  "path"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "src_dir_image": {
+      "$ref": "#/properties/scan/properties/src_dir_image",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "src-dir-image": {
+      "$ref": "#/properties/scan/properties/src_dir_image",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "bom": {
+      "$ref": "#/properties/scan/properties/bom",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "bom_dir": {
+      "$ref": "#/properties/scan/properties/bom_dir",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "bom-dir": {
+      "$ref": "#/properties/scan/properties/bom_dir",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "search_purl": {
+      "$ref": "#/properties/scan/properties/search_purl",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "search-purl": {
+      "$ref": "#/properties/scan/properties/search_purl",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "project_type": {
+      "$ref": "#/properties/scan/properties/project_type",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "project-type": {
+      "$ref": "#/properties/scan/properties/project_type",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "exclude_types": {
+      "$ref": "#/properties/scan/properties/exclude_types",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "exclude-types": {
+      "$ref": "#/properties/scan/properties/exclude_types",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "lifecycles": {
+      "$ref": "#/properties/scan/properties/lifecycles",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "bom_engine": {
+      "$ref": "#/properties/scan/properties/bom_engine",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "bom-engine": {
+      "$ref": "#/properties/scan/properties/bom_engine",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "custom_data": {
+      "$ref": "#/properties/scan/properties/custom_data",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "custom-data": {
+      "$ref": "#/properties/scan/properties/custom_data",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "cdxgen_args": {
+      "$ref": "#/properties/scan/properties/cdxgen_args",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "cdxgen-args": {
+      "$ref": "#/properties/scan/properties/cdxgen_args",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "private_ns": {
+      "$ref": "#/properties/scan/properties/private_ns",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "private-ns": {
+      "$ref": "#/properties/scan/properties/private_ns",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "install_deps": {
+      "$ref": "#/properties/scan/properties/install_deps",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "install-deps": {
+      "$ref": "#/properties/scan/properties/install_deps",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "include_fixtures": {
+      "$ref": "#/properties/scan/properties/include_fixtures",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "include-fixtures": {
+      "$ref": "#/properties/scan/properties/include_fixtures",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "non_universal_scan": {
+      "$ref": "#/properties/scan/properties/non_universal_scan",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "non-universal-scan": {
+      "$ref": "#/properties/scan/properties/non_universal_scan",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "fail_on_error": {
+      "$ref": "#/properties/scan/properties/fail_on_error",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "fail-on-error": {
+      "$ref": "#/properties/scan/properties/fail_on_error",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "no_banner": {
+      "$ref": "#/properties/scan/properties/no_banner",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "no-banner": {
+      "$ref": "#/properties/scan/properties/no_banner",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "enable_debug": {
+      "$ref": "#/properties/scan/properties/enable_debug",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "enable-debug": {
+      "$ref": "#/properties/scan/properties/enable_debug",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "quiet": {
+      "$ref": "#/properties/scan/properties/quiet",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "source_image": {
+      "$ref": "#/properties/scan/properties/source_image",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "source-image": {
+      "$ref": "#/properties/scan/properties/source_image",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "build_dir": {
+      "$ref": "#/properties/scan/properties/build_dir",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "build-dir": {
+      "$ref": "#/properties/scan/properties/build_dir",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "offline": {
+      "$ref": "#/properties/scan/properties/offline",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "decisions": {
+      "$ref": "#/properties/scan/properties/decisions",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "profile": {
+      "$ref": "#/properties/checks/properties/profile",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "techniques": {
+      "$ref": "#/properties/checks/properties/techniques",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "vuln_analyzer": {
+      "$ref": "#/properties/checks/properties/vuln_analyzer",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "vuln-analyzer": {
+      "$ref": "#/properties/checks/properties/vuln_analyzer",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "reachability_analyzer": {
+      "$ref": "#/properties/checks/properties/reachability_analyzer",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "reachability-analyzer": {
+      "$ref": "#/properties/checks/properties/reachability_analyzer",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "suggest": {
+      "$ref": "#/properties/checks/properties/suggest",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "risk_audit": {
+      "$ref": "#/properties/checks/properties/risk_audit",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "risk-audit": {
+      "$ref": "#/properties/checks/properties/risk_audit",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory_safety_deps": {
+      "$ref": "#/properties/checks/properties/memory_safety_deps",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory-safety-deps": {
+      "$ref": "#/properties/checks/properties/memory_safety_deps",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory_safety_min_confidence": {
+      "$ref": "#/properties/checks/properties/memory_safety_min_confidence",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory-safety-min-confidence": {
+      "$ref": "#/properties/checks/properties/memory_safety_min_confidence",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory_external_paths": {
+      "$ref": "#/properties/checks/properties/memory_external_paths",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory-external-paths": {
+      "$ref": "#/properties/checks/properties/memory_external_paths",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory_api_config": {
+      "$ref": "#/properties/checks/properties/memory_api_config",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory-api-config": {
+      "$ref": "#/properties/checks/properties/memory_api_config",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory_api_profiles": {
+      "$ref": "#/properties/checks/properties/memory_api_profiles",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "memory-api-profiles": {
+      "$ref": "#/properties/checks/properties/memory_api_profiles",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "c_build_contexts": {
+      "$ref": "#/properties/checks/properties/c_build_contexts",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "c-build-contexts": {
+      "$ref": "#/properties/checks/properties/c_build_contexts",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "exploitability_rules": {
+      "$ref": "#/properties/checks/properties/exploitability_rules",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "exploitability-rules": {
+      "$ref": "#/properties/checks/properties/exploitability_rules",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "focus_rules": {
+      "$ref": "#/properties/checks/properties/focus_rules",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "focus-rules": {
+      "$ref": "#/properties/checks/properties/focus_rules",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "focus_limit": {
+      "$ref": "#/properties/checks/properties/focus_limit",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "focus-limit": {
+      "$ref": "#/properties/checks/properties/focus_limit",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [checks] section instead."
+    },
+    "fuzzy_search": {
+      "$ref": "#/properties/vdb/properties/fuzzy_search",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "fuzzy-search": {
+      "$ref": "#/properties/vdb/properties/fuzzy_search",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "search_order": {
+      "$ref": "#/properties/vdb/properties/search_order",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "search-order": {
+      "$ref": "#/properties/vdb/properties/search_order",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "severity": {
+      "$ref": "#/properties/vdb/properties/severity",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "malware_only": {
+      "$ref": "#/properties/vdb/properties/malware_only",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "malware-only": {
+      "$ref": "#/properties/vdb/properties/malware_only",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb_flavor": {
+      "$ref": "#/properties/vdb/properties/vdb_flavor",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb-flavor": {
+      "$ref": "#/properties/vdb/properties/vdb_flavor",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb_scope": {
+      "$ref": "#/properties/vdb/properties/vdb_scope",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb-scope": {
+      "$ref": "#/properties/vdb/properties/vdb_scope",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb_time": {
+      "$ref": "#/properties/vdb/properties/vdb_time",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb-time": {
+      "$ref": "#/properties/vdb/properties/vdb_time",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb_extended": {
+      "$ref": "#/properties/vdb/properties/vdb_extended",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb-extended": {
+      "$ref": "#/properties/vdb/properties/vdb_extended",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb_compression": {
+      "$ref": "#/properties/vdb/properties/vdb_compression",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb-compression": {
+      "$ref": "#/properties/vdb/properties/vdb_compression",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb_distro": {
+      "$ref": "#/properties/vdb/properties/vdb_distro",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb-distro": {
+      "$ref": "#/properties/vdb/properties/vdb_distro",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb_image": {
+      "$ref": "#/properties/vdb/properties/vdb_image",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb-image": {
+      "$ref": "#/properties/vdb/properties/vdb_image",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb_offline": {
+      "$ref": "#/properties/vdb/properties/vdb_offline",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "vdb-offline": {
+      "$ref": "#/properties/vdb/properties/vdb_offline",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [vdb] section instead."
+    },
+    "reports_dir": {
+      "$ref": "#/properties/report/properties/reports_dir",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "reports-dir": {
+      "$ref": "#/properties/report/properties/reports_dir",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "csaf": {
+      "$ref": "#/properties/report/properties/csaf",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "csaf_version": {
+      "$ref": "#/properties/report/properties/csaf_version",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "csaf-version": {
+      "$ref": "#/properties/report/properties/csaf_version",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "report_level": {
+      "$ref": "#/properties/report/properties/report_level",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "report-level": {
+      "$ref": "#/properties/report/properties/report_level",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "report_template": {
+      "$ref": "#/properties/report/properties/report_template",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "report-template": {
+      "$ref": "#/properties/report/properties/report_template",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "report_name": {
+      "$ref": "#/properties/report/properties/report_name",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "report-name": {
+      "$ref": "#/properties/report/properties/report_name",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "no_vuln_table": {
+      "$ref": "#/properties/report/properties/no_vuln_table",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "no-vuln-table": {
+      "$ref": "#/properties/report/properties/no_vuln_table",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "explain": {
+      "$ref": "#/properties/report/properties/explain",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "explanation_mode": {
+      "$ref": "#/properties/report/properties/explanation_mode",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "explanation-mode": {
+      "$ref": "#/properties/report/properties/explanation_mode",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "annotate": {
+      "$ref": "#/properties/report/properties/annotate",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "export_evidence_jsonl": {
+      "$ref": "#/properties/report/properties/export_evidence_jsonl",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "export-evidence-jsonl": {
+      "$ref": "#/properties/report/properties/export_evidence_jsonl",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [report] section instead."
+    },
+    "server_mode": {
+      "$ref": "#/properties/server/properties/server_mode",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server-mode": {
+      "$ref": "#/properties/server/properties/server_mode",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server_host": {
+      "$ref": "#/properties/server/properties/server_host",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server-host": {
+      "$ref": "#/properties/server/properties/server_host",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server_port": {
+      "$ref": "#/properties/server/properties/server_port",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server-port": {
+      "$ref": "#/properties/server/properties/server_port",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server_allowed_hosts": {
+      "$ref": "#/properties/server/properties/server_allowed_hosts",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server-allowed-hosts": {
+      "$ref": "#/properties/server/properties/server_allowed_hosts",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server_allowed_paths": {
+      "$ref": "#/properties/server/properties/server_allowed_paths",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "server-allowed-paths": {
+      "$ref": "#/properties/server/properties/server_allowed_paths",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "cdxgen_server": {
+      "$ref": "#/properties/server/properties/cdxgen_server",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "cdxgen-server": {
+      "$ref": "#/properties/server/properties/cdxgen_server",
+      "deprecated": true,
+      "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [server] section instead."
+    },
+    "spec_version": {
+      "deprecated": true,
+      "description": "Ignored by this version: dep-scan writes CycloneDX 1.7 only; remove the key, and convert the documents with cdx-convert when a consumer needs another version."
+    },
+    "spec-version": {
+      "$ref": "#/properties/spec_version",
+      "deprecated": true
+    },
+    "memory_safety_configure": {
+      "deprecated": true,
+      "description": "Ignored by this version: running the project's CMake configure is allowed only with --memory-safety-configure or DEPSCAN_MEMORY_SAFETY_CONFIGURE=true."
+    },
+    "memory-safety-configure": {
+      "$ref": "#/properties/memory_safety_configure",
+      "deprecated": true
+    },
+    "policy": {
+      "type": "object",
+      "deprecated": true,
+      "description": "The [policy] table of an early 7.0 file moved: the gate lives in the decisions file (.depscan/decisions.toml) as [[expect]] and [[require]] entries, or on the command line as --fail-on. Its keys do nothing here.",
+      "additionalProperties": true
+    },
+    "triage": {
+      "type": "object",
+      "deprecated": true,
+      "description": "The [triage] table of an early 7.0 file moved: the triage decisions live in the decisions file (.depscan/decisions.toml) as [[triage]] entries, or are written by the depscan triage verb. Its keys do nothing here.",
       "additionalProperties": true
     }
   }

@@ -10,8 +10,9 @@ arguments in a TOML file, in addition to the command line.
 # MIT license
 import argparse
 import os
+import sys
 import tomllib
-from typing import Any, Dict, Iterable, List, Optional, Tuple, TypeVar, Union
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, TypeVar, Union
 
 from depscan.lib.logger import LOG
 
@@ -52,8 +53,11 @@ CRYPTO_TABLE = "crypto"
 
 #: The user's own configuration file, the level below the project's in the
 #: precedence: the command line, then the environment, then the project's
-#: depscan.toml, then this file, then the built-in defaults.
-USER_CONFIG_PATH = os.path.join("~", ".config", "depscan", "depscan.toml")
+#: depscan.toml, then this file, then the built-in defaults. Its directory
+#: and name below the platform's configuration directory; see
+#: :func:`user_config_path` for where that directory is.
+USER_CONFIG_DIR = "depscan"
+USER_CONFIG_FILE = "depscan.toml"
 
 #: The sections a depscan.toml carries, and the internal option dests each
 #: holds. ``[policy]`` and ``[triage]`` are deliberately absent: triage
@@ -184,10 +188,133 @@ IGNORED_KEYS = {
     ),
 }
 
+#: Keys of the file that 6.x never had: a flat spelling of one still loads,
+#: and the warning names its section without calling it a 6.x key.
+SEVEN_ONLY_KEYS = {"offline": "scan", "decisions": "scan"}
+
+#: The tables of an early 7.0 depscan.toml that moved to the decisions file,
+#: with the sentence that says where their keys live now. A moved table is a
+#: warning, not an error: the file loads and the keys it carries do nothing.
+MOVED_TABLES = {
+    "policy": (
+        "the gate lives in the decisions file (.depscan/decisions.toml) as "
+        "[[expect]] and [[require]] entries, or on the command line as --fail-on"
+    ),
+    "triage": (
+        "the triage decisions live in the decisions file "
+        "(.depscan/decisions.toml) as [[triage]] entries, or are written by "
+        "the depscan triage verb"
+    ),
+}
+
 
 def user_config_path() -> str:
-    """The expanded path of the user's own depscan.toml."""
-    return os.path.expanduser(USER_CONFIG_PATH)
+    """The path of the user's own depscan.toml, the one definition every
+    reader uses.
+
+    On Windows it is ``%APPDATA%\\depscan\\depscan.toml``. Elsewhere it is
+    ``$XDG_CONFIG_HOME/depscan/depscan.toml`` when that variable names an
+    absolute directory, and ``~/.config/depscan/depscan.toml`` otherwise.
+    """
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.join(
+            os.path.expanduser("~"), "AppData", "Roaming"
+        )
+    else:
+        xdg = os.environ.get("XDG_CONFIG_HOME", "")
+        base = (
+            xdg if xdg and os.path.isabs(xdg) else os.path.join(os.path.expanduser("~"), ".config")
+        )
+    return os.path.join(base, USER_CONFIG_DIR, USER_CONFIG_FILE)
+
+
+def key_status(key: str, table: Optional[str]) -> Tuple[str, str]:
+    """How a depscan.toml treats one option key, for the loader and for
+    ``config validate`` alike, so the two never disagree.
+
+    ``table`` is the section the key sits in, or None for a top-level key.
+    Returns ``(status, text)`` where the text completes a sentence that
+    starts with the key's name and its place:
+
+    - ``applied``: the key is read, with an empty text;
+    - ``flat``: a top-level key that still loads, with the section to move it to;
+    - ``ignored``: the key is read by nothing, and the text says what to do;
+    - ``misplaced``: a key of another section, which is not read;
+    - ``unknown``: a key of no section.
+    """
+    dest = str(key).replace("-", "_")
+    if dest in IGNORED_KEYS:
+        return "ignored", f"is ignored: {IGNORED_KEYS[dest]}"
+    if dest in CLI_ONLY_KEYS:
+        return "ignored", f"is ignored: {CLI_ONLY_KEYS[dest]}"
+    owner = SECTION_OF_DEST.get(dest) or FILE_ONLY_KEYS.get(dest) or SEVEN_ONLY_KEYS.get(dest)
+    if owner is None:
+        return "unknown", ""
+    if table is None:
+        if dest in SEVEN_ONLY_KEYS:
+            return "flat", (
+                f"is not a 6.x key and belongs in the [{owner}] section; "
+                "move it there. The flat form still loads"
+            )
+        return "flat", (
+            f"uses the 6.x flat form; move it to the [{owner}] section. The flat form still loads"
+        )
+    if owner != table:
+        return "misplaced", f"belongs in the [{owner}] section, not [{table}]; it is not read here"
+    return "applied", ""
+
+
+def merge_tables(levels: List[Dict[str, Any]], per_tool: bool = False) -> Dict[str, Any]:
+    """Merge the same table from several files, the later file winning per key.
+
+    ``[crypto]`` merges per key. ``[tools.<name>]`` merges one level deeper:
+    each tool's table merges per key (``args``, ``env``), and ``env`` merges
+    per variable, so a project file that adds one variable or one argument
+    list to a tool the user file also configures keeps the rest of what the
+    user set. A value that is not a table where a table belongs is kept as
+    the later file wrote it; the tool and crypto settings checks refuse it
+    before a scan starts."""
+    merged: Dict[str, Any] = {}
+    for level in levels:
+        for key, value in level.items():
+            if per_tool and isinstance(value, dict) and isinstance(merged.get(key), dict):
+                merged[key] = _merge_tool_table(merged[key], value)
+            elif per_tool and isinstance(value, dict):
+                merged[key] = _merge_tool_table({}, value)
+            else:
+                merged[key] = value
+    return merged
+
+
+def _merge_tool_table(base: Dict[str, Any], later: Dict[str, Any]) -> Dict[str, Any]:
+    """One tool's table over another: per key, with ``env`` per variable."""
+    result = dict(base)
+    for key, value in later.items():
+        if key == "env" and isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = {**result[key], **value}
+        elif isinstance(value, dict):
+            result[key] = dict(value)
+        else:
+            result[key] = value
+    return result
+
+
+#: The warnings this process already printed, as (file, text), so a command
+#: that builds the parser more than once shows each one once.
+_WARNED: Set[Tuple[str, str]] = set()
+
+
+def warn_once(path: str, text: str) -> None:
+    """Log one warning about a configuration file, once per process."""
+    if (path, text) in _WARNED:
+        return
+    _WARNED.add((path, text))
+    LOG.warning("%s", text)
+
+
+def reset_warnings() -> None:
+    """Forget the warnings already printed, so a test can see them again."""
+    _WARNED.clear()
 
 
 class ArgumentParser(argparse.ArgumentParser):
@@ -337,11 +464,12 @@ class ArgumentParser(argparse.ArgumentParser):
         for data, path in ((user_data, user_config_path()), (project_data, project_path)):
             self._apply_options(data, path, sys_args, changed_args)
         for table in (TOOLS_TABLE, CRYPTO_TABLE):
-            merged: Dict[str, Any] = {}
-            for data in (user_data, project_data):
-                value = data.get(table)
-                if isinstance(value, dict):
-                    merged.update(value)
+            levels = [
+                data[table]
+                for data in (user_data, project_data)
+                if isinstance(data.get(table), dict)
+            ]
+            merged = merge_tables(levels, per_tool=table == TOOLS_TABLE)
             if merged:
                 setattr(sys_args, table, merged)
         return sys_args
@@ -367,10 +495,10 @@ class ArgumentParser(argparse.ArgumentParser):
         # The flat keys first, then the sectioned ones, so a file that
         # carries both spellings of one dest reads as its sectioned form.
         for key, value in flat.items():
-            self._apply_one(key, value, path, sys_args, changed_args, flat_form=True)
+            self._apply_one(key, value, path, sys_args, changed_args, None)
         for section, values in sections.items():
             for key, value in values.items():
-                self._apply_one(key, value, path, sys_args, changed_args, flat_form=False)
+                self._apply_one(key, value, path, sys_args, changed_args, section)
 
     def _apply_one(
         self,
@@ -379,37 +507,31 @@ class ArgumentParser(argparse.ArgumentParser):
         path: str,
         sys_args: argparse.Namespace,
         changed_args: List[str],
-        flat_form: bool,
+        table: Optional[str],
     ) -> None:
+        status, text = key_status(key, table)
+        place = f"'{key}' in {path}" if table is None else f"'{key}' in [{table}] of {path}"
+        if status == "ignored":
+            warn_once(path, f"The key {place} {text}.")
+            return
+        if status == "misplaced":
+            warn_once(path, f"The key {place} {text}.")
+            return
+        if status == "unknown":
+            # A key this parser does not own: ``config validate`` refuses it
+            # with its line number, and a scan leaves it alone.
+            return
         dest = key.replace("-", "_")
-        if dest in IGNORED_KEYS:
-            LOG.warning("The key '%s' in %s is ignored: %s.", key, path, IGNORED_KEYS[dest])
-            return
-        if dest in CLI_ONLY_KEYS:
-            LOG.warning("The key '%s' in %s is ignored: %s.", key, path, CLI_ONLY_KEYS[dest])
-            return
-        section = SECTION_OF_DEST.get(dest)
-        if section is None:
-            if dest in FILE_ONLY_KEYS:
-                section = FILE_ONLY_KEYS[dest]
-            else:
-                # A key this parser does not own: the decisions reader and
-                # the tool tables read their own keys, and an unknown one is
-                # ``config validate``'s to refuse.
-                return
         if dest in changed_args:
             return
         env_var = DEST_TO_ENV.get(dest)
         if env_var and os.environ.get(env_var) is not None:
             return
-        if flat_form:
-            LOG.warning(
-                "The key '%s' in %s uses the 6.x flat form; move it to the "
-                "[%s] section. The flat form still loads.",
-                key,
-                path,
-                section,
-            )
+        if status == "flat":
+            warn_once(path, f"The key {place} {text}.")
+        if dest not in SECTION_OF_DEST and dest not in FILE_ONLY_KEYS:
+            # ``decisions`` is read by the decisions loader, not set here.
+            return
         if dest in CONFIG_RELATIVE_PATHS and isinstance(value, str) and value:
             value = os.path.join(os.path.dirname(os.path.abspath(path)), value)
         setattr(sys_args, dest, value)

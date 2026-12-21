@@ -5,7 +5,7 @@ title: Configuration
 
 # Configuration: the file and the environment
 
-Every scan option can come from five places, checked in this order: the command line, then the environment, then the project's configuration file (`depscan.toml`), then the user's own file (`~/.config/depscan/depscan.toml`), then the defaults. A value that `--profile` or `--checks` sets sits between the command line and the environment: an explicit option still wins over it, and it wins over the environment and the files. This page lists the file's keys and every environment variable, and says where each is the better choice. `depscan config show` prints the merged result with the source of every value, so when two of them disagree the command names which one won:
+Every scan option can come from five places, checked in this order: the command line, then the environment, then the project's configuration file (`depscan.toml`), then the user's own file (see below for where it is), then the defaults. A value that `--profile` or `--checks` sets sits between the command line and the environment: an explicit option still wins over it, and it wins over the environment and the files. This page lists the file's keys and every environment variable, and says where each is the better choice. `depscan config show` prints the merged result with the source of every value, so when two of them disagree the command names which one won:
 
 ```bash
 depscan config show --reports-dir reports
@@ -13,7 +13,7 @@ depscan config show --reports-dir reports
 
 ## The configuration file
 
-The file's keys live in sections: `[scan]`, `[checks]`, `[vdb]`, `[report]` and `[server]`, beside the `[tools.<name>]` and `[crypto]` tables that are settings of their own. The published [`depscan-config` schema](schemas#depscan-config) names every key with its type, and `depscan config validate` is the checker: an unknown key is an error with its line number, a 6.x flat key a warning naming the section it moved to, and a `[policy]` or `[triage]` table a warning that those live in the decisions file now. By default dep-scan reads the project file that the `DEPSCAN_CONFIG` environment variable names, or `.config/depscan.toml` in the current directory when the variable is unset; `--config` names another path for one scan. Every scan also reads the user's own `~/.config/depscan/depscan.toml`, whose values the project file overrides per key; a user file that cannot be parsed is warned about and ignored for the run.
+The file's keys live in sections: `[scan]`, `[checks]`, `[vdb]`, `[report]` and `[server]`, beside the `[tools.<name>]` and `[crypto]` tables that are settings of their own. The published [`depscan-config` schema](schemas#depscan-config) names every key with its type, and `depscan config validate` is the checker: an unknown key is an error with its line number, a 6.x flat key a warning naming the section it moved to, and a `[policy]` or `[triage]` table a warning that those live in the decisions file now. By default dep-scan reads the project file that the `DEPSCAN_CONFIG` environment variable names, or `.config/depscan.toml` in the current directory when the variable is unset; `--config` names another path for one scan. Every scan also reads the user's own file, whose values the project file overrides per key; a user file that cannot be parsed is warned about and ignored for the run. The user file is `$XDG_CONFIG_HOME/depscan/depscan.toml` when `XDG_CONFIG_HOME` names an absolute directory, `~/.config/depscan/depscan.toml` otherwise, and `%APPDATA%\depscan\depscan.toml` on Windows. The decisions lookup reads the same file for a `[scan] decisions` key. `depscan config validate` with no path checks the project file; pass the user file's path to check that one. When both files configure the same tool in `[tools.<name>]`, the tables merge per key (`args` is one value, so the project's list replaces the user's) and `env` merges per variable; `[crypto]` merges per key.
 
 `depscan config init` writes the effective options to the project's default file (creating `.config/` when needed) and refuses to overwrite one that exists, so the next scan in the same directory and environment picks it up. Every scan also writes a `depscan.toml.sample` into the reports directory, carrying the options it ran with in the same sectioned form, which is the fastest way to start a project's file:
 
@@ -103,7 +103,7 @@ read too), and a relative value resolves against the configuration file's
 directory. The file itself is selected for a run from `--decisions`, then
 `DEPSCAN_DECISIONS`, then this key in the configuration file (the one
 `--config` names, else `DEPSCAN_CONFIG`, else `.config/depscan.toml`), then
-the same key in the user's `~/.config/depscan/depscan.toml`, then the
+the same key in the user's configuration file (`$XDG_CONFIG_HOME/depscan/depscan.toml`, `~/.config/depscan/depscan.toml` or, on Windows, `%APPDATA%\depscan\depscan.toml`), then the
 scanned directory's own `.depscan/decisions.toml`; a target that is not a
 directory reads a file only when one is named. `depscan report` and
 `depscan triage` take `--config` and read the key the same way; after it,

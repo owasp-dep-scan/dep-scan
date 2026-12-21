@@ -35,13 +35,10 @@ from analysis_lib.findings.decisions import (
 
 from depscan.lib.logger import LOG
 from depscan.lib.scan_directory import EXPECTATIONS_FILE, recorded_path
+from depscan.lib.tomlparse import user_config_path
 
 #: The environment variable that names a decisions file.
 DECISIONS_ENV = "DEPSCAN_DECISIONS"
-
-#: The location of a user's depscan configuration, consulted for the
-#: decisions key when the project file does not name one.
-USER_CONFIG = os.path.join("~", ".config", "depscan", "depscan.toml")
 
 #: The decisions file of a project, relative to its root.
 DEFAULT_DECISIONS_FILE = os.path.join(".depscan", "decisions.toml")
@@ -117,7 +114,7 @@ def resolve_decisions_path(
         return from_env, "environment"
     for selected_by, config_path in (
         ("project-config", project_config_path(config)),
-        ("user-config", os.path.expanduser(USER_CONFIG)),
+        ("user-config", user_config_path()),
     ):
         if os.path.isfile(config_path):
             named = _config_decisions_key(config_path)
