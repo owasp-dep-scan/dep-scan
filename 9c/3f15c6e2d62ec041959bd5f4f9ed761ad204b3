@@ -1,0 +1,21 @@
+test/test_docs_cli.py
+  s_72d0ea0e06f60c::t_3d6a53eeb0b869 212
+test/test_docs_runnable.py
+  s_72d0ea0e06f60c::t_3d6a53eeb0b869 27,83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9c3f15c6e2d62ec041959bd5f4f9ed761ad204b3",
+  "prompts": {},
+  "sessions": {
+    "s_72d0ea0e06f60c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_de65c512-537c-4d4e-9281-7a18d3db15c4",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
