@@ -309,6 +309,17 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
             )
         if advisory.get("published"):
             lines.append(f"published {advisory['published']}, updated {advisory.get('updated')}")
+        basis = advisory.get("matchBasis")
+        if isinstance(basis, dict):
+            lines.append(
+                "matched as "
+                + str(basis.get("matchedBy") or "an unknown purl")
+                + (
+                    f", answered by the row at {basis['purlPrefix']}"
+                    if basis.get("purlPrefix")
+                    else ""
+                )
+            )
         if advisory.get("description"):
             lines.append(advisory["description"])
         sections.append(Section("Advisory", lines))

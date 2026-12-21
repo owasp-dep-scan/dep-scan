@@ -177,6 +177,7 @@ def finding_from_entry(
     evidence: Optional[List[str]] = None,
     usage_not_assessed: Optional[str] = None,
     database_coverage=None,
+    match_basis: Optional[Dict[str, str]] = None,
 ) -> Finding:
     """One finding for one advisory of a matched entry hitting one
     component.
@@ -194,6 +195,13 @@ def finding_from_entry(
     BOM's records still names the BOM that was not read, and a ``likely``
     or ``unlikely`` presence never reads as usage measured and not found.
     The finding itself stays assessed: the database match ran.
+
+    ``match_basis`` is the match this finding rests on, when a database
+    match produced it: ``matched_by``, the purl the search was asked for
+    as the BOM spells it, and ``purl_prefix``, the prefix of the stored
+    row that answered. A basis the map does not carry (a producer finding,
+    or a pair the analysis recorded no basis for) leaves both fields out
+    rather than inventing one.
 
     ``database_coverage`` is the scan's
     analysis_lib.dbcoverage.DatabaseCoverage record. When the component's
@@ -258,6 +266,8 @@ def finding_from_entry(
         cwes=_cwes(vuln),
         components=[component_ref],
         evidence=list(evidence) if evidence else None,
+        matched_by=match_basis.get("matched_by") if match_basis else None,
+        purl_prefix=match_basis.get("purl_prefix") if match_basis else None,
         exploitability=exploitability,
         fix=Fix(fixed_versions=_fixed_versions(vuln)) if _fixed_versions(vuln) else None,
         references=_references(vuln),
@@ -275,6 +285,7 @@ def findings_from_entries(
     usage_not_assessed: Optional[Dict[str, str]] = None,
     skipped: Optional[List[str]] = None,
     database_coverage=None,
+    match_basis: Optional[Dict[Tuple[str, str], Dict[str, str]]] = None,
 ) -> List[Finding]:
     """One finding per advisory and component of the given matched entries.
 
@@ -293,6 +304,11 @@ def findings_from_entries(
     records that set its axes and corroborate it, and ``usage_not_assessed`` maps a comparable purl to the reason
     usage evidence of it in a BOM of the scan was not assessed (see
     :func:`finding_from_entry`).
+
+    ``match_basis`` maps an (advisory id, affects ref) pair to the match
+    the database made for it (``matched_by`` and ``purl_prefix``), read
+    from the analysis entries before they were deduplicated; a pair the
+    map does not carry leaves the finding's basis fields out.
 
     A pair whose advisory has no id, or whose ref is not a valid package
     URL, is skipped rather than raised: the pair names no component the
@@ -332,6 +348,7 @@ def findings_from_entries(
                         else None
                     ),
                     database_coverage=database_coverage,
+                    match_basis=(match_basis or {}).get((advisory, str(component_ref))),
                 )
             except ValueError:
                 if skipped is not None:
@@ -344,7 +361,7 @@ def findings_from_entries(
     return findings
 
 
-def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
+def build_vuln_findings(pkg_vulnerabilities, exploitability, options, match_basis=None):
     """One finding per advisory and affected component of the entries the
     analysis accepted, with its assessment and evidence ids.
 
@@ -397,6 +414,7 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options):
             usage_not_assessed=getattr(options, "usage_not_assessed", None),
             skipped=skipped,
             database_coverage=getattr(options, "database_coverage", None),
+            match_basis=match_basis,
         )
     ]
     if skipped and getattr(options, "logger", None):

@@ -305,6 +305,8 @@ def _finding_view(
         "confidence": _s(doc.get("confidence")),
         "cwes": [cwe for cwe in _l(doc.get("cwes")) if isinstance(cwe, int)],
         "components": [_s(component) for component in _l(doc.get("components")) if _s(component)],
+        "matched_by": _s(doc.get("matched_by")),
+        "purl_prefix": _s(doc.get("purl_prefix")),
         "producer": _d(doc.get("producer")),
         "baseline": _s(doc.get("baseline")),
         "cluster_id": cluster_of.get(_s(doc.get("id")), ""),

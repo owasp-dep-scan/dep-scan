@@ -87,6 +87,14 @@
       },
       "description": "The handle of each entry of components, in the same order: cmp- and the first hex digits of the SHA-256 of the comparable purl (percent-decoded, without qualifiers or subpath, NuGet lower-cased). The handle names the package at its version across the scan, so two findings on one component carry the same handle. Optional: a document written before findings 2.1 has none, and a reader computes the same values from components."
     },
+    "matched_by": {
+      "type": "string",
+      "description": "The package URL the vulnerability database was asked for and that answered, as the BOM spells it. For a match that needed a name fold (npm case, PEP 503 normalization) or vdb's C/C++ recipe identity table, this is the original component purl, not the row that stored the advisory, so a reader can trace the match back to its component. Absent when the finding has no database match behind it (a producer finding, for example), or when the scan records no match basis."
+    },
+    "purl_prefix": {
+      "type": "string",
+      "description": "The package-url prefix of the database row that answered the match: the locator the advisory is stored under, for example pkg:generic/openssl for a Conan openssl recipe matched through the identity table, or pkg:npm/lodash.isboolean for a folded npm name. Together with matched_by it states the basis of the match: the component was asked as one purl and answered under another. Absent together with matched_by."
+    },
     "locations": {
       "type": "array",
       "items": {

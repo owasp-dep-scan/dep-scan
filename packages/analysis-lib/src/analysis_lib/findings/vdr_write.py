@@ -13,10 +13,12 @@ one without a decision.
 
 The 6.x fields stay: affects, ratings, advisories, fix recommendations and
 the ``depscan:*`` property names a 6.x reader looks for are all carried from
-the advisory record. Two properties are new:
+the advisory record. Three properties are new:
 ``depscan:exploitability:unassessed`` names the axes no analyzer assessed
-for the worst-graded component, and ``depscan:evidence`` lists the ids of
-the records that set the axes. Evidence paths stay in the evidence file;
+for the worst-graded component, ``depscan:evidence`` lists the ids of
+the records that set the axes, and ``depscan:matched-by`` states, per
+affected component, the purl the database was asked for and the prefix of
+the row that answered. Evidence paths stay in the evidence file;
 the property carries ids only, and no pressure property is written.
 """
 
@@ -38,6 +40,11 @@ from analysis_lib.vex.status import (
 #: The VDR properties this writer adds, beside the 6.x names it keeps.
 UNASSESSED_PROPERTY = "depscan:exploitability:unassessed"
 EVIDENCE_PROPERTY = "depscan:evidence"
+#: How the database was asked, per affected component: a JSON object keyed
+#: by affect ref, each naming the purl the search was asked for and the
+#: prefix of the row that answered. Affects entries have no place of their
+#: own to carry this, so the object sits on the entry.
+MATCHED_BY_PROPERTY = "depscan:matched-by"
 
 #: The property the triage annotation sets on the analysis it wrote from a
 #: person's decision; the analysis anything else carries is the matching
@@ -172,8 +179,8 @@ def _render_affects(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None:
 
 
 def _render_properties(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> None:
-    """Add the unassessed axes and the evidence ids of the worst-graded
-    finding of the entry."""
+    """Add the unassessed axes, the evidence ids and the match basis of the
+    findings of the entry."""
     if not group:
         return
     worst = _worst_finding(group)
@@ -185,13 +192,27 @@ def _render_properties(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> No
         if unassessed:
             _set_property(entry, UNASSESSED_PROPERTY, ",".join(unassessed))
     evidence: List[str] = []
+    basis: Dict[str, Dict[str, str]] = {}
     for finding in group:
         for record_id in finding.get("evidence") or []:
             record_id = str(record_id)
             if record_id not in evidence:
                 evidence.append(record_id)
+        matched_by = finding.get("matched_by")
+        purl_prefix = finding.get("purl_prefix")
+        if not matched_by and not purl_prefix:
+            continue
+        finding_basis: Dict[str, str] = {}
+        if matched_by:
+            finding_basis["matchedBy"] = str(matched_by)
+        if purl_prefix:
+            finding_basis["purlPrefix"] = str(purl_prefix)
+        for component in finding.get("components") or []:
+            basis.setdefault(str(component), finding_basis)
     if evidence:
         _set_property(entry, EVIDENCE_PROPERTY, json.dumps(sorted(evidence)))
+    if basis:
+        _set_property(entry, MATCHED_BY_PROPERTY, json.dumps(basis, sort_keys=True))
 
 
 def _decided_sentence(finding: Dict[str, Any]) -> str:

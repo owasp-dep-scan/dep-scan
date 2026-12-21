@@ -233,6 +233,23 @@ class VDRAnalyzer(XBOMAnalyzer):
             pkg_vulnerabilities = make_version_suggestions(
                 pkg_vulnerabilities, options.project_type
             )
+        # The match basis of every (advisory id, affects ref) pair, read
+        # before dedupe_vdrs merges the entries: one merged entry carries
+        # affects refs asked under several purls, and its own matched_by is
+        # only the first's. Each entry here names one asked purl as its
+        # matched_by (restored to the BOM spelling by the search) and the
+        # prefix of the database row that answered it.
+        match_basis: dict = {}
+        for vuln in pkg_vulnerabilities:
+            vid = str(vuln.get("id") or "")
+            basis = {
+                "matched_by": vuln.get("matched_by"),
+                "purl_prefix": vuln.get("purl_prefix"),
+            }
+            for affect in vuln.get("affects") or []:
+                ref = affect.get("ref") if isinstance(affect, dict) else None
+                if vid and ref:
+                    match_basis.setdefault((vid, str(ref)), basis)
         pkg_vulnerabilities = dedupe_vdrs(pkg_vulnerabilities)
         # Apply depscan's own --severity floor. The vdb push-down filter only
         # fires on the extended DB, so this gate keeps --severity meaningful on
@@ -252,7 +269,7 @@ class VDRAnalyzer(XBOMAnalyzer):
         # the assessment and the evidence ids the axes rest on. Everything
         # downstream - the findings file, the VDR file, SARIF and VEX -
         # reads these; nothing converts the VDR back into findings.
-        findings = build_vuln_findings(pkg_vulnerabilities, exploitability, options)
+        findings = build_vuln_findings(pkg_vulnerabilities, exploitability, options, match_basis)
         # Set depscan:prioritized from the focus rules in force so the VDR
         # property and the focus document agree; the rules are evaluated on
         # the findings the analysis just built, the documents the findings

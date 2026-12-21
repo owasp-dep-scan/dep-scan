@@ -549,6 +549,25 @@ def advisory_document(ctx: Context, finding: Dict[str, Any]) -> Optional[Dict[st
         if isinstance(rating, dict)
     ]
     source = vuln.get("source") if isinstance(vuln.get("source"), dict) else {}
+    # The basis of the match, from the finding's own fields: the VDR entry
+    # is written without the transient match fields, and the finding is
+    # what the findings file carries. A finding without either states so
+    # rather than inventing a basis.
+    matched_by = finding.get("matched_by")
+    purl_prefix = finding.get("purl_prefix")
+    match_basis: Optional[Dict[str, Any]] = None
+    if matched_by or purl_prefix:
+        match_basis = {}
+        if matched_by:
+            match_basis["matchedBy"] = str(matched_by)
+        if purl_prefix:
+            match_basis["purlPrefix"] = str(purl_prefix)
+    else:
+        ctx.note(
+            "the basis of the match",
+            "the scan records no match basis for this finding, so the purl the "
+            "database was asked for is not known",
+        )
     return {
         "id": vuln.get("id"),
         "aliases": aliases,
@@ -561,6 +580,7 @@ def advisory_document(ctx: Context, finding: Dict[str, Any]) -> Optional[Dict[st
         "ratings": ratings,
         "cwes": [c for c in as_list(vuln.get("cwes")) if isinstance(c, int)],
         "description": clip(vuln.get("description")),
+        "matchBasis": match_basis,
     }
 
 
