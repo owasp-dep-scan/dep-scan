@@ -26,6 +26,7 @@ import sqlite3
 import types
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from analysis_lib import matchbasis
 from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
 from analysis_lib.findings.assets import asset_handle, asset_key
@@ -507,6 +508,22 @@ def _vdr_entry(result: Any, finding: Dict[str, Any]) -> Optional[Dict[str, Any]]
     return candidate
 
 
+def _match_basis(ctx: Context, finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The basis of the database match, from the finding's own fields: the
+    VDR entry is written without the transient match fields, and the
+    findings file is what carries them. A finding without a basis states so
+    rather than inventing one."""
+    basis = matchbasis.basis_of(finding)
+    if basis is None:
+        ctx.note("the basis of the match", matchbasis.NO_BASIS_REASON)
+        return None
+    return {
+        "matchedBy": basis.get("matched_by"),
+        "purlPrefixes": basis.get("purl_prefixes") or [],
+        "via": basis.get("match_via") or [],
+    }
+
+
 def advisory_document(ctx: Context, finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The advisory a vulnerability finding rests on: its id and aliases,
     the affected range for the finding's component, the dates, the ratings
@@ -549,25 +566,7 @@ def advisory_document(ctx: Context, finding: Dict[str, Any]) -> Optional[Dict[st
         if isinstance(rating, dict)
     ]
     source = vuln.get("source") if isinstance(vuln.get("source"), dict) else {}
-    # The basis of the match, from the finding's own fields: the VDR entry
-    # is written without the transient match fields, and the finding is
-    # what the findings file carries. A finding without either states so
-    # rather than inventing a basis.
-    matched_by = finding.get("matched_by")
-    purl_prefix = finding.get("purl_prefix")
-    match_basis: Optional[Dict[str, Any]] = None
-    if matched_by or purl_prefix:
-        match_basis = {}
-        if matched_by:
-            match_basis["matchedBy"] = str(matched_by)
-        if purl_prefix:
-            match_basis["purlPrefix"] = str(purl_prefix)
-    else:
-        ctx.note(
-            "the basis of the match",
-            "the scan records no match basis for this finding, so the purl the "
-            "database was asked for is not known",
-        )
+    match_basis = _match_basis(ctx, finding)
     return {
         "id": vuln.get("id"),
         "aliases": aliases,

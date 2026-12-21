@@ -603,6 +603,12 @@ def analyze_cve_vuln(
         "affects": affects,
         "recommendation": recommendation,
         "purl_prefix": vuln["purl_prefix"],
+        # Stated by a search that knows how it reached the row (the fuzzy
+        # search); absent otherwise, and then derived from the two purls.
+        "match_via": vuln.get("match_via"),
+        # The prefixes of every database row of the component's group, set
+        # when the rows were deduplicated.
+        "match_prefixes": vuln.get("match_prefixes"),
         "source": {},
         "references": [],
         "advisories": [],

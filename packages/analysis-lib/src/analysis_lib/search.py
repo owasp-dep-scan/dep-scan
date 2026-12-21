@@ -568,6 +568,15 @@ def search_expanded(
         if pkg.get("version"):
             alt_search_term = f"{alt_search_term}@{pkg.get('version')}"
         if res := search_logic(alt_search_term, with_data=True, filters=filters):
+            # The rows name the alternative term the search was asked for.
+            # A component that has a purl is the one the rows answer for, so
+            # matched_by goes back to its purl and the finding links to that
+            # component; match_via records that the rows came from the fuzzy
+            # search, which the purl alone does not tell.
+            for row in res:
+                row["match_via"] = "fuzzy"
+                if original_purl:
+                    row["matched_by"] = original_purl
             raw_results.extend(res)
     return raw_results
 

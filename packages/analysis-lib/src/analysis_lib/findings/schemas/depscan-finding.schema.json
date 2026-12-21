@@ -89,11 +89,23 @@
     },
     "matched_by": {
       "type": "string",
-      "description": "The package URL the vulnerability database was asked for and that answered, as the BOM spells it. For a match that needed a name fold (npm case, PEP 503 normalization) or vdb's C/C++ recipe identity table, this is the original component purl, not the row that stored the advisory, so a reader can trace the match back to its component. Absent when the finding has no database match behind it (a producer finding, for example), or when the scan records no match basis."
+      "description": "The package URL the vulnerability database was asked for, as the BOM spells it: the component's own purl, including its version. Present with purl_prefixes and match_via on a finding a database match produced; absent for a finding with no database match behind it (a producer finding, for example) and for a finding from a scan that recorded no match basis."
     },
-    "purl_prefix": {
-      "type": "string",
-      "description": "The package-url prefix of the database row that answered the match: the locator the advisory is stored under, for example pkg:generic/openssl for a Conan openssl recipe matched through the identity table, or pkg:npm/lodash.isboolean for a folded npm name. Together with matched_by it states the basis of the match: the component was asked as one purl and answered under another. Absent together with matched_by."
+    "purl_prefixes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "The package-url prefix of every database row that answered the match, sorted and without duplicates, so the order never depends on the order the database returned its rows in. A component can be answered under several locators, for example a Conan zlib recipe through both pkg:generic/zlib and pkg:github/madler/zlib, and an advisory stored under more than one of them names each. Absent together with matched_by."
+    },
+    "match_via": {
+      "type": "array",
+      "items": {
+        "enum": ["direct", "folded", "identity-table", "fuzzy"]
+      },
+      "uniqueItems": true,
+      "description": "How the rows in purl_prefixes answered, each value once. direct: the row is the component's own purl prefix. folded: the row is a folded spelling of it (npm case, a PEP 503 name, a distro release in the path). identity-table: the row is an upstream locator vdb's C/C++ recipe identity table lists for a Conan or vcpkg recipe. fuzzy: the row was found by the fuzzy search through the component's vendor and name after the purl matched nothing. Absent together with matched_by."
     },
     "locations": {
       "type": "array",

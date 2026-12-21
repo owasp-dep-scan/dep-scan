@@ -375,10 +375,10 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
         {% for component in finding.components %}<li><code>{{ component }}</code></li>{% endfor %}
       </ul>
       {% endif %}
-      {% if finding.matched_by or finding.purl_prefix %}
-      <p>Match basis: the database was asked as <code>{{ finding.matched_by or "an unknown purl" }}</code>{% if finding.purl_prefix %} and the advisory was answered by the row at <code>{{ finding.purl_prefix }}</code>{% endif %}.</p>
-      {% elif finding.category == "vulnerability" %}
-      <p class="muted">The scan records no match basis for this finding, so how the database was asked is not known.</p>
+      {% if finding.match_basis.text %}
+      <p>{{ finding.match_basis.text }}</p>
+      {% elif finding.match_basis.missing %}
+      <p class="muted">{{ finding.match_basis.missing }}</p>
       {% endif %}
       {% if finding.cluster_dom_id %}<p>Remedy cluster <a href="#{{ finding.cluster_dom_id }}"><code>{{ finding.cluster_id }}</code></a>.</p>{% endif %}
     </section>

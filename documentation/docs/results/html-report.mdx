@@ -26,7 +26,7 @@ A section whose file the directory does not hold says so instead of showing an e
 
 ## The finding detail
 
-Each finding opens to every component it names, its evidence path, the four exploitability axes with the producers that set them and the grade with its rule, the rule id and CWEs, the fix and the remedy cluster it belongs to, its references, and the triage decision with who made it, who approved it, when it was made and when it expires. The evidence path is the file and line, or the binary and offset, where the finding has one; for a vulnerability it is also the dependency path from the project's root to the component, drawn as a tree:
+Each finding opens to every component it names, its evidence path, the four exploitability axes with the producers that set them and the grade with its rule, the rule id and CWEs, the fix and the remedy cluster it belongs to, how the database matched the component (the purl it was asked for and every row that answered, worded as [`depscan why`](finding-out-why) words it, or a line saying the scan records no basis), its references, and the triage decision with who made it, who approved it, when it was made and when it expires. The evidence path is the file and line, or the binary and offset, where the finding has one; for a vulnerability it is also the dependency path from the project's root to the component, drawn as a tree:
 
 ```text
 depscan-ci-fixture@1.0.0

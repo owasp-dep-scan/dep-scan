@@ -17,8 +17,8 @@ the advisory record. Three properties are new:
 ``depscan:exploitability:unassessed`` names the axes no analyzer assessed
 for the worst-graded component, ``depscan:evidence`` lists the ids of
 the records that set the axes, and ``depscan:matched-by`` states, per
-affected component, the purl the database was asked for and the prefix of
-the row that answered. Evidence paths stay in the evidence file;
+affected component, the prefixes of the rows that answered and how they
+answered. Evidence paths stay in the evidence file;
 the property carries ids only, and no pressure property is written.
 """
 
@@ -41,9 +41,10 @@ from analysis_lib.vex.status import (
 UNASSESSED_PROPERTY = "depscan:exploitability:unassessed"
 EVIDENCE_PROPERTY = "depscan:evidence"
 #: How the database was asked, per affected component: a JSON object keyed
-#: by affect ref, each naming the purl the search was asked for and the
-#: prefix of the row that answered. Affects entries have no place of their
-#: own to carry this, so the object sits on the entry.
+#: by affect ref (the purl the search was asked for), each naming the sorted
+#: prefixes of every row that answered (``purlPrefixes``) and how they
+#: answered (``via``). Affects entries have no place of their own to carry
+#: this, so the object sits on the entry.
 MATCHED_BY_PROPERTY = "depscan:matched-by"
 
 #: The component property that says the database could not check the
@@ -225,21 +226,19 @@ def _render_properties(entry: Dict[str, Any], group: List[Dict[str, Any]]) -> No
         if unassessed:
             _set_property(entry, UNASSESSED_PROPERTY, ",".join(unassessed))
     evidence: List[str] = []
-    basis: Dict[str, Dict[str, str]] = {}
+    basis: Dict[str, Dict[str, List[str]]] = {}
     for finding in group:
         for record_id in finding.get("evidence") or []:
             record_id = str(record_id)
             if record_id not in evidence:
                 evidence.append(record_id)
-        matched_by = finding.get("matched_by")
-        purl_prefix = finding.get("purl_prefix")
-        if not matched_by and not purl_prefix:
+        finding_basis: Dict[str, List[str]] = {}
+        if finding.get("purl_prefixes"):
+            finding_basis["purlPrefixes"] = sorted({str(p) for p in finding["purl_prefixes"]})
+        if finding.get("match_via"):
+            finding_basis["via"] = [str(v) for v in finding["match_via"]]
+        if not finding_basis:
             continue
-        finding_basis: Dict[str, str] = {}
-        if matched_by:
-            finding_basis["matchedBy"] = str(matched_by)
-        if purl_prefix:
-            finding_basis["purlPrefix"] = str(purl_prefix)
         for component in finding.get("components") or []:
             basis.setdefault(str(component), finding_basis)
     if evidence:

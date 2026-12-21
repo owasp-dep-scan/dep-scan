@@ -5,6 +5,7 @@ from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.findings.build import build_vuln_findings
 from analysis_lib.findings.exploitability import annotate_exploitability
 from analysis_lib.findings.focus_rules import annotate_vdr_prioritized
+from analysis_lib.matchbasis import MatchBasisMap
 from analysis_lib.merge import dedupe_vdrs, remove_extra_metadata
 from analysis_lib.output import generate_console_output, output_priority_suggestions
 from analysis_lib import search
@@ -159,6 +160,13 @@ class VDRAnalyzer(XBOMAnalyzer):
         if options.init_results:
             vdb_results = vdb_results + options.init_results
         added_results = {}
+        # The match basis of every (advisory id, affects ref) pair, read
+        # from each analysed row, which carries the prefixes of every
+        # database row of its group (see normalize.dedup): the filter on
+        # repeated (advisory, fix, component) keys below and dedupe_vdrs
+        # drop or merge entries, so neither could still tell which locators
+        # answered.
+        match_basis = MatchBasisMap()
         for vuln_occ_dict in vdb_results:
             if not vuln_occ_dict:
                 continue
@@ -199,6 +207,15 @@ class VDRAnalyzer(XBOMAnalyzer):
                     bom_dependency_tree,
                     counts,
                 )
+                for affect in vuln.get("affects") or []:
+                    for prefix in vuln.get("match_prefixes") or [vuln.get("purl_prefix")]:
+                        match_basis.add(
+                            str(vuln.get("id") or ""),
+                            str(affect.get("ref") or "") if isinstance(affect, dict) else "",
+                            vuln.get("matched_by"),
+                            prefix,
+                            vuln.get("match_via"),
+                        )
                 # When multiple BOMs are scanned, we might end up with duplicate vulns
                 # This section attempts to filter the results further.
                 # This is similar to normalize.py -> dedup method, which no longer works
@@ -233,23 +250,6 @@ class VDRAnalyzer(XBOMAnalyzer):
             pkg_vulnerabilities = make_version_suggestions(
                 pkg_vulnerabilities, options.project_type
             )
-        # The match basis of every (advisory id, affects ref) pair, read
-        # before dedupe_vdrs merges the entries: one merged entry carries
-        # affects refs asked under several purls, and its own matched_by is
-        # only the first's. Each entry here names one asked purl as its
-        # matched_by (restored to the BOM spelling by the search) and the
-        # prefix of the database row that answered it.
-        match_basis: dict = {}
-        for vuln in pkg_vulnerabilities:
-            vid = str(vuln.get("id") or "")
-            basis = {
-                "matched_by": vuln.get("matched_by"),
-                "purl_prefix": vuln.get("purl_prefix"),
-            }
-            for affect in vuln.get("affects") or []:
-                ref = affect.get("ref") if isinstance(affect, dict) else None
-                if vid and ref:
-                    match_basis.setdefault((vid, str(ref)), basis)
         pkg_vulnerabilities = dedupe_vdrs(pkg_vulnerabilities)
         # Apply depscan's own --severity floor. The vdb push-down filter only
         # fires on the extended DB, so this gate keeps --severity meaningful on

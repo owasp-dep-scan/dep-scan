@@ -27,6 +27,7 @@ from urllib.parse import unquote
 from jinja2 import Environment, FileSystemLoader
 
 from analysis_lib import analyzers as analyzers_lib
+from analysis_lib import matchbasis
 from depscan.lib import markdown_report
 from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
 
@@ -279,6 +280,19 @@ def _dependency_views(
     }
 
 
+def _match_basis_text(doc: Dict[str, Any]) -> Dict[str, str]:
+    """The match basis of a finding as the detail shows it: its sentence,
+    or for a database-match finding without one the sentence that says the
+    scan records none. Both read as ``depscan why`` words them."""
+    basis = matchbasis.basis_of(doc)
+    if basis is not None:
+        return {"text": matchbasis.basis_sentence(basis), "missing": ""}
+    if matchbasis.lacks_basis(doc):
+        reason = matchbasis.NO_BASIS_REASON
+        return {"text": "", "missing": reason[0].upper() + reason[1:] + "."}
+    return {"text": "", "missing": ""}
+
+
 def _finding_view(
     finding: Any,
     index: int,
@@ -305,8 +319,7 @@ def _finding_view(
         "confidence": _s(doc.get("confidence")),
         "cwes": [cwe for cwe in _l(doc.get("cwes")) if isinstance(cwe, int)],
         "components": [_s(component) for component in _l(doc.get("components")) if _s(component)],
-        "matched_by": _s(doc.get("matched_by")),
-        "purl_prefix": _s(doc.get("purl_prefix")),
+        "match_basis": _match_basis_text(doc),
         "producer": _d(doc.get("producer")),
         "baseline": _s(doc.get("baseline")),
         "cluster_id": cluster_of.get(_s(doc.get("id")), ""),

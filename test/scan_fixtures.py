@@ -168,6 +168,9 @@ class ScanFixture:
         self.records: List[Evidence] = []
         self.decisions: Optional[Dict[str, Any]] = None
         self.baseline_ids: Optional[set] = None
+        #: Vulnerability findings an analysis already built, written in
+        #: place of the ones built from ``vulns``.
+        self.vuln_findings: Optional[List[Dict[str, Any]]] = None
         self.cdx_audit_records: List[Evidence] = []
         self.extra_stages: List[Dict[str, Any]] = []
         #: The source tree the scan read: the decisions file lives in it
@@ -457,14 +460,18 @@ class ScanFixture:
 
         all_vulns = [vuln for vulns in by_type.values() for vuln in vulns]
         unique = {id(vuln): vuln for vuln in all_vulns}
-        vuln_findings = [
-            finding.to_dict()
-            for finding in findings_from_entries(
-                list(unique.values()),
-                producer_version=self.depscan_version,
-                exploitability=self.exploitability or None,
-            )
-        ]
+        vuln_findings = (
+            [dict(finding) for finding in self.vuln_findings]
+            if self.vuln_findings is not None
+            else [
+                finding.to_dict()
+                for finding in findings_from_entries(
+                    list(unique.values()),
+                    producer_version=self.depscan_version,
+                    exploitability=self.exploitability or None,
+                )
+            ]
+        )
         findings = scan_directory.build_findings(
             vuln_findings,
             converters=("cdx-audit",) if self.cdx_audit_records else (),
