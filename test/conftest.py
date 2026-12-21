@@ -138,11 +138,19 @@ def _hermetic_user_config(monkeypatch, tmp_path_factory):
     and the scan options read ``DEPSCAN_*`` and a few older variables, so a
     developer's file or shell would change what a test sees. Every test gets
     an empty home with those directories inside it and none of the variables.
+    ``RUSTUP_HOME`` and ``CARGO_HOME`` keep pointing at the real toolchain.
     A test that needs a user file writes one at
     ``depscan.lib.tomlparse.user_config_path()``.
     """
     from depscan.lib import tomlparse
 
+    # Toolchains that keep their state under the real home (rustup's default
+    # toolchain, cargo's registry) stay where they are, so a test that runs
+    # one of them still finds it.
+    for variable, directory in (("RUSTUP_HOME", ".rustup"), ("CARGO_HOME", ".cargo")):
+        kept = os.path.join(os.path.expanduser("~"), directory)
+        if variable not in os.environ and os.path.isdir(kept):
+            monkeypatch.setenv(variable, kept)
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
