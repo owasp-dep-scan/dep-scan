@@ -1330,8 +1330,9 @@ def test_a_scan_that_could_not_check_components_does_not_read_clean(
         {"purl": CONAN_SNAPSHOT_PURL, "reason": VERSION_NOT_COMPARABLE},
     ]
     assert "No vulnerabilities found." not in captured.out
+    # The console wraps at its own width, so compare with whitespace folded.
     assert "among the components the database checked; 3 components were not checked" in (
-        captured.out.replace("\n", " ")
+        " ".join(captured.out.split())
     )
     assert "the scan found none" not in captured.out
     assert "3 components were not checked by the database" in captured.out.replace("\n", " ")

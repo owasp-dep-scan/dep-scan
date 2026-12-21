@@ -353,6 +353,7 @@ def test_the_schema_description_lists_each_scan_key_once():
 # --- where the user file is -----------------------------------------------------
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows reads APPDATA, not XDG_CONFIG_HOME")
 def test_the_user_file_follows_xdg_config_home_when_it_is_set(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     assert tomlparse.user_config_path() == str(tmp_path / "xdg" / "depscan" / "depscan.toml")
@@ -374,12 +375,20 @@ def test_the_user_file_is_in_appdata_on_windows(monkeypatch, tmp_path):
     assert tomlparse.user_config_path() == str(tmp_path / "Roaming" / "depscan" / "depscan.toml")
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the APPDATA location is Windows only")
+def test_the_user_file_follows_appdata_on_windows(monkeypatch, tmp_path):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    assert tomlparse.user_config_path() == str(tmp_path / "roaming" / "depscan" / "depscan.toml")
+
+
 def test_the_decisions_reader_finds_the_same_user_file(tmp_path, monkeypatch):
     """The loader and the decisions lookup read one path: a decisions key in
     the user file, found where ``user_config_path`` says, is honoured."""
     from depscan.lib import decisions
 
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    variable = "APPDATA" if sys.platform == "win32" else "XDG_CONFIG_HOME"
+    monkeypatch.setenv(variable, str(tmp_path / "xdg"))
     user = _user_dir()
     assert user == tmp_path / "xdg" / "depscan"
     _write(user / "depscan.toml", '[scan]\ndecisions = "mine.toml"\n')
