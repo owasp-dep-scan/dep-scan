@@ -290,7 +290,7 @@ The binary check on a source scan never replaces the scan's own inventory: the c
 | Profile | Checks | Other settings |
 | --- | --- | --- |
 | `quick` | `vulnerabilities` | reachability off |
-| `ci` | `vulnerabilities,reachability` | explanations off, so no LLM prompt file is ever written; a default gate that fails the run (exit 3) on a malware finding, unless the run has a `--fail-on` expression or the target has a decisions file, however it was found |
+| `ci` | `vulnerabilities,reachability` | explanations off, so no LLM prompt file is ever written; a default gate that fails the run (exit 3) on a malware finding, unless the run has a `--fail-on` expression or the target has a decisions file with a gate (an `[[expect]]` or `[[require]]` entry, or `expect = []`), however it was found |
 | `research` | `vulnerabilities,reachability,license,crypto,services,ai,supply-chain` | semantic reachability (`SemanticReachability`), `--bom-profile research` implied, the supply-chain audit with its predictive mode (an explicit `--checks` without `supply-chain` leaves it out) |
 | `offline` | `vulnerabilities,reachability` | no database download, local cdxgen only, golem offline, no supply-chain audit unless `--checks` names it, then an offline one |
 

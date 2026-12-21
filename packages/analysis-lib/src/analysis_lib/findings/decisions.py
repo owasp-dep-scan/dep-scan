@@ -464,6 +464,17 @@ class Decisions:
     #: What selected the file: default, option, environment, project-config
     #: or user-config.
     selected_by: str = "default"
+    #: Whether the file wrote an ``expect`` or ``require`` key, even an empty
+    #: one. ``expect = []`` is how a file says it has no gate and does not
+    #: want the scan profile's default either.
+    gate_declared: bool = False
+
+    @property
+    def replaces_default_gate(self) -> bool:
+        """Whether the file is the run's gate policy, so the scan profile's
+        default gate does not apply: it holds a gate entry or declares an
+        empty gate. A file of triage decisions or a baseline alone is not."""
+        return self.has_gate or self.gate_declared
 
     @property
     def has_gate(self) -> bool:
@@ -881,7 +892,12 @@ def decisions_from_document(document: Dict[str, Any], *, path: Optional[str] = N
             digest=document["baseline"].get("digest"),
         )
     return Decisions(
-        triage=triage, expects=expects, requires=requires, baseline=baseline, path=path
+        triage=triage,
+        expects=expects,
+        requires=requires,
+        baseline=baseline,
+        path=path,
+        gate_declared="expect" in document or "require" in document,
     )
 
 

@@ -1273,9 +1273,10 @@ def run(args: argparse.Namespace) -> int:
     # target loads per target, because each target has its own. A profile
     # that carries a default gate runs it on each target that has no policy
     # of its own: no --fail-on expression on the command line and no
-    # decisions file for the target, whether --decisions, the environment,
+    # decisions file with a gate for the target, whether --decisions, the environment,
     # the configuration or the target's own .depscan/decisions.toml named
-    # it. A policy file always replaces the profile's default.
+    # it. A file with an expect or require entry, or an empty expect list,
+    # replaces the profile's default; a file of triage decisions does not.
     default_gate = tuple(checks_table.resolve(args, expand=False).fail_on)
     prepared, refusal = _prepare_decisions(args, default_gate=default_gate)
     if refusal is not None:

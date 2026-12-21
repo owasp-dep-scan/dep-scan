@@ -374,7 +374,7 @@
           }
         }
       },
-      "description": "The expectations the gate evaluates. The selectors combine with AND."
+      "description": "The expectations the gate evaluates. The selectors combine with AND. A file that writes this key, even as an empty list, is the run's gate policy, so the scan profile's default gate does not apply; a file without expect and require entries keeps the default."
     },
     "require": {
       "type": "array",

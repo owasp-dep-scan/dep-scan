@@ -69,6 +69,7 @@
             },
             "defaultGate": {
               "type": "object",
+              "description": "The scan profile's default gate, recorded when the run gated on it.",
               "required": ["profile", "failOn"],
               "properties": {
                 "profile": {
@@ -80,7 +81,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "The profile's default gate expressions, in the --fail-on grammar. Recorded only when the run gated on the profile's default: no --fail-on expression and no decisions file replaced it."
+                  "description": "The profile's default gate expressions, in the --fail-on grammar. Recorded only when the run gated on the profile's default: no --fail-on expression and no decisions file with a gate replaced it."
                 }
               }
             }

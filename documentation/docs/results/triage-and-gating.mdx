@@ -252,11 +252,13 @@ the run, with the selectors as `key=value` pairs and list values joined by
 The `ci` profile carries a default gate of its own, `category=malware`: a
 scan that runs `--profile ci` fails on a malware finding unless something
 else is the run's policy. A `--fail-on` expression replaces it, and so
-does a decisions file for the target, found any of the ways listed below
-(`--decisions`, `DEPSCAN_DECISIONS`, `[scan] decisions` in a configuration
-file, or the scanned directory's own `.depscan/decisions.toml`), whatever
-the file holds: a repository opts out of the default by committing its own
-policy. The default is recorded as the profile's, not as a `--fail-on`
+does a decisions file for the target that holds a gate (an `[[expect]]` or
+`[[require]]` entry), found any of the ways listed below (`--decisions`,
+`DEPSCAN_DECISIONS`, `[scan] decisions` in a configuration file, or the
+scanned directory's own `.depscan/decisions.toml`). A file with only triage
+decisions or a baseline keeps the default, so the first `depscan triage set`
+in a repository does not turn it off. A repository opts out by writing
+`expect = []` in its decisions file, an empty gate declared on purpose. The default is recorded as the profile's, not as a `--fail-on`
 expression the user typed: its gate result has the id `default-gate:1`
 and the description "the ci profile's default gate", and the manifest
 and `depscan.expectations.json` carry it under `decisions.defaultGate`.

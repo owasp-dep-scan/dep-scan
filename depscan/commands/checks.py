@@ -130,7 +130,7 @@ def profiles(registry: Optional[analyzers_registry.Registry] = None) -> Dict[str
         # no LLM prompt file is ever written. The job-shaped scan carries the
         # one gate every CI run wants: a malware advisory stops the build,
         # whatever else the run's own policy selects. An explicit --fail-on
-        # or a decisions file replaces it.
+        # or a decisions file that holds a gate replaces it.
         "ci": ProfileSpec(
             checks=("vulnerabilities", "reachability"),
             options=(("explain", False),),

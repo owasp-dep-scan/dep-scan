@@ -18,7 +18,7 @@ import pytest
 from depscan import cli
 from depscan.lib import decisions as decisions_lib
 from depscan.lib import doctor as doctor_mod
-from depscan.lib import pipeline, scan_directory, vdb_setup
+from depscan.lib import pipeline, scan_directory, tomlparse, vdb_setup
 from depscan.lib import html_report
 from xbom_lib import cdxgen as cdxgen_mod
 
@@ -352,16 +352,16 @@ WARN_MALWARE = "\n".join(
 )
 
 
-def _policy_by_route(route, tmp_path, monkeypatch):
+def _policy_by_route(route, tmp_path, monkeypatch, body=WARN_MALWARE):
     """A warn-only decisions file put where the named route finds it; the
     scan target to pass. The file states a gate of its own (a warning), so
     the ci profile's default must not join it."""
     if route == "default":
         project = tmp_path / "project"
         (project / ".depscan").mkdir(parents=True)
-        _write(project / ".depscan" / "decisions.toml", WARN_MALWARE)
+        _write(project / ".depscan" / "decisions.toml", body)
         return str(project), []
-    _write(tmp_path / "policy.toml", WARN_MALWARE)
+    _write(tmp_path / "policy.toml", body)
     bom = _write_bom(tmp_path / "app.cdx.json")
     if route == "option":
         return bom, ["--decisions", str(tmp_path / "policy.toml")]
@@ -372,14 +372,12 @@ def _policy_by_route(route, tmp_path, monkeypatch):
         config = _write(tmp_path / "depscan.toml", '[scan]\ndecisions = "policy.toml"\n')
         return bom, ["--config", config]
     assert route == "user-config"
-    home = tmp_path / "home"
-    (home / ".config" / "depscan").mkdir(parents=True)
+    user_file = Path(tomlparse.user_config_path())
+    user_file.parent.mkdir(parents=True, exist_ok=True)
     _write(
-        home / ".config" / "depscan" / "depscan.toml",
+        user_file,
         f'[scan]\ndecisions = "{(tmp_path / "policy.toml").as_posix()}"\n',
     )
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("DEPSCAN_CONFIG", str(tmp_path / "no-such-project-config.toml"))
     return bom, []
 
@@ -408,6 +406,48 @@ def test_a_decisions_file_found_any_way_replaces_the_ci_malware_gate(
         "user-config",
         "default",
     )
+
+
+TRIAGE_ONLY = "\n".join(
+    [
+        "[[triage]]",
+        'finding = "dsf1:' + "a" * 64 + '"',
+        'state = "false_positive"',
+        'author = "reviewer"',
+    ]
+)
+
+ROUTES = ["option", "environment", "project-config", "user-config", "default"]
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_triage_only_decisions_file_keeps_the_ci_malware_gate(
+    route, malware_scan_stubs, tmp_path, monkeypatch
+):
+    """A file that only holds triage decisions has no gate of its own, so
+    committing one decision does not turn the profile's default off."""
+    target, extra = _policy_by_route(route, tmp_path, monkeypatch, body=TRIAGE_ONLY)
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(target, reports, "--profile", "ci", *extra)) == 3
+    document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
+    assert [r["id"] for r in document["results"]] == ["default-gate:1"]
+    assert document["decisions"]["defaultGate"]["profile"] == "ci"
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_an_empty_expect_list_opts_out_of_the_ci_malware_gate(
+    route, malware_scan_stubs, tmp_path, monkeypatch
+):
+    """``expect = []`` declares an empty gate on purpose: the file is the
+    policy and the profile's default does not apply."""
+    target, extra = _policy_by_route(
+        route, tmp_path, monkeypatch, body="expect = []\n" + TRIAGE_ONLY
+    )
+    reports = tmp_path / "reports"
+    assert run_main(monkeypatch, _scan_argv(target, reports, "--profile", "ci", *extra)) == 0
+    document = json.loads((reports / scan_directory.EXPECTATIONS_FILE).read_text())
+    assert document["results"] == []
+    assert "defaultGate" not in document["decisions"]
 
 
 def test_a_directory_without_a_decisions_file_keeps_the_ci_malware_gate(

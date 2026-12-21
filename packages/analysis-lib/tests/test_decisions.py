@@ -1400,3 +1400,24 @@ def test_focus_is_refused_in_the_decisions_file_with_the_reason():
 
     with pytest.raises(DecisionsError, match="query-only selector"):
         check_selectors({"focus": "in"}, origin="query")
+
+
+@pytest.mark.parametrize(
+    ("text", "replaces"),
+    [
+        ('[[expect]]\nid = "e"\ncategory = "malware"\naction = "warn"\n', True),
+        ('[[require]]\ncapability = "reachability"\n', True),
+        ("expect = []\n", True),
+        ("require = []\n", True),
+        (
+            '[[triage]]\nfinding = "dsf1:'
+            + "a" * 64
+            + '"\nstate = "false_positive"\nauthor = "a"\n',
+            False,
+        ),
+        ("", False),
+    ],
+)
+def test_only_a_file_with_a_gate_replaces_the_default_gate(tmp_path, text, replaces):
+    decisions = load_decisions(_write(tmp_path / "decisions.toml", text))
+    assert decisions.replaces_default_gate is replaces

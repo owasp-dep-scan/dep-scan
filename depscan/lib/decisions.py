@@ -310,8 +310,8 @@ class DecisionOptions:
     the gate the scan profile runs when nothing else names one, with
     ``default_gate_profile`` the profile's name: it applies to a target
     only when the run has no ``--fail-on`` expression and the target has no
-    decisions file, whichever way the file was found, so a policy file
-    always replaces it (see :func:`load_for_target`).
+    decisions file with a gate, whichever way the file was found, so a file
+    with a gate (or an empty ``expect = []``) always replaces it (see :func:`load_for_target`).
     """
 
     decisions: Optional[str] = None
@@ -456,8 +456,10 @@ def _run_decisions(
     expressions and VEX documents a saved scan recorded.
 
     The profile's default gate joins the run only when nothing else is the
-    run's policy: no decisions file was loaded, however it was found, and
-    the command line carried no ``--fail-on`` expression. ``default_gate``
+    run's policy: no decisions file with a gate was loaded, however it was
+    found (a file of triage decisions or a baseline alone has none, and
+    ``expect = []`` declares an empty gate on purpose), and the command line
+    carried no ``--fail-on`` expression. ``default_gate``
     False leaves it out, for the replay of a saved scan, which applies the
     gate the scan recorded instead.
     """
@@ -465,7 +467,8 @@ def _run_decisions(
         cli_expects=list(options.cli_expects if cli_expects is None else cli_expects),
         fail_on=list(options.fail_on if fail_on is None else fail_on),
     )
-    if default_gate and loaded is None and not run.cli_expects and options.default_expects:
+    replaced = loaded is not None and loaded.replaces_default_gate
+    if default_gate and not replaced and not run.cli_expects and options.default_expects:
         run.cli_expects = list(options.default_expects)
         run.default_gate = list(options.default_gate)
         run.default_gate_profile = options.default_gate_profile
@@ -486,6 +489,7 @@ def _run_decisions(
             path=loaded.path,
             digest=loaded.digest,
             selected_by=loaded.selected_by,
+            gate_declared=loaded.gate_declared,
         )
     if vex_entries:
         if run.decisions is None:
@@ -513,7 +517,7 @@ def load_for_target(
     directory (None for a target that is not one: an image, a BOM or a purl
     has no repository to hold a file). When no file applies and the command
     line has no ``--fail-on`` expression, the profile's default gate is the
-    run's gate.
+    run's gate; so it is for a file that holds no gate.
 
     :raises DecisionsUsageError: When the file cannot be read or breaks its
         schema.
@@ -628,7 +632,7 @@ def load_for_saved_scan(
         return run
     default = (record or {}).get("defaultGate")
     replay_default = (
-        loaded is None
+        not (loaded is not None and loaded.replaces_default_gate)
         and not options.cli_expects
         and not cli_expects
         and isinstance(default, dict)
