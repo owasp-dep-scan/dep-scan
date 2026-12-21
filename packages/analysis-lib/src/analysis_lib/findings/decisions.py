@@ -2497,7 +2497,9 @@ def check_selectors(values: Dict[str, Any], *, origin: str = "--fail-on") -> Dic
     return dict(_checked_entry(entry, origin).selectors)
 
 
-def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
+def parse_fail_on(
+    expression: str, *, index: int = 0, default_gate: Optional[str] = None
+) -> ExpectEntry:
     """Parse one ``--fail-on`` expression into an expect entry.
 
     The expression is the file's selector grammar as ``key=value`` pairs
@@ -2510,6 +2512,10 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
     file. The action is always ``fail``: ``--fail-on`` exists to stop a
     build. The entry's id is ``fail-on:<n>``, a form the file's id pattern
     cannot produce, so it never collides with an id in the file.
+    ``default_gate`` names the profile whose default gate the expression is
+    when the user typed none: the entry's id is then ``default-gate:<n>``
+    and its description says whose gate it is, so a reader of the result
+    can tell a default from an expression the command line carried.
 
     :raises DecisionsError: With the key and the valid values when a pair is
         not a selector, a key is given twice, or a value is not one the
@@ -2554,6 +2560,10 @@ def parse_fail_on(expression: str, *, index: int = 0) -> ExpectEntry:
         else:
             entry[key] = value
     _checked_entry(entry, "--fail-on")
-    entry["id"] = f"fail-on:{index + 1}"
-    entry["description"] = f"the --fail-on expression: {expression}"
+    if default_gate:
+        entry["id"] = f"default-gate:{index + 1}"
+        entry["description"] = f"the {default_gate} profile's default gate: {expression}"
+    else:
+        entry["id"] = f"fail-on:{index + 1}"
+        entry["description"] = f"the --fail-on expression: {expression}"
     return decisions_from_document({"expect": [entry]}).expects[0]

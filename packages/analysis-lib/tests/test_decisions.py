@@ -737,6 +737,17 @@ def test_parse_fail_on_builds_the_same_grammar_as_the_file():
     assert entry.id == "fail-on:1"
 
 
+def test_parse_fail_on_labels_a_profile_default_gate_as_the_default():
+    entry = parse_fail_on("category=malware", default_gate="ci")
+    assert entry.id == "default-gate:1"
+    assert entry.description == "the ci profile's default gate: category=malware"
+    assert entry.selectors == {"category": "malware"}
+    assert entry.action == "fail"
+    typed = parse_fail_on("category=malware")
+    assert typed.id == "fail-on:1"
+    assert typed.description == "the --fail-on expression: category=malware"
+
+
 def test_parse_fail_on_takes_lists_and_booleans():
     entry = parse_fail_on("rule=CVE-2020-8203|GHSA-p6mc-m468-83gw,new=true")
     assert entry.selectors["rule"] == ["CVE-2020-8203", "GHSA-p6mc-m468-83gw"]

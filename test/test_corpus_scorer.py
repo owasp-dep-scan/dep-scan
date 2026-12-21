@@ -515,6 +515,8 @@ def test_pinned_control_does_not_fire_on_the_unpinned_expectation():
     expected = [e for e in section["expected"] if e["rules"] == ["CI-001"]]
     forbidden = [e for e in section["forbidden"] if e["rules"] == ["CI-001"]]
     on_main = _finding("supply-chain", "CI-001", ["pkg:github/example-org/shared-workflows@main"])
+    # The expectation also names the workflow file, as the finding does.
+    on_main["locations"] = [{"file": expected[0]["file"], "line": 15}]
     scored = corpus_score.score_findings([on_main], expected, forbidden)
     assert scored["hits"] == 1
     assert scored["forbiddenFired"] == []

@@ -293,10 +293,11 @@ def test_audit_categories_map_onto_their_own_finding_categories():
     }
 
 
-def test_the_install_script_rules_are_malware_findings():
-    """INT-001 and INT-009, the install-time execution hooks an npm attack
-    chain relies on, are malware findings like the MAL- advisories; the
-    rest of the package-integrity pack stays supply-chain."""
+def test_only_the_obfuscated_lifecycle_rule_is_a_malware_finding():
+    """INT-009, an obfuscated or encoded execution inside an install-time
+    hook, is a malware finding like a MAL- advisory. INT-001 fires on every
+    npm package with an install script, so it stays a supply-chain finding
+    with the rest of the package-integrity pack."""
     from analysis_lib.evidence import (
         Evidence,
         EvidenceProducer,
@@ -324,7 +325,7 @@ def test_the_install_script_rules_are_malware_findings():
     )
     categories = {finding.rule: finding.category for finding in findings}
     assert categories == {
-        "INT-001": "malware",
+        "INT-001": "supply-chain",
         "INT-009": "malware",
         "INT-017": "supply-chain",
     }

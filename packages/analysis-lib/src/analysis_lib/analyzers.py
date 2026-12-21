@@ -85,7 +85,10 @@ class RunSpec:
     packs the crypto check adds, and ``source-<engine>`` for a source-tree
     security pack the named engine's language runs); ``pack_categories``
     names the finding category each pack's annotations become, as the
-    converters read it.
+    converters read it, and ``rule_categories`` names the audit rules whose
+    findings belong to another category than their pack's (a rule whose
+    condition is an indicator of malicious intent inside a pack of ordinary
+    integrity risks).
     """
 
     always_on: bool = False
@@ -94,10 +97,12 @@ class RunSpec:
     audit: bool = False
     audit_packs: Mapping[str, Tuple[str, ...]] = field(default_factory=_empty)
     pack_categories: Mapping[str, str] = field(default_factory=_empty)
+    rule_categories: Mapping[str, str] = field(default_factory=_empty)
 
     def __post_init__(self):
         object.__setattr__(self, "audit_packs", _read_only(self.audit_packs))
         object.__setattr__(self, "pack_categories", _read_only(self.pack_categories))
+        object.__setattr__(self, "rule_categories", _read_only(self.rule_categories))
 
 
 @dataclass(frozen=True)
@@ -776,6 +781,13 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
             "ai-provenance": "ai",
             "mcp-server": "ai",
         },
+        # The rules that are findings of another category than their pack's:
+        # INT-009 is an obfuscated or encoded execution inside an npm
+        # lifecycle hook, which cdxgen describes as a high-confidence abuse
+        # indicator, so it is malware. The other package-integrity rules
+        # (INT-001, an install script of any kind, among them) are integrity
+        # risks of ordinary packages and stay supply-chain findings.
+        rule_categories={"INT-009": "malware"},
     ),
     reports=ReportSpec(role="raw-report", rebuild=True),
     adapter="cdx_audit",
@@ -1804,7 +1816,7 @@ def _property_fragment(key: SelectorKey, style: str, indent: str) -> str:
 _EXPECT_ENTRY_FIELDS = """          "id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
-            "description": "The expectation's id, named by the gate result: letters, digits, dot, underscore and hyphen. Ids are unique across the expect and require entries; --fail-on entries take ids of the form fail-on:<n>, which this pattern cannot produce."
+            "description": "The expectation's id, named by the gate result: letters, digits, dot, underscore and hyphen. Ids are unique across the expect and require entries; --fail-on entries take ids of the form fail-on:<n>, and a profile's default gate default-gate:<n>, which this pattern cannot produce."
           },
           "description": {
             "type": "string",

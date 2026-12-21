@@ -17,6 +17,13 @@ from vdb.lib import config as _vdb_config  # noqa: E402
 _REAL_VDB_DIR = _vdb_config.DATA_DIR
 
 
+#: The write-ahead log and shared-memory files sqlite keeps beside a database
+#: it has open: a read of the database touches them, and they hold no data
+#: of their own, so a test that only reads the real database leaves it as it
+#: was.
+_SQLITE_SIDECARS = ("-shm", "-wal")
+
+
 def _snapshot(directory):
     """Name, size and mtime of every entry directly in ``directory``, and the
     text of the small marker files, or None when it does not exist."""
@@ -24,6 +31,8 @@ def _snapshot(directory):
         return None
     entries = {}
     for entry in sorted(os.scandir(directory), key=lambda e: e.name):
+        if entry.name.endswith(_SQLITE_SIDECARS):
+            continue
         stat = entry.stat(follow_symlinks=False)
         content = None
         if entry.is_file(follow_symlinks=False) and stat.st_size < 4096:

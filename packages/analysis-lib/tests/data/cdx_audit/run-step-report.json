@@ -1,0 +1,160 @@
+{
+ "auditMode": "direct",
+ "generatedAt": "2026-12-21T01:30:05.590Z",
+ "inputs": [
+  "sbom-github.cdx.json"
+ ],
+ "results": [
+  {
+   "auditOptions": {
+    "aiProvenance": true,
+    "bomAuditCategories": "package-integrity,dependency-source,ci-permission",
+    "bomAuditMinSeverity": "low",
+    "bomAuditPolicy": "nist-ir-8547",
+    "directBomAudit": true
+   },
+   "bomFormat": "CycloneDX",
+   "coverage": {
+    "pqcClassification": {
+     "classified": 0,
+     "cnsaClassified": 0
+    },
+    "registryMetadata": "fetched",
+    "components": 4,
+    "eligible": 0,
+    "answered": 0,
+    "withoutMetadata": 0,
+    "unparseable": 0,
+    "withoutVersion": 0,
+    "skippedByTimeBudget": 0
+   },
+   "findings": [
+    {
+     "attack": {
+      "tactics": [
+       "TA0002"
+      ],
+      "techniques": [
+       "T1059"
+      ]
+     },
+     "attackTactics": [
+      "TA0002"
+     ],
+     "attackTechniques": [
+      "T1059"
+     ],
+     "ruleId": "CI-007",
+     "name": "Script injection via untrusted context interpolation",
+     "description": "Direct interpolation of github.event.* or inputs.* into run: blocks enables command injection",
+     "severity": "critical",
+     "category": "ci-permission",
+     "message": "Untrusted input interpolated into shell command: variables 'github.event.issue.title'",
+     "mitigation": "Use intermediate environment variables: env: TITLE: ${{ github.event.pull_request.title }} then reference $TITLE in run:",
+     "location": {
+      "bomRef": "304c0886-88d7-49a4-add3-90ecb1be20c1-step-1",
+      "file": ".github/workflows/script-injection.yml"
+     },
+     "evidence": {
+      "interpolatedVars": "github.event.issue.title",
+      "stepCommand": "echo \"Thanks for the report, ${{ github.event.issue.title }}\""
+     },
+     "_match": {
+      "bom-ref": "304c0886-88d7-49a4-add3-90ecb1be20c1-step-1",
+      "scope": "excluded",
+      "type": "application",
+      "name": "Thank the reporter",
+      "properties": [
+       {
+        "name": "internal:SrcFile",
+        "value": ".github/workflows/script-injection.yml"
+       },
+       {
+        "name": "cdx:github:workflow:name",
+        "value": "Reporter greeting with untrusted interpolation"
+       },
+       {
+        "name": "cdx:github:workflow:file",
+        "value": ".github/workflows/script-injection.yml"
+       },
+       {
+        "name": "cdx:github:job:name",
+        "value": "greet"
+       },
+       {
+        "name": "cdx:github:step:type",
+        "value": "run"
+       },
+       {
+        "name": "cdx:github:step:command",
+        "value": "echo \"Thanks for the report, ${{ github.event.issue.title }}\""
+       },
+       {
+        "name": "cdx:github:job:hasExplicitPermissionsBlock",
+        "value": "false"
+       },
+       {
+        "name": "cdx:github:workflow:hasExplicitPermissionsBlock",
+        "value": "false"
+       },
+       {
+        "name": "cdx:github:workflow:hasAnyExplicitPermissionsBlock",
+        "value": "false"
+       },
+       {
+        "name": "cdx:github:workflow:triggers",
+        "value": "issues"
+       },
+       {
+        "name": "cdx:github:workflow:workflowDispatchReceiverAliases",
+        "value": "Reporter greeting with untrusted interpolation,script-injection.yml,script-injection,.github/workflows/script-injection.yml"
+       },
+       {
+        "name": "cdx:github:step:hasUntrustedInterpolation",
+        "value": "true"
+       },
+       {
+        "name": "cdx:github:step:interpolatedVars",
+        "value": "github.event.issue.title"
+       }
+      ],
+      "tags": [
+       "workflow-step"
+      ]
+     }
+    }
+   ],
+   "serialNumber": "urn:uuid:dcf84d8d-a2d9-4bd6-9f23-6a29f64042f8",
+   "source": "sbom-github.cdx.json",
+   "specVersion": "1.7",
+   "status": "audited",
+   "summary": {
+    "findingsBySeverity": {
+     "critical": 1,
+     "high": 0,
+     "low": 0,
+     "medium": 0
+    },
+    "findingsCount": 1,
+    "maxSeverity": "critical"
+   }
+  }
+ ],
+ "summary": {
+  "findingsBySeverity": {
+   "critical": 1,
+   "high": 0,
+   "low": 0,
+   "medium": 0
+  },
+  "inputBomCount": 1,
+  "maxSeverity": "critical",
+  "totalFindings": 1,
+  "bomsWithFindings": 1
+ },
+ "tool": {
+  "name": "cdx-audit",
+  "version": "13.11.0"
+ },
+ "version": 1
+}

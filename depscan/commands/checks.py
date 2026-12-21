@@ -275,6 +275,11 @@ def resolve(
         options["reachability_analyzer"] = "off"
     if "supply-chain" in enabled:
         options["risk_audit"] = True
+        # The audit's workflow rules read the run steps of a workflow (an
+        # untrusted expression in a run: block, an outbound command that
+        # sends a secret), which cdxgen records in the BOM's formulation
+        # section only when it is asked for one.
+        options["include_formulation"] = True
     if "memory-safety" in enabled:
         options["memory_safety"] = True
     if "crypto" in enabled:

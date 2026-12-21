@@ -71,6 +71,15 @@ def _pack_categories() -> dict:
     return dict(spec.run.pack_categories) if spec else {}
 
 
+def _rule_categories() -> dict:
+    """The finding category of the rules that differ from their pack's, from
+    the cdx-audit registry entry."""
+    from analysis_lib.analyzers import default
+
+    spec = default().by_name("cdx-audit")
+    return dict(spec.run.rule_categories) if spec else {}
+
+
 #: The audit packs whose annotations become a finding category other than
 #: ``supply-chain``, the category every pack that is not named here feeds.
 CATEGORY_TO_FINDING_CATEGORY = {
@@ -89,17 +98,18 @@ GOLEM_CRYPTO_DUPLICATE_RULES = frozenset(
     {"GOLEM-SEC-003", "GOLEM-SEC-008", "GOLEM-SEC-009", "GOLEM-SEC-010", "GOLEM-SEC-011"}
 )
 
-#: The ``package-integrity`` rules that are ``malware`` findings instead of
-#: ``supply-chain`` ones: the install-time execution hooks an npm attack
-#: chain relies on (INT-001) and the obfuscated or encoded execution it
-#: hides inside a lifecycle hook (INT-009). The advisory and the audit rule
-#: are two detectors of the same malicious package, so the category and the
-#: gate a malware finding fails are the same whichever fired. A rule whose
-#: condition cannot tell a malicious install script from a benign one stays
-#: a supply-chain finding; cdxgen ships no rule yet for a tarball that
-#: differs from its repository or for a recently changed maintainer, and
-#: either would join this table when one lands.
-MALWARE_PACKAGE_INTEGRITY_RULES = frozenset({"INT-001", "INT-009"})
+#: The audit rules whose findings are of another category than their pack's,
+#: from the registry entry. For ``package-integrity`` this is INT-009 only:
+#: an obfuscated or encoded execution hidden inside an install-time
+#: lifecycle hook, which cdxgen calls a high-confidence abuse indicator, so
+#: its category and the gate a malware finding fails are those of a
+#: ``MAL-`` advisory. A rule whose condition cannot tell a malicious package
+#: from an ordinary one stays a supply-chain finding: INT-001 fires on every
+#: npm package with an install script, core-js and esbuild included.
+#: cdxgen ships no rule yet for a tarball that differs from its repository
+#: or for a recently changed maintainer, and either would join the registry
+#: table when one lands.
+RULE_CATEGORIES = _rule_categories()
 
 
 def _golem_crypto_ran(records) -> bool:
@@ -155,8 +165,8 @@ def _category(attributes: dict) -> str:
     if name in CATEGORY_TO_FINDING_CATEGORY:
         return CATEGORY_TO_FINDING_CATEGORY[name]
     rule = str(attributes.get("id") or "")
-    if rule in MALWARE_PACKAGE_INTEGRITY_RULES:
-        return "malware"
+    if rule in RULE_CATEGORIES:
+        return RULE_CATEGORIES[rule]
     if rule.startswith("RFS-"):
         return "binary-hardening"
     return "supply-chain"

@@ -77,6 +77,23 @@
                 "type": "string"
               },
               "description": "Each --fail-on expression the evaluation applied, as given."
+            },
+            "defaultGate": {
+              "type": "object",
+              "required": ["profile", "failOn"],
+              "properties": {
+                "profile": {
+                  "type": "string",
+                  "description": "The scan profile that carries the gate."
+                },
+                "failOn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The profile's default gate expressions, in the --fail-on grammar. Recorded only when the run gated on the profile's default: no --fail-on expression and no decisions file replaced it."
+                }
+              }
             }
           }
         },

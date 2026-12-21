@@ -13,6 +13,7 @@ lifecycle, that the version cdxgen reports never stops a scan, the
 exit-status mapping and secure mode.
 """
 
+import argparse
 import json
 import os
 import sys
@@ -232,6 +233,31 @@ def test_argument_list_for_two_project_types(fake_cdxgen, tmp_path):
     assert scans[0]["argv"] == expected
     # Two types share one BOM, so no slices file is pointed anywhere.
     assert not [a for a in scans[0]["argv"] if a.endswith("-slices-file")]
+
+
+def test_the_supply_chain_check_asks_cdxgen_for_the_formulation(fake_cdxgen, tmp_path):
+    """The audit's workflow rules read the run steps cdxgen records in the
+    formulation section, so a scan with the supply-chain check passes
+    --include-formulation and a scan without it passes nothing."""
+    from depscan.commands import checks
+
+    src, reports = _make_project(tmp_path)
+    bom_file = reports / "sbom-python.cdx.json"
+    resolved = checks.resolve(
+        argparse.Namespace(checks="supply-chain", profile=None), expand=False
+    )
+    assert resolved.options["include_formulation"] is True
+    plain = checks.resolve(
+        argparse.Namespace(checks="vulnerabilities", profile=None), expand=False
+    )
+    assert "include_formulation" not in plain.options
+    for options, wanted in (
+        ({**_options("generic", ["python"], [], bom_file), **resolved.options}, True),
+        (_options("generic", ["python"], [], bom_file), False),
+    ):
+        assert bom_mod.create_bom(str(bom_file), str(src), options).success
+        argv = _scans(fake_cdxgen)[-1]["argv"]
+        assert ("--include-formulation" in argv) is wanted
 
 
 def test_slices_files_stay_outside_the_scanned_tree(fake_cdxgen, tmp_path):

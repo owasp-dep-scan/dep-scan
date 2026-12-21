@@ -8,5 +8,5 @@ jobs:
     steps:
       - name: Thank the reporter
         env:
-          REPORTER: ${{ github.event.issue.user.login }}
+          REPORTER: ${{ github.event.issue.title }}
         run: echo "Thanks for the report, $REPORTER"
