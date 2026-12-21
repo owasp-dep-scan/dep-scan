@@ -256,9 +256,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           set -euo pipefail
+          # The venv leads PATH so cdxgen's binary analysis finds blint.
+          export PATH="$PWD/.venv/bin:$PATH"
           npm install -g @cdxgen/cdxgen@13.11.0
           cdxgen -t binary -o "dist/${{ matrix.binary_name }}.cdx.json" "dist/${{ matrix.binary_name }}"
-          python3 -c "import json; json.load(open('dist/${{ matrix.binary_name }}.cdx.json'))"
+          python3 -c "import json; d = json.load(open('dist/${{ matrix.binary_name }}.cdx.json')); assert len(d.get('components', [])) >= 1, 'the binary SBOM lists no component; blint did not run'"
 
       - name: Attest the binary
         if: startsWith(github.ref, 'refs/tags/')
