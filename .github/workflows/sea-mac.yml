@@ -39,10 +39,12 @@ jobs:
           # from 13.10.0 on, and this binary bundles cdxgen's. pip and the
           # container images still run on Intel Macs.
     # `contents: write` is required only for `softprops/action-gh-release` to
-    # attach binaries to a tag release. No other elevated permissions are
-    # needed for this workflow.
+    # attach binaries to a tag release; `id-token` and `attestations` are
+    # required to sign the build provenance of what is attached.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
 
     env:
       # Python for the SEA build. 3.14 has full native-wheel coverage for
@@ -206,6 +208,40 @@ jobs:
           ./dist/${{ matrix.binary_name }} --help | head -10
           echo "::endgroup::"
 
+      - name: Smoke test - depscan doctor
+        # The bundled cdxgen must answer the reachability capability through
+        # the frozen binary's own tool discovery. cdx-audit is not part of
+        # the cdxgen SEA, so the supply-chain capability is not required.
+        run: |
+          set -euo pipefail
+          ./dist/${{ matrix.binary_name }} doctor --require reachability
+
+      - name: Smoke test - purl scan
+        env:
+          VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/sea-purl-reports
+          ./dist/${{ matrix.binary_name }} scan pkg:pypi/requests@2.32.0 \
+            -o /tmp/sea-purl-reports --no-banner
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          reports = Path("/tmp/sea-purl-reports")
+          manifest = json.loads((reports / "depscan.manifest.json").read_text())
+          inputs = manifest.get("inputs") or []
+          assert any(
+              i.get("type") == "purl" and i.get("path") == "pkg:pypi/requests@2.32.0"
+              for i in inputs
+          ), f"the manifest does not record the purl target: {inputs}"
+          document = json.loads((reports / "depscan.findings.json").read_text())
+          for finding in document.get("findings", []):
+              for purl in finding.get("components", []):
+                  assert purl == "pkg:pypi/requests@2.32.0", f"unexpected component {purl}"
+          print("purl scan smoke test passed")
+          PY
+
       - name: Smoke test - real scan using the BUNDLED cdxgen
         env:
           # Use the smaller 2-year app-only vuln DB image so the smoke test
@@ -360,6 +396,36 @@ jobs:
           # Clean up the temporary keychain.
           security delete-keychain "${KEYCHAIN}" || true
 
+      - name: Set up Node.js
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+
+      - name: Generate the binary SBOM with cdxgen
+        # Runs after the optional codesign step so the SBOM and the
+        # attestation describe the bytes that are published.
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          npm install -g @cdxgen/cdxgen@13.11.0
+          cdxgen -t binary -o "dist/${{ matrix.binary_name }}.cdx.json" "dist/${{ matrix.binary_name }}"
+          python3 -c "import json; json.load(open('dist/${{ matrix.binary_name }}.cdx.json'))"
+
+      - name: Attest the binary
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/${{ matrix.binary_name }}
+          push-to-registry: false
+
+      - name: Verify the binary attestation
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh attestation verify "dist/${{ matrix.binary_name }}" --repo "${GITHUB_REPOSITORY}"
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -367,6 +433,7 @@ jobs:
           path: |
             dist/${{ matrix.binary_name }}
             dist/${{ matrix.binary_name }}.sha256
+            dist/${{ matrix.binary_name }}.cdx.json
           if-no-files-found: error
 
       - name: Attach binaries to release on tag
@@ -376,3 +443,4 @@ jobs:
           files: |
             dist/${{ matrix.binary_name }}
             dist/${{ matrix.binary_name }}.sha256
+            dist/${{ matrix.binary_name }}.cdx.json

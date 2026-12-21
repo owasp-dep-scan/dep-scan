@@ -73,6 +73,39 @@ jobs:
         run: |
           npm install -g @cdxgen/cdxgen@13.11.0
           cdxgen -t python -o bom.json . --profile research
+      - name: Attest the wheels
+        # Provenance for every distribution this job publishes, verified
+        # later by the verify-release job with gh attestation verify.
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/*
+          push-to-registry: false
+      - name: Attest the source SBOM
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e  # v4.1.0
+        with:
+          subject-path: dist/*.whl
+          sbom-path: bom.json
+          push-to-registry: false
+      - name: Scan dep-scan itself
+        # dep-scan's own release carries a VEX document made with depscan
+        # vex, so users can check dep-scan the way it checks other
+        # software. Vulnerabilities only: no profile, so no gate runs and
+        # findings never change this job's exit code.
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"
+        run: |
+          uv sync --all-extras --all-packages
+          uv run --no-sync depscan scan . -t python --checks vulnerabilities \
+            --no-banner -o "$RUNNER_TEMP/self-scan"
+      - name: Write the VEX document of the self-scan
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          uv run --no-sync depscan vex "$RUNNER_TEMP/self-scan" \
+            -o depscan-self-vex.cdx.json
+          python3 -c "import json; json.load(open('depscan-self-vex.cdx.json'))"
       - name: Name the release kind
         id: release
         if: startsWith(github.ref, 'refs/tags/')
@@ -82,12 +115,13 @@ jobs:
           else
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Attach the SBOM to the release
+      - name: Attach the SBOM and the VEX document to the release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
           files: |
             bom.json
+            depscan-self-vex.cdx.json
           prerelease: ${{ steps.release.outputs.prerelease }}
           make_latest: ${{ steps.release.outputs.prerelease == 'true' && 'false' || 'legacy' }}
         env:
@@ -101,6 +135,7 @@ jobs:
           - id: default-amd64
             arch: amd64
             dockerfile: Dockerfile
+            attest-name: ghcr.io/${{ github.repository }}
             images: |
               ghcr.io/${{ github.repository }}
               ghcr.io/owasp-dep-scan/depscan
@@ -108,12 +143,14 @@ jobs:
             arch: arm64
             runner-suffix: -arm
             dockerfile: Dockerfile
+            attest-name: ghcr.io/${{ github.repository }}
             images: |
               ghcr.io/${{ github.repository }}
               ghcr.io/owasp-dep-scan/depscan
           - id: al9-amd64
             arch: amd64
             dockerfile: Dockerfile.al9
+            attest-name: ghcr.io/owasp-dep-scan/depscan-al9
             images: |
               ghcr.io/owasp-dep-scan/depscan-al9
               ghcr.io/owasp-dep-scan/dep-scan-al9
@@ -121,6 +158,7 @@ jobs:
             arch: arm64
             runner-suffix: -arm
             dockerfile: Dockerfile.al9
+            attest-name: ghcr.io/owasp-dep-scan/depscan-al9
             images: |
               ghcr.io/owasp-dep-scan/depscan-al9
               ghcr.io/owasp-dep-scan/dep-scan-al9
@@ -128,6 +166,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -160,6 +200,19 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=depscan
           cache-to: type=gha,mode=max,scope=depscan
+      - name: Smoke test the image with depscan doctor
+        # The image is meant to carry the whole toolchain, so the doctor
+        # gate fails the publish when a capability the image promises
+        # cannot run on the architecture it was just built for. The
+        # vulnerabilities capability is not required: the database is
+        # downloaded at scan time and the image holds none.
+        run: docker run --rm "${{ steps.build.outputs.imageid }}" depscan doctor --require reachability,reachability:rust,reachability:go,reachability:kotlin,reachability:dotnet,license,mcp,supply-chain,services,ai,binary,crypto,memory-safety
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ matrix.image.attest-name }}
+          subject-digest: sha256:${{ steps.build.outputs.digest }}
+          push-to-registry: true
 
   deploy-manifest:
     needs: [build-images]
@@ -226,6 +279,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -268,14 +323,29 @@ jobs:
           cdxgen -t docker -o depscan-oci-image.cdx.json "${IMAGE_REF}"
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
-      - name: Attach sbom to the image
-        if: startsWith(github.ref, 'refs/tags/')
-        continue-on-error: true
+      - name: Resolve the manifest digest
+        id: digest
         run: |
-          oras attach --artifact-type sbom/cyclonedx "${IMAGE_REF}" ./depscan-oci-image.cdx.json:application/json
-          oras discover --format tree "${IMAGE_REF}"
+          digest="$(oras manifest fetch --descriptor "${IMAGE_REF}" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')"
+          case "${digest}" in
+            sha256:*) ;;
+            *) echo "::error::no sha256 digest for ${IMAGE_REF}: ${digest}"; exit 1 ;;
+          esac
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
+      - name: Attest the image SBOM
+        # A signed in-toto SBOM attestation bound to the pushed manifest
+        # digest, stored in the registry beside the image and in GitHub's
+        # attestation store, instead of the unsigned oras attach this job
+        # used before.
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e  # v4.1.0
+        with:
+          subject-name: ghcr.io/owasp-dep-scan/dep-scan
+          subject-digest: ${{ steps.digest.outputs.digest }}
+          sbom-path: depscan-oci-image.cdx.json
+          push-to-registry: true
       - name: Create Release
         id: create_release
         if: startsWith(github.ref, 'refs/tags/')
@@ -303,3 +373,96 @@ jobs:
           nydusify convert --oci --oci-ref --source ghcr.io/owasp-dep-scan/dep-scan:master --target ghcr.io/owasp-dep-scan/dep-scan:master-nydus --prefetch-dir /opt/dep-scan
         if: github.ref == 'refs/heads/master'
         continue-on-error: true
+
+  verify-release:
+    # The release gate for a tag: every artifact the tag published carries
+    # an attestation that verifies against this repository. The SEA
+    # workflows attach the standalone binaries in parallel with this
+    # workflow, so the first step waits for them before verifying.
+    needs: [pypi, post-process]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Wait for every release asset
+        run: |
+          wanted="depscan-linux-amd64 depscan-linux-arm64 depscan-linux-amd64-musl depscan-linux-arm64-musl depscan-darwin-arm64 depscan-windows-amd64.exe depscan-self-vex.cdx.json bom.json depscan-oci-image.cdx.json"
+          for attempt in $(seq 1 60); do
+            have="$(gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json assets -q '.assets[].name' || true)"
+            missing=""
+            for asset in $wanted; do
+              grep -qx "$asset" <<< "$have" || missing="$missing $asset"
+            done
+            if [ -z "$missing" ]; then
+              echo "Every expected asset is attached."
+              exit 0
+            fi
+            echo "attempt ${attempt}: still waiting for${missing}"
+            sleep 60
+          done
+          echo "::error::Timed out waiting for the release assets:${missing}"
+          exit 1
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128  # v2.0.4
+      - name: Log in to the Container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify the image attestations
+        run: |
+          set -euo pipefail
+          ref="ghcr.io/${GITHUB_REPOSITORY}:${GITHUB_REF_NAME}"
+          name="${ref%%:*}"
+          index="$(oras manifest fetch --descriptor "${ref}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')"
+          echo "== index ${index}"
+          gh attestation verify "oci://${name}@${index}" --repo "${GITHUB_REPOSITORY}"
+          oras manifest fetch "${ref}" | python3 -c '
+          import json, sys
+          for m in json.load(sys.stdin)["manifests"]:
+              print(m["platform"]["architecture"], m["digest"])
+          ' | while read -r arch digest; do
+            echo "== ${arch} ${digest}"
+            gh attestation verify "oci://${name}@${digest}" --repo "${GITHUB_REPOSITORY}"
+          done
+      - name: Verify the standalone binaries
+        run: |
+          set -euo pipefail
+          mkdir -p binaries && cd binaries
+          for asset in depscan-linux-amd64 depscan-linux-arm64 depscan-linux-amd64-musl depscan-linux-arm64-musl depscan-darwin-arm64 depscan-windows-amd64.exe; do
+            gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" -p "$asset"
+            echo "== ${asset}"
+            gh attestation verify "$asset" --repo "${GITHUB_REPOSITORY}"
+            # The published sha256 file must match the attested bytes.
+            gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" -p "$asset.sha256"
+            echo "$(awk '{print $1}' "$asset.sha256")  $asset" | sha256sum -c -
+          done
+      - name: Download the wheels from PyPI and verify them
+        run: |
+          set -euo pipefail
+          mkdir -p wheels && cd wheels
+          version="${GITHUB_REF_NAME#v}"
+          for attempt in $(seq 1 20); do
+            if python3 -m pip download --no-deps --only-binary :all: \
+                 "owasp-depscan==${version}" -d .; then
+              break
+            fi
+            echo "attempt ${attempt}: the wheels are not on PyPI yet"
+            sleep 60
+          done
+          shopt -s nullglob
+          wheels=(*.whl)
+          if [ "${#wheels[@]}" -eq 0 ]; then
+            echo "::error::no wheel for owasp-depscan==${version} on PyPI"
+            exit 1
+          fi
+          for whl in "${wheels[@]}"; do
+            echo "== ${whl}"
+            gh attestation verify "$whl" --repo "${GITHUB_REPOSITORY}"
+          done

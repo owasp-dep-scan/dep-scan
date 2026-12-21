@@ -80,7 +80,7 @@ RUN set -e; \
     && curl -LO "https://dl.google.com/go/go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz" \
     && tar -C /usr/local -xzf go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz \
     && rm go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz \
-    && npm install -g @cdxgen/cdxgen@13.11.0 @appthreat/atom-parsetools@2.0.7 \
+    && npm install -g @cdxgen/cdxgen@13.11.0 @appthreat/atom@4.0.9 @appthreat/atom-parsetools@2.0.7 \
     && curl -fsSLo /tmp/dosai-full "https://github.com/owasp-dep-scan/dosai/releases/download/v${DOSAI_VERSION}/Dosai-linux-${GOBIN_VERSION}-full" \
     && echo "${DOSAI_SHA256}  /tmp/dosai-full" | sha256sum -c - \
     && install -m 0755 /tmp/dosai-full /usr/local/bin/dosai-full \

@@ -75,7 +75,7 @@ RUN set -e; \
     && tar -C "/opt/maven/${MAVEN_VERSION}" --strip-components=1 -xzf /tmp/maven.tar.gz \
     && rm /tmp/maven.tar.gz \
     && "/opt/maven/${MAVEN_VERSION}/bin/mvn" --version \
-    && npm install -g @cdxgen/cdxgen@13.11.0 @appthreat/atom-parsetools@2.0.7 \
+    && npm install -g @cdxgen/cdxgen@13.11.0 @appthreat/atom@4.0.9 @appthreat/atom-parsetools@2.0.7 \
     && curl -fsSLo /tmp/dosai-full "https://github.com/owasp-dep-scan/dosai/releases/download/v${DOSAI_VERSION}/Dosai-linux-${GOBIN_VERSION}-full" \
     && echo "${DOSAI_SHA256}  /tmp/dosai-full" | sha256sum -c - \
     && install -m 0755 /tmp/dosai-full /usr/local/bin/dosai-full \

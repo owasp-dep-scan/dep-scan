@@ -1,0 +1,67 @@
+# Builds both container images on both architectures for a pull request
+# that changes them, and runs the depscan doctor capability gate on the
+# built image, so a Dockerfile change that drops a tool the image promises
+# fails the pull request instead of the next release. The images are only
+# built, never pushed: no registry login, no tags that matter.
+
+name: Image smoke tests
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'Dockerfile.al9'
+      - '.github/workflows/imagetests.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  image-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: default-amd64
+            arch: amd64
+            dockerfile: Dockerfile
+          - id: default-arm64
+            arch: arm64
+            runner-suffix: -arm
+            dockerfile: Dockerfile
+          - id: al9-amd64
+            arch: amd64
+            dockerfile: Dockerfile.al9
+          - id: al9-arm64
+            arch: arm64
+            runner-suffix: -arm
+            dockerfile: Dockerfile.al9
+    runs-on: ubuntu-24.04${{ matrix.runner-suffix || '' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        id: build
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/${{ matrix.arch }}
+          push: false
+          tags: depscan-pr:${{ matrix.id }}
+          cache-from: type=gha,scope=depscan-pr
+          cache-to: type=gha,mode=max,scope=depscan-pr
+      - name: Smoke test the image with depscan doctor
+        # The same gate the release workflow runs: every tool-driven
+        # capability the image is meant to carry must answer. The
+        # vulnerabilities capability is not required, because the database
+        # is downloaded at scan time and the image holds none.
+        run: docker run --rm "${{ steps.build.outputs.imageid }}" depscan doctor --require reachability,reachability:rust,reachability:go,reachability:kotlin,reachability:dotnet,license,mcp,supply-chain,services,ai,binary,crypto,memory-safety
