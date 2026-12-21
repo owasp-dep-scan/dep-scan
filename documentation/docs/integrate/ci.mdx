@@ -67,7 +67,7 @@ The published image carries the toolchain, so the runner installs nothing. The i
       depscan scan /app --reports-dir /app/reports --profile ci
 ```
 
-Pin the image by digest. The examples on this page, the action and the templates under `contrib/ci/` all name the same digest: the `v7.0.0b3` release image, built from commit `ca9a396d`; `docker buildx imagetools inspect` on a digest shows the commit it was built from in its `org.opencontainers.image.revision` label. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released.
+Pin the image by digest. The examples on this page, the action and the templates under `contrib/ci/` all name the same digest: the `v7.0.0b3` release image, built from commit `ca9a396d`; `docker buildx imagetools inspect` on a digest shows the commit it was built from in its `org.opencontainers.image.revision` label. Only a final `vX.Y.Z` release moves the `latest` tag, so `latest` stays on dep-scan 6.x until 7.0.0 is released. A release moves every one of those pins at once: `python3 contrib/release/update_image_digest.py --tag v<X.Y.Z> --commit <commit>` resolves the published digest and rewrites this page, the action and the templates in one run.
 
 Mount or cache a directory as `VDB_HOME` and the database survives between jobs; without it, every job downloads the flavor again. Pin the database flavor for the job (`depscan vdb download --flavor app-only` as a step, or `vdb_flavor` in the config file), because a job that resolves a different flavor than the cache holds re-downloads.
 
