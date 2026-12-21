@@ -5,7 +5,7 @@ title: Configuration
 
 # Configuration: the file and the environment
 
-Every scan option can come from five places, checked in this order: the command line, then the environment, then the project's configuration file (`depscan.toml`), then the user's own file (see below for where it is), then the defaults. A value that `--profile` or `--checks` sets sits between the command line and the environment: an explicit option still wins over it, and it wins over the environment and the files. This page lists the file's keys and every environment variable, and says where each is the better choice. `depscan config show` prints the merged result with the source of every value, so when two of them disagree the command names which one won:
+Every scan option can come from five places, checked in this order: the command line, then the environment, then the project's configuration file (`depscan.toml`), then the user's own file (see below for where it is), then the defaults. A value that `--profile` or `--checks` sets sits between the command line and the environment: an explicit option still wins over it, and it wins over the environment and the files. This page lists the file's keys and the environment variables that choose between behaviours, and says where each is the better choice; the variables that point dep-scan at a tool's binary (`CDXGEN_CMD`, `CDX_AUDIT_CMD`, `GOLEM_CMD` and their kin) are listed with the tool lookup on [the doctor page](doctor). `depscan config show` prints the merged result with the source of every value, so when two of them disagree the command names which one won:
 
 ```bash runnable
 depscan config show --reports-dir reports
@@ -142,6 +142,10 @@ The database selection lives on the `depscan vdb` command for downloads and on `
 | `DEPSCAN_REPORTS_DIR` | Alternative to `--reports-dir`. |
 | `DEPSCAN_DECISIONS` | Alternative to `--decisions`: the decisions file a scan or report applies. |
 | `DEPSCAN_SEVERITY` | Alternative to `--severity`: `low`, `medium`, `high` or `critical`. With no pinned image or chosen flavor it also selects the metadata flavor. |
+| `DEPSCAN_PROJECT_TYPE` | Alternative to `-t`, `--type`: the project types to scan, comma-separated. |
+| `PKG_PRIVATE_NAMESPACE` | Alternative to `--private-ns`: private package namespaces or name prefixes, comma-separated. |
+| `CDXGEN_SERVER_URL` | Alternative to `--cdxgen-server`: the base URL of a cdxgen server the scan uses for BOM generation. |
+| `ENABLE_OSS_RISK` | Turns the supply-chain audit on, as `--checks supply-chain` does; a scan that names its checks explicitly ignores it. |
 | `DEPSCAN_FAIL_ON_ERROR` | Alternative to `--fail-on-error`. `true` or `1` aborts on failed tools, unreadable reports, empty slices or empty package lists instead of silently degrading. |
 | `DEPSCAN_MEMORY_SAFETY_CONFIGURE` | Alternative to `--memory-safety-configure`. `true` or `1` lets the memory-safety check run the project's CMake configure to export a compilation database; a configuration file cannot set it. |
 | `OSV_EXCLUDE_MALWARE` | `true` or `1` excludes malware (`MAL-*`) advisories from the results. |
@@ -153,6 +157,8 @@ The database selection lives on the `depscan vdb` command for downloads and on `
 
 | Variable | Meaning |
 | --- | --- |
+| `DEPSCAN_HOST` | Alternative to `depscan serve --server-host`. |
+| `DEPSCAN_PORT` | Alternative to `depscan serve --server-port`. |
 | `DEPSCAN_SERVER_API_KEY` | API key required for all requests when authentication is on. Sent as `X-API-Key` or `Authorization: Bearer <key>`. |
 | `DEPSCAN_SERVER_ALLOW_UNAUTHENTICATED_BIND` | `true` binds the server to a non-local address without authentication. Set it only for a trusted, short-lived setup. |
 | `DEPSCAN_SERVER_ALLOWED_GIT_SCHEMES` | Comma-separated URL schemes the server may scan. Defaults to `http,https,git,git+http,git+https`. |

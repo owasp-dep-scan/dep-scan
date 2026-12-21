@@ -33,27 +33,27 @@ A risk the cdx-audit supply-chain audit reported on a dependency: a deprecated o
 
 ## Binary-hardening
 
-A hardening gap blint's review found in a binary: a missing position-independent layout, a missing stack-canary or RELRO setting, a function the binary exposes that it need not. Rebuild the binary with the hardening option the check names; the [binaries targets page](../targets/binaries) lists the compiler and linker switches per toolchain.
+A hardening gap in a binary: a missing position-independent layout, a missing stack-canary or RELRO setting, a function the binary exposes that it need not. blint's review of a binary or an Android app is the producer, and on a container scan the audit's `rootfs-hardening` pack lands here too. Rebuild the binary with the hardening option the check names; the [binaries targets page](../targets/binaries) lists the compiler and linker switches per toolchain.
 
 ## Mobile
 
-A mobile-specific check on an Android or iOS target, from blint's mobile review: a permission, a component export or a debugging setting the review flags. Fix or declare the mobile check the finding names before the next release; the [mobile targets page](../targets/mobile-apps) carries the platform details.
+The category is reserved for the mobile analyzers, and nothing in this release produces a mobile finding: the `mobile` check is not implemented, and blint's review of an Android app reports its results as [binary-hardening](#binary-hardening) findings. The category exists so the finding schema changes once; when the analyzers land, a permission, a component export or a debugging setting they flag will carry it. Fix or declare the mobile check a finding names before the next release; the [mobile targets page](../targets/mobile-apps) says what an app scan answers today.
 
 ## Code
 
 A code-level rule the analysis plugins report on the project's own source, where the rule is neither a memory-safety defect nor a mobile check. The security packs of the source engines join this category: a `golem-security`, `rusi-security` or `kosi-security` pack finding is a `code` finding, because its rule is a code-level rule the engine's report feeds. Change the code the finding names the way its rule describes; the rule id links the plugin page that defines it.
 
+## Crypto
+
+A cryptographic use the crypto check flags. The check runs only when it is named (`--checks crypto`) or its profile selects it, and every finding it produces is a `crypto` finding: the three cdx-audit crypto packs (`cbom-security`, `cbom-compliance` and `cbom-pqc`) and the crypto producers (golem, rusi, kosi and dosai) each carry a `crypto.kind` property with one of two values. A `misuse` finding is a weakness that can be exploited today: a broken hash such as MD5 or SHA-1 used for a security purpose, ECB mode, a weak cipher, a fixed or low-entropy nonce, a hard-coded key, disabled certificate validation, a weak TLS protocol, an unsigned JWT. A `migration` finding is cryptography that is correct today but must move for the post-quantum transition: a TLS configuration that offers no post-quantum group, a classical-only certificate authority valid past the transition, a post-quantum key certified with a classical signature, or one of the `PQC-` rules of the `cbom-pqc` pack. Fix a misuse finding before the next release; plan a migration finding. The `crypto_kind` selector (`--fail-on "category=crypto,crypto_kind=misuse"`) gates on the kind. The inventory, the producers and how coverage is stated are on [the crypto page](../targets/crypto).
+
 ## License
 
 A licence fact the scan recorded against a component: a licence the project's policy does not allow, a package that declares none, or one whose licence changed between the versions the project could use. Check the licence against the project's policy and replace or approve the package; the recorded licences and the policy evaluation are in the scan directory's licence report ([licences targets page](../targets/licences)).
 
-## Crypto
-
-A cryptographic use the crypto check flags. Every finding of the three cdx-audit crypto packs (`cbom-security`, `cbom-compliance` and `cbom-pqc`) and every finding of the crypto producers (golem, rusi, kosi and dosai) is a `crypto` finding, whether or not `--checks crypto` is on, and each carries a `crypto.kind` property with one of two values. A `misuse` finding is a weakness that can be exploited today: a broken hash such as MD5 or SHA-1 used for a security purpose, ECB mode, a weak cipher, a fixed or low-entropy nonce, a hard-coded key, disabled certificate validation, a weak TLS protocol, an unsigned JWT. A `migration` finding is cryptography that is correct today but must move for the post-quantum transition: a TLS configuration that offers no post-quantum group, a classical-only certificate authority valid past the transition, a post-quantum key certified with a classical signature, or one of the `PQC-` rules of the `cbom-pqc` pack. Fix a misuse finding before the next release; plan a migration finding. The `crypto_kind` selector (`--fail-on "category=crypto,crypto_kind=misuse"`) gates on the kind. The inventory, the producers and how coverage is stated are on [the crypto page](../targets/crypto).
-
 ## Health
 
-A maintenance fact that is not a defect: a dependency far behind its latest release, a project the registry considers abandoned, an upgrade the ecosystem has moved past. Plan the upgrade the finding asks for; the finding is maintenance, not an exploit, and the gate treats it accordingly.
+A maintenance fact that is not a defect: a dependency far behind its latest release, a project the registry considers abandoned, an upgrade the ecosystem has moved past. Nothing in this release produces a health finding: the maintenance facts the audit measures (a dependency's last publish, its version distance) arrive as [supply-chain](#supply-chain) findings from the `dependency-source` pack. The category is reserved for the maintenance analyzer, so the finding schema changes once; plan the upgrade such a finding asks for, and remember it is maintenance, not an exploit, when the gate reads it.
 
 ## Service
 

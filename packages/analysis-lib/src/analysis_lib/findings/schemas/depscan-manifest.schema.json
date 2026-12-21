@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:owasp:depscan:schema:manifest:4",
   "title": "dep-scan scan directory manifest",
-  "description": "The document depscan.manifest.json holds in a scan directory. It records the layout version, the dep-scan version, the scan's inputs with digests, the tools, platform and capabilities as the doctor report saw them, the vulnerability database the matching stage used, the analyzers that ran with their accounting, the stages that ran with their status, the scan options with secrets removed, and every file at the top of the directory and under analysis/ with its role and digest. Written last, after every other file of the scan, so a manifest that lists files lists files that exist. The decisions field names the decisions file, the VEX documents and the --fail-on expressions the scan applied, with the files' digests.",
+  "description": "The document depscan.manifest.json holds in a scan directory. It records the layout version, the dep-scan version, the scan's inputs with digests, the tools, platform and capabilities as the doctor report saw them, the vulnerability database the matching stage used, the analyzers that ran with their accounting, the stages that ran with their status, the scan options with secrets removed, and every file at the top of the directory and under boms/, slices/ and analysis/ with its role and digest. Written last, after every other file of the scan, so a manifest that lists files lists files that exist. The decisions field names the decisions file, the VEX documents and the --fail-on expressions the scan applied, with the files' digests.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -163,7 +163,7 @@
       "items": {
         "$ref": "#/$defs/file"
       },
-      "description": "Every file at the top of the scan directory and under analysis/, except the manifest itself. Other subdirectories are not listed. Paths are relative to the directory, always with forward slashes."
+      "description": "Every file at the top of the scan directory and under boms/, slices/ and analysis/, except the manifest itself. Other subdirectories are not listed. Paths are relative to the directory, always with forward slashes."
     },
     "decisions": {
       "oneOf": [
