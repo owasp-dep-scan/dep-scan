@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Union
 
+from analysis_lib import matchbasis
+
 
 @dataclass
 class Table:
@@ -312,12 +314,12 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
         basis = advisory.get("matchBasis")
         if isinstance(basis, dict):
             lines.append(
-                "matched as "
-                + str(basis.get("matchedBy") or "an unknown purl")
-                + (
-                    f", answered by the row at {basis['purlPrefix']}"
-                    if basis.get("purlPrefix")
-                    else ""
+                matchbasis.basis_sentence(
+                    {
+                        "matched_by": basis.get("matchedBy"),
+                        "purl_prefixes": basis.get("purlPrefixes"),
+                        "match_via": basis.get("via"),
+                    }
                 )
             )
         if advisory.get("description"):
