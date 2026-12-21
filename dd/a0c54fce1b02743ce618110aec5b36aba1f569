@@ -1,0 +1,53 @@
+.github/workflows/sea-alpine.yml
+  s_72d0ea0e06f60c::t_85bacdf7856384 196
+  s_72d0ea0e06f60c::t_543e4eb30e93df 212
+  s_72d0ea0e06f60c::t_bda48c24a1fe9e 271-302,310,320
+  s_72d0ea0e06f60c::t_602d947adbaba0 56-57,60-61
+  s_72d0ea0e06f60c::t_43a44723f9e11c 194-195,197-204,208,217-218
+  s_72d0ea0e06f60c::t_d1168777caa282 205-207,209-211,213-216
+.github/workflows/pythonpublish.yml
+  s_72d0ea0e06f60c::t_47e326e566475a 326-327,329-334,337-348
+  s_72d0ea0e06f60c::t_9dfba1aec45dde 376-420,424,427-431,433-468
+  s_72d0ea0e06f60c::t_94a18b70149c7a 76-108,118,124
+  s_72d0ea0e06f60c::t_def3cfb1b5fdff 209
+  s_72d0ea0e06f60c::t_b52af21c876a9b 153,161,169-170
+  s_72d0ea0e06f60c::t_51a2cefaaae3c8 282-283
+  s_72d0ea0e06f60c::t_3ba93c3f04eeb9 421-423,425-426,432
+  s_72d0ea0e06f60c::t_1788ec52b1f5b3 203-208,210-215
+  s_72d0ea0e06f60c::t_77e82d63f945b4 138,146
+Dockerfile
+  s_72d0ea0e06f60c::t_097e846d2151d3 83
+.github/workflows/imagetests.yml
+  s_72d0ea0e06f60c::t_752bdfa580126f 67
+  s_72d0ea0e06f60c::t_89e59f9df2a436 1-66
+.github/workflows/sea-linux.yml
+  s_72d0ea0e06f60c::t_f2f9a15aa1061b 39-40,43-44
+  s_72d0ea0e06f60c::t_5f2bae673a0b03 145-178
+  s_72d0ea0e06f60c::t_e65df980e44532 248-275,283,293
+Dockerfile.al9
+  s_72d0ea0e06f60c::t_097e846d2151d3 78
+.github/workflows/sea-win.yml
+  s_72d0ea0e06f60c::t_bab167bb1f2371 34-35,38-39
+  s_72d0ea0e06f60c::t_1c5d5943e62110 180-213
+  s_72d0ea0e06f60c::t_e65d1939ce04d6 289-325,333,343
+.github/workflows/sea-mac.yml
+  s_72d0ea0e06f60c::t_c722da7f0b1831 399-428,436,446
+  s_72d0ea0e06f60c::t_ca4ab2f2ae4a56 211-244
+  s_72d0ea0e06f60c::t_d1155a7bb904d9 42-43,46-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dda0c54fce1b02743ce618110aec5b36aba1f569",
+  "prompts": {},
+  "sessions": {
+    "s_72d0ea0e06f60c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_de65c512-537c-4d4e-9281-7a18d3db15c4",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
