@@ -28,8 +28,9 @@ schema is the one file that lives outside this package: it ships with the
 ``analysis_lib.evidence`` package, whose ``schemas/`` directory it
 documents, and the loader serves it from there without moving the others.
 The depscan-config schema is the sections of a depscan.toml, the one input
-file of the set; the decision, focus and exploitability tables have their
-own entries in the same list. The fingerprint test vectors next to the
+file of the set, listed beside the outputs of the config verbs; the
+decision, focus and exploitability tables have their own entries in the
+same list. The fingerprint test vectors next to the
 schemas are data, not a schema, and are not listed. The legacy short name ``finding`` and the short name
 ``evidence`` stay accepted as aliases so existing callers keep working, and
 the short name ``config`` reaches the configuration file's schema the same
@@ -61,8 +62,6 @@ _SCHEMA_FILES = (
     "depscan-finding.schema.json",
     "depscan-doctor.schema.json",
     "depscan-manifest.schema.json",
-    # The input-file schema: the sections of a depscan.toml.
-    "depscan-config.schema.json",
     # The data-file schema: the shape of one line of the scan directory's
     # evidence store.
     "depscan-evidence.schema.json",
@@ -94,6 +93,10 @@ _SCHEMA_FILES = (
     # The document `depscan crypto` writes for several scan directories:
     # the roll-up, counts per project and never summed across them.
     "depscan-crypto-rollup.schema.json",
+    # The input-file schema: the sections of a depscan.toml, the one input
+    # file of the set, listed beside the outputs of the verbs that read and
+    # write it.
+    "depscan-config.schema.json",
     # The output schemas, verb by verb in the verb registry's order, each
     # verb's subcommands in the order the verb registers them.
     "depscan-scan-output.schema.json",
