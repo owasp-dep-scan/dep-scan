@@ -904,7 +904,7 @@ def test_a_complete_database_records_the_components_it_cannot_check(complete_db_
     assert "1 with no rows for their purl type" in line
     assert "1 with no identity mapping" in line
     assert "1 with a snapshot version" in line
-    token, text = coverage.coverage_for_component(CONAN_PRIVATE_PURL)
+    token, text = _component_answer(coverage, CONAN_PRIVATE_PURL)
     assert token == IDENTITY_UNKNOWN and "identity mapping" in text
     assert coverage.coverage_for_component(NPM_PURL) is None
 
@@ -1019,14 +1019,16 @@ def test_a_finding_on_a_component_the_database_cannot_check_is_not_assessed(comp
         producer_version="7.0.0.dev0",
         database_coverage=coverage,
     )
+    assert finding.coverage is not None
     assert finding.coverage.state == "not_assessed"
+    assert finding.coverage.reasons is not None
     [reason] = finding.coverage.reasons
     assert reason.capability == "vulnerabilities"
     assert reason.reason == IDENTITY_UNKNOWN
-    assert "identity mapping" in reason.detail
+    assert reason.detail is not None and "identity mapping" in reason.detail
     # The component-level answer wins even when the type has its own gap.
     coverage.note_uncovered("conan", CONAN_SNAPSHOT_PURL)
-    token, _text = coverage.coverage_for_component(CONAN_PRIVATE_PURL)
+    token, _text = _component_answer(coverage, CONAN_PRIVATE_PURL)
     assert token == IDENTITY_UNKNOWN
     # A component with no answer of its own falls back to the type's, here
     # the conan type no data covers, and a checked type answers nothing.
@@ -1036,7 +1038,9 @@ def test_a_finding_on_a_component_the_database_cannot_check_is_not_assessed(comp
         producer_version="7.0.0.dev0",
         database_coverage=coverage,
     )
+    assert uncovered_finding.coverage is not None
     assert uncovered_finding.coverage.state == "not_assessed"
+    assert uncovered_finding.coverage.reasons is not None
     assert uncovered_finding.coverage.reasons[0].reason == DATA_MISSING
     assert coverage.coverage_for_component(PYPI_PURL) is None
     assert coverage.coverage_for_type("pypi") is None
@@ -1197,7 +1201,7 @@ def test_a_finding_ref_is_found_in_one_step_whatever_the_gap_count(monkeypatch):
     assert len(calls) - recorded == 40
     # A differently spelled ref still finds its record.
     coverage.note_not_assessed("pkg:github/Owner/Repo@1.0", DATA_MISSING)
-    token, _text = coverage.coverage_for_component("pkg:github/owner/repo@1.0")
+    token, _text = _component_answer(coverage, "pkg:github/owner/repo@1.0")
     assert token == DATA_MISSING
 
 
@@ -1235,6 +1239,13 @@ def test_a_stage_row_does_not_run_into_a_not_assessed_status(capsys):
 
 
 # --- a real scan through the command line ------------------------------------
+
+
+def _component_answer(coverage, purl):
+    """The coverage answer for a component, which the test expects to exist."""
+    answer = coverage.coverage_for_component(purl)
+    assert answer is not None, purl
+    return answer
 
 
 def _run_cli(monkeypatch, argv):

@@ -504,7 +504,7 @@ def test_unchecked_components_are_marked_including_nested_and_respelled_ones():
         annotate_unchecked_components,
     )
 
-    document = {
+    document: Dict[str, Any] = {
         "components": [
             {
                 "purl": "pkg:conan/private-recipe@1.0.0",

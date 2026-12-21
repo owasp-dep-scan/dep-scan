@@ -847,8 +847,10 @@ def test_target_resolution_keeps_a_bom_directory_for_an_explicit_bom_type(tmp_pa
     _write_bom(tree / "bom.json")
     base = dict(offline=False, profile=None, target_kind=None, targets=[str(tree)])
     entries, _refusal = _resolve_targets(Namespace(project_type=["bom"], **base))
+    assert entries is not None
     assert entries[0][1] == "bom-dir"
     entries, _refusal = _resolve_targets(Namespace(**base))
+    assert entries is not None
     assert entries[0][1] == "source"
 
 

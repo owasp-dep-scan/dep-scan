@@ -631,32 +631,34 @@ def load_for_saved_scan(
         run = RunDecisions(warnings=warnings, saved=saved)
         return run
     default = (record or {}).get("defaultGate")
-    replay_default = (
+    default_expressions: List[str] = []
+    default_profile = "scan"
+    if (
         not (loaded is not None and loaded.replaces_default_gate)
         and not options.cli_expects
         and not cli_expects
         and isinstance(default, dict)
         and default.get("failOn")
-    )
-    if replay_default:
-        # The scan ran on its profile's default gate: no file and no
-        # expression of its own. It is applied again as the default, unless
-        # a file now exists or this run names an expression.
-        profile = str(default.get("profile") or "scan")
-        expressions = [str(expression) for expression in default["failOn"]]
+    ):
+        # The scan ran on its profile's default gate: no file with a gate and
+        # no expression of its own. It is applied again as the default,
+        # unless a file with a gate now exists or this run names an
+        # expression.
+        default_profile = str(default.get("profile") or "scan")
+        default_expressions = [str(expression) for expression in default["failOn"]]
         try:
             cli_expects = [
-                decision_lib.parse_fail_on(expression, index=index, default_gate=profile)
-                for index, expression in enumerate(expressions)
+                decision_lib.parse_fail_on(expression, index=index, default_gate=default_profile)
+                for index, expression in enumerate(default_expressions)
             ]
         except DecisionsError as exc:
             raise DecisionsUsageError(f"depscan {verb}: {exc}") from exc
     run = _run_decisions(
         options, loaded, cli_expects=cli_expects, fail_on=fail_on, vex=vex, default_gate=False
     )
-    if replay_default:
-        run.default_gate = expressions
-        run.default_gate_profile = profile
+    if default_expressions:
+        run.default_gate = default_expressions
+        run.default_gate_profile = default_profile
     if record is None and loaded is None and saved is not None and not run.active:
         # A manifest that predates the record of --fail-on still has the
         # gate result its scan saved.

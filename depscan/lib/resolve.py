@@ -210,7 +210,7 @@ def declaration_facts(
 
 def component_candidate(
     reports_dir: str,
-    conn: sqlite3.Connection,
+    conn: Optional[sqlite3.Connection],
     comparable: str,
     declared: List[Dict[str, Any]],
     findings_count: int,
@@ -220,9 +220,15 @@ def component_candidate(
     """One component candidate: the package at a version, with the projects
     that declare it (capped, with the full count)."""
     head, version = lookup.split_purl_version(comparable)
-    projects = [
-        declaration_facts(reports_dir, conn, row) for row in declared[:MAX_PROJECTS_PER_CANDIDATE]
-    ]
+    # A declaration is a row of the store, so there is none without it.
+    projects = (
+        []
+        if conn is None
+        else [
+            declaration_facts(reports_dir, conn, row)
+            for row in declared[:MAX_PROJECTS_PER_CANDIDATE]
+        ]
+    )
     units = sorted({row["repository"] for row in declared if row["repository"]})
     manifests = sorted({manifest for project in projects for manifest in project["declaredIn"]})
     purl = declared[0]["purl"] if declared else comparable
@@ -804,13 +810,6 @@ def _free_text(
     # An advisory id or an alias of one: its findings.
     wanted, how = _findings_by_text(result, text)
     out += _finding_candidates(result, wanted, how, scan)
-    if conn is None and not text.lower().startswith("pkg:"):
-        # Without the store only the findings and the components the
-        # manifest names as not assessed are searched; the document's
-        # notSearched names the kinds that were not.
-        return out + _unchecked_components(
-            result, reports_dir, None, scan, _name_matcher(text), "name", set()
-        )
     if text.lower().startswith("pkg:"):
         with_version = lookup.split_purl_version(comparable_of(text))[1] is not None
         matched = "purl" if with_version else "purl-without-version"
@@ -833,6 +832,13 @@ def _free_text(
         if conn is None:
             return out
     else:
+        if conn is None:
+            # Without the store only the findings and the components the
+            # manifest names as not assessed are searched; the document's
+            # notSearched names the kinds that were not.
+            return out + _unchecked_components(
+                result, reports_dir, None, scan, _name_matcher(text), "name", set()
+            )
         found = _components(
             reports_dir, conn, lookup.comparables_for_name(conn, text), scan, "name"
         )
