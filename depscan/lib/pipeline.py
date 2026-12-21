@@ -1594,12 +1594,18 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
     ):
         from depscan.lib import focus as focus_lib
 
+        database_coverage = getattr(ctx, "database_coverage", None)
         focus_doc = focus_lib.build_focus(
             findings,
             manifest={
                 "stages": list(getattr(scan_dir, "stages", None) or []),
                 "analyzers": list(getattr(scan_dir, "analyzers", None) or []),
                 "decisions": getattr(scan_dir, "decisions_record", None),
+                "database": {
+                    "coverage": database_coverage.to_manifest()
+                    if database_coverage is not None
+                    else {}
+                },
             },
             expectations=getattr(ctx, "expectations", None),
             vulns=ctx.all_pkg_vulnerabilities,
@@ -1994,6 +2000,10 @@ def stage_database(ctx):
         vdb_setup.ensure_vdb_usable()
     except vdb_setup.VdbUnusableError as e:
         raise ScanStageError(str(e)) from e
+    if not ctx.shards_connected:
+        # A complete database is connected and usable: from here vdb is asked,
+        # per component, whether it could check it.
+        ctx.database_coverage.complete_database = True
     ctx.database_coverage.build_date = _database_build_date()
 
 
@@ -2040,6 +2050,20 @@ def _database_build_date() -> Optional[str]:
         return None
     created = metadata.get("created_utc")
     return str(created) if created else None
+
+
+def _component_phrase(count: int) -> str:
+    return f"{count:,} component was" if count == 1 else f"{count:,} components were"
+
+
+def _unchecked_count(ctx, scan) -> int:
+    """How many components of this scan's packages the database could not
+    check; zero when the scan carries no coverage record."""
+    coverage = getattr(ctx, "database_coverage", None)
+    if coverage is None:
+        return 0
+    purls = [pkg.get("purl") for pkg in (getattr(scan, "pkg_list", None) or [])]
+    return len(coverage.unchecked_components(p for p in purls if isinstance(p, str)))
 
 
 def record_database_coverage(ctx) -> None:
@@ -8523,7 +8547,14 @@ def stage_analysis_vdr(ctx, scan):
                     scan.project_type,
                     ", ".join(dropped[:5]),
                 )
-            export_bom(cdx_vdr_data, ds_version, rendered, vdr_file)
+            coverage = getattr(ctx, "database_coverage", None)
+            export_bom(
+                cdx_vdr_data,
+                ds_version,
+                rendered,
+                vdr_file,
+                component_gaps=coverage.component_gaps() if coverage is not None else None,
+            )
             vdr_result.pkg_vulnerabilities = rendered
             LOG.debug(f"The VDR file '{vdr_file}' was created successfully.")
         else:
@@ -8531,10 +8562,17 @@ def stage_analysis_vdr(ctx, scan):
         summary = summary_stats(pkg_vulnerabilities)
     elif scan.bom_dir or scan.bom_file or scan.pkg_list:
         # A result line, so it goes where the results go: the stdout console.
-        if scan.project_type != "bom":
-            console.print(f"No vulnerabilities found for project type '{scan.project_type}'.")
+        # A scan whose database could not check some of its components has
+        # not found nothing: the line says how many were left unchecked.
+        unchecked = _unchecked_count(ctx, scan)
+        scope = "" if scan.project_type == "bom" else f" for project type '{scan.project_type}'"
+        if unchecked:
+            console.print(
+                f"No vulnerabilities found{scope} among the components the database "
+                f"checked; {_component_phrase(unchecked)} not checked."
+            )
         else:
-            console.print("No vulnerabilities found.")
+            console.print(f"No vulnerabilities found{scope}.")
     scan.summary = summary
     if vdr_result.pkg_vulnerabilities:
         ctx.all_pkg_vulnerabilities += rendered or vdr_result.pkg_vulnerabilities

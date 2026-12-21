@@ -496,3 +496,33 @@ def test_rendering_leaves_the_records_alone_and_is_idempotent():
     names = [prop["name"] for prop in again[0]["properties"]]
     assert names.count("depscan:vex:generated") == 1
     assert again[0]["analysis"]["detail"].count("Dependency Tree") == 1
+
+
+def test_unchecked_components_are_marked_including_nested_and_respelled_ones():
+    from analysis_lib.findings.vdr_write import (
+        NOT_ASSESSED_PROPERTY,
+        annotate_unchecked_components,
+    )
+
+    document = {
+        "components": [
+            {
+                "purl": "pkg:conan/private-recipe@1.0.0",
+                "components": [{"purl": "pkg:github/Owner/Repo@1"}],
+            },
+            {"purl": "pkg:npm/lodash@4.17.21", "properties": [{"name": "keep", "value": "1"}]},
+            {"name": "no-purl"},
+        ]
+    }
+    gaps = {
+        "pkg:conan/private-recipe@1.0.0": "identity-unknown",
+        "pkg:github/owner/repo@1": "data-missing",
+    }
+    assert annotate_unchecked_components(document, gaps) == 2
+    top = document["components"][0]
+    assert top["properties"] == [{"name": NOT_ASSESSED_PROPERTY, "value": "identity-unknown"}]
+    assert top["components"][0]["properties"] == [
+        {"name": NOT_ASSESSED_PROPERTY, "value": "data-missing"}
+    ]
+    assert document["components"][1]["properties"] == [{"name": "keep", "value": "1"}]
+    assert annotate_unchecked_components(document, {}) == 0

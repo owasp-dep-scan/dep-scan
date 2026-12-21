@@ -1373,6 +1373,62 @@ def test_two_real_scans_of_consecutive_commits_list_exactly_what_the_commit_chan
 
 # --- coverage the two scans did not share, and inputs of the wrong shape --------------------
 
+CONAN_PKG = "pkg:conan/zlib@1.3.1"
+ACTION_PKG = "pkg:github/actions/checkout@v4"
+CPP_ADV = "CVE-2022-37434"
+ACTION_ADV = "GHSA-aaaa-bbbb-cccc"
+
+
+def _cpp_scan(path, *, github_project=False):
+    """A scan of a cpp project that declares a conan recipe and a GitHub
+    component, each with an advisory; with ``github_project`` it is instead
+    a scan of a GitHub Actions project that declares the same GitHub
+    component version, so the two scans share the purl type pkg:github
+    and no project type."""
+    fixture = ScanFixture(path)
+    if github_project:
+        fixture.project(
+            Project(None, "github", "wf", "wf", components=[Dep(ACTION_PKG)], direct=[ACTION_PKG])
+        )
+    else:
+        fixture.project(
+            Project(
+                None,
+                "cpp",
+                "lib",
+                "lib",
+                components=[Dep(CONAN_PKG), Dep(ACTION_PKG)],
+                direct=[CONAN_PKG, ACTION_PKG],
+            )
+        )
+        fixture.advisory(CPP_ADV, CONAN_PKG)
+    fixture.advisory(ACTION_ADV, ACTION_PKG)
+    return fixture.write()
+
+
+def test_a_cpp_project_is_named_once_in_the_project_types_warning(tmp_path):
+    """cpp carries four purl types; the warning and its payload still name
+    the project type one time."""
+    document = diff_document(_cpp_scan(tmp_path / "old"), _two_types(tmp_path / "new"))
+    (warning,) = [w for w in document["warnings"] if w["kind"] == "project-types"]
+    assert "only the old scan inventoried and matched cpp projects" in warning["message"]
+    assert warning["old"] == ["cpp"]
+    assert warning["new"] == ["js", "rust"]
+
+
+def test_a_project_type_that_shares_a_purl_type_is_not_the_same_coverage(tmp_path):
+    """A finding on a pkg:github component of the old cpp project is not
+    fixed because the new scan has a GitHub Actions project: that project
+    type is a different coverage of the same purl type."""
+    old = _cpp_scan(tmp_path / "old")
+    new = _cpp_scan(tmp_path / "new", github_project=True)
+    document = diff_document(old, new)
+    assert CPP_ADV not in rules(document["fixed"])
+    not_scanned = {row["rule"]: row for row in document["notScanned"]["findings"]}
+    assert CPP_ADV in not_scanned
+    assert not_scanned[CPP_ADV]["reason"]["code"] == "coverage-removed"
+    assert "did not inventory and match cpp projects" in not_scanned[CPP_ADV]["reason"]["detail"]
+
 
 def _two_types(path, *, rust=True, rust_assessed=True):
     """A scan of a js project with lodash and, unless ``rust`` is false, a
@@ -1541,7 +1597,12 @@ def test_a_cpp_project_covers_every_purl_type_its_components_carry():
         ]
     }
     covered = scan_diff._covered_types(manifest)
-    assert covered == {"conan": "cpp", "vcpkg": "cpp", "generic": "cpp", "github": "cpp"}
+    assert covered == {
+        "conan": {"cpp"},
+        "vcpkg": {"cpp"},
+        "generic": {"cpp"},
+        "github": {"cpp"},
+    }
     manifest["stages"][1]["status"] = "not-assessed"
     assert scan_diff._covered_types(manifest) == {}
     # A project type with no purl-type mapping covers nothing.

@@ -622,10 +622,21 @@ def resolve(
                         "startUtc": (result.manifest or {}).get("startUtc"),
                     }
                 )
-        elif kind_of_handle == "component" and conn is not None:
+        elif kind_of_handle == "component":
             digest = needle.lower()[len(handles.COMPONENT_PREFIX) :]
-            candidates += _components(
-                reports_dir, conn, lookup.comparables_for_handle(conn, digest), scan, "handle"
+            if conn is not None:
+                candidates += _components(
+                    reports_dir, conn, lookup.comparables_for_handle(conn, digest), scan, "handle"
+                )
+            known = {str(c.get("comparablePurl")) for c in candidates}
+            candidates += _unchecked_components(
+                result,
+                reports_dir,
+                conn,
+                scan,
+                lambda purl: handles.names_component(needle, purl),
+                "handle",
+                known,
             )
         elif kind_of_handle == "finding":
             wanted = [
@@ -738,6 +749,48 @@ def _components(
     ]
 
 
+def _unchecked_components(
+    result: Any,
+    reports_dir: str,
+    conn: Optional[sqlite3.Connection],
+    scan: Optional[str],
+    matches: Callable[[str], bool],
+    matched: str,
+    known: Set[str],
+) -> List[Dict[str, Any]]:
+    """Component candidates for the components the vulnerability database
+    could not check, read from the manifest's database coverage.
+
+    Such a component has no finding, and the evidence store holds a
+    component row only when a project declares it, so the store alone would
+    not know it. ``matches`` says whether a BOM purl is the one asked for;
+    comparables already found elsewhere (``known``) are not repeated.
+    """
+    from analysis_lib.purls import comparable_purl
+
+    coverage = ((result.manifest or {}).get("database") or {}).get("coverage") or {}
+    purls: List[str] = []
+    for entry in coverage.get("notAssessedComponents") or []:
+        if isinstance(entry, dict) and isinstance(entry.get("purl"), str):
+            purls.append(entry["purl"])
+    for entry in coverage.get("uncoveredTypes") or []:
+        if isinstance(entry, dict):
+            purls.extend(c for c in entry.get("components") or [] if isinstance(c, str))
+    found: Dict[str, str] = {}
+    for purl in purls:
+        comparable = comparable_purl(purl)
+        if comparable in known or comparable in found or not matches(purl):
+            continue
+        found[comparable] = purl
+    out: List[Dict[str, Any]] = []
+    for comparable, purl in sorted(found.items()):
+        declared = lookup.declarations(conn, [comparable])[comparable] if conn is not None else []
+        candidate = component_candidate(reports_dir, conn, comparable, declared, 0, scan, matched)
+        candidate["purl"] = purl
+        out.append(candidate)
+    return out
+
+
 def _free_text(
     result: Any,
     conn: Optional[sqlite3.Connection],
@@ -751,20 +804,31 @@ def _free_text(
     # An advisory id or an alias of one: its findings.
     wanted, how = _findings_by_text(result, text)
     out += _finding_candidates(result, wanted, how, scan)
-    if conn is None:
+    if conn is None and not text.lower().startswith("pkg:"):
         # Without the store only the findings are searched; the document's
         # notSearched names the kinds that were not.
         return out
     if text.lower().startswith("pkg:"):
         with_version = lookup.split_purl_version(comparable_of(text))[1] is not None
-        found = _components(
+        matched = "purl" if with_version else "purl-without-version"
+        found: List[Dict[str, Any]] = []
+        if conn is not None:
+            found = _components(
+                reports_dir, conn, lookup.comparables_for_purl(conn, text), scan, matched
+            )
+            found = _with_qualifiers(conn, found, text)
+        out += found
+        out += _unchecked_components(
+            result,
             reports_dir,
             conn,
-            lookup.comparables_for_purl(conn, text),
             scan,
-            "purl" if with_version else "purl-without-version",
+            _purl_matcher(text, with_version),
+            matched,
+            {str(c.get("comparablePurl")) for c in found},
         )
-        out += _with_qualifiers(conn, found, text)
+        if conn is None:
+            return out
     else:
         out += _components(
             reports_dir, conn, lookup.comparables_for_name(conn, text), scan, "name"
@@ -773,6 +837,23 @@ def _free_text(
         out += _project_candidates(conn, lookup.projects_named(conn, text), scan, False)
         out += _file_candidates(result, conn, text, scan, False)
     return out
+
+
+def _purl_matcher(text: str, with_version: bool) -> Callable[[str], bool]:
+    """A test for whether a BOM purl is the package ``text`` names: the
+    same comparable form with a version, any version without one."""
+    from analysis_lib.purls import comparable_purl
+
+    wanted = comparable_purl(text)
+    head = lookup.split_purl_version(wanted)[0]
+
+    def matches(purl: str) -> bool:
+        comparable = comparable_purl(purl)
+        if with_version:
+            return comparable == wanted
+        return lookup.split_purl_version(comparable)[0] == head
+
+    return matches
 
 
 def _with_qualifiers(

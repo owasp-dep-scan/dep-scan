@@ -22,6 +22,7 @@ from collections import OrderedDict
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
+from analysis_lib.dbcoverage import unchecked_component_count
 from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
 from analysis_lib.findings.clusters import (
@@ -914,6 +915,9 @@ def build_focus(
     )
     na_findings, na_by_reason = _not_assessed_finding_counts(scoped_findings)
     na_stages, na_stages_total = coverage_gaps(manifest)
+    na_components = unchecked_component_count(
+        ((manifest or {}).get("database") or {}).get("coverage")
+    )
 
     verdict: Dict[str, Any] = {
         "total": len(scoped_findings),
@@ -925,6 +929,7 @@ def build_focus(
         "notAssessedByReason": na_by_reason,
         "notAssessedStages": na_stages,
         "notAssessedStagesTotal": na_stages_total,
+        "notAssessedComponents": na_components,
         "gate": _gate_summary(expectations),
         "baseline": _baseline_summary(scoped_findings, expectations),
         "sentence": "",

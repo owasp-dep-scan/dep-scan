@@ -46,6 +46,16 @@ def _verdict(**overrides):
             "No findings need your attention, out of 3 found. 2 findings were not assessed "
             "and 1 analysis step could not run.",
         ),
+        (
+            {"notAssessedComponents": 3},
+            "No findings need your attention among the components the database checked. "
+            "3 components were not checked by the database.",
+        ),
+        (
+            {"total": 2, "notAssessedComponents": 1, "notAssessedStagesTotal": 2},
+            "No findings need your attention, out of 2 found. 1 component was not checked by "
+            "the database and 2 analysis steps could not run.",
+        ),
     ],
 )
 def test_verdict_sentence_leaves_out_zero_counts(overrides, expected):

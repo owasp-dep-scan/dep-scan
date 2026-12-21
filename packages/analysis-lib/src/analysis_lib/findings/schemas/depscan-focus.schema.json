@@ -195,6 +195,11 @@
           }
         },
         "notAssessedStagesTotal": {"type": "integer", "minimum": 0},
+        "notAssessedComponents": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The distinct components the vulnerability database could not check, from the manifest's database coverage. They carry no findings, so a scan with none still reads as incomplete."
+        },
         "gate": {
           "type": "object",
           "additionalProperties": false,
