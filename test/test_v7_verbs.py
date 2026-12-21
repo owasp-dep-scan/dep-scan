@@ -869,9 +869,7 @@ def test_config_show_reports_what_a_profile_and_checks_set(monkeypatch, capsys, 
     ],
     ids=["research", "research-with-supply-chain"],
 )
-def test_config_show_probes_no_tool_for_a_profile(
-    monkeypatch, capsys, clean_option_env, extra
-):
+def test_config_show_probes_no_tool_for_a_profile(monkeypatch, capsys, clean_option_env, extra):
     """config show collects no doctor report, so whether cdx-audit is
     installed never changes the options it prints. The research profile
     implies the supply-chain check, so the audit is on either way, named
