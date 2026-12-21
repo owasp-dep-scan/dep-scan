@@ -694,7 +694,7 @@ _COVERAGE_LABELS = {
 }
 
 
-def _covered_types(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+def _covered_types(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, Set[str]]]:
     """The project types whose inventory and matching both completed in a
     scan, by the purl type their packages carry; None without a manifest.
 
@@ -702,21 +702,29 @@ def _covered_types(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, str
     one scan did not look at, so its findings can neither be fixed nor new
     between the two. A project type may carry several purl types (cpp
     arrives as pkg:conan, pkg:vcpkg, pkg:generic and pkg:github), and every
-    one of them is covered when its inventory and matching completed."""
+    one of them is covered when its inventory and matching completed. Two
+    project types can claim one purl type (cpp and a GitHub Actions
+    project both carry pkg:github), so each purl type maps to every project
+    type that covered it, and a comparison asks about the project type, not
+    only the purl type."""
     from analysis_lib.config import project_type_purl_types
 
     if not manifest:
         return None
     statuses = _stage_statuses(manifest)
-    covered: Dict[str, str] = {}
+    covered: Dict[str, Set[str]] = {}
     for (stage, project_type), status in statuses.items():
         if stage != "inventory" or status != "completed" or not project_type:
             continue
         if statuses.get(("matching", project_type)) != "completed":
             continue
         for purl_type in project_type_purl_types(project_type):
-            covered.setdefault(purl_type, project_type)
+            covered.setdefault(purl_type, set()).add(project_type)
     return covered
+
+
+def _covered_project_types(covered: Dict[str, Set[str]]) -> Set[str]:
+    return {name for names in covered.values() for name in names}
 
 
 def _projects_by_assessment(side: Side) -> Dict[bool, Set[Tuple[str, str, str]]]:
@@ -908,8 +916,10 @@ class _Comparison:
     def _warn_about_types(self) -> None:
         if self.old_types is None or self.new_types is None:
             return
-        only_old = sorted(self.old_types[t] for t in set(self.old_types) - set(self.new_types))
-        only_new = sorted(self.new_types[t] for t in set(self.new_types) - set(self.old_types))
+        old_names = _covered_project_types(self.old_types)
+        new_names = _covered_project_types(self.new_types)
+        only_old = sorted(old_names - new_names)
+        only_new = sorted(new_names - old_names)
         if not (only_old or only_new):
             return
         parts = []
@@ -923,8 +933,8 @@ class _Comparison:
             + "; ".join(parts)
             + ". The findings of a type one scan did not cover are not counted as fixed or "
             "new for that reason.",
-            sorted(self.old_types.values()),
-            sorted(self.new_types.values()),
+            sorted(old_names),
+            sorted(new_names),
         )
 
     def _warn_about_projects(self) -> None:
@@ -968,9 +978,22 @@ class _Comparison:
         purls = _component_purls(finding)
         if holder_types is not None and other_types is not None and purls:
             kinds = {lookup.purl_type(comparable_purl(p)) for p in purls}
-            if kinds <= set(holder_types) and not kinds & set(other_types):
-                names = _names(sorted(holder_types[k] for k in kinds))
-                return f"the {other.label} scan did not inventory and match {names} projects"
+            if kinds <= set(holder_types):
+                # The project types that could have produced the finding: the
+                # ones its placement names, or else every project type that
+                # covered its purl types in the holder's scan. The other scan
+                # covered it only when it completed one of them; a different
+                # project type that carries the same purl type (cpp and a
+                # GitHub Actions project both carry pkg:github) is not the
+                # same coverage.
+                producers: Set[str] = set()
+                if holder.placement is not None:
+                    producers = {t for _u, t, _k in holder.placement.of(finding).projects if t}
+                if not producers & _covered_project_types(holder_types):
+                    producers = set().union(*(holder_types[k] for k in kinds))
+                if not producers & _covered_project_types(other_types):
+                    names = _names(sorted(producers))
+                    return f"the {other.label} scan did not inventory and match {names} projects"
         unassessed = self.new_unassessed if holder is self.old else self.old_unassessed
         if holder.placement is not None and unassessed:
             projects = holder.placement.of(finding).projects
