@@ -134,11 +134,15 @@ def _hermetic_user_config(monkeypatch, tmp_path_factory):
     """Keep a test's configuration independent of the machine it runs on.
 
     The user's own depscan.toml is read from the home or configuration
-    directory (``HOME``, ``XDG_CONFIG_HOME``, ``APPDATA``, ``USERPROFILE``),
+    directory (``HOME``, ``XDG_CONFIG_HOME``, or ``APPDATA`` on Windows),
     and the scan options read ``DEPSCAN_*`` and a few older variables, so a
     developer's file or shell would change what a test sees. Every test gets
     an empty home with those directories inside it and none of the variables.
     ``RUSTUP_HOME`` and ``CARGO_HOME`` keep pointing at the real toolchain.
+    ``USERPROFILE`` is left alone: Windows resolves its known folders
+    (``LOCALAPPDATA`` among them, which vulnerability-db reads at import)
+    from the profile, and a profile path that is not a real profile makes
+    that lookup fail.
     A test that needs a user file writes one at
     ``depscan.lib.tomlparse.user_config_path()``.
     """
@@ -153,7 +157,6 @@ def _hermetic_user_config(monkeypatch, tmp_path_factory):
             monkeypatch.setenv(variable, kept)
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
     for name in [*os.environ, *tomlparse.DEST_TO_ENV.values()]:
