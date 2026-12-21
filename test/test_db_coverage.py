@@ -1335,7 +1335,7 @@ def test_a_scan_that_could_not_check_components_does_not_read_clean(
         " ".join(captured.out.split())
     )
     assert "the scan found none" not in captured.out
-    assert "3 components were not checked by the database" in captured.out.replace("\n", " ")
+    assert "3 components were not checked by the database" in " ".join(captured.out.split())
     focus = json.loads((reports / "depscan.focus.json").read_text())
     assert focus["verdict"]["notAssessedComponents"] == 3
     assert captured.err.strip().splitlines()[-1].startswith("Database lookup: 3 component(s)")
