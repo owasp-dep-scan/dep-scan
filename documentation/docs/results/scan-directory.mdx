@@ -152,6 +152,78 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `vulnerabilityDatabase` | The doctor report's read-only database inspection. |
 | `flavorUsed` | The database flavor the matching stage actually used for this scan. |
 | `shardsUsed` | The shard names the matching stage actually connected, empty when shard mode was off. |
+| `coverage` | What this scan's database could and could not check. The lists are separate conditions: missing data, whose components were not assessed; components a complete database said it cannot check, also not assessed; and old data, whose components were matched and keep their findings with a freshness caveat. |
+
+### stage fields
+
+| Field | What it holds |
+| --- | --- |
+| `name` | The stage name, for example setup, database, inventory, enrichment, matching, analysis or render. |
+| `projectType` | The project type the stage ran for, for stages that run once per type. |
+| `projectTypes` | On the database stage when it is not assessed: the project types whose components the database had no data for. A requirement that names a project type fails on this stage only when this list names it. |
+| `analyzer` | The analyzer whose entry in the manifest's analyzers list this stage restates: license on the licenses stage, cdx-audit on the risk stage, vdb on the matching stage. The stage's status, reason and notAssessed lines are read from that entry, so a reader of the analyzers list skips them rather than count them twice. Absent on a stage that runs no single analyzer, and on a stage whose analyzer was not asked for. |
+| `status` | completed when the stage ran to completion. failed when it stopped the scan, or when it degraded and the scan went on, with the reason it logged. skipped when nothing needed doing, with the reason. not-assessed when the stage could not assess what it was asked to, with the reason. |
+| `reason` | Why the status is failed, skipped or not-assessed. Absent for completed. |
+| `capabilities` | The capability names the stage needed or assessed, named the way depscan doctor names them. |
+| `notAssessed` | Reasons parts of this stage's analysis did not run even though the stage completed, for example an atom run that a timeout stopped. On a stage that names an analyzer they are the details of that analyzer entry's caveats. Empty or absent for a stage whose whole scope ran. |
+| `analyzers` | On the enrichment stage: the reachability analyzers the project type asked for, each with its capability, status, reason and caveats as the manifest's analyzers entry for it states them, so the stage and the entries never disagree. Readers of this version read the analyzers list instead. |
+| `outputs` | The files this version of the stage would write, each with its status, so a missing output is named rather than left out silently. |
+
+### analyzer fields
+
+| Field | What it holds |
+| --- | --- |
+| `name` | The analyzer name, for example atom, golem, rusi or dosai. |
+| `capability` | The capability the analyzer satisfies, named the way depscan doctor names it. Absent for an analyzer with no capability row (cdxgen's BOM evidence, the runtime trace). |
+| `projectType` | The project type whose run the entry accounts for. The manifest's analyzers entries always name it; the stages' rows take it from the stage that carries them. |
+| `status` | completed when the analyzer ran and read or produced what it could. not-assessed when it applied to this target but assessed nothing, with the reason: the adapter's own, or the doctor's reason when the capability is unavailable on this machine. not-applicable when the registry's target kinds and predicate exclude the analyzer from this target, which is never counted as assessed and empty. failed when the analyzer ran and stopped, with the reason. |
+| `reason` | For not-assessed and not-applicable, why the analyzer assessed nothing; for failed, why it stopped. |
+| `caveats` | The caveats the analyzer's adapter or stage reported for this scan, the same kinds an evidence record carries. Absent when the analyzer completed with nothing to flag. |
+| `budgetSpent` | The budget the analyzer spent, in the unit its registry entry's budget names. Absent while no analyzer measures a budget. |
+| `targets` | The files the run covered, as relative paths with / separators: the reports the analyzer's adapter read as its evidence records name them, the audit reports cdx-audit wrote, or the BOM documents the vulnerability and license analyzers read, relative to the scan directory or to the BOM directory a BOM directory scan read. Absent for an analyzer that names no files. |
+| `recordCount` | How many evidence records the analyzer's adapter built. Absent for an analyzer that builds none. |
+| `findingCount` | How many findings the analyzer's converter built for the findings file: the advisory matches of vdb, the supply-chain findings of cdx-audit and the binary-hardening findings of blint, zero included. The crypto and cdx-audit entries count the findings of the final list in `depscan.findings.json`: crypto counts the findings of the `crypto` category whichever producer made them, and cdx-audit those it produced, so an audit rule merged into a golem finding is counted once, under crypto. Absent for an analyzer with no findings converter. |
+| `cbom` | For the crypto analyzer, the file name of the cryptography BOM the analysis wrote into the scan directory. |
+| `run` | How the analyzer's runs were configured and how each ended: the atom runs, the memory-API configuration and the dependency package counts of the memory-safety analyzer, and what the saasbom and aibom analyzers read. Facts about the runs, never a limitation (the caveats state those). The crypto analyzer records each producer's run and the per-language coverage. Absent for every other analyzer. |
+
+### stageOutput fields
+
+| Field | What it holds |
+| --- | --- |
+| `file` | The output file's name in the scan directory layout. |
+| `status` | completed when this version writes the file. not-assessed when it does not, with the reason. |
+| `reason` | For not-assessed, why this version does not produce the file. |
+
+### file fields
+
+| Field | What it holds |
+| --- | --- |
+| `path` | The path relative to the scan directory, always with forward slashes. |
+| `role` | What the file is in the scan directory layout. evidence is the scan's evidence store and its index; expectations is the gate result the decisions file evaluated to; cbom is the cryptography BOM the crypto analysis wrote. |
+| `producer` | The tool that wrote the file: cdxgen, blint, dep-scan, a reachability plugin, or user for a file the user placed here. |
+| `projectType` | The project type the file belongs to, when the name carries one. |
+| `sha256` | The SHA-256 digest of the file's bytes. |
+| `size` | The file's size in bytes. |
+| `projectToken` | The project token of the file's directory in the layout (boms/&lt;type&gt;/&lt;token&gt;/ and its siblings); absent for the files of a scan that ran no type per project. |
+| `sliceKind` | The slices kind a slices file carries (deps, usages, callsites, data-flow, reachables or semantics), named by its file name. |
+| `projectUnit` | The repository unit the file belongs to in a workspace scan, as the segment its directory sits under in the layout; absent for every other scan. |
+
+### input fields
+
+| Field | What it holds |
+| --- | --- |
+| `type` | dir is a directory the scan read, file a single BOM, template or image archive file, purl a package URL search. |
+| `path` | The path or package URL as the user gave it. |
+| `sha256` | The SHA-256 digest of a file input. |
+| `git` |  |
+
+### database fields
+
+| Field | What it holds |
+| --- | --- |
+| `vulnerabilityDatabase` | The doctor report's read-only database inspection. |
+| `flavorUsed` | The database flavor the matching stage actually used for this scan. |
+| `shardsUsed` | The shard names the matching stage actually connected, empty when shard mode was off. |
 | `coverage` | What this scan's database could and could not check. The two lists are separate conditions: missing data, whose components were not assessed, and old data, whose components were matched and keep their findings with a freshness caveat. |
 
 ### stage fields
