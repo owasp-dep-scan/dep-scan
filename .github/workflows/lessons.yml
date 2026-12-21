@@ -52,6 +52,8 @@ jobs:
             flavor: app-only
           - lesson: 10-crypto-pqc
             flavor: full
+          - lesson: 11-android-apk
+            flavor: app-only
     name: lesson ${{ matrix.lesson }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

@@ -89,13 +89,16 @@ def scan_help_text() -> str:
 def fenced_blocks(text: str, languages):
     """``(start_line, body_lines)`` of every fenced block in ``languages``.
 
-    ``start_line`` is the 1-based line of the first body line.
+    ``start_line`` is the 1-based line of the first body line. The info
+    string may carry further words after the language, so a block tagged
+    ``bash runnable`` (executed by ``test_docs_runnable``) is a bash block
+    for these sweeps too.
     """
     lines = text.split("\n")
     blocks = []
     index = 0
     while index < len(lines):
-        match = re.match(r"^\s*```(\w+)\s*$", lines[index])
+        match = re.match(r"^\s*```(\w+)(?:[ \t]+\w+)*\s*$", lines[index])
         if match and match.group(1) in languages:
             start = index + 2
             body = []

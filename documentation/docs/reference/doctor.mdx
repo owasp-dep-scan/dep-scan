@@ -13,9 +13,14 @@ Every scan collects this report once and records the tools, the platform and the
 
 ## The command
 
-```bash
+```bash runnable
 depscan doctor               # text for people
 depscan doctor --format json # JSON for scripts and agents
+```
+
+The gate form names the capabilities a scan needs:
+
+```bash
 depscan doctor --require vulnerabilities,reachability:go
 ```
 

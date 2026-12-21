@@ -7,7 +7,7 @@ title: Configuration
 
 Every scan option can come from five places, checked in this order: the command line, then the environment, then the project's configuration file (`depscan.toml`), then the user's own file (see below for where it is), then the defaults. A value that `--profile` or `--checks` sets sits between the command line and the environment: an explicit option still wins over it, and it wins over the environment and the files. This page lists the file's keys and every environment variable, and says where each is the better choice. `depscan config show` prints the merged result with the source of every value, so when two of them disagree the command names which one won:
 
-```bash
+```bash runnable
 depscan config show --reports-dir reports
 ```
 
