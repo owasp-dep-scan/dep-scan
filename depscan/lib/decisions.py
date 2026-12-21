@@ -309,7 +309,12 @@ class DecisionOptions:
     files resolve per target. ``fail_on`` keeps the ``--fail-on``
     expressions as given and ``vex_files`` each ``--vex`` document with its
     digest, for the manifest's record. A relative ``--baseline`` resolves
-    against the working directory the command ran in.
+    against the working directory the command ran in. ``default_gate`` is
+    the gate the scan profile runs when nothing else names one, with
+    ``default_gate_profile`` the profile's name: it applies to a target
+    only when the run has no ``--fail-on`` expression and the target has no
+    decisions file, whichever way the file was found, so a policy file
+    always replaces it (see :func:`load_for_target`).
     """
 
     decisions: Optional[str] = None
@@ -321,6 +326,9 @@ class DecisionOptions:
     baseline: Optional[str] = None
     cwd: str = field(default_factory=os.getcwd)
     named: Optional[Decisions] = None
+    default_gate: List[str] = field(default_factory=list)
+    default_gate_profile: Optional[str] = None
+    default_expects: List[Any] = field(default_factory=list)
 
 
 @dataclass
@@ -334,7 +342,10 @@ class RunDecisions:
     VEX documents in effect, which :meth:`record_for` records beside the
     decisions file. ``warnings`` say what the reader must know about how
     the files were found. ``saved`` is the gate result a scan saved, kept
-    when a file it recorded cannot be found.
+    when a file it recorded cannot be found. ``default_gate`` holds the
+    profile's default gate expressions when the run gated on them (and
+    ``default_gate_profile`` the profile); their expectations sit in
+    ``cli_expects`` with ids and descriptions that say whose they are.
     """
 
     decisions: Optional[Decisions] = None
@@ -345,6 +356,8 @@ class RunDecisions:
     baseline_dir: Optional[str] = None
     warnings: List[str] = field(default_factory=list)
     saved: Optional[Dict[str, Any]] = None
+    default_gate: List[str] = field(default_factory=list)
+    default_gate_profile: Optional[str] = None
 
     @property
     def active(self) -> bool:
@@ -375,6 +388,11 @@ class RunDecisions:
             ]
         if self.fail_on:
             record["failOn"] = list(self.fail_on)
+        if self.default_gate:
+            record["defaultGate"] = {
+                "profile": self.default_gate_profile,
+                "failOn": list(self.default_gate),
+            }
         return record or None
 
 
@@ -386,8 +404,13 @@ def parse_options(
     vex: Sequence[str] = (),
     baseline: Optional[str] = None,
     config: Optional[str] = None,
+    default_gate: Sequence[str] = (),
+    default_gate_profile: Optional[str] = None,
 ) -> DecisionOptions:
     """Check the decisions options of a command line.
+
+    ``default_gate`` is the profile's gate, parsed here so a broken one is
+    refused with the other options.
 
     :raises DecisionsUsageError: When a ``--fail-on`` expression, a VEX
         document or the named decisions file cannot be used.
@@ -397,6 +420,14 @@ def parse_options(
         for index, expression in enumerate(fail_on or ()):
             options.cli_expects.append(decision_lib.parse_fail_on(expression, index=index))
             options.fail_on.append(str(expression))
+        for index, expression in enumerate(default_gate or ()):
+            options.default_expects.append(
+                decision_lib.parse_fail_on(
+                    expression, index=index, default_gate=default_gate_profile or "scan"
+                )
+            )
+            options.default_gate.append(str(expression))
+        options.default_gate_profile = default_gate_profile
         for vex_file in vex or ():
             entries, digest = read_vex_document(str(vex_file))
             options.vex_entries.extend(entries)
@@ -422,13 +453,25 @@ def _run_decisions(
     cli_expects: Optional[List[Any]] = None,
     fail_on: Optional[List[str]] = None,
     vex: Optional[Tuple[List[TriageEntry], List[Tuple[str, str]]]] = None,
+    default_gate: bool = True,
 ) -> RunDecisions:
     """Combine a loaded file with the command-line options, or with the
-    expressions and VEX documents a saved scan recorded."""
+    expressions and VEX documents a saved scan recorded.
+
+    The profile's default gate joins the run only when nothing else is the
+    run's policy: no decisions file was loaded, however it was found, and
+    the command line carried no ``--fail-on`` expression. ``default_gate``
+    False leaves it out, for the replay of a saved scan, which applies the
+    gate the scan recorded instead.
+    """
     run = RunDecisions(
         cli_expects=list(options.cli_expects if cli_expects is None else cli_expects),
         fail_on=list(options.fail_on if fail_on is None else fail_on),
     )
+    if default_gate and loaded is None and not run.cli_expects and options.default_expects:
+        run.cli_expects = list(options.default_expects)
+        run.default_gate = list(options.default_gate)
+        run.default_gate_profile = options.default_gate_profile
     vex_entries, run.vex_files = (
         vex
         if vex is not None
@@ -471,7 +514,9 @@ def load_for_target(
     The file is the one ``--decisions`` named, or the one
     :func:`resolve_decisions_path` finds for ``target_dir``, the scanned
     directory (None for a target that is not one: an image, a BOM or a purl
-    has no repository to hold a file).
+    has no repository to hold a file). When no file applies and the command
+    line has no ``--fail-on`` expression, the profile's default gate is the
+    run's gate.
 
     :raises DecisionsUsageError: When the file cannot be read or breaks its
         schema.
@@ -531,7 +576,9 @@ def load_for_saved_scan(
 
     The decisions file is the one :func:`resolve_for_saved_scan` picks. The
     ``--fail-on`` expressions and the VEX documents the scan recorded are
-    applied again, unless this run names its own. A recorded file that
+    applied again, unless this run names its own, and so is the profile's
+    default gate the scan ran on, unless a decisions file or an expression
+    of this run replaces it. A recorded file that
     cannot be found is named in ``warnings`` and the gate result the scan
     saved is kept in ``saved``, whole: the report shows that result and
     exits with its code.
@@ -582,7 +629,33 @@ def load_for_saved_scan(
             )
         run = RunDecisions(warnings=warnings, saved=saved)
         return run
-    run = _run_decisions(options, loaded, cli_expects=cli_expects, fail_on=fail_on, vex=vex)
+    default = (record or {}).get("defaultGate")
+    replay_default = (
+        loaded is None
+        and not options.cli_expects
+        and not cli_expects
+        and isinstance(default, dict)
+        and default.get("failOn")
+    )
+    if replay_default:
+        # The scan ran on its profile's default gate: no file and no
+        # expression of its own. It is applied again as the default, unless
+        # a file now exists or this run names an expression.
+        profile = str(default.get("profile") or "scan")
+        expressions = [str(expression) for expression in default["failOn"]]
+        try:
+            cli_expects = [
+                decision_lib.parse_fail_on(expression, index=index, default_gate=profile)
+                for index, expression in enumerate(expressions)
+            ]
+        except DecisionsError as exc:
+            raise DecisionsUsageError(f"depscan {verb}: {exc}") from exc
+    run = _run_decisions(
+        options, loaded, cli_expects=cli_expects, fail_on=fail_on, vex=vex, default_gate=False
+    )
+    if replay_default:
+        run.default_gate = expressions
+        run.default_gate_profile = profile
     if record is None and loaded is None and saved is not None and not run.active:
         # A manifest that predates the record of --fail-on still has the
         # gate result its scan saved.
@@ -1004,6 +1077,9 @@ def block_lines(document: Dict[str, Any], findings_count: int) -> List[str]:
         lines.append(f"VEX document: {_recorded_label(vex['file'])}")
     for expression in record.get("failOn") or []:
         lines.append(f"--fail-on {expression}")
+    default_gate = record.get("defaultGate") or {}
+    for expression in default_gate.get("failOn") or []:
+        lines.append(f"Default gate of the {default_gate.get('profile')} profile: {expression}")
     for warning in document.get("warnings") or []:
         lines.append(f"Warning: {warning}")
     summary = document.get("summary") or {}

@@ -1139,25 +1139,28 @@ def _capability_gate(args: argparse.Namespace, names, skip_requirements: Tuple[s
 
 
 def _prepare_decisions(
-    args, fail_on: Optional[Tuple[str, ...]] = None
+    args, default_gate: Optional[Tuple[str, ...]] = None
 ) -> Tuple[Optional[Any], Optional[_Refusal]]:
     """Check the decisions options before any target resolves.
 
     A --fail-on expression, a VEX document or a named decisions file that
     cannot be used is a usage error whatever else is wrong, the same
-    treatment as a broken exploitability rule table. ``fail_on`` is the
-    expression list the run gates on: the command line's, or the profile's
-    default gate when the command line named none.
+    treatment as a broken exploitability rule table. ``default_gate`` is
+    the expression list of the scan profile's default gate; a target runs
+    it only when the command line named no --fail-on expression and the
+    target has no decisions file.
     """
     try:
         return (
             decisions_lib.parse_options(
                 verb="scan",
                 decisions=getattr(args, "decisions", None),
-                fail_on=fail_on if fail_on is not None else (getattr(args, "fail_on", None) or ()),
+                fail_on=getattr(args, "fail_on", None) or (),
                 vex=getattr(args, "vex", None) or (),
                 baseline=getattr(args, "baseline", None),
                 config=getattr(args, "config", None),
+                default_gate=default_gate or (),
+                default_gate_profile=getattr(args, "profile", None),
             ),
             None,
         )
@@ -1268,13 +1271,13 @@ def run(args: argparse.Namespace) -> int:
     # The decisions options are validated before any target resolves, for
     # the same reason the rule table is; the default file of a directory
     # target loads per target, because each target has its own. A profile
-    # that carries a default gate runs it when the invocation names no
-    # gate of its own: no --fail-on expression and no decisions file, so
-    # an explicit policy always replaces the profile's.
-    fail_on = list(getattr(args, "fail_on", None) or [])
-    if not fail_on and getattr(args, "decisions", None) is None:
-        fail_on = list(checks_table.resolve(args, expand=False).fail_on)
-    prepared, refusal = _prepare_decisions(args, fail_on=tuple(fail_on))
+    # that carries a default gate runs it on each target that has no policy
+    # of its own: no --fail-on expression on the command line and no
+    # decisions file for the target, whether --decisions, the environment,
+    # the configuration or the target's own .depscan/decisions.toml named
+    # it. A policy file always replaces the profile's default.
+    default_gate = tuple(checks_table.resolve(args, expand=False).fail_on)
+    prepared, refusal = _prepare_decisions(args, default_gate=default_gate)
     if refusal is not None:
         if json_output:
             print_error_document(refusal.exit_code, "scan", refusal.message, refusal.details)
