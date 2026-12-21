@@ -13,13 +13,18 @@ executable header and finally the source fallback. A string that is both a
 possible image reference and an existing path is the path, whatever kind the
 path itself gives. A directory that holds source files or manifests is a
 source directory even when its root JSON files are all CycloneDX, and an
-explicit ``-t`` other than ``bom`` makes a directory a source target.
+explicit ``-t`` other than ``bom`` makes a directory a source target, while
+an explicit ``-t bom`` keeps a directory of CycloneDX documents a BOM
+directory whatever else it holds.
 """
 
 import json
 import os
 import re
+from functools import lru_cache
 from typing import Optional, Tuple
+
+from depscan.lib.projects import PROJECT_TYPE_MARKERS
 
 #: The kinds a target can be detected as; also the values ``--target-kind``
 #: uses to force one of them.
@@ -53,7 +58,10 @@ _ARCHIVE_EXTENSIONS = (".tar", ".tar.gz", ".tgz", ".zip")
 _BOM_COMPANION_NAMES = ("depscan.manifest.json", "depscan.findings.json")
 
 #: Manifest and lockfile names that mark a directory as a source tree, so a
-#: root ``bom.json`` beside them never makes it a BOM directory.
+#: root ``bom.json`` beside them never makes it a BOM directory. The names
+#: the per-type project walk already knows
+#: (:data:`depscan.lib.projects.PROJECT_TYPE_MARKERS`) count too; this list
+#: adds the names that walk does not need.
 _SOURCE_MANIFEST_NAMES = frozenset(
     (
         "package.json",
@@ -79,6 +87,7 @@ _SOURCE_MANIFEST_NAMES = frozenset(
         "build.sbt",
         "go.mod",
         "go.sum",
+        "go.work",
         "Gopkg.lock",
         "Cargo.toml",
         "Cargo.lock",
@@ -111,15 +120,47 @@ _SOURCE_MANIFEST_NAMES = frozenset(
     )
 )
 
+_SOURCE_MANIFEST_NAMES_LOWER = frozenset(name.lower() for name in _SOURCE_MANIFEST_NAMES)
+
 #: Manifest names matched by suffix, project file extensions a fixed list
 #: cannot enumerate (every .csproj has its project's name).
 _SOURCE_MANIFEST_SUFFIXES = (
+    ".gemspec",
+    ".cabal",
+    ".tf",
+    ".jar",
+    ".hpi",
+    ".dockerfile",
     ".podspec",
     ".csproj",
     ".vbproj",
     ".fsproj",
     ".sln",
 )
+
+#: Manifest names matched by prefix and suffix together: the requirements
+#: files of every environment (``requirements-prod.txt``), the Dockerfiles
+#: of every stage (``Dockerfile.prod``) and the compose files.
+_SOURCE_MANIFEST_PATTERNS = (
+    ("requirements", ".txt"),
+    ("dockerfile", ""),
+    ("containerfile", ""),
+    ("docker-compose", ".yml"),
+    ("docker-compose", ".yaml"),
+    ("compose", ".yml"),
+    ("compose", ".yaml"),
+)
+
+#: Directories whose presence marks a project tree: dependencies a package
+#: manager installed or a virtual environment. A directory holding one is a
+#: source tree whatever else it holds.
+_DEPENDENCY_DIRS = frozenset(("node_modules", ".venv", "venv"))
+
+#: The most directory entries the source-content walk reads, and the deepest
+#: directory level it enters. A BOM directory is small; a tree past either
+#: bound is a project tree, and detection stops reading it.
+_SOURCE_WALK_MAX_ENTRIES = 20000
+_SOURCE_WALK_MAX_DEPTH = 12
 
 #: File extensions that mark a directory as a source tree.
 _SOURCE_FILE_EXTENSIONS = (
@@ -173,11 +214,10 @@ _SOURCE_FILE_EXTENSIONS = (
 )
 
 #: Directories the source-content walk never descends into: version control
-#: internals and dependency or build-output trees that carry no project
-#: sources of their own.
-_SOURCE_WALK_PRUNED_DIRS = frozenset(
-    (".git", ".hg", ".svn", ".jj", "node_modules", "__pycache__", ".venv", "venv")
-)
+#: internals and caches that carry no project sources of their own. Every
+#: other hidden directory is skipped too, except ``.github/workflows``,
+#: which a scan audits.
+_SOURCE_WALK_PRUNED_DIRS = frozenset((".git", ".hg", ".svn", ".jj", "__pycache__"))
 
 #: The four-byte headers of ELF, Mach-O (both byte orders, 32 and 64 bits)
 #: and Mach-O universal files; PE files start with ``MZ``.
@@ -267,15 +307,19 @@ def _detect_existing_directory(target: str, explicit_types=None) -> Tuple[str, s
     commits a ``bom.json`` next to its sources is a source tree, whatever
     JSON sits at its root. The files a BOM scan itself writes into the
     directory (the manifest, the findings, the slices) are companions that
-    never turn it into a source tree. An explicit ``-t`` other than ``bom``
-    asks for the source scan, so it decides before the content check.
+    never turn it into a source tree. An explicit ``-t`` decides before the
+    content check: ``bom`` keeps the directory a BOM directory, and any list
+    without ``bom`` asks for the source scan.
     """
     if os.path.isfile(os.path.join(target, "oci-layout")):
         return "container", "a directory holding an oci-layout file"
-    if explicit_types and all(str(t).strip().lower() != "bom" for t in explicit_types):
+    explicit = [str(t).strip().lower() for t in explicit_types or []]
+    if explicit and "bom" not in explicit:
         return "source", "an explicit --type other than bom implies a source target"
     json_files = [path for path in _direct_json_files(target) if not _is_bom_companion(path)]
     if json_files and all(_is_cyclonedx_document(path) for path in json_files):
+        if "bom" in explicit:
+            return "bom-dir", "an explicit --type bom over a directory of CycloneDX documents"
         if _has_source_content(target):
             return "source", "a directory holding source files or manifests"
         return "bom-dir", "a directory whose JSON files are all CycloneDX documents"
@@ -283,28 +327,84 @@ def _detect_existing_directory(target: str, explicit_types=None) -> Tuple[str, s
 
 
 def _has_source_content(target: str) -> bool:
-    """Whether the directory holds a file a source scan would use.
+    """Whether the directory holds anything a source scan would use.
 
-    One walk looks for a manifest or lockfile name and for a source-code
-    file extension, wherever both sit in the tree. The walk prunes the
-    directories whose content is never the scanned project's own sources.
+    The walk looks for a manifest, a lockfile or a source-code file at any
+    depth, for a dependency directory (``node_modules``, a virtual
+    environment) and for a workflow file under ``.github/workflows``. It
+    follows a symlink to a directory once, skips version control data and
+    other hidden directories, and is bounded: past
+    :data:`_SOURCE_WALK_MAX_ENTRIES` entries or
+    :data:`_SOURCE_WALK_MAX_DEPTH` levels the directory counts as a project
+    tree, because no directory of BOM documents is that large.
     """
-    for root, dirs, files in os.walk(target):
-        dirs[:] = [d for d in dirs if d not in _SOURCE_WALK_PRUNED_DIRS and not d.startswith(".")]
-        for name in files:
-            lowered = name.lower()
-            if lowered.endswith(_SOURCE_FILE_EXTENSIONS):
+    workflows = os.path.join(target, ".github", "workflows")
+    if os.path.isdir(workflows):
+        try:
+            if any(entry.lower().endswith((".yml", ".yaml")) for entry in os.listdir(workflows)):
                 return True
-            if _is_source_manifest(lowered):
+        except OSError:
+            pass
+    budget = _SOURCE_WALK_MAX_ENTRIES
+    seen = set()
+    pending = [(target, 0)]
+    while pending:
+        directory, depth = pending.pop()
+        real = os.path.realpath(directory)
+        if real in seen:
+            continue
+        seen.add(real)
+        try:
+            entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+        except OSError:
+            continue
+        for entry in entries:
+            budget -= 1
+            if budget < 0:
+                return True
+            if entry.is_dir():
+                if entry.name in _DEPENDENCY_DIRS:
+                    return True
+                if entry.name in _SOURCE_WALK_PRUNED_DIRS or entry.name.startswith("."):
+                    continue
+                if depth + 1 >= _SOURCE_WALK_MAX_DEPTH:
+                    return True
+                pending.append((entry.path, depth + 1))
+            elif _is_source_file(entry.name.lower()):
                 return True
     return False
 
 
+def _is_source_file(lowered_name: str) -> bool:
+    """Whether a file name is a source file or a manifest a scan reads."""
+    return lowered_name.endswith(_SOURCE_FILE_EXTENSIONS) or _is_source_manifest(lowered_name)
+
+
+@lru_cache(maxsize=1)
+def _project_marker_names() -> Tuple[frozenset, Tuple[str, ...]]:
+    """The exact names and the ``*.ext`` suffixes of the per-type project
+    markers, lower-cased for comparison with a lower-cased file name."""
+    exact, suffixes = set(), set()
+    for markers in PROJECT_TYPE_MARKERS.values():
+        for marker in markers:
+            if marker.startswith("*"):
+                suffixes.add(marker[1:].lower())
+            else:
+                exact.add(marker.lower())
+    return frozenset(exact), tuple(sorted(suffixes))
+
+
 def _is_source_manifest(lowered_name: str) -> bool:
     """Whether a file name is a manifest or lockfile a source scan reads."""
-    if lowered_name in _SOURCE_MANIFEST_NAMES:
+    exact, suffixes = _project_marker_names()
+    if lowered_name in _SOURCE_MANIFEST_NAMES_LOWER or lowered_name in exact:
         return True
-    return lowered_name.endswith(_SOURCE_MANIFEST_SUFFIXES)
+    if lowered_name.endswith(_SOURCE_MANIFEST_SUFFIXES + suffixes):
+        return True
+    return any(
+        lowered_name.startswith(prefix) and lowered_name.endswith(suffix)
+        for prefix, suffix in _SOURCE_MANIFEST_PATTERNS
+    )
 
 
 def _direct_json_files(target: str) -> list:

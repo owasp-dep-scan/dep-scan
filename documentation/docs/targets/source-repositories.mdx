@@ -61,6 +61,12 @@ A typed scan starts the language's analyzer directly when needed; a universal sc
 
 `--profile` and `--bom-profile` answer different questions and are easy to confuse: `--bom-profile` is cdxgen's own flag for how the BOM is generated (`appsec`, `research`, `operational`, `threat-modeling`, `license-compliance`, the machine-learning profiles), and it is the v6 `--profile` renamed; the v7 `--profile` shapes the scan. A scan that wants call-level reachability and nothing else passes `--bom-profile research`; one that also wants the licence and supply-chain checks passes `--profile research`, which implies it.
 
+## How a directory is told from a BOM directory
+
+A directory target is a BOM directory when every JSON file directly inside it is a CycloneDX document (the manifest, findings, slices and other files a scan writes beside BOMs do not count). Many projects commit a `bom.json` next to their sources, so that test alone is not enough: a directory that also holds a manifest, a lockfile or a source file is a source target, and the root `bom.json` stays an input the source scan can read. The markers are the manifest names of every project type the per-type scan knows, plus source file extensions, `requirements*.txt`, `*.gemspec`, `*.cabal`, `go.work`, Dockerfiles and compose files, `*.tf` files, workflow files under `.github/workflows`, and the dependency directories `node_modules` and `venv` or `.venv`. The walk goes into subdirectories and follows a symbolic link to a directory once, skips version control data and other hidden directories, and stops at 20000 entries or 12 levels, past which the directory counts as a project tree.
+
+An explicit `-t` overrides the content check. `-t bom` keeps a directory of CycloneDX documents a BOM directory whatever else it holds, which is how a directory of lifecycle BOMs that sits inside a source tree is scanned as BOMs. Any `-t` list without `bom` makes the directory a source target, so `-t c` on a tree holding only a `bom.json` runs the source scan. `--target-kind source` and `--target-kind bom-dir` force the kind without looking at the content. The type list that counts is the one on the command line; a type set by a profile, the environment or the configuration file does not.
+
 ## Excluding trees from a scan
 
 A source scan reads the whole tree it is given, test fixtures and build material included, so a tree such as `test/` can add findings that are not part of the product. Name the trees to leave out with `--exclude` patterns in `--cdxgen-args` (or the `CDXGEN_ARGS` environment variable):

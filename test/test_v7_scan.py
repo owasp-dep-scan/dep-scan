@@ -617,6 +617,149 @@ def test_an_explicit_bom_type_still_detects_a_bom_directory(tmp_path):
     assert kind == "bom-dir"
 
 
+def test_an_explicit_bom_type_keeps_a_tree_with_sources_a_bom_directory(tmp_path):
+    """The user's choice of ``-t bom`` is honoured even when the directory
+    also holds sources, the way an explicit other type forces a source scan;
+    without the option the same tree is a source tree."""
+    tree = tmp_path / "lifecycle"
+    (tree / "tests").mkdir(parents=True)
+    (tree / "tests" / "t.py").write_text("print(1)\n")
+    _write_bom(tree / "bom.json")
+    assert detect_kind(str(tree))[0] == "source"
+    kind, reason = detect_kind(str(tree), ["bom"])
+    assert kind == "bom-dir"
+    assert "explicit --type bom" in reason
+    assert detect_kind(str(tree), ["BOM "])[0] == "bom-dir"
+    assert detect_kind(str(tree), ["c"])[0] == "source"
+
+
+def test_an_explicit_bom_type_over_a_directory_without_boms_is_a_source_target(tmp_path):
+    """``-t bom`` cannot make a directory with no CycloneDX document a BOM
+    directory: there would be nothing to read."""
+    tree = tmp_path / "plain"
+    tree.mkdir()
+    (tree / "main.py").write_text("print(1)\n")
+    assert detect_kind(str(tree), ["bom"])[0] == "source"
+
+
+def _tree_with_one_file(tmp_path, relative):
+    """A directory with a root CycloneDX bom.json and one other file."""
+    tree = tmp_path / "proj"
+    tree.mkdir()
+    _write_bom(tree / "bom.json")
+    path = tree / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("x\n")
+    return tree
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "x.gemspec",
+        "foo.cabal",
+        "requirements-prod.txt",
+        "go.work",
+        "Dockerfile",
+        "Dockerfile.prod",
+        "main.tf",
+        "docker-compose.yml",
+        ".github/workflows/ci.yml",
+        "a/b/c/d/main.go",
+        "vendor_like/third_party/deep/x.c",
+        "app.csproj",
+        "uv.lock",
+        "tool.gemspec",
+    ],
+)
+def test_every_kind_of_source_marker_makes_a_tree_with_a_root_bom_a_source_tree(
+    tmp_path, relative
+):
+    kind, reason = detect_kind(str(_tree_with_one_file(tmp_path, relative)))
+    assert kind == "source", relative
+    assert "source files or manifests" in reason
+
+
+def test_the_marker_lists_of_the_project_walk_count_as_source_markers(tmp_path):
+    """Every marker the per-type project walk knows makes a tree with a
+    root bom.json a source tree, so the two lists cannot drift apart."""
+    from depscan.lib.projects import PROJECT_TYPE_MARKERS
+
+    for index, markers in enumerate(PROJECT_TYPE_MARKERS.values()):
+        for position, marker in enumerate(markers):
+            name = marker.replace("*", "sample")
+            tree = tmp_path / f"t{index}-{position}"
+            tree.mkdir()
+            _write_bom(tree / "bom.json")
+            (tree / name).write_text("x\n")
+            assert detect_kind(str(tree))[0] == "source", name
+
+
+def test_a_root_with_only_dependency_directories_is_a_source_tree(tmp_path):
+    for name in ("node_modules", ".venv", "venv"):
+        tree = tmp_path / name.strip(".")
+        (tree / name).mkdir(parents=True)
+        _write_bom(tree / "bom.json")
+        assert detect_kind(str(tree))[0] == "source", name
+
+
+def test_a_symlink_to_a_source_directory_is_followed_once_and_loops_end(tmp_path):
+    sources = tmp_path / "elsewhere"
+    sources.mkdir()
+    (sources / "lib.rs").write_text("fn main() {}\n")
+    tree = tmp_path / "proj"
+    tree.mkdir()
+    _write_bom(tree / "bom.json")
+    try:
+        (tree / "src").symlink_to(sources, target_is_directory=True)
+    except OSError:
+        pytest.skip("this account cannot create symbolic links")
+    assert detect_kind(str(tree))[0] == "source"
+    loop = tmp_path / "loop"
+    loop.mkdir()
+    _write_bom(loop / "bom.json")
+    (loop / "back").symlink_to(loop, target_is_directory=True)
+    assert detect_kind(str(loop))[0] == "bom-dir"
+
+
+def test_a_directory_of_boms_with_reports_and_hidden_data_stays_a_bom_directory(tmp_path):
+    """The positive control of the marker tests: a BOM directory with the
+    files a scan writes beside it, and hidden directories, is still one."""
+    tree = tmp_path / "boms"
+    tree.mkdir()
+    _write_bom(tree / "bom.json")
+    for name in ("depscan.report.html", "depscan.console.txt", "scan.log", "notes.md"):
+        (tree / name).write_text("x\n")
+    (tree / ".git").mkdir()
+    (tree / ".git" / "config.py").write_text("x\n")
+    assert detect_kind(str(tree))[0] == "bom-dir"
+
+
+def test_the_source_walk_is_bounded_by_entries_and_depth(tmp_path, monkeypatch):
+    """A tree past the entry or depth bound is read as a project tree
+    without being walked to the end; below the bound the same layout is a
+    BOM directory."""
+    from depscan.commands import targets
+
+    wide = tmp_path / "wide"
+    wide.mkdir()
+    _write_bom(wide / "bom.json")
+    for index in range(30):
+        (wide / f"notes-{index}.md").write_text("x\n")
+    deep = tmp_path / "deep"
+    level = deep
+    for index in range(5):
+        level = level / f"d{index}"
+    level.mkdir(parents=True)
+    _write_bom(deep / "bom.json")
+    assert detect_kind(str(wide))[0] == "bom-dir"
+    assert detect_kind(str(deep))[0] == "bom-dir"
+    monkeypatch.setattr(targets, "_SOURCE_WALK_MAX_ENTRIES", 10)
+    monkeypatch.setattr(targets, "_SOURCE_WALK_MAX_DEPTH", 3)
+    assert detect_kind(str(wide))[0] == "source"
+    assert detect_kind(str(deep))[0] == "source"
+
+
 def test_the_written_back_bom_directory_stays_a_bom_directory(tmp_path):
     """A BOM directory a scan reused as its reports directory carries the
     manifest, the findings, the VDR, the console and the HTML beside the
@@ -655,6 +798,22 @@ def test_target_resolution_makes_an_explicit_type_a_source_target(tmp_path):
     assert entries is not None
     _target, kind, _message = entries[0]
     assert kind == "source"
+
+
+def test_target_resolution_keeps_a_bom_directory_for_an_explicit_bom_type(tmp_path):
+    """``-t bom`` through the scan verb's own resolution keeps a tree that
+    also holds sources a BOM directory."""
+    from depscan.commands.scan import _resolve_targets
+
+    tree = tmp_path / "lifecycle"
+    tree.mkdir()
+    (tree / "main.go").write_text("package main\n")
+    _write_bom(tree / "bom.json")
+    base = dict(offline=False, profile=None, target_kind=None, targets=[str(tree)])
+    entries, _refusal = _resolve_targets(Namespace(project_type=["bom"], **base))
+    assert entries[0][1] == "bom-dir"
+    entries, _refusal = _resolve_targets(Namespace(**base))
+    assert entries[0][1] == "source"
 
 
 @pytest.mark.parametrize("target", ["./missing", "/no/such/dir", "~/app", "Team/App"])
