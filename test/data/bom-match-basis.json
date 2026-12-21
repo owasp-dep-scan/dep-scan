@@ -1,0 +1,96 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:59b15c8c-dbb7-480b-bd42-4656db096e6c",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-21T01:21:37Z",
+    "tools": {
+      "components": [
+        {
+          "group": "@cdxgen",
+          "name": "cdxgen",
+          "version": "13.11.0",
+          "purl": "pkg:npm/%40cdxgen/cdxgen@13.11.0",
+          "type": "application",
+          "bom-ref": "pkg:npm/@cdxgen/cdxgen@13.11.0",
+          "publisher": "OWASP Foundation",
+          "authors": [
+            {
+              "name": "OWASP Foundation"
+            }
+          ]
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "basis-app",
+      "version": "1.0.0",
+      "bom-ref": "pkg:generic/basis-app@1.0.0",
+      "purl": "pkg:generic/basis-app@1.0.0"
+    }
+  },
+  "components": [
+    {
+      "group": "",
+      "name": "zope.interface",
+      "version": "5.0.0",
+      "purl": "pkg:pypi/zope-interface@5.0.0",
+      "type": "library",
+      "bom-ref": "pkg:pypi/zope-interface@5.0.0",
+      "properties": [
+        {
+          "name": "internal:SrcFile",
+          "value": "requirements.txt"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "instrumentation",
+                "confidence": 1,
+                "value": "../cdxgen-venv-0p4bws"
+              }
+            ],
+            "concludedValue": "../cdxgen-venv-0p4bws"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "zlib",
+      "version": "1.2.11",
+      "scope": "required",
+      "purl": "pkg:conan/zlib@1.2.11",
+      "type": "library",
+      "bom-ref": "pkg:conan/zlib@1.2.11"
+    },
+    {
+      "group": "",
+      "name": "openssl",
+      "version": "3.0.5",
+      "scope": "required",
+      "purl": "pkg:conan/openssl@3.0.5",
+      "type": "library",
+      "bom-ref": "pkg:conan/openssl@3.0.5",
+      "tags": [
+        "security"
+      ]
+    },
+    {
+      "group": "",
+      "name": "JSONStream",
+      "version": "1.3.5",
+      "purl": "pkg:npm/JSONStream@1.3.5",
+      "scope": "optional",
+      "type": "library",
+      "bom-ref": "pkg:npm/JSONStream@1.3.5"
+    }
+  ]
+}
