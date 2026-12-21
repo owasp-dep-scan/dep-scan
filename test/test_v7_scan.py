@@ -592,7 +592,7 @@ def test_a_source_tree_with_a_root_bom_json_is_a_source_directory(tmp_path):
     _write_bom(proj / "bom.json")
     kind, reason = detect_kind(str(proj))
     assert kind == "source"
-    assert "source files or manifests" in reason
+    assert "files other than BOM documents" in reason
 
 
 def test_a_source_tree_with_a_root_bom_json_is_a_source_target_for_explicit_types(tmp_path):
@@ -670,6 +670,23 @@ def _tree_with_one_file(tmp_path, relative):
         "app.csproj",
         "uv.lock",
         "tool.gemspec",
+        "WORKSPACE",
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "Chart.yaml",
+        "flake.nix",
+        "cpanfile",
+        "Jenkinsfile",
+        ".gitlab-ci.yml",
+        ".travis.yml",
+        ".circleci/config.yml",
+        ".github/dependabot.yml",
+        "azure-pipelines.yml",
+        "action.yml",
+        "kustomization.yaml",
+        "notes.unknownext",
+        "data/nested.json",
+        "CMakeLists.txt",
     ],
 )
 def test_every_kind_of_source_marker_makes_a_tree_with_a_root_bom_a_source_tree(
@@ -677,7 +694,26 @@ def test_every_kind_of_source_marker_makes_a_tree_with_a_root_bom_a_source_tree(
 ):
     kind, reason = detect_kind(str(_tree_with_one_file(tmp_path, relative)))
     assert kind == "source", relative
-    assert "source files or manifests" in reason
+    assert "files other than BOM documents" in reason
+
+
+def test_a_directory_with_only_documents_and_hidden_files_beside_the_boms_stays_a_bom_directory(
+    tmp_path,
+):
+    """The positive control of the marker tests above: the same layout with
+    only what the rule allows (plain documents, hidden files, written-back
+    output, nested BOMs) is a BOM directory, so the tests above fail for
+    the file they add and not for the layout."""
+    tree = tmp_path / "proj"
+    tree.mkdir()
+    _write_bom(tree / "bom.json")
+    (tree / "nested").mkdir()
+    _write_bom(tree / "nested" / "other.cdx.json")
+    for name in ("README.rst", "LICENSE", "CHANGES.md", "notes.txt", ".gitignore", ".DS_Store"):
+        (tree / name).write_text("x\n")
+    (tree / ".git").mkdir()
+    (tree / ".git" / "HEAD").write_text("x\n")
+    assert detect_kind(str(tree))[0] == "bom-dir"
 
 
 def test_the_marker_lists_of_the_project_walk_count_as_source_markers(tmp_path):

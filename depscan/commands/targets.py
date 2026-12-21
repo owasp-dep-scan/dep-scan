@@ -11,11 +11,13 @@ heuristics, and among path kinds the container archive and OCI layout come
 first, then the BOM file, the BOM directory, the app extensions, the
 executable header and finally the source fallback. A string that is both a
 possible image reference and an existing path is the path, whatever kind the
-path itself gives. A directory that holds source files or manifests is a
-source directory even when its root JSON files are all CycloneDX, and an
-explicit ``-t`` other than ``bom`` makes a directory a source target, while
-an explicit ``-t bom`` keeps a directory of CycloneDX documents a BOM
-directory whatever else it holds.
+path itself gives. A directory is a BOM directory only when its tree holds
+nothing but CycloneDX documents, what dep-scan itself wrote back, hidden
+files and plain documentation; anything else makes it a source directory
+even when its root JSON files are all CycloneDX. An explicit ``-t`` other
+than ``bom`` makes a directory a source target, while an explicit ``-t bom``
+keeps a directory holding a CycloneDX document a BOM directory whatever else
+it holds.
 """
 
 import json
@@ -53,15 +55,24 @@ _GIT_URL_PREFIXES = ("http://", "https://", "git://", "ssh://", "git@")
 #: not a repository to clone.
 _ARCHIVE_EXTENSIONS = (".tar", ".tar.gz", ".tgz", ".zip")
 
-#: Files cdxgen or dep-scan writes beside the BOMs of a BOM directory, besides
-#: the ``*.slices.json`` reachability slices.
-_BOM_COMPANION_NAMES = ("depscan.manifest.json", "depscan.findings.json")
+#: Files dep-scan writes into a directory it scanned, beside the BOMs: every
+#: name that starts with ``depscan`` (the manifest, findings, expectations,
+#: VDR, reports and projects list), the scan log and the evidence store.
+_WRITTEN_BACK_PREFIX = "depscan"
+_WRITTEN_BACK_NAMES = frozenset(("scan.log", "evidence.db", "evidence.jsonl"))
 
-#: Manifest and lockfile names that mark a directory as a source tree, so a
-#: root ``bom.json`` beside them never makes it a BOM directory. The names
-#: the per-type project walk already knows
-#: (:data:`depscan.lib.projects.PROJECT_TYPE_MARKERS`) count too; this list
-#: adds the names that walk does not need.
+#: Plain documentation files that never make a directory a source tree: a
+#: README or LICENSE of any extension, Markdown and plain text (a
+#: ``requirements*.txt`` is a manifest, and is checked first).
+_DOC_PREFIXES = ("readme", "license", "licence")
+_DOC_SUFFIXES = (".md", ".txt")
+
+#: Manifest and lockfile names that are never plain documentation, even where
+#: they end in ``.txt`` (``CMakeLists.txt``, ``conanfile.txt``): they are
+#: checked before the documentation rule. Every other file of a source tree
+#: fails the BOM-directory rule on its own. The names the per-type project
+#: walk already knows (:data:`depscan.lib.projects.PROJECT_TYPE_MARKERS`)
+#: count too.
 _SOURCE_MANIFEST_NAMES = frozenset(
     (
         "package.json",
@@ -162,62 +173,23 @@ _DEPENDENCY_DIRS = frozenset(("node_modules", ".venv", "venv"))
 _SOURCE_WALK_MAX_ENTRIES = 20000
 _SOURCE_WALK_MAX_DEPTH = 12
 
-#: File extensions that mark a directory as a source tree.
-_SOURCE_FILE_EXTENSIONS = (
-    ".c",
-    ".cc",
-    ".cpp",
-    ".cxx",
-    ".h",
-    ".hh",
-    ".hpp",
-    ".hxx",
-    ".py",
-    ".js",
-    ".mjs",
-    ".cjs",
-    ".jsx",
-    ".ts",
-    ".tsx",
-    ".go",
-    ".rs",
-    ".java",
-    ".kt",
-    ".kts",
-    ".scala",
-    ".sc",
-    ".groovy",
-    ".rb",
-    ".php",
-    ".cs",
-    ".vb",
-    ".fs",
-    ".swift",
-    ".m",
-    ".mm",
-    ".dart",
-    ".ex",
-    ".exs",
-    ".clj",
-    ".cljs",
-    ".hs",
-    ".lua",
-    ".proto",
-    ".graphql",
-    ".sql",
-    ".sh",
-    ".bash",
-    ".zsh",
-    ".ps1",
-    ".vue",
-    ".svelte",
-)
-
 #: Directories the source-content walk never descends into: version control
 #: internals and caches that carry no project sources of their own. Every
-#: other hidden directory is skipped too, except ``.github/workflows``,
-#: which a scan audits.
+#: other hidden directory is skipped too, except the pipeline directories
+#: below, which a scan audits.
 _SOURCE_WALK_PRUNED_DIRS = frozenset((".git", ".hg", ".svn", ".jj", "__pycache__"))
+
+#: Hidden directories that hold pipeline definitions: a YAML file in one of
+#: them (``.circleci/config.yml``, ``.github/dependabot.yml``) is a source
+#: file, so these directories are walked for YAML.
+_PIPELINE_DIRS = frozenset(
+    (".github", ".circleci", ".gitlab", ".buildkite", ".azuredevops", ".drone", ".woodpecker")
+)
+
+#: Hidden files with one of these extensions are configuration, not noise
+#: (``.gitlab-ci.yml``, ``.travis.yml``), so the general file rules apply to
+#: them.
+_HIDDEN_CONFIG_SUFFIXES = (".yml", ".yaml", ".toml", ".json", ".lock", ".xml")
 
 #: The four-byte headers of ELF, Mach-O (both byte orders, 32 and 64 bits)
 #: and Mach-O universal files; PE files start with ``MZ``.
@@ -303,13 +275,14 @@ def _detect_existing_directory(target: str, explicit_types=None) -> Tuple[str, s
     """Classify an existing directory: OCI layout, BOM directory, source.
 
     A directory whose every direct JSON file is a CycloneDX document is a
-    BOM directory only when it holds no source content: a project that
-    commits a ``bom.json`` next to its sources is a source tree, whatever
-    JSON sits at its root. The files a BOM scan itself writes into the
-    directory (the manifest, the findings, the slices) are companions that
-    never turn it into a source tree. An explicit ``-t`` decides before the
-    content check: ``bom`` keeps the directory a BOM directory, and any list
-    without ``bom`` asks for the source scan.
+    BOM directory only when nothing else is in its tree (see
+    :func:`_has_source_content`): a project that commits a ``bom.json`` next
+    to its sources, or beside any manifest of any ecosystem, is a source
+    tree. The files a BOM scan itself writes into the directory are
+    companions that never turn it into a source tree. An explicit ``-t``
+    decides before the content check: ``bom`` keeps a directory with a
+    CycloneDX document a BOM directory, and any list without ``bom`` asks for
+    the source scan.
     """
     if os.path.isfile(os.path.join(target, "oci-layout")):
         return "container", "a directory holding an oci-layout file"
@@ -317,39 +290,37 @@ def _detect_existing_directory(target: str, explicit_types=None) -> Tuple[str, s
     if explicit and "bom" not in explicit:
         return "source", "an explicit --type other than bom implies a source target"
     json_files = [path for path in _direct_json_files(target) if not _is_bom_companion(path)]
-    if json_files and all(_is_cyclonedx_document(path) for path in json_files):
-        if "bom" in explicit:
-            return "bom-dir", "an explicit --type bom over a directory of CycloneDX documents"
+    documents = [path for path in json_files if _is_cyclonedx_document(path)]
+    if "bom" in explicit and documents:
+        return "bom-dir", "an explicit --type bom over a directory with CycloneDX documents"
+    if documents and len(documents) == len(json_files):
         if _has_source_content(target):
-            return "source", "a directory holding source files or manifests"
+            return "source", "a directory holding files other than BOM documents"
         return "bom-dir", "a directory whose JSON files are all CycloneDX documents"
     return "source", "an existing directory"
 
 
 def _has_source_content(target: str) -> bool:
-    """Whether the directory holds anything a source scan would use.
+    """Whether the directory holds anything but BOM documents.
 
-    The walk looks for a manifest, a lockfile or a source-code file at any
-    depth, for a dependency directory (``node_modules``, a virtual
-    environment) and for a workflow file under ``.github/workflows``. It
-    follows a symlink to a directory once, skips version control data and
-    other hidden directories, and is bounded: past
-    :data:`_SOURCE_WALK_MAX_ENTRIES` entries or
+    The rule is inverted: a directory is a BOM directory only when its tree
+    holds nothing but CycloneDX JSON documents, what dep-scan itself wrote
+    back (see :func:`_is_written_back`), hidden files and directories, and
+    plain documentation (see :func:`_is_plain_document`). Any other file, in
+    any ecosystem and under any name, means source, as does a dependency
+    directory (``node_modules``, a virtual environment), a hidden
+    configuration file (``.gitlab-ci.yml``) and a YAML file in a pipeline
+    directory (``.github/workflows``, ``.circleci``). The walk follows a symlink to a directory
+    once, skips version control data and other hidden directories, and is
+    bounded: past :data:`_SOURCE_WALK_MAX_ENTRIES` entries or
     :data:`_SOURCE_WALK_MAX_DEPTH` levels the directory counts as a project
     tree, because no directory of BOM documents is that large.
     """
-    workflows = os.path.join(target, ".github", "workflows")
-    if os.path.isdir(workflows):
-        try:
-            if any(entry.lower().endswith((".yml", ".yaml")) for entry in os.listdir(workflows)):
-                return True
-        except OSError:
-            pass
     budget = _SOURCE_WALK_MAX_ENTRIES
     seen = set()
-    pending = [(target, 0)]
+    pending = [(target, 0, False)]
     while pending:
-        directory, depth = pending.pop()
+        directory, depth, pipeline = pending.pop()
         real = os.path.realpath(directory)
         if real in seen:
             continue
@@ -365,19 +336,44 @@ def _has_source_content(target: str) -> bool:
             if entry.is_dir():
                 if entry.name in _DEPENDENCY_DIRS:
                     return True
-                if entry.name in _SOURCE_WALK_PRUNED_DIRS or entry.name.startswith("."):
+                hidden = entry.name.startswith(".")
+                if entry.name in _SOURCE_WALK_PRUNED_DIRS or (
+                    hidden and entry.name not in _PIPELINE_DIRS
+                ):
                     continue
                 if depth + 1 >= _SOURCE_WALK_MAX_DEPTH:
                     return True
-                pending.append((entry.path, depth + 1))
-            elif _is_source_file(entry.name.lower()):
+                pending.append((entry.path, depth + 1, hidden))
+            elif pipeline:
+                if entry.name.lower().endswith((".yml", ".yaml")):
+                    return True
+            elif not _is_bom_directory_file(entry.path, entry.name):
                 return True
     return False
 
 
-def _is_source_file(lowered_name: str) -> bool:
-    """Whether a file name is a source file or a manifest a scan reads."""
-    return lowered_name.endswith(_SOURCE_FILE_EXTENSIONS) or _is_source_manifest(lowered_name)
+def _is_bom_directory_file(path: str, name: str) -> bool:
+    """Whether a file may sit in a BOM directory without making it source."""
+    lowered = name.lower()
+    if lowered.startswith(".") and not lowered.endswith(_HIDDEN_CONFIG_SUFFIXES):
+        return True
+    if _is_source_manifest(lowered):
+        return False
+    if lowered.endswith(".json"):
+        return _is_bom_companion(path) or _is_cyclonedx_document(path)
+    return _is_written_back(lowered) or _is_plain_document(lowered)
+
+
+def _is_written_back(lowered_name: str) -> bool:
+    """Whether a file name is one dep-scan writes into a scanned directory."""
+    return lowered_name.startswith(_WRITTEN_BACK_PREFIX) or lowered_name in _WRITTEN_BACK_NAMES
+
+
+def _is_plain_document(lowered_name: str) -> bool:
+    """Whether a file name is plain documentation: a README or LICENSE,
+    Markdown or plain text. ``requirements*.txt`` and the other manifests
+    that end in ``.txt`` are tested before this."""
+    return lowered_name.startswith(_DOC_PREFIXES) or lowered_name.endswith(_DOC_SUFFIXES)
 
 
 @lru_cache(maxsize=1)
@@ -419,13 +415,13 @@ def _direct_json_files(target: str) -> list:
 def _is_bom_companion(path: str) -> bool:
     """Whether the file is one cdxgen or dep-scan writes next to its BOMs.
 
-    Reachability slices and dep-scan's own manifest and findings files sit
-    beside the BOMs in a directory cdxgen or an earlier scan produced; they
-    are not CycloneDX documents and must not make the directory a source
-    directory.
+    Reachability slices and dep-scan's own manifest, findings and other
+    ``depscan*`` files sit beside the BOMs in a directory cdxgen or an earlier
+    scan produced; they are not CycloneDX documents and must not make the
+    directory a source directory.
     """
-    name = os.path.basename(path)
-    return name.endswith(".slices.json") or name in _BOM_COMPANION_NAMES
+    name = os.path.basename(path).lower()
+    return name.endswith(".slices.json") or _is_written_back(name)
 
 
 def _has_executable_header(path: str) -> bool:
