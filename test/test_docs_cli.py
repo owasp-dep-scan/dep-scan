@@ -209,8 +209,7 @@ def verb_table_markdown() -> str:
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
             rows = "\n".join(
-                f"| `{choice.dest}` | {choice.help} |"
-                for choice in action._choices_actions
+                f"| `{choice.dest}` | {choice.help} |" for choice in action._choices_actions
             )
             return "| Verb | What it does |\n| --- | --- |\n" + rows
     raise AssertionError("the verb registry registered no subparsers")

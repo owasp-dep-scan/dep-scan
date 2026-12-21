@@ -24,9 +24,7 @@ DOCS_DIR = REPO_ROOT / "documentation"
 #: The fenced-block tag that opts a block into being executed here.
 RUNNABLE_TAG = "runnable"
 
-RUNNABLE_BLOCK_RE = re.compile(
-    r"^```bash runnable\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL
-)
+RUNNABLE_BLOCK_RE = re.compile(r"^```bash runnable\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
 
 #: One command may run for this long; the doctor probes every tool it
 #: knows under a ten-second timeout each, so it needs headroom.
@@ -82,10 +80,7 @@ def test_runnable_blocks_exist():
 
 @pytest.mark.parametrize(
     "path,line,body",
-    [
-        (path, line, body)
-        for path, line, body in runnable_blocks()
-    ],
+    [(path, line, body) for path, line, body in runnable_blocks()],
     ids=lambda value: (
         f"{value.name}:{value}"
         if isinstance(value, Path)
