@@ -1,0 +1,21 @@
+documentation/docs/integrate/vdr.mdx
+  s_70fea12e586121::t_d05a14099b8bbe 48
+documentation/docs/results/finding-model.mdx
+  s_70fea12e586121::t_a973c88a3ac5dc 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7de039440a73625fcf3fce034013807404fe2d74",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
