@@ -6486,6 +6486,8 @@ def _atom_adapter_result(ctx, scan, options):
                 ctx.doctor_report.data,
             )
         result = not_assessed(reason) if reason else atom_adapter.extract([])
+        if not reason:
+            result = _unread_source_result(ctx, scan, result)
     else:
         refused = next((result for result in groups if result.status != "completed"), None)
         if refused is not None:
@@ -6499,6 +6501,7 @@ def _atom_adapter_result(ctx, scan, options):
                 records=[record for group in groups for record in group.records],
                 caveats=caveats,
             )
+            result = _unread_source_result(ctx, scan, result)
     if result.status != "completed":
         # The manifest records atom's status either way. The console warns
         # only when the scan asked for what atom provides: semantic
@@ -6506,6 +6509,53 @@ def _atom_adapter_result(ctx, scan, options):
         log = LOG.warning if _atom_gap_applies(ctx.args) else LOG.debug
         log("atom reachability was not assessed: %s", result.reason)
     return result
+
+
+def _unread_source_result(ctx, scan, result):
+    """``result``, or a not-assessed result when the scan asked for atom's
+    slices, atom left none or only empty ones for this type, and the tree
+    holds source files atom should have read. The records other types wrote
+    stay on the result."""
+    from analysis_lib.evidence.adapters import AdapterResult
+    from depscan.lib.atom_coverage import source_languages, unread_source_reason
+    from depscan.lib.bom import _slices_owner_type
+
+    args = ctx.args
+    if (
+        not _atom_gap_applies(args)
+        or getattr(args, "bom_dir", None)
+        or getattr(args, "bom", None)
+        or getattr(args, "search_purl", None)
+        or not ctx.source_root
+        or not os.path.isdir(ctx.source_root)
+    ):
+        return result
+    if any(
+        _slices_owner_type(str(record.source)) in (None, scan.project_type)
+        for record in result.records
+    ):
+        return result
+    languages = source_languages(
+        scan.project_type,
+        ctx.source_root,
+        exclusions=ExclusionSet.from_options(ctx.depscan_options),
+        skipped_paths=[str(ctx.reports_dir)],
+    )
+    if not languages:
+        return result
+    hints = [reason for reason in scan.not_assessed if "atom" in reason]
+    if "PHP" in languages and ctx.doctor_report is not None:
+        tools = ctx.doctor_report.tools_by_name()
+        hints += [
+            f"{name}: {tools[name].reason}"
+            for name in ("php", "php-parse")
+            if name in tools and tools[name].reason
+        ]
+    return AdapterResult(
+        status="not-assessed",
+        reason=unread_source_reason(languages, hints),
+        records=result.records,
+    )
 
 
 def _atom_gap_applies(args) -> bool:
