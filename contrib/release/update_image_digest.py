@@ -13,7 +13,7 @@ pull token; pass ``--digest`` to skip the lookup (offline, or for tests).
 
 Usage:
     python3 contrib/release/update_image_digest.py --tag v7.0.0 \
-        --commit b02cc447
+        --commit b02cc44797048befe00f0a74a6a2c29a14cb87a3
 
     # Rewrite copies of the files instead (dry runs and tests):
     python3 contrib/release/update_image_digest.py --tag v7.0.0 \
@@ -57,6 +57,11 @@ COMMIT_BACKTICK_RE = re.compile(r"commit `[0-9a-f]{7,40}`")
 RELEASE_IMAGE_VERSION_RE = re.compile(
     r"\bv\d+\.\d+\.\d+(?:[a-z0-9.]*)\b(?=\s*`?\s*(?:[#/]+\s*)?release image)"
 )
+#: The shapes the command line accepts. A value of another shape would be
+#: written into the templates, or leave a pin the next run cannot find.
+TAG_RE = re.compile(r"v\d+\.\d+\.\d+(?:[a-z][a-z0-9.]*)?")
+DIGEST_VALUE_RE = re.compile(r"sha256:[0-9a-f]{64}")
+COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 ACTION_REF_RE = re.compile(
     r"owasp-dep-scan/dep-scan@[0-9a-f]{40}(  # v\d+\.\d+\.\d+(?:[a-z0-9.]*)?)?"
 )
@@ -131,17 +136,29 @@ def main(argv: list[str] | None = None) -> int:
         help="A file to rewrite instead of the default set. Repeatable.",
     )
     args = parser.parse_args(argv)
+    if not TAG_RE.fullmatch(args.tag):
+        parser.error(f"--tag {args.tag!r} is not a release tag such as v7.0.0")
+    if args.digest is not None and not DIGEST_VALUE_RE.fullmatch(args.digest):
+        parser.error(f"--digest {args.digest!r} is not sha256: and 64 hex digits")
+    if args.commit is not None and not COMMIT_RE.fullmatch(args.commit):
+        parser.error(f"--commit {args.commit!r} is not a full 40 digit commit sha")
 
     digest = args.digest or resolve_digest(args.tag)
     files = [REPO_ROOT / name for name in (args.file or DEFAULT_FILES)]
 
-    changed = []
-    for path in files:
-        text = path.read_text(encoding="utf-8")
-        new = rewrite(text, digest, args.tag, args.commit)
-        if new != text:
-            path.write_text(new, encoding="utf-8")
-            changed.append(path)
+    # Read and rewrite everything before writing anything, so a missing file
+    # or a file without a pin leaves all of them as they were.
+    texts = {path: path.read_text(encoding="utf-8") for path in files}
+    unpinned = [str(path) for path, text in texts.items() if not DIGEST_RE.search(text)]
+    if unpinned:
+        print(f"No {IMAGE} digest pin in: {', '.join(unpinned)}", file=sys.stderr)
+        return 1
+    rewritten = {
+        path: rewrite(text, digest, args.tag, args.commit) for path, text in texts.items()
+    }
+    changed = [path for path, new in rewritten.items() if new != texts[path]]
+    for path in changed:
+        path.write_text(rewritten[path], encoding="utf-8")
 
     if not changed:
         print(f"Every template already names {IMAGE}@{digest}.")
