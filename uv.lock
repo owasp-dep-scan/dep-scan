@@ -219,18 +219,18 @@ wheels = [
 
 [[package]]
 name = "atom-tools"
-version = "1.0.5"
+version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cleo" },
     { name = "jmespath" },
     { name = "json-flatten" },
+    { name = "rapidfuzz" },
     { name = "rich" },
-    { name = "thefuzz" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/32/a1/33321c50105fded6fedbe50d060752b2aea92e3d2e3aee57c55830ece516/atom_tools-1.0.5.tar.gz", hash = "sha256:06148eace876dab0c1964261b4487a11a2a80d7ccd7120c676e6b0c39feec92d", size = 337836, upload-time = "2026-10-07T15:59:27.326Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e2/3b/456cdf1c8792be3538001fd1086f4fc6ec30ccc49d42c8edcd0a29cc8cd0/atom_tools-1.1.0.tar.gz", hash = "sha256:9ef10576aaad0db9a7ca07e73817affbde4e2cd981147e34e4e369e67a8b4ab0", size = 341245, upload-time = "2026-12-22T19:26:28.99Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/a1/2cfa56eb2330ec24835674eccfd2b6a1020a916355bd033536e1d0b4c9dd/atom_tools-1.0.5-py3-none-any.whl", hash = "sha256:388dd3cd5d2475d4a2d3ddee993e1fce3ea7a5c17ea109e5b088a6c45cc2e745", size = 244975, upload-time = "2026-10-07T15:59:25.763Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/e5/caa59cf0a2347e5ec8a74362874f48b8b732a1bb221bc365078e9d633f15/atom_tools-1.1.0-py3-none-any.whl", hash = "sha256:1e5712b012bb9836e2740cdc6f47afa35ff65326e6c6d64dee169ca2070b20fe", size = 246252, upload-time = "2026-12-22T19:26:27.49Z" },
 ]
 
 [[package]]
@@ -1587,8 +1587,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "appthreat-vulnerability-db", specifier = ">=7.0.11,<8" },
-    { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.0.5" },
-    { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.0.5" },
+    { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.1.0" },
+    { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.1.0" },
     { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.0" },
     { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.0" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
@@ -2501,18 +2501,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4f/c5/fe416a5a1e7666ad242bfe3fc875a3e0bc41636d0dbe55392ea6cabdda36/starlette-1.11.2-py3-none-any.whl", hash = "sha256:90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1", size = 81601, upload-time = "2026-12-19T14:19:31.431Z" },
-]
-
-[[package]]
-name = "thefuzz"
-version = "0.22.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "rapidfuzz" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/81/4b/d3eb25831590d6d7d38c2f2e3561d3ba41d490dc89cd91d9e65e7c812508/thefuzz-0.22.1.tar.gz", hash = "sha256:7138039a7ecf540da323792d8592ef9902b1d79eb78c147d4f20664de79f3680", size = 19993, upload-time = "2024-01-19T19:18:23.135Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/82/4f/1695e70ceb3604f19eda9908e289c687ea81c4fecef4d90a9d1d0f2f7ae9/thefuzz-0.22.1-py3-none-any.whl", hash = "sha256:59729b33556850b90e1093c4cf9e618af6f2e4c985df193fdf3c5b5cf02ca481", size = 8245, upload-time = "2024-01-19T19:18:20.362Z" },
 ]
 
 [[package]]

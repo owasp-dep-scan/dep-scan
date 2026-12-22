@@ -52,10 +52,10 @@ dev = [
     "mcp[cli]>=2.0.0,<3.0.0",
 ]
 server = ["ds-server-lib~=7.0.0rc1"]
-ext = ["atom-tools~=1.0.5", "blint~=4.2.0"]
+ext = ["atom-tools~=1.1.0", "blint~=4.2.0"]
 mcp = ["mcp[cli]>=2.0.0,<3.0.0"]
 all = [
-    "atom-tools~=1.0.5",
+    "atom-tools~=1.1.0",
     "blint~=4.2.0",
     "ds-server-lib~=7.0.0rc1",
     "PyGithub~=2.11.0",
@@ -109,8 +109,8 @@ project-excludes = [
 ]
 
 [tool.uv]
-# atom-tools reaches rapidfuzz through thefuzz and cleo, whose latest releases
-# cap it below 4. The calls they make work unchanged with 4.
+# atom-tools reaches rapidfuzz through cleo, whose latest release caps it below
+# 4. The calls cleo makes work unchanged with 4.
 override-dependencies = ["rapidfuzz>=4.0.1"]
 # blint 4.2 requires wasm-tools 2.2 and multi-demangle 2.1 or later; the
 # constraints keep a resolver from moving either to a later major line that
