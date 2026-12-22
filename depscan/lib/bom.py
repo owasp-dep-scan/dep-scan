@@ -3341,6 +3341,9 @@ def export_bom(bom_data, ds_version, pkg_vulnerabilities, vdr_file, component_ga
         _with_rfc3339_dates(vuln) if isinstance(vuln, dict) else vuln
         for vuln in pkg_vulnerabilities or []
     ]
+    from analysis_lib.findings.vdr_write import annotate_component_identities
+
+    annotate_component_identities(bom_data, bom_data["vulnerabilities"])
     json_dump(
         vdr_file,
         bom_data,

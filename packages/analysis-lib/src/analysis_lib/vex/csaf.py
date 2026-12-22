@@ -9,6 +9,7 @@ This module is deliberately free of IO: all filesystem and TOML concerns live
 in :mod:`analysis_lib.vex.emit`.
 """
 
+import logging
 from typing import Any, Dict, List, Optional
 
 from analysis_lib.vex.cvss import best_severity
@@ -28,6 +29,8 @@ LEGAL_DISCLAIMER = (
     "no analyzer observed on an executed path is reported as "
     "'under_investigation', not as 'known_not_affected'."
 )
+
+LOG = logging.getLogger(f"depscan.{__name__}")
 
 
 def _aggregate_severity(scores_bodies: List[Dict[str, Any]]) -> Optional[str]:
@@ -98,14 +101,22 @@ def build_csaf(
     """
     meta = meta or {}
     document_meta = meta.get("document") or {}
-    product_tree, purl_to_id = build_product_tree(bom, csaf_version)
+    affected = {
+        str(affect["ref"])
+        for vuln in pkg_vulnerabilities or []
+        for affect in vuln.get("affects") or []
+        if isinstance(affect, dict) and affect.get("ref")
+    }
+    product_tree, purl_to_id = build_product_tree(bom, csaf_version, refs=affected)
 
     reached = reached_purls or {}
     vuln_models = []
     scores_for_aggregate: List[Dict[str, Any]] = []
+    unnamed = 0
     for raw_vuln in pkg_vulnerabilities or []:
         vuln_model = build_vulnerability(raw_vuln, purl_to_id, reached, csaf_version)
         if vuln_model is None:
+            unnamed += 1
             continue
         vuln_models.append(vuln_model)
         for score in vuln_model.scores:
@@ -115,6 +126,13 @@ def build_csaf(
                 scores_for_aggregate.append({"cvss_v3": score.cvss_v3})
             if score.cvss_v4:
                 scores_for_aggregate.append({"cvss_v4": score.cvss_v4})
+
+    if unnamed:
+        LOG.warning(
+            "Left %d vulnerability(ies) out of the CSAF document: no component "
+            "of the BOM the product tree was built from matches their affects refs.",
+            unnamed,
+        )
 
     tracking = build_tracking(meta.get("tracking") or {}, generated_id="")
     publisher = _build_publisher(meta)

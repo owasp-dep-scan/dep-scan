@@ -254,7 +254,7 @@ class Finding(_SchemaObject):
     #: sorted prefixes of every stored row that answered, which differ from
     #: the component's own prefix when a name fold or vdb's C/C++ recipe
     #: identity table mediated the match; ``match_via`` says how they
-    #: answered (direct, folded, identity-table or fuzzy). All three stay
+    #: answered (direct, folded, identity-table, fuzzy, cpe or url). All three stay
     #: unset for producer findings.
     matched_by: Optional[str] = None
     purl_prefixes: Optional[List[str]] = None
