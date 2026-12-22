@@ -603,6 +603,7 @@ _ATOM_SPEC = AnalyzerSpec(
     target_kinds=TARGET_KINDS,
     applies=_slices_apply,
     requirements=("tool:cdxgen",),
+    optional=("tool:php", "tool:php-parse", "tool:phpastgen"),
     profiles={"research": ProfileConfig(analyzer="SemanticReachability")},
     reports=ReportSpec(role="slices"),
     adapter="atom",

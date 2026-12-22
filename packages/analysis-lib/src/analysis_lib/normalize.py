@@ -2,6 +2,7 @@ from typing import Any, Dict, List, Optional
 
 from vdb.lib.utils import parse_purl
 
+from analysis_lib.matchbasis import DIRECT, IDENTITY_TABLE, via_of
 from analysis_lib import config
 
 # Common package suffixes
@@ -280,6 +281,10 @@ def dealias_packages(
     return dealias_dict
 
 
+def _row_via(row: Dict[str, Any]) -> str:
+    return via_of(str(row.get("matched_by") or ""), str(row.get("purl_prefix") or ""))
+
+
 def dedup(project_type: Optional[str], pkg_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Method to trim duplicates in the results based on the id. The logic
     should ideally be based on package alias but is kept simple for now.
@@ -295,6 +300,7 @@ def dedup(project_type: Optional[str], pkg_list: List[Dict[str, Any]]) -> List[D
     :return: List of packages with duplicates removed
     """
     dedup_dict = {}
+    positions: Dict[str, int] = {}
     prefixes: Dict[str, set] = {}
     ret_list = []
     for res in pkg_list:
@@ -322,7 +328,12 @@ def dedup(project_type: Optional[str], pkg_list: List[Dict[str, Any]]) -> List[D
                 full_pkg = full_pkg + ":" + version
         full_pkg = vid + ":" + full_pkg
         if full_pkg not in dedup_dict:
+            positions[full_pkg] = len(ret_list)
             ret_list.append(res)
+            dedup_dict[full_pkg] = res
+        elif _row_via(res) == DIRECT and _row_via(dedup_dict[full_pkg]) == IDENTITY_TABLE:
+            # The component's own row states its fix, not an alias's.
+            ret_list[positions[full_pkg]] = res
             dedup_dict[full_pkg] = res
         if res.get("purl_prefix"):
             prefixes.setdefault(full_pkg, set()).add(str(res["purl_prefix"]))

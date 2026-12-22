@@ -2232,7 +2232,14 @@ def test_missing_atom_slices_warn_only_when_the_scan_asked_for_them(tmp_path, ca
     src = tmp_path / "src"
     src.mkdir()
     args = _args([a.replace("{src}", str(src)) for a in argv])
-    ctx = SimpleNamespace(args=args, atom_results={}, doctor_report=None, source_root=str(src))
+    ctx = SimpleNamespace(
+        args=args,
+        atom_results={},
+        doctor_report=None,
+        source_root=str(src),
+        reports_dir=str(tmp_path / "reports"),
+        depscan_options={},
+    )
     scan = pipeline.TypeScan(project_type="python")
     options = SimpleNamespace(slices_files=[], openapi_spec_files=[], bom_dir=str(tmp_path))
     with caplog.at_level("DEBUG", logger=pipeline.LOG.name):

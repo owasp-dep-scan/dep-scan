@@ -105,7 +105,7 @@
         "enum": ["direct", "folded", "identity-table", "fuzzy"]
       },
       "uniqueItems": true,
-      "description": "How the rows in purl_prefixes answered, each value once. direct: the row is the component's own purl prefix. folded: the row is a folded spelling of it (npm case, a PEP 503 name, a distro release in the path). identity-table: the row is an upstream locator vdb's C/C++ recipe identity table lists for a Conan or vcpkg recipe. fuzzy: the row was found by the fuzzy search through the component's vendor and name after the purl matched nothing. Absent together with matched_by."
+      "description": "How the rows in purl_prefixes answered, each value once. direct: the row is the component's own purl prefix. folded: the row is a folded spelling of it (npm case, a PEP 503 name, a distro release in the path). identity-table: the row is a locator vdb's identity tables list for the name: a C/C++ upstream for a Conan or vcpkg recipe, or the advisory name of a Composer package or WordPress slug. fuzzy: the row was found by the fuzzy search through the component's vendor and name after the purl matched nothing. Absent together with matched_by."
     },
     "locations": {
       "type": "array",

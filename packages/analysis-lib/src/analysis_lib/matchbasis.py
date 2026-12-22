@@ -3,8 +3,9 @@
 The search asks the database for the purl a BOM spells, and the database
 answers from every stored locator that can stand for it: the purl's own
 prefix, a folded spelling of the name (npm case, PEP 503 names, a distro
-release in the path) and, for a Conan or vcpkg recipe, the upstream
-locators vdb's recipe identity table maps it to. A component can be
+release in the path) and the locators vdb's identity tables list for the
+name: the upstreams of a Conan or vcpkg recipe, and the names advisories file
+a Composer package or WordPress slug under. A component can be
 answered under several of these at once, and an advisory can be stored under
 more than one of them.
 
@@ -47,10 +48,11 @@ def via_of(matched_by: str, purl_prefix: str) -> str:
     ``matched_by``.
 
     ``direct`` when the row is the purl's own prefix spelled the same way,
-    ``identity-table`` when vdb's C/C++ recipe table lists the row as a
-    locator of the Conan or vcpkg recipe, and ``folded`` for any other row
-    (a case or PEP 503 fold of the name, a distro release folded into the
-    path, an encoded name).
+    ``identity-table`` when vdb's identity tables list the row as a locator
+    of the name (a Conan or vcpkg recipe, a Composer name for code filed
+    elsewhere, a WordPress slug), and ``folded`` for any other row (a case or
+    PEP 503 fold of the name, a distro release folded into the path, an
+    encoded name).
     """
     own = _own_prefix(matched_by or "")
     if not purl_prefix or own == purl_prefix:
@@ -62,7 +64,26 @@ def via_of(matched_by: str, purl_prefix: str) -> str:
         mapped = cpp_identities.locators_for(ptype, name) or []
         if purl_prefix.lower() in {str(locator).lower() for locator in mapped}:
             return IDENTITY_TABLE
+    elif purl_prefix.lower() in php_locators(own):
+        return IDENTITY_TABLE
     return FOLDED
+
+
+def php_locators(purl: str) -> set:
+    """The further locators vdb searches for a Composer or WordPress name,
+    lower case."""
+    from vdb.lib import php_identities
+    from vdb.lib.utils import parse_purl
+
+    parsed = parse_purl(purl) or {}
+    return {
+        locator.lower()
+        for locator in php_identities.locators_for(
+            parsed.get("type") or "",
+            parsed.get("namespace"),
+            (parsed.get("name") or "").lower(),
+        )
+    }
 
 
 class MatchBasisMap:
@@ -163,7 +184,10 @@ def basis_sentence(basis: Dict[str, object]) -> str:
     prefixes = list(basis.get("purl_prefixes") or [])  # type: ignore[call-overload]
     if prefixes:
         sentence += ", answered by the rows at " + ", ".join(prefixes)
-        via = [_VIA_TEXT.get(str(v), str(v)) for v in basis.get("match_via") or []]  # type: ignore[union-attr]
+        texts = dict(_VIA_TEXT)
+        if not str(basis.get("matched_by") or "").startswith(("pkg:conan/", "pkg:vcpkg/")):
+            texts[IDENTITY_TABLE] = "vdb's identity table for the name"
+        via = [texts.get(str(v), str(v)) for v in basis.get("match_via") or []]  # type: ignore[union-attr]
         if via:
             sentence += " (" + ", ".join(via) + ")"
     return sentence + "."
