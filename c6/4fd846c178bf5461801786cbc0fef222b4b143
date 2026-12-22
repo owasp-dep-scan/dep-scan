@@ -1,0 +1,23 @@
+.github/workflows/pythonpublish.yml
+  s_70fea12e586121::t_d1c97b69c8b246 8-13,65-76,99,311-312,440-444,517-545
+contrib/release/publish_release.py
+  s_70fea12e586121::t_195684592d5e00 91-93,177-181,188,323-332,380-430,532-547,549-561,563-565,567,569-578,589,591-597,613-616,621,623-624,652-655,662-670,749,766,772-773,778,790-791,800-801,813-816,826
+test/test_publish_workflow.py
+  s_70fea12e586121::t_781f2473beafca 10,14-15,80-93,95,99-155,183-184,187-191,209-234,327-330,445-461,516,518-520,526-527,530,533-540,542,548-567,627-663,665,669-903
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c64fd846c178bf5461801786cbc0fef222b4b143",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
