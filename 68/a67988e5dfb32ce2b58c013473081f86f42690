@@ -1,0 +1,21 @@
+documentation/docs/lessons/02-go-service-golem.mdx
+  s_70fea12e586121::t_42f3d77e607d81 8,10,21-22,96,101,105,113
+documentation/lessons/02-go-service-golem/run.sh
+  s_70fea12e586121::t_440557daab6402 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "68a67988e5dfb32ce2b58c013473081f86f42690",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
