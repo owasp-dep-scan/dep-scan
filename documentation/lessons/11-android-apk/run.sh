@@ -52,6 +52,22 @@ manifest = json.load(open(f"{d}/depscan.manifest.json"))
 gaps = manifest.get("database", {}).get("coverage", {}).get("notAssessedComponents", [])
 for gap in gaps:
     print(f"not checked: {gap.get('purl', '').split('?')[0]} ({gap.get('reason')})")
+
+# The page quotes these two lists as complete, so any other result fails here.
+found = sorted(
+    (finding["rule"], finding["components"][0].split("?")[0])
+    for finding in findings["findings"]
+)
+unchecked = sorted(gap.get("purl", "").split("?")[0].split("@")[0] for gap in gaps)
+expected_found = [
+    ("CHECK_ANDROID_BTI_PAC", "pkg:android/libfoo.so"),
+    ("CHECK_ANDROID_RELRO_16K", "pkg:android/libfoo.so"),
+]
+expected_unchecked = ["pkg:android/classes", "pkg:android/libfoo.so"]
+if found != expected_found:
+    sys.exit(f"unexpected findings: {found}")
+if unchecked != expected_unchecked:
+    sys.exit(f"unexpected unchecked components: {unchecked}")
 PY
 
 ### Ask why the app's own code was not checked
