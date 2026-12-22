@@ -5,7 +5,12 @@
 # user would follow, and only an image that passes depscan doctor is
 # attested, tagged and joined into an index. The distributions are published
 # to PyPI after their attestations verify, and a final release becomes the
-# latest one only after everything it published has been verified.
+# latest one, and moves the images' latest tag, only after everything it
+# published has been verified.
+#
+# The release is created here, after PyPI, or the draft a maintainer wrote is
+# published with its notes. The SEA workflows wait for it and add the
+# binaries.
 #
 # A fork runs all of it against its own registry namespace and releases,
 # except the upload to PyPI and the Homebrew tap.
@@ -57,6 +62,18 @@ jobs:
       - name: Check the tag against the package versions
         if: startsWith(github.ref, 'refs/tags/')
         run: python3 contrib/release/publish_release.py check-version "${GITHUB_REF_NAME}"
+      - name: Check that the release is not the latest one yet
+        # A final release published by hand and left marked as latest is
+        # served to users, and followed by the Homebrew tap, before anything
+        # is checked. A full rerun of a run that already promoted its release
+        # stops here too; its images and files cannot be replaced, so only
+        # its failed jobs are ever rerun.
+        if: steps.release.outputs.final == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 contrib/release/publish_release.py check-not-latest \
+            "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}"
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with:
@@ -79,6 +96,7 @@ jobs:
           cdxgen -t python --profile research -o bom.json \
             --exclude 'contrib/**' --exclude 'test/**' \
             --exclude 'packages/*/tests/**' --exclude 'documentation/**' .
+          python3 contrib/release/publish_release.py check-source-sbom bom.json
       - name: Scan dep-scan itself
         # The release carries a VEX document made with depscan vex. What is
         # scanned is the list of an environment that holds the built wheels
@@ -290,7 +308,8 @@ jobs:
           TAGS: ${{ steps.meta.outputs.tags }}
           ANNOTATIONS: ${{ steps.meta.outputs.labels }}
         run: |
-          python3 contrib/release/publish_release.py publish-index "${VARIANT}" "${GITHUB_REPOSITORY}" \
+          python3 contrib/release/publish_release.py publish-index \
+            "${VARIANT}" "${GITHUB_REPOSITORY}" "${GITHUB_REF}" \
             --amd64 "$(cat "images/image-${VARIANT}-amd64/digest")" \
             --arm64 "$(cat "images/image-${VARIANT}-arm64/digest")"
       - name: Attest the index
@@ -312,15 +331,6 @@ jobs:
         run: |
           python3 contrib/release/publish_release.py verify-images \
             "${VARIANT}" "${GITHUB_REPOSITORY}" "${TAG}" "${GITHUB_REF}"
-      - name: Move latest to a final release
-        # Only vX.Y.Z moves latest, and only when no newer final release
-        # exists, so a patch of an older line leaves it where it is.
-        if: needs.build.outputs.final == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 contrib/release/publish_release.py move-latest \
-            "${VARIANT}" "${GITHUB_REPOSITORY}" "${GITHUB_REF_NAME}"
 
   nydus:
     needs: [deploy-manifest]
@@ -427,9 +437,11 @@ jobs:
         with:
           pattern: image-*
           path: images
-      - name: Attach the SBOMs and the VEX document to the release
-        # The SEA workflows add their binaries to the same release. None of
-        # them makes it the latest; promote-release does, after verification.
+      - name: Create the release, or publish its draft
+        # This is the one step that does: the SEA workflows wait for the
+        # published release and then add their binaries. A draft keeps the
+        # notes written in it. None of them makes the release the latest;
+        # promote-release does, after verification.
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
           files: |
@@ -501,6 +513,35 @@ jobs:
         run: |
           python3 contrib/release/publish_release.py promote-release \
             "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}"
+
+  move-latest:
+    # Only vX.Y.Z moves the images' latest tag, after everything the tag
+    # published has been verified, and only when no newer final release
+    # exists, so a patch of an older line leaves it where it is.
+    needs: [build, verify-release]
+    if: needs.build.outputs.final == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Log in to the Container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Move latest for every image name
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 contrib/release/publish_release.py move-latest \
+            "${GITHUB_REPOSITORY}" "${GITHUB_REF_NAME}"
 
   homebrew:
     needs: [build, promote-release]

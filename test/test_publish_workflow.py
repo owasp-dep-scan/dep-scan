@@ -7,9 +7,12 @@ upload to PyPI, the permissions of the jobs that attest, and the decisions
 ``contrib/release/publish_release.py`` takes from registry and release data.
 """
 
+import hashlib
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -74,24 +77,80 @@ def test_jobs_that_attest_hold_the_tokens_attesting_needs():
         assert permissions.get("attestations") == "write", name
 
 
-def test_only_the_jobs_that_need_a_write_permission_have_it():
-    writes = {
-        name: sorted(k for k, v in job["permissions"].items() if v == "write")
-        for name, job in JOBS.items()
+def test_every_job_has_exactly_the_permissions_it_uses():
+    read = {"contents": "read"}
+    attest = {"id-token": "write", "attestations": "write"}
+    assert {name: job["permissions"] for name, job in JOBS.items()} == {
+        "build": read,
+        "build-images": {**read, "packages": "write", **attest},
+        "deploy-manifest": {**read, "packages": "write", **attest},
+        "nydus": {**read, "packages": "write"},
+        "publish-pypi": {**read, **attest},
+        "release-assets": {"contents": "write"},
+        "verify-release": {**read, "packages": "read", "attestations": "read"},
+        "promote-release": {"contents": "write"},
+        "move-latest": {**read, "packages": "write"},
+        "homebrew": {**read, "attestations": "read"},
     }
-    assert writes == {
-        "build": [],
-        "build-images": ["attestations", "id-token", "packages"],
-        "deploy-manifest": ["attestations", "id-token", "packages"],
-        "nydus": ["packages"],
-        "publish-pypi": ["attestations", "id-token"],
-        "release-assets": ["contents"],
-        "verify-release": [],
-        "promote-release": ["contents"],
-        "homebrew": [],
-    }
-    assert PUBLISH["permissions"] == {"contents": "read"}
+    assert PUBLISH["permissions"] == read
     assert IMAGE_TESTS["permissions"] == {}
+
+
+def test_the_build_job_is_given_no_secret():
+    """It runs build backends and installs packages from the registries."""
+    assert "env" not in JOBS["build"]
+    assert "secrets." not in json.dumps([PUBLISH["env"], JOBS["build"]])
+    with_token = [s for s in JOBS["build"]["steps"] if "token" in json.dumps(s)]
+    assert [s["env"] for s in with_token] == [{"GH_TOKEN": "${{ github.token }}"}]
+    assert "check-not-latest" in with_token[0]["run"]
+
+
+def test_no_step_is_skipped_or_allowed_to_fail():
+    """Every condition in the two workflows, so that a new one is a decision."""
+    conditions, tolerated = {}, []
+    for workflow in (PUBLISH, IMAGE_TESTS):
+        for job_name, job in workflow["jobs"].items():
+            if "if" in job:
+                conditions[job_name] = job["if"]
+            assert "continue-on-error" not in job
+            for step in job.get("steps", []):
+                if "if" in step:
+                    conditions[f"{job_name}: {step['name']}"] = step["if"]
+                if step.get("continue-on-error"):
+                    tolerated.append(f"{job_name}: {step['name']}")
+    tag = "startsWith(github.ref, 'refs/tags/')"
+    final = "needs.build.outputs.final == 'true'"
+    assert conditions == {
+        "build: Check the tag against the package versions": tag,
+        "build: Check that the release is not the latest one yet": (
+            "steps.release.outputs.final == 'true'"
+        ),
+        "build: Scan dep-scan itself": tag,
+        "nydus": "github.ref == 'refs/heads/master'",
+        "publish-pypi": tag,
+        "publish-pypi: Publish package distributions to PyPI": (
+            "github.repository == 'owasp-dep-scan/dep-scan'"
+        ),
+        "release-assets": tag,
+        "verify-release": tag,
+        "promote-release": final,
+        "move-latest": final,
+        "homebrew": final,
+    }
+    assert tolerated == ["nydus: nydusify"]
+
+
+def test_every_image_attestation_is_pushed_and_the_sbom_attested_is_the_reduced_one():
+    named = [s for s in _all_steps() if "subject-name" in s.get("with", {})]
+    assert len(named) == 4
+    assert all(s["with"]["push-to-registry"] is True for s in named)
+    images = JOBS["build-images"]["steps"]
+    [sbom] = [s for s in images if _uses(s, "actions/attest-sbom")]
+    assert sbom["with"]["sbom-path"] == "${{ runner.temp }}/attest.cdx.json"
+    [reduce] = [s for s in images if "reduce-sbom" in s.get("run", "")]
+    assert '"${RUNNER_TEMP}/attest.cdx.json"' in reduce["run"]
+    [source] = [s for s in JOBS["publish-pypi"]["steps"] if _uses(s, "actions/attest-sbom")]
+    assert source["with"]["sbom-path"] == "release-files/bom.json"
 
 
 def test_a_digest_is_passed_to_attest_with_one_algorithm_prefix():
@@ -121,11 +180,15 @@ def test_tags_follow_the_gate_and_latest_follows_the_verification():
     assert {"build", "build-images"} <= set(job["needs"])
     [publish] = _position(job, _calls("publish-index"))
     [verify] = _position(job, _calls("verify-images"))
-    [latest] = _position(job, _calls("move-latest"))
-    assert publish < min(_position(job, _attests)) < verify < latest
+    assert publish < min(_position(job, _attests)) < verify
+    assert '"${GITHUB_REF}"' in job["steps"][publish]["run"]
     metadata = job["steps"][_position(job, lambda s: _uses(s, "docker/metadata-action"))[0]]
     assert metadata["with"]["flavor"] == "latest=false"
-    assert job["steps"][latest]["if"] == "needs.build.outputs.final == 'true'"
+    movers = [
+        n for n, j in JOBS.items() if any(_calls("move-latest")(s) for s in j.get("steps", []))
+    ]
+    assert movers == ["move-latest"]
+    assert JOBS["move-latest"]["needs"] == ["build", "verify-release"]
 
 
 def test_pypi_is_published_after_the_attestations_verify():
@@ -143,12 +206,33 @@ def test_pypi_is_published_after_the_attestations_verify():
     )
 
 
+def test_one_step_creates_the_release_and_keeps_the_notes_of_a_draft():
+    [attach] = [s for s in _all_steps() if _uses(s, "softprops/action-gh-release")]
+    assert attach["with"] == {
+        "files": (
+            "release-files/bom.json\nrelease-files/depscan-self-vex.cdx.json\n"
+            "images/*/*.cdx.json\n"
+        ),
+        "fail_on_unmatched_files": True,
+        "prerelease": "${{ needs.build.outputs.prerelease }}",
+        "make_latest": "false",
+    }
+
+
+def test_the_fork_verifies_what_it_built_and_upstream_what_pypi_serves():
+    [step] = [s for s in JOBS["verify-release"]["steps"] if "verify-release" in s.get("run", "")]
+    assert step["env"]["UPSTREAM"] == "${{ github.repository == 'owasp-dep-scan/dep-scan' }}"
+    lines = [line.strip() for line in step["run"].splitlines()]
+    assert lines[:4] == [
+        "flags=()",
+        'if [ "${UPSTREAM}" = "true" ]; then',
+        "flags+=(--from-pypi)",
+        "fi",
+    ]
+    assert lines[-1].endswith('"${flags[@]}"')
+
+
 def test_the_release_becomes_latest_only_after_it_is_verified():
-    attach = [s for s in _all_steps() if _uses(s, "softprops/action-gh-release")]
-    assert attach
-    for step in attach:
-        assert step["with"]["make_latest"] == "false"
-        assert "prerelease" in step["with"]
     assert JOBS["release-assets"]["needs"] == ["build", "publish-pypi"]
     assert "release-assets" in JOBS["verify-release"]["needs"]
     assert "verify-release" in JOBS["promote-release"]["needs"]
@@ -240,7 +324,10 @@ def test_a_tag_must_match_every_package(tmp_path):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('[project]\nversion = "7.0.0rc1"\n', encoding="utf-8")
-    release.check_version("v7.0.0-rc.1", tmp_path)
+    release.check_version("v7.0.0rc1", tmp_path)
+    for spelling in ("v7.0.0-rc1", "v7.0.0-rc.1", "v7.0.0RC1", "7.0.0rc1"):
+        with pytest.raises(release.Failure, match="owasp-depscan is 7.0.0rc1"):
+            release.check_version(spelling, tmp_path)
     (tmp_path / release.PROJECTS["ds-xbom-lib"]).write_text(
         '[project]\nversion = "7.0.0"\n', encoding="utf-8"
     )
@@ -355,6 +442,23 @@ def test_an_sbom_over_the_limit_or_without_components_fails(tmp_path):
     assert not (tmp_path / "out.json").exists()
 
 
+def test_a_source_sbom_without_atom_evidence_fails():
+    library: dict = {"type": "library", "name": "a", "evidence": {"occurrences": [{}]}}
+    with pytest.raises(release.Failure, match="atom did not run"):
+        release.check_source_sbom({"components": [library]})
+    library["evidence"]["callstack"] = {"frames": []}
+    release.check_source_sbom({"components": [library]})
+    with pytest.raises(release.Failure, match="atom did not run"):
+        release.check_source_sbom({"components": [dict(library, evidence={})]})
+    with pytest.raises(release.Failure, match="lists no components"):
+        release.check_source_sbom({"components": []})
+
+
+def test_the_source_sbom_is_checked_where_it_is_made():
+    [step] = [s for s in JOBS["build"]["steps"] if "cdxgen -t python" in s.get("run", "")]
+    assert step["run"].rstrip().endswith("publish_release.py check-source-sbom bom.json")
+
+
 def _self_scan(packages):
     return {
         "components": [
@@ -409,38 +513,57 @@ def test_a_checksum_file_of_either_shell_is_read(tmp_path):
 class Registry:
     """Stands in for docker and gh: tags resolve to what was created."""
 
-    def __init__(self, tags=None, releases=()):
+    def __init__(self, tags=None, releases=(), latest=None):
         self.tags = dict(tags or {})
-        self.releases = list(releases)
+        #: (tag, draft, prerelease) of each release.
+        self.releases = [(t, "false", "false") if isinstance(t, str) else t for t in releases]
+        self.latest = latest
         self.commands = []
 
     def __call__(self, args):
         self.commands.append(args)
         if args[:4] == ["docker", "buildx", "imagetools", "inspect"]:
+            if args[4] not in self.tags:
+                raise release.Failure(f"exited 1: ERROR: {args[4]}: not found")
             return json.dumps(self.tags[args[4]])
         if args[:4] == ["docker", "buildx", "imagetools", "create"]:
-            tags = [args[i + 1] for i, word in enumerate(args) if word == "-t"]
-            sources = [word.split("@")[1] for word in args if "@" in word]
-            if len(sources) == 1:
-                known = [t for t in self.tags.values() if t["digest"] == sources[0]]
-                value = known[0] if known else {"digest": sources[0]}
-            else:
-                value = {
-                    "digest": "sha256:" + "e" * 64,
-                    "manifests": [
-                        {"digest": d, "platform": {"architecture": a, "os": "linux"}}
-                        for a, d in zip(release.ARCHITECTURES, sources)
-                    ],
-                }
-            self.tags.update({tag: value for tag in tags})
+            self.create(args)
             return ""
         if args[:3] == ["gh", "api", "--paginate"]:
-            return "\n".join(self.releases)
+            return "".join("\t".join(row) + "\n" for row in self.releases)
+        if args[:4] == ["gh", "api", "--method", "PATCH"]:
+            self.patch(args)
+            return "{}"
+        if args[:2] == ["gh", "api"] and args[2].endswith("/releases/latest"):
+            if self.latest is None:
+                raise release.Failure("exited 1: gh: Not Found (HTTP 404)")
+            return self.latest + "\n"
         if args[:2] == ["gh", "api"]:
+            self.asked = args[2].rsplit("/", 1)[1]
             return "42\n"
         if args[:3] == ["gh", "attestation", "verify"]:
             return ""
         raise AssertionError(args)
+
+    def create(self, args):
+        tags = [args[i + 1] for i, word in enumerate(args) if word == "-t"]
+        sources = [word.split("@")[1] for word in args if "@" in word]
+        if len(sources) == 1:
+            known = [t for t in self.tags.values() if t["digest"] == sources[0]]
+            value = known[0] if known else {"digest": sources[0]}
+        else:
+            value = {
+                "digest": "sha256:" + "e" * 64,
+                "manifests": [
+                    {"digest": d, "platform": {"architecture": a, "os": "linux"}}
+                    for a, d in zip(release.ARCHITECTURES, sources)
+                ],
+            }
+        self.tags.update({tag: value for tag in tags})
+
+    def patch(self, args):
+        assert args[-2:] == ["-f", "make_latest=true"]
+        self.latest = self.asked
 
 
 DIGESTS = {"amd64": "sha256:" + "a" * 64, "arm64": "sha256:" + "b" * 64}
@@ -501,20 +624,283 @@ def test_a_missing_attestation_fails(monkeypatch):
     assert len(attempts) == 5
 
 
-def test_latest_moves_only_for_the_newest_final_release(monkeypatch):
-    registry = Registry(releases=["v7.1.0", "v7.0.0"])
+ALL_NAMES = [
+    name for variant in release.VARIANT_NAMES for name in release.image_names(variant, "o/r")
+]
+
+
+def _released_images(registry, tag):
+    for name in ALL_NAMES:
+        release.publish_index(name, [tag], DIGESTS, [])
+
+
+def test_latest_moves_for_every_name_and_only_for_the_newest_final_release(monkeypatch):
+    drafts = [("v9.0.0", "true", "false"), ("v8.0.0", "false", "true")]
+    registry = Registry(releases=["v7.1.0", "v7.0.0", *drafts])
     monkeypatch.setattr(release, "run", registry)
-    release.move_latest("ghcr.io/o/a", "v7.0.1", DIGESTS["amd64"], "o/r")
-    assert "ghcr.io/o/a:latest" not in registry.tags
-    release.move_latest("ghcr.io/o/a", "v7.1.1", DIGESTS["amd64"], "o/r")
-    assert registry.tags["ghcr.io/o/a:latest"]["digest"] == DIGESTS["amd64"]
-    registry.commands.clear()
+    _released_images(registry, "v7.0.1")
+    release.move_latest("o/r", "v7.0.1")
+    assert not any(t.endswith(":latest") for t in registry.tags)
+    _released_images(registry, "v7.1.1")
+    release.move_latest("o/r", "v7.1.1")
+    assert len(ALL_NAMES) == 4
+    for name in ALL_NAMES:
+        assert registry.tags[f"{name}:latest"] == registry.tags[f"{name}:v7.1.1"]
+
+
+def test_latest_is_read_back(monkeypatch):
+    registry = Registry()
+    monkeypatch.setattr(release, "run", registry)
+    _released_images(registry, "v7.0.0")
+    registry.create = lambda args: None
+    for name in ALL_NAMES:
+        registry.tags[f"{name}:latest"] = {"digest": "sha256:" + "0" * 64}
+    with pytest.raises(release.Failure, match="latest is not"):
+        release.move_latest("o/r", "v7.0.0")
+
+
+def test_a_promoted_release_is_read_back(monkeypatch):
+    registry = Registry(releases=["v7.1.0", "v7.0.0"], latest="v7.1.0")
+    monkeypatch.setattr(release, "run", registry)
+    monkeypatch.setattr(release.time, "sleep", lambda seconds: None)
     release.promote_release("v7.0.1", "o/r")
     assert not any("PATCH" in c for c in registry.commands)
     release.promote_release("v7.1.1", "o/r")
-    assert registry.commands[-1] == [
-        "gh", "api", "--method", "PATCH", "repos/o/r/releases/42", "-f", "make_latest=legacy",
-    ]  # fmt: skip
+    assert registry.latest == "v7.1.1"
+    registry.patch = lambda args: None
+    with pytest.raises(release.Failure, match="did not become the latest"):
+        release.promote_release("v7.2.0", "o/r")
+
+
+def test_a_release_that_is_latest_before_verification_stops_the_run(monkeypatch):
+    registry = Registry(latest="v7.0.0")
+    monkeypatch.setattr(release, "run", registry)
+    with pytest.raises(release.Failure, match="already marked as the latest"):
+        release.check_not_latest("v7.0.0", "o/r")
+    release.check_not_latest("v7.0.1", "o/r")
+    registry.latest = None
+    release.check_not_latest("v7.0.0", "o/r")
+
+    def broken(args):
+        raise release.Failure("exited 1: gh: Server Error (HTTP 500)")
+
+    monkeypatch.setattr(release, "run", broken)
+    with pytest.raises(release.Failure, match="500"):
+        release.check_not_latest("v7.0.0", "o/r")
+
+
+@pytest.mark.parametrize("moved", ["v7.0.0", "v7.0.0-amd64", "v7.0.0-arm64"])
+def test_the_tags_of_a_published_version_are_not_replaced(monkeypatch, moved):
+    registry = Registry()
+    monkeypatch.setattr(release, "run", registry)
+    published = []
+    monkeypatch.setattr(release, "on_pypi", lambda version: bool(published))
+    name = "ghcr.io/owasp-dep-scan/depscan"
+    check = (name, "v7.0.0", DIGESTS, "owasp-dep-scan/dep-scan")
+    release.check_released_tags([name], *check[1:])
+    release.publish_index(name, ["v7.0.0"], DIGESTS, [])
+    published.append(True)
+    release.check_released_tags([name], *check[1:])
+    other = "sha256:" + "c" * 64
+    value = {"digest": other}
+    if moved == "v7.0.0":
+        value = {"digest": other, "manifests": _index("amd64", "arm64")["manifests"]}
+    registry.tags[f"{name}:{moved}"] = value
+    with pytest.raises(release.Failure, match=f"depscan:{moved} would be"):
+        release.check_released_tags([name], *check[1:])
+    release.check_released_tags([name], "v7.0.0", DIGESTS, "someone/dep-scan")
+    published.clear()
+    release.check_released_tags([name], *check[1:])
+
+
+def test_publish_index_checks_the_released_tags_before_it_tags(monkeypatch):
+    registry = Registry()
+    monkeypatch.setattr(release, "run", registry)
+    monkeypatch.setattr(release, "on_pypi", lambda version: version == "7.0.0")
+    monkeypatch.setenv("TAGS", "ghcr.io/owasp-dep-scan/depscan:v7.0.0")
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    old = {"digest": "sha256:" + "c" * 64}
+    registry.tags["ghcr.io/owasp-dep-scan/depscan:v7.0.0-amd64"] = old
+    args = ["publish-index", "default", "owasp-dep-scan/dep-scan", "refs/tags/v7.0.0"]
+    args += ["--amd64", DIGESTS["amd64"], "--arm64", DIGESTS["arm64"]]
+    assert release.main(args) == 1
+    assert not any("create" in c for c in registry.commands)
+    args[3] = "refs/heads/master"
+    assert release.main(args) == 0
+
+
+def test_an_unreachable_registry_is_not_an_absent_tag(monkeypatch):
+    def refuse(args):
+        raise release.Failure("exited 1: ERROR: unexpected status: 503")
+
+    monkeypatch.setattr(release, "run", refuse)
+    with pytest.raises(release.Failure, match="503"):
+        release.find("ghcr.io/o/a:v1")
+
+
+def test_a_failing_command_is_a_failure():
+    with pytest.raises(release.Failure, match="exited 3"):
+        release.run([sys.executable, "-c", "raise SystemExit(3)"])
+
+
+@pytest.mark.parametrize(
+    ("code", "tools", "message"),
+    [
+        (4, ("atom", "edga"), "exited 4"),
+        (0, ("atom",), "edga: not found"),
+        (0, ("atom", "edga"), None),
+    ],
+)
+def test_the_doctor_gate_judges_the_exit_code_and_the_tools(monkeypatch, code, tools, message):
+    report = {"tools": [{"name": n, "path": "/x", "reason": None} for n in tools]}
+    ran = []
+
+    def fake(command, **kwargs):
+        ran.append(command)
+        return subprocess.CompletedProcess(command, code, json.dumps(report), "")
+
+    monkeypatch.setattr(release.subprocess, "run", fake)
+    if message:
+        with pytest.raises(release.Failure, match=message):
+            release.doctor_gate("image")
+    else:
+        release.doctor_gate("image")
+    assert ran[0][:4] == ["docker", "run", "--rm", "image"]
+    assert ran[0][-1] == ",".join(release.IMAGE_CAPABILITIES)
+
+
+class Published(Registry):
+    """A tag with everything published: images, assets and distributions."""
+
+    TAG = "v7.0.0"
+
+    def __init__(self, workdir):
+        super().__init__(releases=[self.TAG], latest="v6.3.2")
+        self.workdir = workdir
+
+    def verify(self):
+        dist = self.workdir / "dist"
+        release.verify_release(self.TAG, "o/r", dist, True, self.workdir / "verify")
+
+    def publish(self, dist):
+        for variant in release.VARIANT_NAMES:
+            for name in release.image_names(variant, "o/r"):
+                release.publish_index(name, [self.TAG], DIGESTS, [])
+        self.commands.clear()
+        dist.mkdir()
+        for project in release.PROJECTS:
+            stem = project.replace("-", "_") + "-7.0.0"
+            for filename in (f"{stem}-py3-none-any.whl", f"{stem}.tar.gz"):
+                (dist / filename).write_bytes(filename.encode())
+        sbom = json.dumps({"components": [{"type": "library"}]}).encode()
+        self.assets = {name: sbom for name in release.expected_assets()}
+        self.assets["depscan-self-vex.cdx.json"] = json.dumps({"bomFormat": "CycloneDX"}).encode()
+        for binary in release.BINARIES:
+            self.assets[binary] = binary.encode()
+            digest = hashlib.sha256(binary.encode()).hexdigest()
+            self.assets[f"{binary}.sha256"] = f"{digest}  {binary}\n".encode()
+        self.states = {name: "uploaded" for name in self.assets}
+        self.failing_downloads = {}
+        self.pypi = {p.name: p.read_bytes() for p in dist.iterdir()}
+
+    def __call__(self, args):
+        if args[:3] == ["gh", "release", "view"]:
+            return "".join(f"{n}\t{s}\n" for n, s in self.states.items())
+        if args[:3] == ["gh", "release", "download"]:
+            name, directory = args[args.index("--pattern") + 1], args[args.index("--dir") + 1]
+            if self.failing_downloads.get(name, 0) > 0:
+                self.failing_downloads[name] -= 1
+                raise release.Failure("exited 1: HTTP 502")
+            (Path(directory) / name).write_bytes(self.assets[name])
+            return ""
+        return super().__call__(args)
+
+    def fetch(self, url):
+        if url.endswith("/json"):
+            stem = url.split("/")[-3].replace("-", "_") + "-"
+            names = [n for n in self.pypi if n.startswith(stem)]
+            return json.dumps({"urls": [{"filename": n, "url": n} for n in names]}).encode()
+        return self.pypi[url]
+
+    def verified(self):
+        found = set()
+        for command in self.commands:
+            if command[:3] == ["gh", "attestation", "verify"]:
+                subject = command[3]
+                if not subject.startswith("oci://"):
+                    subject = Path(subject).name
+                workflow = command[command.index("--signer-workflow") + 1].rsplit("/", 1)[1]
+                assert command[command.index("--source-ref") + 1] == f"refs/tags/{self.TAG}"
+                found.add((subject, command[-1].rsplit("/", 1)[1], workflow))
+        return found
+
+
+@pytest.fixture
+def published(tmp_path, monkeypatch):
+    fake = Published(tmp_path)
+    monkeypatch.setattr(release, "run", fake)
+    fake.publish(tmp_path / "dist")
+    monkeypatch.setattr(release, "fetch", fake.fetch)
+    monkeypatch.setattr(release.time, "sleep", lambda seconds: None)
+    return fake
+
+
+def test_verify_release_checks_every_subject(published):
+    published.verify()
+    expected = set()
+    for variant in release.VARIANT_NAMES:
+        for name in release.image_names(variant, "o/r"):
+            index = published.tags[f"{name}:{published.TAG}"]["digest"]
+            expected.add((f"oci://{name}@{index}", "v1", "pythonpublish.yml"))
+            for digest in DIGESTS.values():
+                for predicate in ("v1", "bom"):
+                    expected.add((f"oci://{name}@{digest}", predicate, "pythonpublish.yml"))
+    for binary, workflow in release.BINARIES.items():
+        expected |= {(binary, "v1", workflow), (binary, "bom", workflow)}
+    for name in published.pypi:
+        expected.add((name, "v1", "pythonpublish.yml"))
+        if name.endswith(".whl"):
+            expected.add((name, "bom", "pythonpublish.yml"))
+    assert published.verified() == expected
+    assert len(published.pypi) == 8
+
+
+def test_a_failed_download_is_tried_again_and_then_fails(published):
+    published.failing_downloads = {"bom.json": 2}
+    published.verify()
+    published.failing_downloads = {"bom.json": 99}
+    with pytest.raises(release.Failure, match="bom.json could not be downloaded"):
+        published.verify()
+    assert published.failing_downloads["bom.json"] == 94
+
+
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    [
+        ("still uploading", "not all attached"),
+        ("binary bytes", "does not match depscan-linux-amd64"),
+        ("empty sbom", "lists no components"),
+        ("vex", "not a CycloneDX"),
+        ("pypi bytes", "PyPI serves another"),
+        ("arch tag", "is not the arm64 image"),
+    ],
+)
+def test_verify_release_fails_on_what_does_not_match(published, broken, message):
+    if broken == "still uploading":
+        published.states["depscan-linux-amd64"] = "starter"
+    elif broken == "binary bytes":
+        published.assets["depscan-linux-amd64"] = b"other"
+    elif broken == "empty sbom":
+        published.assets["depscan-oci-image-arm64.cdx.json"] = b'{"components": []}'
+    elif broken == "vex":
+        published.assets["depscan-self-vex.cdx.json"] = b"{}"
+    elif broken == "pypi bytes":
+        published.pypi["ds_xbom_lib-7.0.0.tar.gz"] = b"other"
+    else:
+        name = release.image_names("al9", "o/r")[1]
+        published.tags[f"{name}:v7.0.0-arm64"] = {"digest": "sha256:" + "0" * 64}
+    with pytest.raises(release.Failure, match=message):
+        published.verify()
 
 
 def test_the_build_must_hold_a_wheel_and_an_sdist_of_every_project(tmp_path):
