@@ -28,6 +28,18 @@ binary_sbom = _load("binary_sbom")
 smoke_test = _load("smoke_test")
 
 
+@pytest.fixture(autouse=True)
+def quiet(capsys):
+    """Keep what the scripts print out of the CI log.
+
+    pytest runs with ``-s``, and GitHub turns an ``::error::`` or
+    ``::warning::`` line that a test provokes into an annotation on the run.
+    Output that is still unread when ``capsys`` closes goes to the log.
+    """
+    yield
+    capsys.readouterr()
+
+
 def _write(path: Path, text: str = "") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")

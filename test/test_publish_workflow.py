@@ -531,6 +531,18 @@ def test_a_checksum_file_of_either_shell_is_read(tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def quiet(capsys):
+    """Keep what the scripts print out of the CI log.
+
+    pytest runs with ``-s``, and GitHub turns an ``::error::`` or
+    ``::warning::`` line that a test provokes into an annotation on the run.
+    Output that is still unread when ``capsys`` closes goes to the log.
+    """
+    yield
+    capsys.readouterr()
+
+
+@pytest.fixture(autouse=True)
 def waits(monkeypatch):
     """The pauses between attempts, recorded instead of slept."""
     taken = []
