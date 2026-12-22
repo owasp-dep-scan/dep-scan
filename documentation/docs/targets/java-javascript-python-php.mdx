@@ -21,6 +21,10 @@ The prerequisites are per-language because atom loads and slices real source.
 
 Across all four, you need cdxgen and dep-scan (`npm install -g @cdxgen/cdxgen` and `pip install owasp-depscan`), and cdxgen's research BOM profile (`--bom-profile research` on `depscan scan`) so cdxgen persists the atom slices.
 
+## PHP and WordPress
+
+A PHP package gains reach when atom's usage records and the BOM's evidence meet on a line, including the lines of the calls a method makes, so a package constructed and called inside a method body counts. WordPress core, plugins and themes are matched as `pkg:generic/wordpress` packages, from a Composer lock file that names them or from the code on disk. Finding WordPress core, plugins and themes on disk needs cdxgen 13.12 or later; the 7.0.0 images and standalone binaries carry 13.11.0, which does not find it.
+
 ## Turning reachability on
 
 The documented way to enable atom reachability is the cdxgen `research` BOM profile (`--bom-profile research`), which configures cdxgen to generate the atom intermediate representation and persist the `deps`, `usages`, `data-flow`, `reachables`, and `semantics` slice files. Reachability is then on by default (`FrameworkReachability`), and `--explain` adds the human-readable flow breakdown to the report.
