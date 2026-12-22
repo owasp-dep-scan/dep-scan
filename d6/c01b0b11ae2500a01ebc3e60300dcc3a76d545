@@ -1,0 +1,21 @@
+test/test_docs_cli.py
+  s_70fea12e586121::t_576c0a2382778a 21,356-447
+test/test_docs_runnable.py
+  s_70fea12e586121::t_5483325f3125f2 17,44-55,83-97,114-115,119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d6c01b0b11ae2500a01ebc3e60300dcc3a76d545",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
