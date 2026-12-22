@@ -1,0 +1,322 @@
+{
+ "CVE-2025-23210": {
+  "cveMetadata": {
+   "cveId": "CVE-2025-23210"
+  },
+  "containers": {
+   "cna": {
+    "affected": [
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpspreadsheet",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpspreadsheet:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "3.0.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThan": "3.9.0"
+       },
+       {
+        "version": "3.9.0",
+        "status": "unaffected",
+        "versionType": "composer"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpspreadsheet"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpspreadsheet",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpspreadsheet:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "0.0.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThan": "1.29.9"
+       },
+       {
+        "version": "1.29.9",
+        "status": "unaffected",
+        "versionType": "composer"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpspreadsheet"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpspreadsheet",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpspreadsheet:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "2.2.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThan": "2.3.7"
+       },
+       {
+        "version": "2.3.7",
+        "status": "unaffected",
+        "versionType": "composer"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpspreadsheet"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpspreadsheet",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpspreadsheet:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "2.0.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThan": "2.1.8"
+       },
+       {
+        "version": "2.1.8",
+        "status": "unaffected",
+        "versionType": "composer"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpspreadsheet"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpexcel",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpexcel:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "1.8.1",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThanOrEqual": "1.8.1"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpexcel"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpexcel",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpexcel:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "1.8.2",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThanOrEqual": "1.8.2"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpexcel"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpexcel",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpexcel:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "0.0.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThanOrEqual": "1.8.2"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpexcel"
+     }
+    ]
+   }
+  }
+ },
+ "CVE-2019-12331": {
+  "cveMetadata": {
+   "cveId": "CVE-2019-12331"
+  },
+  "containers": {
+   "cna": {
+    "affected": [
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpspreadsheet",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpspreadsheet:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "0.0.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThan": "1.8.0"
+       },
+       {
+        "version": "1.8.0",
+        "status": "unaffected",
+        "versionType": "composer"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpspreadsheet"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpexcel",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpexcel:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "1.8.1",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThanOrEqual": "1.8.1"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpexcel"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpexcel",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpexcel:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "1.8.2",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThanOrEqual": "1.8.2"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpexcel"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpexcel",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpexcel:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "0.0.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThanOrEqual": "1.8.2"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpexcel"
+     }
+    ]
+   }
+  }
+ },
+ "CVE-2018-19277": {
+  "cveMetadata": {
+   "cveId": "CVE-2018-19277"
+  },
+  "containers": {
+   "cna": {
+    "affected": [
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpspreadsheet",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpspreadsheet:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "0.0.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThan": "1.5.1"
+       },
+       {
+        "version": "1.5.1",
+        "status": "unaffected",
+        "versionType": "composer"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpspreadsheet"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpexcel",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpexcel:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "1.8.1",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThanOrEqual": "1.8.1"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpexcel"
+     },
+     {
+      "vendor": "composer",
+      "product": "phpoffice",
+      "packageName": "phpexcel",
+      "cpes": [
+       "cpe:2.3:a:composer:phpoffice/phpexcel:*:*:*:*:*:*:*:*"
+      ],
+      "defaultStatus": "unknown",
+      "versions": [
+       {
+        "version": "0.0.0",
+        "status": "affected",
+        "versionType": "composer",
+        "lessThan": "1.8.2"
+       },
+       {
+        "version": "1.8.2",
+        "status": "unaffected",
+        "versionType": "composer"
+       }
+      ],
+      "packageURL": "pkg:composer/phpoffice/phpexcel"
+     }
+    ]
+   }
+  }
+ }
+}

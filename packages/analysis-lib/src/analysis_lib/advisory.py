@@ -14,7 +14,8 @@ import base64
 import contextlib
 import encodings.utf_8
 import re
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import unquote
 
 import cvss
 from analysis_lib.config import (
@@ -26,11 +27,13 @@ from analysis_lib.config import (
     UPPER_VERSION_FROM_DETAIL_A,
     UPPER_VERSION_FROM_DETAIL_B,
 )
+from analysis_lib.helpers import vers_scheme_for_purl
 from analysis_lib.merge import combine_references
-from custom_json_diff.lib.utils import compare_versions
 from cvss import CVSSError
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
+from vdb.lib.cve import affected_purl_prefix
 from vdb.lib.utils import parse_cpe
+from vdb.lib.vers import compare_debian_lenient, compare_rpm_lenient, comparator_for_scheme
 
 
 def format_system_name(system_name):
@@ -478,36 +481,154 @@ def process_package_issue(options, vuln_occ_dict):
     return full_pkg, package_issue, project_type_pkg, purl, version_used
 
 
+#: A version that can be ordered: digits after an optional ``v``.
+_ORDERABLE_VERSION_RE = re.compile(r"v?\d")
+#: A commit hash, which starts like a version and orders like none.
+_COMMIT_HASH_RE = re.compile(r"(?=\d*[a-f])[0-9a-f]{7,64}", re.IGNORECASE)
+#: The comparators that read a feed version without the epoch the scanned
+#: package carries.
+_LENIENT_COMPARATORS = {"deb": compare_debian_lenient, "rpm": compare_rpm_lenient}
+
+
+def _installed_version(purl: str) -> str:
+    """The version a component purl names, or "" when it names none."""
+    text = str(purl or "").split("|")[-1].split("#", 1)[0].split("?", 1)[0]
+    name = text.rsplit("/", 1)[-1]
+    return unquote(name.rsplit("@", 1)[1]) if "@" in name else ""
+
+
+def _is_upgrade(fix: str, installed: str, purl: str) -> Optional[bool]:
+    """True when ``fix`` is above the ``installed`` version in the order of the
+    purl's ecosystem, False when it is at or below it, and None when the two
+    cannot be ordered (a commit hash, a branch name, no installed version)."""
+    pair = [str(fix).strip(), str(installed or "").strip()]
+    if not all(_ORDERABLE_VERSION_RE.match(v) and not _COMMIT_HASH_RE.fullmatch(v) for v in pair):
+        return None
+    scheme = vers_scheme_for_purl(purl)
+    compare = _LENIENT_COMPARATORS.get(scheme) or comparator_for_scheme(scheme)
+    try:
+        return compare(pair[0].removeprefix("v"), pair[1].removeprefix("v")) > 0
+    except (TypeError, ValueError):
+        return None
+
+
+def _package_key(purl: str) -> str:
+    """A purl reduced to the package it names: no version, qualifiers or
+    percent-encoding, lower case, and PyPI's separators folded."""
+    text = unquote(str(purl or "").split("#", 1)[0].split("?", 1)[0]).lower()
+    slash = text.rfind("/")
+    at = text.find("@", slash + 2)
+    if at != -1:
+        text = text[:at]
+    if text.startswith("pkg:pypi/"):
+        text = "pkg:pypi/" + re.sub(r"[-_.]+", "-", text[len("pkg:pypi/") :])
+    return text
+
+
+def _affected_of_row(affected: List, purl_prefix: str) -> List[Dict]:
+    """The ``affected`` entries of an advisory that are about the matched row's
+    package.
+
+    An advisory may list several packages, each with its own fixed versions.
+    An entry belongs to the row when its packageURL names the row's package,
+    or when vdb derives the row's locator from it. An entry without a
+    packageURL that is the only one in the advisory belongs to it as well."""
+    entries = [entry for entry in affected if isinstance(entry, dict)]
+    wanted = _package_key(purl_prefix)
+    matched = []
+    for entry in entries if wanted else ():
+        if (package_url := entry.get("packageURL")) and _package_key(package_url) == wanted:
+            matched.append(entry)
+            continue
+        try:
+            if _package_key(affected_purl_prefix(entry)) == wanted:
+                matched.append(entry)
+        except (AttributeError, TypeError):
+            continue
+    if not matched and len(entries) == 1 and not entries[0].get("packageURL"):
+        return entries
+    return matched
+
+
+def _record_fix(vuln: Dict, installed: str) -> str:
+    """The fixed version the advisory record states for the matched package:
+    the lowest one above the installed version. Versions that cannot be
+    ordered against it answer only when none can, and the first of them
+    does. "" when the record states no usable one."""
+    purl = vuln.get("matched_by") or ""
+    affected = _cna(vuln.get("source_data")).get("affected") or []
+    above: List[str] = []
+    unordered: List[str] = []
+    for entry in _affected_of_row(affected, vuln.get("purl_prefix") or ""):
+        for ver in entry.get("versions") or []:
+            if ver.get("status") != "unaffected" or not ver.get("version"):
+                continue
+            upgrade = _is_upgrade(ver["version"], installed, purl)
+            if upgrade:
+                above.append(ver["version"])
+            elif upgrade is None:
+                unordered.append(ver["version"])
+    if above:
+        lowest = above[0]
+        for candidate in above[1:]:
+            if _is_upgrade(lowest, candidate, purl):
+                lowest = candidate
+        return lowest
+    return unordered[0] if unordered else ""
+
+
 def get_unaffected(vuln):
-    # Do we have a pre-computed fix_version from vdb already? vdb 7 computes
-    # it at hydration time, so this is the usual path.
-    if vuln.get("fix_version"):
-        return vuln.get("fix_version")
-    source_data = vuln.get("source_data")
-    cna = _cna(source_data)
-    for p in cna.get("affected") or []:
-        for ver in p.get("versions") or []:
-            if ver.get("status") == "unaffected" and ver.get("version"):
-                return ver.get("version") or ""
+    """The version to upgrade the matched component to, or "" when the
+    advisory names none. A version at or below the installed one is never
+    returned."""
+    purl = vuln.get("matched_by") or ""
+    installed = _installed_version(purl)
+    # vdb 7 computes fix_version for the row at hydration time.
+    fix = vuln.get("fix_version")
+    if fix and (fix == PLACEHOLDER_FIX_VERSION or _is_upgrade(fix, installed, purl) is not False):
+        return fix
+    if fix := _record_fix(vuln, installed):
+        return fix
     vers = vuln.get("matching_vers", "")
+    fix = ""
     if "|" in vers:
         vers = vers.split("|")[-1]
         if "!=" in vers or "<=" not in vers:
-            return vers.replace("<", "").replace("!=", "")
+            fix = vers.replace("<", "").replace("!=", "")
     elif "/<" in vers and "/<=" not in vers:
-        return vers.split("/<")[-1]
+        fix = vers.split("/<")[-1]
     elif vers.endswith(f"<{PLACEHOLDER_FIX_VERSION}"):
-        return PLACEHOLDER_FIX_VERSION
-    return ""
+        fix = PLACEHOLDER_FIX_VERSION
+    if fix == PLACEHOLDER_FIX_VERSION:
+        return fix
+    # A trailing lower bound (">=3.0.0") is no fix.
+    if fix.startswith((">", "=")) or _is_upgrade(fix, installed, purl) is False:
+        return ""
+    return fix
 
 
-def get_version_from_detail(detail, affected_version):
+def names_one_package(record) -> bool:
+    """True when the advisory's affected entries name at most one package, so
+    a version its prose mentions can only be that package's."""
+    names = set()
+    for entry in _cna(record).get("affected") or []:
+        if not isinstance(entry, dict):
+            continue
+        if package_url := entry.get("packageURL"):
+            names.add(_package_key(package_url))
+        else:
+            identity = (entry.get("vendor"), entry.get("product"), entry.get("packageName"))
+            names.add(str(identity))
+    return len(names) <= 1
+
+
+def get_version_from_detail(detail, affected_version, purl=""):
     version = ""
     if match := UPPER_VERSION_FROM_DETAIL_A.search(detail):
         version = match["version"].rstrip(".")
     if match := UPPER_VERSION_FROM_DETAIL_B.search(detail):
         version = match["version"].rstrip(".")
-    if affected_version and version and compare_versions(affected_version, version, "<="):
+    if affected_version and version and _is_upgrade(version, affected_version, purl):
         return version
     return ""
 
