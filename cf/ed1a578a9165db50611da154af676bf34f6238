@@ -1,0 +1,21 @@
+Dockerfile
+  s_70fea12e586121::t_e083032e3b9d8b 23-24,57,62,90,95-99,121-123
+Dockerfile.al9
+  s_70fea12e586121::t_b053bef6dda9b8 23-24,57,62,85,90-94,119-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cfed1a578a9165db50611da154af676bf34f6238",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
