@@ -1,0 +1,1356 @@
+{
+  "objectSlices": [
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->arrows",
+      "signature": "<unresolvedSignature>(1)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 56,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "arrows",
+            "typeFullName": "array",
+            "resolvedMethod": "Lab\\Edges->arrows",
+            "isExternal": false,
+            "lineNumber": 56,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "arrows",
+            "typeFullName": "array",
+            "resolvedMethod": "Lab\\Edges->arrows",
+            "isExternal": false,
+            "lineNumber": 56,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "items",
+            "typeFullName": "array",
+            "position": 1,
+            "lineNumber": 56,
+            "columnNumber": 27,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "items",
+            "typeFullName": "array",
+            "position": 1,
+            "lineNumber": 56,
+            "columnNumber": 27,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "array_map",
+              "resolvedMethod": "array_map",
+              "paramTypes": [
+                "LAMBDA",
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "isExternal": true,
+              "lineNumber": 58,
+              "columnNumber": 15
+            }
+          ],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "array_map",
+            "typeFullName": "ANY",
+            "resolvedMethod": "array_map",
+            "isExternal": true,
+            "lineNumber": 58,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "array_map",
+            "typeFullName": "ANY",
+            "resolvedMethod": "array_map",
+            "isExternal": true,
+            "lineNumber": 58,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->arrows-><lambda>1",
+      "signature": "<unresolvedSignature>(1)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 59,
+      "columnNumber": 12,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "Lab\\Edges->arrows-><lambda>1",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Lab\\Edges->arrows-><lambda>1",
+            "isExternal": false,
+            "lineNumber": 59,
+            "columnNumber": 12,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "Lab\\Edges->arrows-><lambda>1",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Lab\\Edges->arrows-><lambda>1",
+            "isExternal": false,
+            "lineNumber": 59,
+            "columnNumber": 12,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "item",
+            "typeFullName": "ANY",
+            "position": 1,
+            "lineNumber": 59,
+            "columnNumber": 16,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "item",
+            "typeFullName": "ANY",
+            "position": 1,
+            "lineNumber": 59,
+            "columnNumber": 16,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "streamFor",
+              "resolvedMethod": "GuzzleHttp\\Psr7\\Utils::streamFor",
+              "paramTypes": [
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "isExternal": true,
+              "lineNumber": 59,
+              "columnNumber": 26
+            }
+          ],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "streamFor",
+            "typeFullName": "ANY",
+            "resolvedMethod": "GuzzleHttp\\Psr7\\Utils::streamFor",
+            "isExternal": true,
+            "lineNumber": 59,
+            "columnNumber": 26,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "streamFor",
+            "typeFullName": "ANY",
+            "resolvedMethod": "GuzzleHttp\\Psr7\\Utils::streamFor",
+            "isExternal": true,
+            "lineNumber": 59,
+            "columnNumber": 26,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->chained",
+      "signature": "<unresolvedSignature>(1)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 26,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 28,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 28,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "get",
+            "typeFullName": "ANY",
+            "resolvedMethod": "GuzzleHttp\\Client->get",
+            "isExternal": true,
+            "lineNumber": 34,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "get",
+            "typeFullName": "ANY",
+            "resolvedMethod": "GuzzleHttp\\Client->get",
+            "isExternal": true,
+            "lineNumber": 34,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 1,
+            "lineNumber": 26,
+            "columnNumber": 28,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 1,
+            "lineNumber": 26,
+            "columnNumber": 28,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "->loadHtml",
+              "resolvedMethod": null,
+              "paramTypes": [],
+              "returnType": "ANY",
+              "isExternal": true,
+              "lineNumber": 28,
+              "columnNumber": 8
+            }
+          ],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->__construct",
+            "isExternal": true,
+            "lineNumber": 28,
+            "columnNumber": 13,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->__construct",
+            "isExternal": true,
+            "lineNumber": 28,
+            "columnNumber": 13,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "chained",
+            "typeFullName": "void",
+            "resolvedMethod": "Lab\\Edges->chained",
+            "isExternal": false,
+            "lineNumber": 26,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "chained",
+            "typeFullName": "void",
+            "resolvedMethod": "Lab\\Edges->chained",
+            "isExternal": false,
+            "lineNumber": 26,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "GuzzleHttp\\Client->__construct",
+            "isExternal": true,
+            "lineNumber": 31,
+            "columnNumber": 22,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "GuzzleHttp\\Client->__construct",
+            "isExternal": true,
+            "lineNumber": 31,
+            "columnNumber": 22,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->closures",
+      "signature": "<unresolvedSignature>(1)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 49,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "closures",
+            "typeFullName": "array",
+            "resolvedMethod": "Lab\\Edges->closures",
+            "isExternal": false,
+            "lineNumber": 49,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "closures",
+            "typeFullName": "array",
+            "resolvedMethod": "Lab\\Edges->closures",
+            "isExternal": false,
+            "lineNumber": 49,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "items",
+            "typeFullName": "array",
+            "position": 1,
+            "lineNumber": 49,
+            "columnNumber": 29,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "items",
+            "typeFullName": "array",
+            "position": 1,
+            "lineNumber": 49,
+            "columnNumber": 29,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "array_map",
+              "resolvedMethod": "array_map",
+              "paramTypes": [
+                "LAMBDA",
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "isExternal": true,
+              "lineNumber": 51,
+              "columnNumber": 15
+            }
+          ],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "array_map",
+            "typeFullName": "ANY",
+            "resolvedMethod": "array_map",
+            "isExternal": true,
+            "lineNumber": 51,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "array_map",
+            "typeFullName": "ANY",
+            "resolvedMethod": "array_map",
+            "isExternal": true,
+            "lineNumber": 51,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->closures-><lambda>0",
+      "signature": "<unresolvedSignature>(1)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 51,
+      "columnNumber": 25,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "Lab\\Edges->closures-><lambda>0",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Lab\\Edges->closures-><lambda>0",
+            "isExternal": false,
+            "lineNumber": 51,
+            "columnNumber": 25,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "Lab\\Edges->closures-><lambda>0",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Lab\\Edges->closures-><lambda>0",
+            "isExternal": false,
+            "lineNumber": 51,
+            "columnNumber": 25,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "item",
+            "typeFullName": "ANY",
+            "position": 1,
+            "lineNumber": 51,
+            "columnNumber": 35,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "item",
+            "typeFullName": "ANY",
+            "position": 1,
+            "lineNumber": 51,
+            "columnNumber": 35,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "parse",
+              "resolvedMethod": "Carbon\\Carbon::parse",
+              "paramTypes": [
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "isExternal": true,
+              "lineNumber": 52,
+              "columnNumber": 19
+            }
+          ],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "parse",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Carbon\\Carbon::parse",
+            "isExternal": true,
+            "lineNumber": 52,
+            "columnNumber": 19,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "parse",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Carbon\\Carbon::parse",
+            "isExternal": true,
+            "lineNumber": 52,
+            "columnNumber": 19,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->heredoc",
+      "signature": "<unresolvedSignature>(0)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 37,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "heredoc",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\Edges->heredoc",
+            "isExternal": false,
+            "lineNumber": 37,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "heredoc",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\Edges->heredoc",
+            "isExternal": false,
+            "lineNumber": 37,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 40,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 40,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "output",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->output",
+            "isExternal": true,
+            "lineNumber": 46,
+            "columnNumber": 24,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "output",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->output",
+            "isExternal": true,
+            "lineNumber": 46,
+            "columnNumber": 24,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->__construct",
+            "isExternal": true,
+            "lineNumber": 39,
+            "columnNumber": 22,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->__construct",
+            "isExternal": true,
+            "lineNumber": 39,
+            "columnNumber": 22,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->localOnly",
+      "signature": "<unresolvedSignature>(0)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 64,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "localOnly",
+            "typeFullName": "int",
+            "resolvedMethod": "Lab\\Edges->localOnly",
+            "isExternal": false,
+            "lineNumber": 64,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "localOnly",
+            "typeFullName": "int",
+            "resolvedMethod": "Lab\\Edges->localOnly",
+            "isExternal": false,
+            "lineNumber": 64,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "helper",
+            "typeFullName": "ANY",
+            "resolvedMethod": "<unresolvedNamespace>\\$this->helper",
+            "isExternal": true,
+            "lineNumber": 66,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "helper",
+            "typeFullName": "ANY",
+            "resolvedMethod": "<unresolvedNamespace>\\$this->helper",
+            "isExternal": true,
+            "lineNumber": 66,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->statics",
+      "signature": "<unresolvedSignature>(0)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 18,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "addDays",
+            "typeFullName": "ANY",
+            "resolvedMethod": "<unresolvedNamespace>\\Carbon\\Carbon::parse(\"2020-01-01\")->addDays",
+            "isExternal": true,
+            "lineNumber": 21,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "addDays",
+            "typeFullName": "ANY",
+            "resolvedMethod": "<unresolvedNamespace>\\Carbon\\Carbon::parse(\"2020-01-01\")->addDays",
+            "isExternal": true,
+            "lineNumber": 21,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "toDateString",
+            "typeFullName": "ANY",
+            "resolvedMethod": "<unresolvedNamespace>\\Carbon\\Carbon::parse(\"2020-01-01\")->addDays(1)->toDateString",
+            "isExternal": true,
+            "lineNumber": 21,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "toDateString",
+            "typeFullName": "ANY",
+            "resolvedMethod": "<unresolvedNamespace>\\Carbon\\Carbon::parse(\"2020-01-01\")->addDays(1)->toDateString",
+            "isExternal": true,
+            "lineNumber": 21,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "parse",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Carbon\\Carbon::parse",
+            "isExternal": true,
+            "lineNumber": 21,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "parse",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Carbon\\Carbon::parse",
+            "isExternal": true,
+            "lineNumber": 21,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "statics",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\Edges->statics",
+            "isExternal": false,
+            "lineNumber": 18,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "statics",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\Edges->statics",
+            "isExternal": false,
+            "lineNumber": 18,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "now",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Carbon\\Carbon::now",
+            "isExternal": true,
+            "lineNumber": 20,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "now",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Carbon\\Carbon::now",
+            "isExternal": true,
+            "lineNumber": 20,
+            "columnNumber": 15,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Edges->traits",
+      "signature": "<unresolvedSignature>(0)",
+      "fileName": "src/Edges.php",
+      "lineNumber": 74,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "traits",
+            "typeFullName": "void",
+            "resolvedMethod": "Lab\\Edges->traits",
+            "isExternal": false,
+            "lineNumber": 74,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "traits",
+            "typeFullName": "void",
+            "resolvedMethod": "Lab\\Edges->traits",
+            "isExternal": false,
+            "lineNumber": 74,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "info",
+            "typeFullName": "ANY",
+            "resolvedMethod": "<unresolvedNamespace>\\$this->info",
+            "isExternal": true,
+            "lineNumber": 76,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "info",
+            "typeFullName": "ANY",
+            "resolvedMethod": "<unresolvedNamespace>\\$this->info",
+            "isExternal": true,
+            "lineNumber": 76,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\LocalNew->render",
+      "signature": "<unresolvedSignature>(1)",
+      "fileName": "src/LocalNew.php",
+      "lineNumber": 9,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "render",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\LocalNew->render",
+            "isExternal": false,
+            "lineNumber": 9,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "render",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\LocalNew->render",
+            "isExternal": false,
+            "lineNumber": 9,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "render",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->render",
+            "isExternal": true,
+            "lineNumber": 13,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "render",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->render",
+            "isExternal": true,
+            "lineNumber": 13,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->__construct",
+            "isExternal": true,
+            "lineNumber": 11,
+            "columnNumber": 19,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->__construct",
+            "isExternal": true,
+            "lineNumber": 11,
+            "columnNumber": 19,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 1,
+            "lineNumber": 9,
+            "columnNumber": 27,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 1,
+            "lineNumber": 9,
+            "columnNumber": 27,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "loadHtml",
+              "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+              "paramTypes": [
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "isExternal": true,
+              "lineNumber": 12,
+              "columnNumber": 8
+            }
+          ],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 12,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 12,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "output",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->output",
+            "isExternal": true,
+            "lineNumber": 14,
+            "columnNumber": 24,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "output",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->output",
+            "isExternal": true,
+            "lineNumber": 14,
+            "columnNumber": 24,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\MakesPdf->fromTrait",
+      "signature": "<unresolvedSignature>(1)",
+      "fileName": "src/MakesPdf.php",
+      "lineNumber": 8,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->__construct",
+            "isExternal": true,
+            "lineNumber": 10,
+            "columnNumber": 19,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "__construct",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->__construct",
+            "isExternal": true,
+            "lineNumber": 10,
+            "columnNumber": 19,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 11,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 11,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "fromTrait",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\MakesPdf->fromTrait",
+            "isExternal": false,
+            "lineNumber": 8,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "fromTrait",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\MakesPdf->fromTrait",
+            "isExternal": false,
+            "lineNumber": 8,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "output",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->output",
+            "isExternal": true,
+            "lineNumber": 12,
+            "columnNumber": 24,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "output",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->output",
+            "isExternal": true,
+            "lineNumber": 12,
+            "columnNumber": 24,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 1,
+            "lineNumber": 8,
+            "columnNumber": 30,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 1,
+            "lineNumber": 8,
+            "columnNumber": 30,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "loadHtml",
+              "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+              "paramTypes": [
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "isExternal": true,
+              "lineNumber": 11,
+              "columnNumber": 8
+            }
+          ],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\Other->noLibrary",
+      "signature": "<unresolvedSignature>(1)",
+      "fileName": "src/Other.php",
+      "lineNumber": 6,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "noLibrary",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\Other->noLibrary",
+            "isExternal": false,
+            "lineNumber": 6,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "noLibrary",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\Other->noLibrary",
+            "isExternal": false,
+            "lineNumber": 6,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 1,
+            "lineNumber": 6,
+            "columnNumber": 30,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 1,
+            "lineNumber": 6,
+            "columnNumber": 30,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "loadHtml",
+              "resolvedMethod": "Lab\\LocalPdf->loadHtml",
+              "paramTypes": [
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "isExternal": false,
+              "lineNumber": 9,
+              "columnNumber": 8
+            }
+          ],
+          "argToCalls": []
+        }
+      ]
+    },
+    {
+      "code": "",
+      "fullName": "Lab\\TypedParam->render",
+      "signature": "<unresolvedSignature>(2)",
+      "fileName": "src/TypedParam.php",
+      "lineNumber": 9,
+      "columnNumber": 4,
+      "usages": [
+        {
+          "targetObj": {
+            "name": "render",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->render",
+            "isExternal": true,
+            "lineNumber": 12,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "render",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->render",
+            "isExternal": true,
+            "lineNumber": 12,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "pdf",
+            "typeFullName": "Dompdf\\Dompdf",
+            "position": 1,
+            "lineNumber": 9,
+            "columnNumber": 27,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "pdf",
+            "typeFullName": "Dompdf\\Dompdf",
+            "position": 1,
+            "lineNumber": 9,
+            "columnNumber": 27,
+            "label": "PARAM"
+          },
+          "invokedCalls": [],
+          "argToCalls": [
+            {
+              "callName": "loadHtml",
+              "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+              "paramTypes": [
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "position": 0,
+              "isExternal": true,
+              "lineNumber": 11,
+              "columnNumber": 8
+            },
+            {
+              "callName": "render",
+              "resolvedMethod": "Dompdf\\Dompdf->render",
+              "paramTypes": [],
+              "returnType": "ANY",
+              "position": 0,
+              "isExternal": true,
+              "lineNumber": 12,
+              "columnNumber": 8
+            },
+            {
+              "callName": "output",
+              "resolvedMethod": "Dompdf\\Dompdf->output",
+              "paramTypes": [],
+              "returnType": "ANY",
+              "position": 0,
+              "isExternal": true,
+              "lineNumber": 13,
+              "columnNumber": 24
+            }
+          ]
+        },
+        {
+          "targetObj": {
+            "name": "output",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->output",
+            "isExternal": true,
+            "lineNumber": 13,
+            "columnNumber": 24,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "output",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->output",
+            "isExternal": true,
+            "lineNumber": 13,
+            "columnNumber": 24,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "render",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\TypedParam->render",
+            "isExternal": false,
+            "lineNumber": 9,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "render",
+            "typeFullName": "string",
+            "resolvedMethod": "Lab\\TypedParam->render",
+            "isExternal": false,
+            "lineNumber": 9,
+            "columnNumber": 4,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 11,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "definedBy": {
+            "name": "loadHtml",
+            "typeFullName": "ANY",
+            "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+            "isExternal": true,
+            "lineNumber": 11,
+            "columnNumber": 8,
+            "label": "CALL"
+          },
+          "invokedCalls": [],
+          "argToCalls": []
+        },
+        {
+          "targetObj": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 2,
+            "lineNumber": 9,
+            "columnNumber": 40,
+            "label": "PARAM"
+          },
+          "definedBy": {
+            "name": "html",
+            "typeFullName": "string",
+            "position": 2,
+            "lineNumber": 9,
+            "columnNumber": 40,
+            "label": "PARAM"
+          },
+          "invokedCalls": [
+            {
+              "callName": "loadHtml",
+              "resolvedMethod": "Dompdf\\Dompdf->loadHtml",
+              "paramTypes": [
+                "ANY"
+              ],
+              "returnType": "ANY",
+              "isExternal": true,
+              "lineNumber": 11,
+              "columnNumber": 8
+            }
+          ],
+          "argToCalls": []
+        }
+      ]
+    }
+  ],
+  "userDefinedTypes": []
+}

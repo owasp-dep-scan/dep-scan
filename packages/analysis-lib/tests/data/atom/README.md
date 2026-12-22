@@ -1,8 +1,8 @@
 # atom evidence adapter fixtures
 
-Two recording sets of atom's native output: one from the current cdxgen
-`master` with atom 4.0.3, one from the pinned repotests data. The adapter
-tests read both; this README says how each was made and what was kept.
+Recordings of atom's native output: one from the current cdxgen `master` with
+atom 4.0.3, one from the pinned repotests data, and a small PHP project for
+the usage joins. This README says how each was made and what was kept.
 
 ## python-*.slices.json: recorded for this repository with the latest tools
 
@@ -76,3 +76,23 @@ paths (the `org.joychou` package structure and its source snippets for the
 java set, this repository's `depscan/` and `packages/` tree for the python
 set), not paths of the directory the recording was made in. No absolute
 paths, usernames, hostnames or secrets appear in any file.
+
+## php-*.json: a small PHP project for the usage joins
+
+Recorded with cdxgen `13.11.0`, atom built from `main` at `aad924849e`
+(chen 4.0.10) and atom-parsetools `2.0.7`, on a project written for the
+recording. It requires dompdf, guzzle, carbon, monolog and psr/log, locked
+with `composer update --no-install`:
+
+```console
+$ cdxgen -t php --profile research --no-install-deps -o bom.cdx.json .
+```
+
+Its classes call the libraries inside method bodies (`LocalNew`, a trait,
+closures, chained and multi-line calls), through a typed parameter
+(`TypedParam`), not at all (`Other`, whose local class has methods of the
+same names) and never for monolog.
+
+- `php-usages.slices.json`: thirteen whole `objectSlices` entries.
+- `php-bom.cdx.json`: six components of the BOM, each cut to its identity and
+  its `evidence.occurrences`.

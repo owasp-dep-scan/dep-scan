@@ -9,6 +9,8 @@ credited to a package its file never imports.
 """
 
 import copy
+import json
+from pathlib import Path
 
 from analysis_lib.evidence import (
     EVIDENCE_SCHEMA_VERSION,
@@ -19,6 +21,7 @@ from analysis_lib.evidence import (
     EvidenceSubject,
 )
 from analysis_lib.evidence.adapters import evinse
+from analysis_lib.evidence.adapters.atom import extract
 from analysis_lib.reachability import (
     attribute_atom_usages_evinse,
     attribute_atom_usages_unique_module,
@@ -223,3 +226,98 @@ def test_the_index_lists_the_packages_cdxgen_saw_a_file_use():
     assert index is not None
     assert index.purls_in_file("lib/files.js") == ("pkg:npm/glob@14.0.4",)
     assert index.purls_in_file("lib/other.js") == ()
+
+
+# PHP. The slices and the BOM are trimmed cdxgen and atom output for one small
+# project (see the README next to them): cdxgen records an occurrence on the
+# line of each call, atom anchors a usage record on the method's line and
+# gives each call node its own line.
+
+DATA_DIR = Path(__file__).parent / "data" / "atom"
+DOMPDF = "pkg:composer/dompdf/dompdf@v3.1.4"
+GUZZLE = "pkg:composer/guzzlehttp/guzzle@7.9.2"
+PSR7 = "pkg:composer/guzzlehttp/psr7@2.13.8"
+CARBON = "pkg:composer/nesbot/carbon@3.8.0"
+
+
+def _php_index():
+    with open(DATA_DIR / "php-bom.cdx.json", encoding="utf-8") as fp:
+        return evinse.build_evinse_index(json.load(fp))
+
+
+def _php_records():
+    result = extract(None, usages_files=[str(DATA_DIR / "php-usages.slices.json")])
+    return {record.locations[0].method: record for record in result.records}
+
+
+def _php_join(records):
+    """The attributed record of each method, by method name."""
+    index = _php_index()
+    attributed, _unmatched = attribute_atom_usages_evinse(records, lambda _r: index)
+    return {record.locations[0].method: record for record in attributed}
+
+
+def _join_detail(record):
+    return next(caveat.detail for caveat in record.caveats if caveat.kind == "attributed")
+
+
+def test_php_calls_in_a_method_body_credit_their_package():
+    joined = _php_join(_php_records().values())
+    purls = {method: set(record.subject.purls) for method, record in joined.items()}
+    assert purls == {
+        "Lab\\LocalNew->render": {DOMPDF},
+        "Lab\\TypedParam->render": {DOMPDF},
+        "Lab\\MakesPdf->fromTrait": {DOMPDF},
+        "Lab\\Edges->chained": {DOMPDF, GUZZLE},
+        "Lab\\Edges->heredoc": {DOMPDF},
+        "Lab\\Edges->statics": {CARBON},
+        "Lab\\Edges->closures-><lambda>0": {CARBON},
+        "Lab\\Edges->arrows-><lambda>1": {GUZZLE, PSR7},
+    }
+    # Methods with no call on a line the package is used on, a method that
+    # only encloses a closure, and a declared package nobody calls.
+    assert "Lab\\Edges->closures" not in joined
+    assert "Lab\\Edges->localOnly" not in joined
+    assert "Lab\\Edges->traits" not in joined
+    assert "Lab\\Other->noLibrary" not in joined
+    assert not any("monolog" in purl or "psr/log" in purl for p in purls.values() for purl in p)
+
+
+def test_php_join_states_the_lines_it_joined_at_and_keeps_the_location():
+    joined = _php_join(_php_records().values())
+    body = joined["Lab\\LocalNew->render"]
+    assert [location.line for location in body.locations] == [9]
+    assert "the lines of calls the method makes (11, 12, 13, 14)" in _join_detail(body)
+    assert "line of the method" not in _join_detail(body)
+    signature = joined["Lab\\TypedParam->render"]
+    assert "the line of the method the usage sits in" in _join_detail(signature)
+    assert "calls the method makes (11, 12, 13)" in _join_detail(signature)
+
+
+def test_php_call_lines_of_another_file_credit_nothing():
+    record = copy.deepcopy(_php_records()["Lab\\LocalNew->render"])
+    record.locations[0].file = "src/Copy.php"
+    assert _php_join([record]) == {}
+
+
+def test_php_parameter_and_local_nodes_do_not_join_by_their_line():
+    nodes = [{"symbol": "html", "line": 11}, {"symbol": "pdf", "line": 12}]
+    assert _php_join([_usage("src/LocalNew.php", nodes, line=9)]) == {}
+
+
+def test_call_lines_join_only_for_php_records():
+    index = evinse.build_evinse_index(
+        {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "components": [
+                {
+                    "purl": "pkg:pypi/requests@2.31.0",
+                    "evidence": {"occurrences": [{"location": "app.py", "line": 7}]},
+                }
+            ],
+        }
+    )
+    record = _usage("app.py", [{"symbol": "get", "line": 7, "method": "requests.get"}], line=5)
+    attributed, unmatched = attribute_atom_usages_evinse([record], lambda _r: index)
+    assert (attributed, unmatched) == ([], 1)

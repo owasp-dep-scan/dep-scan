@@ -25,6 +25,7 @@ from analysis_lib.advisory import (
     get_description_detail,
     get_unaffected,
     get_version_from_detail,
+    names_one_package,
     process_package_issue,
     split_cwe,
 )
@@ -648,7 +649,8 @@ def analyze_cve_vuln(
     if (
         detail
         and not fixed_location
-        and (fixed_location := get_version_from_detail(detail, version_used))
+        and names_one_package(cve_record)
+        and (fixed_location := get_version_from_detail(detail, version_used, purl))
     ):
         vdict["affects"][0]["versions"].append({"version": fixed_location, "status": "unaffected"})
         vdict["recommendation"] = f"Update to version {fixed_location}."

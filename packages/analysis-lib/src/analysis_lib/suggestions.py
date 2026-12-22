@@ -12,10 +12,22 @@ import contextlib
 from typing import Dict, List
 
 from analysis_lib.helpers import max_version
+from analysis_lib.matchbasis import IDENTITY_TABLE, via_of
 from analysis_lib.search import find_vulns
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
 from vdb.lib.utils import parse_purl
+
+
+def _package_of(vuln: Dict) -> str:
+    """The package a suggested version is for: the row's purl prefix, or the
+    component's own when an identity alias answered, so the fixes of a
+    component's own rows and its alias rows are compared together."""
+    prefix = vuln.get("purl_prefix") or ""
+    matched_by = vuln.get("matched_by") or ""
+    if matched_by.startswith("pkg:composer/") and via_of(matched_by, prefix) == IDENTITY_TABLE:
+        return matched_by.split("?", 1)[0].rsplit("@", 1)[0]
+    return prefix
 
 
 def get_suggested_version_map(pkg_vulnerabilities: List[Dict]) -> Dict[str, str]:
@@ -24,7 +36,7 @@ def get_suggested_version_map(pkg_vulnerabilities: List[Dict]) -> Dict[str, str]
         fixed_location = v.get("fixed_location")
         if not fixed_location or fixed_location in (PLACEHOLDER_FIX_VERSION, "*"):
             continue
-        purl_prefix = v.get("purl_prefix") or ""
+        purl_prefix = _package_of(v)
         # Don't go near certain packages
         if "kernel" in purl_prefix or "openssl" in purl_prefix or "openssh" in purl_prefix:
             continue
@@ -63,7 +75,7 @@ def get_suggested_versions(pkg_list, project_type):
 def make_version_suggestions(vdrs, project_type):
     suggested_version_map, aliases = get_suggested_versions(vdrs, project_type)
     for i, v in enumerate(vdrs):
-        if suggested_version := suggested_version_map.get(v["purl_prefix"]):
+        if suggested_version := suggested_version_map.get(_package_of(v)):
             if old_rec := v.get("recommendation"):
                 vdrs[i]["fixed_location"] = suggested_version
                 if suggested_version not in old_rec:

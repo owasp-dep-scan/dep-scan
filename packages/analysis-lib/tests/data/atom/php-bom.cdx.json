@@ -1,0 +1,217 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "components": [
+    {
+      "type": "library",
+      "group": "dompdf",
+      "name": "dompdf",
+      "version": "v3.1.4",
+      "purl": "pkg:composer/dompdf/dompdf@v3.1.4",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/Edges.php",
+            "symbol": "Dompdf\\Dompdf",
+            "line": 28,
+            "offset": 13
+          },
+          {
+            "location": "src/Edges.php",
+            "symbol": "Dompdf\\Dompdf.loadHtml",
+            "line": 28,
+            "offset": 24
+          },
+          {
+            "location": "src/Edges.php",
+            "symbol": "Dompdf\\Dompdf",
+            "line": 39,
+            "offset": 22
+          },
+          {
+            "location": "src/Edges.php",
+            "symbol": "Dompdf\\Dompdf.loadHtml",
+            "line": 40,
+            "offset": 17
+          },
+          {
+            "location": "src/Edges.php",
+            "symbol": "Dompdf\\Dompdf.output",
+            "line": 46,
+            "offset": 33
+          },
+          {
+            "location": "src/LocalNew.php",
+            "symbol": "Dompdf\\Dompdf",
+            "line": 11,
+            "offset": 19
+          },
+          {
+            "location": "src/LocalNew.php",
+            "symbol": "Dompdf\\Dompdf.loadHtml",
+            "line": 12,
+            "offset": 14
+          },
+          {
+            "location": "src/LocalNew.php",
+            "symbol": "Dompdf\\Dompdf.render",
+            "line": 13,
+            "offset": 14
+          },
+          {
+            "location": "src/LocalNew.php",
+            "symbol": "Dompdf\\Dompdf.output",
+            "line": 14,
+            "offset": 30
+          },
+          {
+            "location": "src/MakesPdf.php",
+            "symbol": "Dompdf\\Dompdf",
+            "line": 10,
+            "offset": 19
+          },
+          {
+            "location": "src/MakesPdf.php",
+            "symbol": "Dompdf\\Dompdf.loadHtml",
+            "line": 11,
+            "offset": 14
+          },
+          {
+            "location": "src/MakesPdf.php",
+            "symbol": "Dompdf\\Dompdf.output",
+            "line": 12,
+            "offset": 30
+          },
+          {
+            "location": "src/TypedParam.php",
+            "symbol": "Dompdf\\Dompdf.loadHtml",
+            "line": 11,
+            "offset": 14
+          },
+          {
+            "location": "src/TypedParam.php",
+            "symbol": "Dompdf\\Dompdf.render",
+            "line": 12,
+            "offset": 14
+          },
+          {
+            "location": "src/TypedParam.php",
+            "symbol": "Dompdf\\Dompdf.output",
+            "line": 13,
+            "offset": 30
+          },
+          {
+            "location": "src/TypedParam.php",
+            "symbol": "Dompdf\\Dompdf",
+            "line": 9,
+            "offset": 27
+          }
+        ]
+      }
+    },
+    {
+      "type": "framework",
+      "group": "guzzlehttp",
+      "name": "guzzle",
+      "version": "7.9.2",
+      "purl": "pkg:composer/guzzlehttp/guzzle@7.9.2",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/Edges.php",
+            "line": 59
+          },
+          {
+            "location": "src/Edges.php",
+            "symbol": "GuzzleHttp\\Client",
+            "line": 31,
+            "offset": 22
+          },
+          {
+            "location": "src/Edges.php",
+            "symbol": "GuzzleHttp\\Client.get",
+            "line": 34,
+            "offset": 17
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "group": "guzzlehttp",
+      "name": "psr7",
+      "version": "2.13.8",
+      "purl": "pkg:composer/guzzlehttp/psr7@2.13.8",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/Edges.php",
+            "symbol": "GuzzleHttp\\Psr7\\Utils.streamFor",
+            "line": 59,
+            "offset": 26
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "group": "monolog",
+      "name": "monolog",
+      "version": "3.7.0",
+      "purl": "pkg:composer/monolog/monolog@3.7.0",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "composer.lock"
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "group": "nesbot",
+      "name": "carbon",
+      "version": "3.8.0",
+      "purl": "pkg:composer/nesbot/carbon@3.8.0",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/Edges.php",
+            "symbol": "Carbon\\Carbon.now",
+            "line": 20,
+            "offset": 15
+          },
+          {
+            "location": "src/Edges.php",
+            "symbol": "Carbon\\Carbon.parse",
+            "line": 21,
+            "offset": 15
+          },
+          {
+            "location": "src/Edges.php",
+            "symbol": "Carbon\\Carbon.parse",
+            "line": 52,
+            "offset": 19
+          }
+        ]
+      }
+    },
+    {
+      "type": "framework",
+      "group": "psr",
+      "name": "log",
+      "version": "3.0.2",
+      "purl": "pkg:composer/psr/log@3.0.2",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/Edges.php",
+            "symbol": "Psr\\Log\\LoggerTrait",
+            "line": 12,
+            "offset": 8
+          }
+        ]
+      }
+    }
+  ]
+}
