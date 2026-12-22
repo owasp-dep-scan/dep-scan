@@ -56,8 +56,8 @@ TOC_TYPECODES = frozenset(
 CDXGEN_RELEASES = "https://github.com/cdxgen/cdxgen/releases/download"
 
 
-def _key(path: str | os.PathLike) -> str:
-    return os.path.normcase(os.path.realpath(path))
+def _key(path: object) -> str:
+    return os.path.normcase(os.path.realpath(str(path)))
 
 
 def toc_sources(work_dir: Path) -> set[str]:
@@ -132,17 +132,19 @@ def _normalize(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def python_component(dist: metadata.Distribution) -> dict:
+def python_component(dist: metadata.Distribution) -> dict[str, object]:
     name = _normalize(dist.metadata["Name"])
     purl = f"pkg:pypi/{name}@{dist.version}"
-    component = {
+    component: dict[str, object] = {
         "type": "library",
         "name": name,
         "version": dist.version,
         "purl": purl,
         "bom-ref": purl,
     }
-    expression = dist.metadata.get("License-Expression")
+    expression = (
+        dist.metadata["License-Expression"] if "License-Expression" in dist.metadata else None
+    )
     if expression:
         component["licenses"] = [{"expression": expression}]
     return component
@@ -163,7 +165,7 @@ def cdxgen_components(version: str, sha256: str, published: dict | None):
     """The components and dependencies that describe the bundled cdxgen."""
     version = version.removeprefix("v")
     purl = f"pkg:generic/%40cdxgen/cdxgen@{version}"
-    root = {"type": "application", "bom-ref": purl, "purl": purl}
+    root: dict[str, object] = {"type": "application", "bom-ref": purl, "purl": purl}
     components: list[dict] = []
     dependencies: list[dict] = []
     if published:
@@ -223,7 +225,7 @@ def build_sbom(
     seen: set[str] = set()
     unique = []
     for component in components:
-        ref = component.get("bom-ref")
+        ref = str(component.get("bom-ref") or "")
         if ref in seen:
             continue
         if ref:

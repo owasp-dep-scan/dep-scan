@@ -106,15 +106,15 @@ def run(command: list[str], **kwargs) -> subprocess.CompletedProcess:
 def smoke(binary: str, work: Path, cdxgen_version: str, scan_args: list[str]) -> None:
     on_path = shutil.which("cdxgen")
     require(on_path is None, f"cdxgen is on PATH at {on_path}; the bundled one would not be used")
-    require("CDXGEN_CMD" not in os.environ, "CDXGEN_CMD is set; the bundled cdxgen would not be used")
+    require(
+        "CDXGEN_CMD" not in os.environ, "CDXGEN_CMD is set; the bundled cdxgen would not be used"
+    )
 
     run([binary, "version"])
     run([binary, "--help"], stdout=subprocess.DEVNULL)
 
     run([binary, "doctor", "--require", DOCTOR_CAPABILITIES])
-    report = run(
-        [binary, "doctor", "--format", "json"], stdout=subprocess.PIPE, encoding="utf-8"
-    )
+    report = run([binary, "doctor", "--format", "json"], stdout=subprocess.PIPE, encoding="utf-8")
     check_doctor(json.loads(report.stdout), cdxgen_version)
 
     # Reports of an earlier run would satisfy the checks, so start empty.
