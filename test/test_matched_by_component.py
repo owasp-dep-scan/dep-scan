@@ -31,9 +31,7 @@ def test_serial_search_names_the_bom_ref(monkeypatch, search_order):
 
 
 def test_serial_search_leaves_a_component_without_a_reference_unnamed(monkeypatch):
-    monkeypatch.setattr(
-        search, "search_by_any", lambda term, **_kwargs: [{"matched_by": term}]
-    )
+    monkeypatch.setattr(search, "search_by_any", lambda term, **_kwargs: [{"matched_by": term}])
 
     rows = search.search_expanded(_component(), False, "pcu")
 
