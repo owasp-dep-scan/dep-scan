@@ -1,0 +1,19 @@
+test/test_docs_lessons.py
+  s_a7f6131f87245a::t_0e8d7b3e020a5f 61,67,87-90,103,106,115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7365c3528f909bd8223900c94c47b2af6e637ce5",
+  "prompts": {},
+  "sessions": {
+    "s_a7f6131f87245a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f70b0f6f-c733-4831-ba9c-fb06a34a44c6",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
