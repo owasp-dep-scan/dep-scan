@@ -474,9 +474,12 @@ def test_translator_produces_the_published_shapes(before, after):
 TARGETED_CONTENT = {
     ".github/ISSUE_TEMPLATE/false_positive.yaml": 'depscan scan "pkg:<purl-of-the-false-positive>"',
     ".github/scripts/repotest-project.sh": '$DEPSCAN scan "$PROJECT_DIR" --target-kind bom-dir',
-    ".github/workflows/sea-linux.yml": "./dist/${{ matrix.binary_name }} version",
-    ".github/workflows/sea-mac.yml": "./dist/${{ matrix.binary_name }} version",
-    ".github/workflows/sea-win.yml": '& "dist\\$env:BINARY_NAME.exe" version',
+    # The binary workflows run the binary through the smoke test script.
+    ".github/workflows/sea-alpine.yml": "build/sea-hooks/smoke_test.py --binary",
+    ".github/workflows/sea-linux.yml": "build/sea-hooks/smoke_test.py --binary",
+    ".github/workflows/sea-mac.yml": "build/sea-hooks/smoke_test.py --binary",
+    ".github/workflows/sea-win.yml": "build/sea-hooks/smoke_test.py --binary",
+    "build/sea-hooks/smoke_test.py": 'run([binary, "version"])',
     "Dockerfile": 'CMD [ "depscan", "scan" ]',
     "Dockerfile.al9": 'CMD [ "depscan", "scan" ]',
     "docker-compose.yml": "entrypoint: depscan serve --server-host 0.0.0.0 "
@@ -486,7 +489,7 @@ TARGETED_CONTENT = {
 
 
 @pytest.mark.parametrize(
-    "relative_path,expected", TARGETED_CONTENT.items(), ids=sorted(TARGETED_CONTENT)
+    "relative_path,expected", TARGETED_CONTENT.items(), ids=list(TARGETED_CONTENT)
 )
 def test_hand_adjusted_rewrites_are_present(relative_path, expected):
     """The rewrites that needed judgement survive in their files verbatim."""
