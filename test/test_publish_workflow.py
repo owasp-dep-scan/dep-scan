@@ -126,6 +126,10 @@ def test_no_step_is_skipped_or_allowed_to_fail():
             "steps.release.outputs.final == 'true'"
         ),
         "build: Scan dep-scan itself": tag,
+        "build-images: Wait before the second attempt": "steps.build.outcome == 'failure'",
+        "build-images: Build and push the image by digest, second attempt": (
+            "steps.build.outcome == 'failure'"
+        ),
         "nydus": "github.ref == 'refs/heads/master'",
         "publish-pypi": tag,
         "publish-pypi: Publish package distributions to PyPI": (
@@ -137,7 +141,8 @@ def test_no_step_is_skipped_or_allowed_to_fail():
         "move-latest": final,
         "homebrew": final,
     }
-    assert tolerated == ["nydus: nydusify"]
+    # The second attempt is not tolerated, so two failed builds stop the job.
+    assert tolerated == ["build-images: Build and push the image by digest", "nydus: nydusify"]
 
 
 def test_every_image_attestation_is_pushed_and_the_sbom_attested_is_the_reduced_one():
@@ -164,14 +169,19 @@ def test_a_digest_is_passed_to_attest_with_one_algorithm_prefix():
 
 def test_the_image_is_pushed_by_digest_and_gated_before_it_is_attested():
     job = JOBS["build-images"]
-    [build] = _position(job, lambda s: _uses(s, "docker/build-push-action"))
+    first, build = _position(job, lambda s: _uses(s, "docker/build-push-action"))
     options = job["steps"][build]["with"]
+    assert job["steps"][first]["with"] == options
     assert "push-by-digest=true" in options["outputs"]
     assert options["provenance"] is False
     assert "tags" not in options and "push" not in options
     [gate] = _position(job, _calls("doctor-gate"))
-    assert "@${{ steps.build.outputs.digest }}" in job["steps"][gate]["env"]["IMAGE"]
-    assert build < gate < min(_position(job, _attests))
+    assert "@${{ steps.image.outputs.digest }}" in job["steps"][gate]["env"]["IMAGE"]
+    [named] = _position(job, _calls("image-digest"))
+    assert job["steps"][named]["id"] == "image"
+    assert "steps.build.outcome == 'success'" in job["steps"][named]["env"]["DIGEST"]
+    [pull] = _position(job, _calls("docker pull"))
+    assert first < build < named < pull < gate < min(_position(job, _attests))
     assert not any("imagetools" in s.get("run", "") for s in job["steps"])
 
 
@@ -272,9 +282,9 @@ def test_both_workflows_apply_the_same_gate():
 def test_each_matrix_leg_has_its_own_build_cache():
     for workflow, job in ((PUBLISH, "build-images"), (IMAGE_TESTS, "image-smoke")):
         steps = workflow["jobs"][job]["steps"]
-        [step] = [s for s in steps if _uses(s, "docker/build-push-action")]
-        for key in ("cache-from", "cache-to"):
-            assert "${{ matrix." in step["with"][key]
+        for step in [s for s in steps if _uses(s, "docker/build-push-action")]:
+            for key in ("cache-from", "cache-to"):
+                assert "${{ matrix." in step["with"][key]
 
 
 def test_the_pull_request_workflow_covers_what_goes_into_an_image():
@@ -299,11 +309,21 @@ def test_no_expression_is_expanded_inside_a_script_and_actions_are_pinned():
             assert re.fullmatch(r"[^@]+@[0-9a-f]{40}", step["uses"]), step["uses"]
 
 
+def test_cdxgen_is_installed_with_retries():
+    installs = [s["run"] for s in _all_steps() if "npm install" in s.get("run", "")]
+    assert len(installs) == 2
+    for text in installs:
+        assert re.search(
+            r"publish_release\.py retry -- \\\n\s+npm install -g --ignore-scripts", text
+        )
+
+
 def test_the_dockerfiles_check_their_downloads_and_skip_install_scripts():
     for name in ("Dockerfile", "Dockerfile.al9"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert "npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0" in text
         assert text.count("EDGA_SHA256='") == 2
+        assert "retry = 5" in text and "/root/.cache /root/.curlrc" in text
         assert '${EDGA_SHA256}  /tmp/edga" | sha256sum -c -' in text
 
 
@@ -510,6 +530,14 @@ def test_a_checksum_file_of_either_shell_is_read(tmp_path):
         release.check_sha256_file(binary, checksum)
 
 
+@pytest.fixture(autouse=True)
+def waits(monkeypatch):
+    """The pauses between attempts, recorded instead of slept."""
+    taken = []
+    monkeypatch.setattr(release.time, "sleep", taken.append)
+    return taken
+
+
 class Registry:
     """Stands in for docker and gh: tags resolve to what was created."""
 
@@ -581,6 +609,81 @@ def test_every_tag_gets_the_images_that_passed(monkeypatch):
             assert registry.tags[f"{name}:{tag}-{arch}"]["digest"] == image
     assert any("index:k=v" in command for command in registry.commands)
     assert f"{name}:latest" not in registry.tags
+
+
+class Flaky(Registry):
+    """A registry whose every distinct command fails the first ``times``."""
+
+    def __init__(self, times, **kwargs):
+        super().__init__(**kwargs)
+        self.times = times
+        self.failed = {}
+
+    def __call__(self, args):
+        key = tuple(args)
+        if self.failed.get(key, 0) < self.times:
+            self.failed[key] = self.failed.get(key, 0) + 1
+            raise release.Failure("exited 1: ERROR: unexpected status: 503")
+        return super().__call__(args)
+
+
+def test_a_registry_that_recovers_does_not_stop_the_release(monkeypatch, waits):
+    registry = Flaky(release.REMOTE_ATTEMPTS - 1, releases=["v7.0.0"])
+    monkeypatch.setattr(release, "run", registry)
+    name = "ghcr.io/o/depscan"
+    assert release.find(f"{name}:v7.0.0") is None
+    _released_images(registry, "v7.0.0")
+    release.move_latest("o/r", "v7.0.0")
+    assert registry.tags[f"{name}:latest"] == registry.tags[f"{name}:v7.0.0"]
+    assert waits and set(waits) == {release.REMOTE_DELAY}
+
+
+def test_a_registry_that_stays_down_stops_the_release(monkeypatch):
+    registry = Flaky(release.REMOTE_ATTEMPTS)
+    monkeypatch.setattr(release, "run", registry)
+    with pytest.raises(release.Failure, match="503"):
+        release.publish_index("ghcr.io/o/depscan", ["v7.0.0"], DIGESTS, [])
+    assert set(registry.failed.values()) == {release.REMOTE_ATTEMPTS}
+
+
+def test_a_wrong_image_is_not_tried_again(monkeypatch, waits):
+    registry = Registry()
+    monkeypatch.setattr(release, "run", registry)
+    name = "ghcr.io/o/depscan"
+    registry.create = lambda args: registry.tags.update(
+        {f"{name}:v7.0.0-amd64": {"digest": "sha256:" + "c" * 64}}
+    )
+    with pytest.raises(release.Failure, match="is not the image"):
+        release.publish_index(name, ["v7.0.0"], DIGESTS, [])
+    assert not waits
+
+
+def test_an_absent_tag_is_not_waited_for(monkeypatch, waits):
+    monkeypatch.setattr(release, "run", Registry())
+    assert release.find("ghcr.io/o/a:v1") is None
+    assert release.latest_release("o/r") is None
+    assert not waits
+
+
+@pytest.mark.parametrize(("fails", "code"), [(0, 0), (4, 0), (5, 1)])
+def test_a_step_command_is_tried_five_times(tmp_path, waits, fails, code):
+    count = tmp_path / "count"
+    program = (
+        "import pathlib, sys; p = pathlib.Path(sys.argv[1]); "
+        "n = int(p.read_text()) if p.exists() else 0; p.write_text(str(n + 1)); "
+        "sys.exit(n < int(sys.argv[2]))"
+    )
+    command = ["retry", "--", sys.executable, "-c", program, str(count), str(fails)]
+    assert release.main(command) == code
+    assert int(count.read_text(encoding="utf-8")) == min(fails, 4) + 1
+    assert len(waits) == min(fails, 4)
+
+
+def test_a_build_without_a_digest_stops_the_job(monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    assert release.main(["image-digest", ""]) == 1
+    assert release.main(["image-digest", DIGESTS["amd64"]]) == 0
+    assert f"digest={DIGESTS['amd64']}" in capsys.readouterr().out
 
 
 def test_the_tags_of_a_metadata_list_are_read_once():

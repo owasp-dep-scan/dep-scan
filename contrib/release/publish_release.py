@@ -98,6 +98,12 @@ CYCLONEDX = "https://cyclonedx.org/bom"
 #: The size limit actions/attest puts on an SBOM file.
 ATTEST_LIMIT = 16 * 1024 * 1024
 
+#: How often a registry, GitHub or download command is tried, and the seconds
+#: between two attempts. Only the command is repeated: a digest, a doctor
+#: report or an attestation that is wrong still stops the release.
+REMOTE_ATTEMPTS = 5
+REMOTE_DELAY = 20
+
 FINAL_TAG_RE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 
@@ -126,6 +132,23 @@ def retry(step: Callable[[], Result], attempts: int, delay: float, what: str) ->
         return step()
     except Failure as error:
         raise Failure(f"{what}: {error}") from error
+
+
+def remote(args: list[str]) -> str:
+    """:func:`run` for a command that talks to a registry or to GitHub and
+    can be repeated without harm, tried again when it fails."""
+    return retry(lambda: run(args), REMOTE_ATTEMPTS, REMOTE_DELAY, "the command failed")
+
+
+def run_with_retry(command: list[str]) -> None:
+    """A command of a workflow step, tried again when it fails."""
+
+    def step() -> None:
+        code = subprocess.run(command).returncode
+        if code != 0:
+            raise Failure(f"exited {code}")
+
+    retry(step, REMOTE_ATTEMPTS, REMOTE_DELAY, " ".join(command))
 
 
 def write_outputs(values: dict[str, str]) -> None:
@@ -366,7 +389,7 @@ def check_self_sbom(document: dict, freeze: str) -> None:
 # Registry
 
 
-def inspect(reference: str) -> dict:
+def inspect_once(reference: str) -> dict:
     """The manifest descriptor of a reference, with the entries of an index."""
     output = run(
         ["docker", "buildx", "imagetools", "inspect", reference, "--format", "{{json .Manifest}}"]
@@ -377,14 +400,25 @@ def inspect(reference: str) -> dict:
     return document
 
 
+def inspect(reference: str) -> dict:
+    """:func:`inspect_once` of a reference that must exist, tried again."""
+    return retry(
+        lambda: inspect_once(reference), REMOTE_ATTEMPTS, REMOTE_DELAY, "the lookup failed"
+    )
+
+
 def find(reference: str) -> dict | None:
     """:func:`inspect`, or None when the registry has no such reference."""
-    try:
-        return inspect(reference)
-    except Failure as error:
-        if str(error).endswith(f"{reference}: not found"):
-            return None
-        raise
+
+    def step() -> dict | None:
+        try:
+            return inspect_once(reference)
+        except Failure as error:
+            if str(error).endswith(f"{reference}: not found"):
+                return None
+            raise
+
+    return retry(step, REMOTE_ATTEMPTS, REMOTE_DELAY, "the lookup failed")
 
 
 def on_pypi(version: str) -> bool:
@@ -421,7 +455,12 @@ def check_released_tags(
             existing = find(f"{name}:{tag}-{arch}")
             if existing and existing["digest"] != digest:
                 moved.append(f"{name}:{tag}-{arch}")
-    if moved and on_pypi(normalize_version(tag)):
+    if moved and retry(
+        lambda: on_pypi(normalize_version(tag)),
+        REMOTE_ATTEMPTS,
+        REMOTE_DELAY,
+        "PyPI did not answer",
+    ):
         raise Failure(
             f"{tag} is on PyPI, so its images are not replaced, and {', '.join(moved)} "
             "would be. Release a new version instead."
@@ -460,7 +499,7 @@ def publish_index(
     for tag in tags:
         for arch, digest in digests.items():
             reference = f"{name}:{tag}-{arch}"
-            run(
+            remote(
                 ["docker", "buildx", "imagetools", "create", "--prefer-index=false"]
                 + ["-t", reference, f"{name}@{digest}"]
             )
@@ -473,7 +512,7 @@ def publish_index(
     for tag in tags:
         command += ["-t", f"{name}:{tag}"]
     command += [f"{name}@{digests[arch]}" for arch in ARCHITECTURES]
-    run(command)
+    remote(command)
     index = inspect(f"{name}:{tags[0]}")
     if platforms(index, f"{name}:{tags[0]}") != digests:
         raise Failure(f"{name}:{tags[0]} does not hold the images that passed")
@@ -531,19 +570,24 @@ def is_newest(tag: str, released: list[str]) -> bool:
 def final_releases(repository: str) -> list[str]:
     """The tags of the published releases that are not pre-releases."""
     query = ".[] | [.tag_name, .draft, .prerelease] | @tsv"
-    output = run(["gh", "api", "--paginate", f"repos/{repository}/releases", "-q", query])
+    output = remote(["gh", "api", "--paginate", f"repos/{repository}/releases", "-q", query])
     rows = (line.split("\t") for line in output.splitlines() if line.strip())
     return [tag for tag, draft, prerelease in rows if draft == prerelease == "false"]
 
 
 def latest_release(repository: str) -> str | None:
     """The tag of the release GitHub marks as latest, or None without one."""
-    try:
-        return run(["gh", "api", f"repos/{repository}/releases/latest", "-q", ".tag_name"]).strip()
-    except Failure as error:
-        if "HTTP 404" in str(error):
-            return None
-        raise
+
+    def step() -> str | None:
+        try:
+            output = run(["gh", "api", f"repos/{repository}/releases/latest", "-q", ".tag_name"])
+        except Failure as error:
+            if "HTTP 404" in str(error):
+                return None
+            raise
+        return output.strip()
+
+    return retry(step, REMOTE_ATTEMPTS, REMOTE_DELAY, "the latest release is not known")
 
 
 def check_not_latest(tag: str, repository: str) -> None:
@@ -569,7 +613,7 @@ def move_latest(repository: str, tag: str) -> None:
     names = [name for variant in VARIANT_NAMES for name in image_names(variant, repository)]
     digests = {name: inspect(f"{name}:{tag}")["digest"] for name in names}
     for name, digest in digests.items():
-        run(
+        remote(
             ["docker", "buildx", "imagetools", "create", "--prefer-index=false"]
             + ["-t", f"{name}:latest", f"{name}@{digest}"]
         )
@@ -583,8 +627,8 @@ def promote_release(tag: str, repository: str) -> None:
     if not is_newest(tag, final_releases(repository)):
         print(f"A newer final release exists, so {tag} does not become the latest release.")
         return
-    release = run(["gh", "api", f"repos/{repository}/releases/tags/{tag}", "-q", ".id"]).strip()
-    run(
+    release = remote(["gh", "api", f"repos/{repository}/releases/tags/{tag}", "-q", ".id"]).strip()
+    remote(
         ["gh", "api", "--method", "PATCH", f"repos/{repository}/releases/{release}"]
         + ["-f", "make_latest=true"]
     )
@@ -762,10 +806,12 @@ def build_parser() -> argparse.ArgumentParser:
         return sub
 
     command("release-kind", "ref")
+    command("retry").add_argument("words", nargs=argparse.REMAINDER)
     command("check-version", "tag")
     command("check-not-latest", "tag", "repository")
     command("names", "variant", "repository")
     command("doctor-gate", "image")
+    command("image-digest", "digest")
     command("sbom-asset", "variant", "arch")
     command("reduce-sbom", "full", "out", "asset")
     command("check-self-sbom", "bom", "freeze")
@@ -785,6 +831,11 @@ def build_parser() -> argparse.ArgumentParser:
 def dispatch(args: argparse.Namespace) -> None:
     if args.command == "release-kind":
         write_outputs(release_kind(args.ref))
+    elif args.command == "retry":
+        words = args.words[1:] if args.words[:1] == ["--"] else args.words
+        if not words:
+            raise Failure("retry needs a command")
+        run_with_retry(words)
     elif args.command == "check-version":
         check_version(args.tag)
     elif args.command == "check-not-latest":
@@ -793,6 +844,10 @@ def dispatch(args: argparse.Namespace) -> None:
         write_outputs(names_outputs(args.variant, args.repository))
     elif args.command == "doctor-gate":
         doctor_gate(args.image)
+    elif args.command == "image-digest":
+        if not DIGEST_RE.fullmatch(args.digest):
+            raise Failure(f"the build reported no image digest, but {args.digest!r}")
+        write_outputs({"digest": args.digest})
     elif args.command == "sbom-asset":
         write_outputs({"asset": IMAGE_SBOM_ASSETS[(args.variant, args.arch)]})
     elif args.command == "reduce-sbom":

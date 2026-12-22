@@ -109,8 +109,8 @@ jobs:
           $base = "https://github.com/cdxgen/cdxgen/releases/download/${env:CDXGEN_SEA_VERSION}"
           $asset = "cdxgen-windows-amd64.exe"
           Write-Host "Downloading $asset from $base"
-          Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset" -OutFile "build/local_bin/cdxgen.exe"
-          Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset.sha256" -OutFile "build/local_bin/cdxgen.exe.sha256"
+          Invoke-WebRequest -UseBasicParsing -MaximumRetryCount 5 -RetryIntervalSec 20 -Uri "$base/$asset" -OutFile "build/local_bin/cdxgen.exe"
+          Invoke-WebRequest -UseBasicParsing -MaximumRetryCount 5 -RetryIntervalSec 20 -Uri "$base/$asset.sha256" -OutFile "build/local_bin/cdxgen.exe.sha256"
           # cdxgen .sha256 files are formatted as "<hex>  <name>". Extract
           # the hex from the first whitespace-separated field and compare
           # case-insensitively (Get-FileHash emits uppercase).
