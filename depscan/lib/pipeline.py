@@ -76,6 +76,7 @@ from analysis_lib.evidence import store as evidence_store
 from analysis_lib.evidence.adapters import AdapterResult, bom_tool_version
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.vdr_write import render_entries
+from analysis_lib.purls import component_identity
 from analysis_lib.reachability import get_reachability_impl
 from analysis_lib.search import get_pkgs_by_scope
 from analysis_lib.vdr import VDRAnalyzer
@@ -8045,7 +8046,9 @@ def _component_rows(reports_dir: str, files: List[Dict[str, Any]]) -> List[Dict[
     """The ``component`` rows for the store, from the BOM documents the scan
     directory holds.
 
-    Every BOM the manifest lists is read once; its components keep the purl,
+    Every BOM the manifest lists is read once; its components keep the purl
+    (or the identity :func:`~analysis_lib.purls.component_identity` gives one
+    with none),
     bom-ref, name, version and scope the document states, and the project
     comes from the document's own place in the layout. A BOM that cannot be
     read or parsed costs its components and no others, the way a damaged
@@ -8073,8 +8076,9 @@ def _component_rows(reports_dir: str, files: List[Dict[str, Any]]) -> List[Dict[
         for component in components:
             if not isinstance(component, dict):
                 continue
-            purl = component.get("purl")
-            if not isinstance(purl, str) or not purl:
+            # The same identity the findings name the component by.
+            purl = component_identity(component)
+            if not purl:
                 continue
             key = (purl, unit, project_type, token)
             if key in seen:

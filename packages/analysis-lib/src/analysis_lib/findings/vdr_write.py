@@ -28,6 +28,7 @@ import os
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.findings.exploitability import AXES, GRADES
+from analysis_lib.purls import IDENTITY_PROPERTY, component_identity
 from analysis_lib.vex.status import (
     DATE_UNKNOWN,
     DECIDED_BY,
@@ -108,6 +109,34 @@ def annotate_unchecked_components(document: Dict[str, Any], gaps: Dict[str, str]
         token = gaps.get(purl) or canonical.get(canonicalize_search_purl(purl))
         if token:
             _set_property(component, NOT_ASSESSED_PROPERTY, token)
+            marked += 1
+    return marked
+
+
+def annotate_component_identities(
+    document: Dict[str, Any], vulnerabilities: Iterable[Dict[str, Any]]
+) -> int:
+    """Record on each component of a VDR the derived identity its
+    ``affects`` refs use, when that identity is not its ``bom-ref``, so the
+    ref still leads to the component. Returns the number of components
+    marked."""
+    refs = {
+        str(affect.get("ref"))
+        for vuln in vulnerabilities
+        if isinstance(vuln, dict)
+        for affect in vuln.get("affects") or []
+        if isinstance(affect, dict) and affect.get("ref")
+    }
+    marked = 0
+    pending = [c for c in document.get("components") or [] if isinstance(c, dict)]
+    while pending:
+        component = pending.pop()
+        pending.extend(c for c in component.get("components") or [] if isinstance(c, dict))
+        if component.get("purl"):
+            continue
+        identity = component_identity(component)
+        if identity in refs and identity != component.get("bom-ref"):
+            _set_property(component, IDENTITY_PROPERTY, identity)
             marked += 1
     return marked
 
