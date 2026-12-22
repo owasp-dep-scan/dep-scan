@@ -1,0 +1,29 @@
+.github/workflows/homebrew.yml
+  s_70fea12e586121::t_23d9dfa3d1570e 84-86,112-126,142
+.github/workflows/sea-alpine.yml
+  s_70fea12e586121::t_d8e80f4a28dee3 220-224,273-345
+.github/workflows/sea-linux.yml
+  s_70fea12e586121::t_080fc4a9950dc9 168-172,221-293
+.github/workflows/sea-mac.yml
+  s_70fea12e586121::t_933515c3149501 236-240,288-359
+.github/workflows/sea-win.yml
+  s_70fea12e586121::t_e6b44e0eca4c47 211-215,263-334
+test/test_sea_workflows.py
+  s_70fea12e586121::t_1614ad9e615a57 4-6,9-11,13-15,47-52,54-66,106,108-115,120-136,141,143-144,148-159,164-165,168-208,212-213,234,239,276-544
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "71bfd7f10a4a23fed317a9b9dc41ad4e2527b6ff",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
