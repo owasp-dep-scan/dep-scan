@@ -25,7 +25,7 @@ from analysis_lib.endpoints import (
     strip_version,
     is_endpoint_filterable,
 )
-from analysis_lib.evidence import Evidence, EvidenceCaveat, EvidenceProducer
+from analysis_lib.evidence import Evidence, EvidenceCaveat, EvidenceLocation, EvidenceProducer
 from analysis_lib.evidence.adapters import SourcePaths, build_record
 from analysis_lib.evidence.store import iter_records as stream_evidence
 from custom_json_diff.lib.utils import json_load
@@ -436,7 +436,7 @@ def attribute_atom_usages_evinse(
     aliases: Optional[Dict[str, str]] = None,
 ) -> Tuple[list, int]:
     """New usage records that name the packages the BOM's evinse evidence
-    covers at the usage's own location.
+    covers at the usage's lines.
 
     atom's usage slices carry resolved method names and no purl. The join
     this function makes is the one the evidence itself states: an occurrence
@@ -445,19 +445,22 @@ def attribute_atom_usages_evinse(
     callstack frame sits on every line of a call chain that reaches the
     package, application frames included, and says nothing about the
     usage at that line. atom anchors a usage record at the line of the
-    method it sits in and its nodes carry the line of the object they
-    target, not of the call, so the join is on the record's own location;
-    every usage record of a method whose line carries an occurrence of the
-    package joins it. ``index_for`` gives the
+    method it sits in, so every record joins on its own location, and every
+    usage record of a method whose line carries an occurrence of the package
+    joins it. A record of a PHP file also joins on the lines of the calls
+    the method makes (:func:`_call_line_locations`): atom gives each call its
+    own line, and cdxgen records PHP occurrences there rather than on the
+    method's line. Records of other languages join on their own location
+    only. ``index_for`` gives the
     :class:`~analysis_lib.evidence.adapters.evinse.EvinseIndex` of the BOM
     that describes a record's project, or None when there is none. Each
     joined record becomes a new record of the same producer, with the
     original's locations and path, the joined purls, a new id derived from
     the original's id and the purls, and an ``attributed`` caveat that says
-    the join came from the BOM's evidence. A record that already names
-    purls, one with no location, and one the evidence covers at no location
-    of its own give no new record; the last two kinds are counted in the
-    returned number. The original is not changed.
+    the join came from the BOM's evidence and at which lines. A record that
+    already names purls, one with no location, and one the evidence covers
+    at none of its joined lines give no new record; the last two kinds are
+    counted in the returned number. The original is not changed.
     """
     records = list(records)
     attributed = []
@@ -473,16 +476,29 @@ def attribute_atom_usages_evinse(
         ):
             continue
         index = index_for(record)
-        joined = index.purls_at(record.locations, frames=False) if index is not None else ()
+        at_method: Tuple[str, ...] = ()
+        at_calls: list = []
+        call_lines: list = []
+        if index is not None:
+            at_method = index.purls_at(record.locations, frames=False)
+            for location in _call_line_locations(record):
+                found = index.purls_at((location,), frames=False)
+                if found:
+                    call_lines.append(str(location.line))
+                    at_calls.extend(found)
+        joined = tuple(dict.fromkeys((*at_method, *at_calls)))
         if not joined:
             unmatched += 1
             continue
         mapped = tuple(dict.fromkeys((aliases or {}).get(purl, purl) for purl in joined))
+        places = ["the line of the method the usage sits in"] if at_method else []
+        if call_lines:
+            places.append(f"the lines of calls the method makes ({', '.join(call_lines)})")
         detail = (
             "dep-scan joined this atom usage to "
             + ", ".join(mapped)
-            + ": cdxgen's BOM carries occurrence evidence for the package at the "
-            "usage's location"
+            + ": cdxgen's BOM carries occurrence evidence for the package at "
+            + " and at ".join(places)
         )
         attributed.append(
             build_record(
@@ -504,6 +520,28 @@ def attribute_atom_usages_evinse(
             )
         )
     return attributed, unmatched
+
+
+#: The file extension of the atom usage records that also join on the lines
+#: of their calls.
+PHP_SOURCE_EXTENSIONS = (".php",)
+
+
+def _call_line_locations(record: Evidence) -> list:
+    """The places of the calls a PHP usage record's method makes, one per
+    line in ascending order, and nothing for another language.
+
+    A call node is one atom resolved a method for; a parameter or local node
+    carries the line of its declaration and no method. A usage node names no
+    file, and atom slices one method at a time, so the call is in the
+    record's file. The record's own line is left out, since the record
+    already joins there."""
+    anchor = record.locations[0]
+    if not (anchor.file or "").lower().endswith(PHP_SOURCE_EXTENSIONS):
+        return []
+    lines = {node.line for node in record.path or [] if node.method and node.line is not None}
+    lines.discard(anchor.line)
+    return [EvidenceLocation(file=anchor.file, line=line) for line in sorted(lines)]
 
 
 #: The file extensions whose atom usage records name npm module specifiers.

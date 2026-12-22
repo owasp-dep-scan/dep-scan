@@ -149,6 +149,9 @@ def clean_env(tmp_path, monkeypatch):
         *ENGINE_ENV_OVERRIDES,
         "TRUSTINSPECTOR_CMD",
         "SCALASEM_CMD",
+        "PHP_CMD",
+        "PHP_PARSER_BIN",
+        "PHP_ASTGEN_BIN",
         "GLOBAL_NODE_MODULES_PATH",
     ):
         monkeypatch.delenv(var, raising=False)
@@ -1379,6 +1382,95 @@ def test_missing_scalasem_names_the_remedy(fakes):
     scalasem = _tool_entries(doctor_mod.doctor())["scalasem"]
     assert scalasem.path is None
     assert "SCALASEM_CMD" in (scalasem.reason or "")
+
+
+def _php_parsetools(package_dir):
+    """A fake atom-parsetools package with the two PHP generators."""
+    _parsetools_package(package_dir, version="2.0.7")
+    parser = package_dir / "plugins" / "bin" / "php-parse"
+    parser.parent.mkdir(parents=True)
+    parser.write_text("<?php // placeholder\n", encoding="utf-8")
+    generator = package_dir / "phpastgen.js"
+    generator.write_text("// placeholder\n", encoding="utf-8")
+    return parser, generator
+
+
+def _cdxgen_package_layout(tmp_path):
+    package = tmp_path / "global" / "node_modules" / "@cdxgen" / "cdxgen"
+    cdxgen_bin = package / "bin" / "cdxgen.js"
+    cdxgen_bin.parent.mkdir(parents=True)
+    cdxgen_bin.write_text("// cdxgen placeholder\n", encoding="utf-8")
+    return package, cdxgen_bin
+
+
+def test_php_parser_inside_the_cdxgen_install_is_found(fakes, tmp_path):
+    package, cdxgen_bin = _cdxgen_package_layout(tmp_path)
+    parser, generator = _php_parsetools(
+        package / "node_modules" / "@appthreat" / "atom-parsetools"
+    )
+    php_parse, phpastgen = doctor_mod._php_parser_statuses(str(cdxgen_bin))
+    assert (php_parse.path, phpastgen.path) == (str(parser), str(generator))
+    assert php_parse.usable and phpastgen.usable
+    assert php_parse.source == "cdxgen-install"
+    assert php_parse.version == phpastgen.version == "2.0.7"
+
+
+def test_hoisted_parsetools_needs_global_node_modules_path(fakes, monkeypatch, tmp_path):
+    """npm installs atom-parsetools beside cdxgen when both are named on one
+    install line; cdxgen then finds it only through GLOBAL_NODE_MODULES_PATH."""
+    _, cdxgen_bin = _cdxgen_package_layout(tmp_path)
+    node_modules = tmp_path / "global" / "node_modules"
+    parser, _ = _php_parsetools(node_modules / "@appthreat" / "atom-parsetools")
+
+    php_parse, phpastgen = doctor_mod._php_parser_statuses(str(cdxgen_bin))
+    assert php_parse.path is None and phpastgen.path is None
+    assert "PHP_PARSER_BIN" in (php_parse.reason or "")
+    assert "PHP_ASTGEN_BIN" in (phpastgen.reason or "")
+
+    monkeypatch.setenv("GLOBAL_NODE_MODULES_PATH", str(node_modules))
+    php_parse, _ = doctor_mod._php_parser_statuses(str(cdxgen_bin))
+    assert php_parse.path == str(parser)
+
+
+def test_php_parser_variables_win_and_a_missing_file_is_unusable(fakes, monkeypatch, tmp_path):
+    """cdxgen hands atom the variable's value as it is, so a value naming no
+    file is not replaced by the installed parser."""
+    package, cdxgen_bin = _cdxgen_package_layout(tmp_path)
+    _php_parsetools(package / "node_modules" / "@appthreat" / "atom-parsetools")
+    override, _ = _php_parsetools(tmp_path / "checkout")
+    monkeypatch.setenv("PHP_PARSER_BIN", str(override))
+    monkeypatch.setenv("PHP_ASTGEN_BIN", str(tmp_path / "no-such-phpastgen.js"))
+
+    php_parse, phpastgen = doctor_mod._php_parser_statuses(str(cdxgen_bin))
+    assert (php_parse.path, php_parse.source_env) == (str(override), "PHP_PARSER_BIN")
+    assert php_parse.version == "2.0.7" and php_parse.usable
+    assert phpastgen.path is None
+    assert "names a file that does not exist" in (phpastgen.reason or "")
+
+
+def test_php_interpreter_is_reported(fakes, monkeypatch):
+    entry = _tool_entries(doctor_mod.doctor())["php"]
+    assert entry.path is None and "php was not found" in entry.reason
+
+    fakes.found["php"] = fakes.script("php", "PHP 8.3.38 (cli) (built: Dec 15 2026)")
+    entry = _tool_entries(doctor_mod.doctor())["php"]
+    assert entry.usable and entry.version == "8.3.38" and entry.source == "path"
+    _assert_probed(fakes.record, "php", ["--version"])
+
+    monkeypatch.setenv("PHP_CMD", "php83")
+    fakes.found["php83"] = fakes.found.pop("php")
+    entry = _tool_entries(doctor_mod.doctor())["php"]
+    assert (entry.source, entry.source_env) == ("env", "PHP_CMD")
+
+
+def test_php_tools_are_optional_reachability_tools(fakes):
+    """A missing PHP parser is reported without making reachability unavailable
+    for every other language."""
+    report = doctor_mod.doctor()
+    capability = next(c for c in report.capabilities if c.name == "reachability")
+    for name in ("tool:php", "tool:php-parse", "tool:phpastgen"):
+        assert name in capability.optional
+        assert name not in capability.requirements
 
 
 # --- the crypto work's optional tools -----------------------------------------

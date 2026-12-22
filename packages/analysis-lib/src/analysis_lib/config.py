@@ -194,14 +194,17 @@ LANG_PKG_TYPES = {
 #: because C and C++ dependency manifests arrive as Conan recipes
 #: (``pkg:conan``), vcpkg ports (``pkg:vcpkg``), CMake and Meson finds the
 #: SBOM spells as ``pkg:generic``, and source or action components as
-#: ``pkg:github``. Consumers that attribute a coverage gap or a diff to a
-#: project type read this, so a gap in any of the cpp types names the cpp
+#: ``pkg:github``. php is wider because cdxgen lists WordPress core, plugins
+#: and themes as ``pkg:generic/wordpress/...`` and other self-hosted
+#: applications under their ``pkg:github`` repository. Consumers that attribute a coverage gap or a diff to a
+#: project type read this, so a gap in any of these types names the
 #: project. :data:`LANG_PKG_TYPES` keeps its scalar values: callers compare
 #: its ``.values()``.
 PROJECT_TYPE_PURL_TYPES: Dict[str, Tuple[str, ...]] = {
     name: (purl_type,) for name, purl_type in LANG_PKG_TYPES.items()
 }
 PROJECT_TYPE_PURL_TYPES["cpp"] = ("conan", "vcpkg", "generic", "github")
+PROJECT_TYPE_PURL_TYPES["php"] = ("composer", "generic", "github")
 
 
 def project_type_purl_types(project_type: Optional[str]) -> Tuple[str, ...]:

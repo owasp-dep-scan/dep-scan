@@ -123,6 +123,13 @@ jobs:
           fi
           jq -e '.schemaValid and .deepValid' "ci-validate/$doc.check.json" > /dev/null
         done
+    - name: WordPress site scan
+      # A site without a Composer file is found by cdxgen on disk, under the
+      # pkg:generic purls vulnerability-db files WordPress advisories by.
+      if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
+      run: |
+        uv run depscan scan test/data/wordpress-fixture -t php --reports-dir ci-wordpress --no-banner
+        jq -e '[.components[].purl] | sort == ["pkg:generic/wordpress/plugin/akismet@5.3", "pkg:generic/wordpress/plugin/hello-dolly@1.7.2", "pkg:generic/wordpress/theme/astra@4.6.3", "pkg:generic/wordpress/wordpress@6.4.2"]' ci-wordpress/sbom-php.cdx.json
     - name: purl tests
       run: |
         uv run depscan scan "pkg:pypi/requests@2.32.1"

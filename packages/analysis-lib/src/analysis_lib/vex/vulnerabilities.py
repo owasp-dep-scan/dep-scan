@@ -147,6 +147,12 @@ def build_vulnerability(
             source_name = str((vuln.get("source") or {}).get("name") or "").strip()
             ids = [{"system_name": source_name or "dep-scan", "text": raw_id}]
 
+    # A Packagist advisory's own id is no token the references are read
+    # for, so it is listed whatever other ids they name.
+    if raw_id.startswith("PKSA-"):
+        own = {"system_name": "Packagist Security Advisories", "text": raw_id}
+        ids = [own, *(entry for entry in ids or [] if entry.get("text") != raw_id)]
+
     return Vulnerability(
         cve=cve,
         title=title,

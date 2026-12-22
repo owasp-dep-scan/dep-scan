@@ -21,6 +21,8 @@ ARG GO_VERSION=1.27.4
 # -full assets bundle the .NET runtime, so the image needs no dotnet.
 ARG DOSAI_VERSION=5.1.0
 
+# atom-parsetools is installed beside cdxgen rather than inside it, so that its
+# commands are on PATH. GLOBAL_NODE_MODULES_PATH tells cdxgen to look there.
 ENV GOPATH=/opt/app-root/go \
     GO_VERSION=$GO_VERSION \
     JAVA_VERSION=$JAVA_VERSION \
@@ -37,7 +39,8 @@ ENV GOPATH=/opt/app-root/go \
     PYTHON_CMD=/usr/bin/python3 \
     CDXGEN_NO_BANNER=true \
     CDXGEN_CMD=cdxgen \
-    DOSAI_CMD=/usr/local/bin/dosai-full
+    DOSAI_CMD=/usr/local/bin/dosai-full \
+    GLOBAL_NODE_MODULES_PATH=/usr/local/lib/node_modules
 ENV PATH=/opt/dep-scan/.venv/bin:${PATH}:${JAVA_HOME}/bin:${MAVEN_HOME}/bin:${GRADLE_HOME}/bin:${GOPATH}/bin:/usr/local/go/bin:/root/.local/bin
 
 COPY . /opt/dep-scan
@@ -104,6 +107,7 @@ RUN set -e; \
     && which phpastgen \
     && test -z "$(command -v dotnet)" \
     && dosai-full --version \
+    && node -e 'import(process.env.GLOBAL_NODE_MODULES_PATH + "/@cdxgen/cdxgen/lib/inventory/atomUtils.js").then((m) => { const found = { "php-parse": m.resolvePhpParseBin(), phpastgen: m.resolvePhpAstgenBin(), "scalasem.js": m.parsetoolsFile("scalasem.js") }; const missing = Object.keys(found).filter((name) => !found[name]); if (missing.length) { console.error("cdxgen cannot find " + missing.join(", ") + " from atom-parsetools"); process.exit(1); } }).catch((e) => { console.error(e); process.exit(1); })' \
     && rm ~/.local/bin/uv ~/.local/bin/uvx \
     && npm cache clean --force \
     && rm -rf /root/.npm /root/.cache \

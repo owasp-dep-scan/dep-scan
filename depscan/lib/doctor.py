@@ -700,6 +700,23 @@ def _plugins_status(cdxgen_path: Optional[str], target: Dict[str, str]) -> List[
 #: analyzer, and the entry point cdxgen runs from it.
 _PARSETOOLS_PACKAGE = ("@appthreat", "atom-parsetools")
 _SCALASEM_ENTRY = "scalasem.js"
+#: The PHP parsers cdxgen locates and passes to atom, each with the variable
+#: that overrides it, its path in atom-parsetools and what is lost without it.
+_PHP_PARSERS = (
+    (
+        "php-parse",
+        "PHP_PARSER_BIN",
+        ("plugins", "bin", "php-parse"),
+        "cdxgen passes atom no PHP parser, so atom parses no PHP source",
+    ),
+    (
+        "phpastgen",
+        "PHP_ASTGEN_BIN",
+        ("phpastgen.js",),
+        "cdxgen cannot pass atom the batch generator for PHP sources",
+    ),
+)
+_PHP_VERSION_RE = re.compile(r"\bPHP (\d+(?:\.\d+)+)")
 
 
 def _parsetools_version(directory: str) -> Optional[str]:
@@ -729,14 +746,29 @@ def _cdxgen_package_roots(cdxgen_path: Optional[str]) -> List[str]:
     return roots
 
 
+def _parsetools_file(cdxgen_path: Optional[str], *segments: str) -> Optional[Tuple[str, str]]:
+    """A file of atom-parsetools and its package directory, looked up as
+    cdxgen looks: inside the cdxgen package, then under the directory above
+    ``GLOBAL_NODE_MODULES_PATH``."""
+    roots = _cdxgen_package_roots(cdxgen_path)
+    global_modules = os.environ.get("GLOBAL_NODE_MODULES_PATH", "").strip()
+    if global_modules:
+        roots.append(os.path.dirname(global_modules))
+    for root in roots:
+        package_dir = os.path.join(root, "node_modules", *_PARSETOOLS_PACKAGE)
+        entry = os.path.join(package_dir, *segments)
+        if os.path.isfile(entry):
+            return entry, package_dir
+    return None
+
+
 def _scalasem_status(cdxgen_path: Optional[str]) -> ToolStatus:
     """scalasem, the Scala semantic analyzer cdxgen runs from atom-parsetools.
 
     The lookup is cdxgen's: ``SCALASEM_CMD`` first, then ``scalasem.js`` in
-    the atom-parsetools package installed inside the cdxgen package, then
-    under the directory above ``GLOBAL_NODE_MODULES_PATH``. scalasem has no
-    version option, so the version is the atom-parsetools ``package.json``
-    beside the entry point, and this report never starts it.
+    the atom-parsetools package. scalasem has no version option, so the
+    version is the atom-parsetools ``package.json`` beside the entry point,
+    and this report never starts it.
     """
     status = ToolStatus(name="scalasem")
     env_path = _env_command("SCALASEM_CMD")
@@ -746,22 +778,66 @@ def _scalasem_status(cdxgen_path: Optional[str]) -> ToolStatus:
         status.source_env = "SCALASEM_CMD"
         status.version = _parsetools_version(os.path.dirname(os.path.abspath(env_path)))
         return status
-    roots = _cdxgen_package_roots(cdxgen_path)
-    global_modules = os.environ.get("GLOBAL_NODE_MODULES_PATH", "").strip()
-    if global_modules:
-        roots.append(os.path.dirname(global_modules))
-    for root in roots:
-        package_dir = os.path.join(root, "node_modules", *_PARSETOOLS_PACKAGE)
-        entry = os.path.join(package_dir, _SCALASEM_ENTRY)
-        if os.path.isfile(entry):
-            status.path = entry
-            status.source = "cdxgen-install"
-            status.version = _parsetools_version(package_dir)
-            return status
+    found = _parsetools_file(cdxgen_path, _SCALASEM_ENTRY)
+    if found:
+        status.path, package_dir = found
+        status.source = "cdxgen-install"
+        status.version = _parsetools_version(package_dir)
+        return status
     status.reason = (
         "scalasem was not found; set SCALASEM_CMD or install @appthreat/atom-parsetools "
         "with cdxgen, which then adds Scala semantic evidence to the BOM"
     )
+    return status
+
+
+def _php_parser_statuses(cdxgen_path: Optional[str]) -> List[ToolStatus]:
+    """php-parse and phpastgen, as cdxgen locates them for atom's PHP front
+    end. The variable wins even when it names no file, because cdxgen hands
+    its value to atom as it is. Neither is started."""
+    statuses = []
+    for name, env_name, segments, consequence in _PHP_PARSERS:
+        status = ToolStatus(name=name)
+        statuses.append(status)
+        env_path = os.environ.get(env_name, "").strip()
+        if env_path:
+            status.source = "env"
+            status.source_env = env_name
+            if not os.path.isfile(env_path):
+                status.reason = f"{env_name} names a file that does not exist; {consequence}"
+                continue
+            status.path = env_path
+            package_dir = os.path.abspath(env_path)
+            for _ in segments:
+                package_dir = os.path.dirname(package_dir)
+            status.version = _parsetools_version(package_dir)
+            continue
+        found = _parsetools_file(cdxgen_path, *segments)
+        if found:
+            status.path, package_dir = found
+            status.source = "cdxgen-install"
+            status.version = _parsetools_version(package_dir)
+            continue
+        status.reason = (
+            f"{name} was not found in @appthreat/atom-parsetools inside the cdxgen install or "
+            f"beside GLOBAL_NODE_MODULES_PATH, so {consequence}; set {env_name} or "
+            "GLOBAL_NODE_MODULES_PATH"
+        )
+    return statuses
+
+
+def _php_status() -> ToolStatus:
+    """The PHP interpreter the PHP parsers run in: ``PHP_CMD``, else ``php``."""
+    env_cmd = os.environ.get("PHP_CMD", "").strip()
+    status = _versioned_tool(
+        "php",
+        find_executable(env_cmd or "php"),
+        _parse_regex(_PHP_VERSION_RE),
+        "php was not found; atom needs it to parse PHP sources, so install PHP or set PHP_CMD",
+    )
+    if env_cmd and status.path:
+        status.source = "env"
+        status.source_env = "PHP_CMD"
     return status
 
 
@@ -1358,10 +1434,12 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
             _plugin_tool_status, "kosi", (kosi_mod.KOSI_CMD_ENV, kosi_mod.KOSI_BINARY_ENV)
         )
         go = pool.submit(_go_status)
+        php = pool.submit(_php_status)
         cdx_audit_probe = pool.submit(_cdx_audit_status)
         cdxgen_status = cdxgen.result()
         plugins = pool.submit(_plugins_status, cdxgen_status.path, get_plugins_bin_target())
         scalasem = pool.submit(_scalasem_status, cdxgen_status.path)
+        php_parsers = pool.submit(_php_parser_statuses, cdxgen_status.path)
         tracebom = pool.submit(_tracebom_status, cdxgen_status.path)
         hbom = pool.submit(
             _optional_package_status, cdxgen_status.path, "cdx-hbom", "@cdxgen", "cdx-hbom"
@@ -1381,6 +1459,8 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
             _python_status(),
             *plugin_entries,
             scalasem.result(),
+            php.result(),
+            *php_parsers.result(),
             tracebom.result(),
             hbom.result(),
             safer_exec.result(),
