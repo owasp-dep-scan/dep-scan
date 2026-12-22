@@ -1,0 +1,40 @@
+documentation/docs/lessons/11-android-apk.mdx
+  s_70fea12e586121::t_bdef7e4f60d527 8,106-107,126,131,140
+documentation/docs/integrate/vdr.mdx
+  s_70fea12e586121::t_bdef7e4f60d527 50
+documentation/docs/results/coverage.mdx
+  s_70fea12e586121::t_bdef7e4f60d527 17,32
+documentation/docs/start/vulnerability-database.mdx
+  s_70fea12e586121::t_bdef7e4f60d527 124
+packages/analysis-lib/src/analysis_lib/findings/build.py
+  s_70fea12e586121::t_bdef7e4f60d527 231,241-246
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_70fea12e586121::t_bdef7e4f60d527 482,497
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_70fea12e586121::t_bdef7e4f60d527 134
+documentation/lessons/11-android-apk/expect.txt
+  s_70fea12e586121::t_bdef7e4f60d527 6-8
+packages/analysis-lib/src/analysis_lib/dbcoverage.py
+  s_70fea12e586121::t_bdef7e4f60d527 52-54,68-71,88,176-178,466-469,787-797,816
+packages/analysis-lib/src/analysis_lib/findings/vdr_write.py
+  s_70fea12e586121::t_bdef7e4f60d527 53-54
+test/test_db_coverage.py
+  s_70fea12e586121::t_bdef7e4f60d527 28,1154-1174
+  s_70fea12e586121::t_4a4348f38631be 1175-1176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "704f6655d267f809f933fd849a3aff15bcb8ced5",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
