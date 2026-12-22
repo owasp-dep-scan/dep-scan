@@ -1,0 +1,31 @@
+documentation/docs/results/evidence.mdx
+  s_7e413c5863b82a::t_6f69d7ee4db58b 67
+documentation/docs/results/reachability.mdx
+  s_7e413c5863b82a::t_b0856ff8af2ad2 23
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_7e413c5863b82a::t_ff77ad6b47eef3 28,439,448-454,460-463,479-489,494-496,500-501,525-546
+packages/analysis-lib/tests/data/atom/README.md
+  s_7e413c5863b82a::t_52ab07d0dd9985 3-5,79-98
+packages/analysis-lib/tests/data/atom/php-bom.cdx.json
+  s_7e413c5863b82a::t_c65183c46ced2e 1-217
+packages/analysis-lib/tests/data/atom/php-usages.slices.json
+  s_7e413c5863b82a::t_82d4c671726ff0 1-1356
+packages/analysis-lib/tests/test_atom_usage_joins.py
+  s_7e413c5863b82a::t_1dfcb1b30f10fb 12-13,24,229-323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b050c4a13f3b35f52cac0b0e417df770d6e7f49e",
+  "prompts": {},
+  "sessions": {
+    "s_7e413c5863b82a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1cde8b0-b93b-4152-989b-bb12b74a2579",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+depscan/lib/atom_coverage.py
+  s_7e413c5863b82a::t_08b8f0cb74474b 1-124
+depscan/lib/pipeline.py
+  s_7e413c5863b82a::t_21f32757574ad4 6489-6490,6504,6514-6560
+documentation/docs/results/coverage.mdx
+  s_7e413c5863b82a::t_aac7c8496eaf86 29
+test/test_atom_coverage.py
+  s_7e413c5863b82a::t_e1ec4fc89026bb 1-171
+test/test_pipeline.py
+  s_7e413c5863b82a::t_679209b8085542 2235-2242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f43830a242c1e5bd382b25c430c15d3e164412c6",
+  "prompts": {},
+  "sessions": {
+    "s_7e413c5863b82a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1cde8b0-b93b-4152-989b-bb12b74a2579",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}

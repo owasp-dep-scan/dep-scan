@@ -1,0 +1,21 @@
+pyproject.toml
+  s_7e413c5863b82a::t_74797fdba8e6ee 112-114
+uv.lock
+  s_7e413c5863b82a::t_4a48f602907a1c 28,2139-2257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8bee59839bf6f41d1bcddd061a79675a668c9a94",
+  "prompts": {},
+  "sessions": {
+    "s_7e413c5863b82a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1cde8b0-b93b-4152-989b-bb12b74a2579",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
