@@ -25,7 +25,7 @@ FUZZY = "fuzzy"
 MATCH_VIA_VALUES = (DIRECT, FOLDED, IDENTITY_TABLE, FUZZY)
 
 
-def _own_prefix(purl: str) -> str:
+def version_less(purl: str) -> str:
     """The purl without its qualifiers, subpath and version."""
     for sep in ("?", "#"):
         idx = purl.find(sep)
@@ -54,7 +54,7 @@ def via_of(matched_by: str, purl_prefix: str) -> str:
     PEP 503 fold of the name, a distro release folded into the path, an
     encoded name).
     """
-    own = _own_prefix(matched_by or "")
+    own = version_less(matched_by or "")
     if not purl_prefix or own == purl_prefix:
         return DIRECT
     from vdb.lib import cpp_identities
