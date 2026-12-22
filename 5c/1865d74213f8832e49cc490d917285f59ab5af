@@ -1,0 +1,37 @@
+.github/workflows/pythonpublish.yml
+  s_70fea12e586121::t_0fd468d5e221cf 15,19,100-101,205-207,210-226,235-246,249,266,269-270,279,285,290
+  s_70fea12e586121::t_7c034fe4f94348 16-18
+.github/workflows/sea-linux.yml
+  s_70fea12e586121::t_0fd468d5e221cf 90-91
+.github/workflows/sea-mac.yml
+  s_70fea12e586121::t_0fd468d5e221cf 104-105
+test/test_publish_workflow.py
+  s_70fea12e586121::t_7c034fe4f94348 129-132,144-145,172,174,179-184,285-287,312-320,326,533-540,614-686
+  s_70fea12e586121::t_d9cd4f66f748f3 687-688
+Dockerfile
+  s_70fea12e586121::t_0fd468d5e221cf 66,128
+contrib/release/publish_release.py
+  s_70fea12e586121::t_0fd468d5e221cf 101-106,137-153,392,403-409,412-421,458-463,502,515,573,580-590,616,630-631,809,814,834-838,847-850
+.github/workflows/sea-alpine.yml
+  s_70fea12e586121::t_0fd468d5e221cf 146-147
+Dockerfile.al9
+  s_70fea12e586121::t_0fd468d5e221cf 66,126
+.github/workflows/sea-win.yml
+  s_70fea12e586121::t_0fd468d5e221cf 112-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5c1865d74213f8832e49cc490d917285f59ab5af",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
