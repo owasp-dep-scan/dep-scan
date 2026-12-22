@@ -89,7 +89,7 @@
     },
     "matched_by": {
       "type": "string",
-      "description": "The package URL the vulnerability database was asked for, as the BOM spells it: the component's own purl, including its version. Present with purl_prefixes and match_via on a finding a database match produced; absent for a finding with no database match behind it (a producer finding, for example) and for a finding from a scan that recorded no match basis."
+      "description": "The package URL the vulnerability database was asked for, as the BOM spells it: the component's own purl, including its version, or for a component with no purl its bom-ref when that is a package URL and otherwise pkg:generic/<name>@<version> built from what the component states. Present with purl_prefixes and match_via on a finding a database match produced; absent for a finding with no database match behind it (a producer finding, for example) and for a finding from a scan that recorded no match basis."
     },
     "purl_prefixes": {
       "type": "array",
@@ -102,10 +102,10 @@
     "match_via": {
       "type": "array",
       "items": {
-        "enum": ["direct", "folded", "identity-table", "fuzzy"]
+        "enum": ["direct", "folded", "identity-table", "fuzzy", "cpe", "url"]
       },
       "uniqueItems": true,
-      "description": "How the rows in purl_prefixes answered, each value once. direct: the row is the component's own purl prefix. folded: the row is a folded spelling of it (npm case, a PEP 503 name, a distro release in the path). identity-table: the row is a locator vdb's identity tables list for the name: a C/C++ upstream for a Conan or vcpkg recipe, or the advisory name of a Composer package or WordPress slug. fuzzy: the row was found by the fuzzy search through the component's vendor and name after the purl matched nothing. Absent together with matched_by."
+      "description": "How the rows in purl_prefixes answered, each value once. direct: the row is the component's own purl prefix. folded: the row is a folded spelling of it (npm case, a PEP 503 name, a distro release in the path). identity-table: the row is a locator vdb's identity tables list for the name: a C/C++ upstream for a Conan or vcpkg recipe, or the advisory name of a Composer package or WordPress slug. fuzzy: the row was found by the fuzzy search through the component's vendor and name after the purl matched nothing. cpe: the row was found by the component's CPE, which a component with no purl is searched by. url: the row was found by the component's URL. Absent together with matched_by."
     },
     "locations": {
       "type": "array",

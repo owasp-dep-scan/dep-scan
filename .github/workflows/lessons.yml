@@ -52,6 +52,8 @@ jobs:
             flavor: app-only
           - lesson: 10-crypto-pqc
             flavor: full
+          - lesson: 11-android-apk
+            flavor: app-only
     name: lesson ${{ matrix.lesson }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -78,7 +80,7 @@ jobs:
         run: |
           uv sync --all-extras --all-packages
           echo "${{ github.workspace }}/.venv/bin" >> "$GITHUB_PATH"
-          npm install -g @appthreat/atom@4.0.8
+          npm install -g @appthreat/atom@4.0.9
           sudo apt-get update
           sudo apt-get install -y php-cli ruby
 

@@ -1645,3 +1645,9 @@ def test_the_capability_caveat_is_its_own_field(no_network, capsys):
     text_out = capsys.readouterr().out
     assert "    note: " in text_out
     assert "security packs" in text_out
+
+
+def test_a_missing_edga_names_the_images_that_carry_it(clean_env, no_network, capsys):
+    doctor_mod.run_doctor_command(["--format", "json"])
+    tools = {tool["name"]: tool for tool in json.loads(capsys.readouterr().out)["tools"]}
+    assert "dep-scan's and atom's container images" in tools["edga"]["reason"]

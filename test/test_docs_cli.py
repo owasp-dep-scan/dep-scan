@@ -18,6 +18,7 @@ from the exit code constant, checked the same way.
 
 import argparse
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,9 @@ COMMAND_LANGUAGES = frozenset({"bash", "sh", "shell", "zsh"})
 
 TABLE_START = "<!-- v6-to-v7 option table start -->"
 TABLE_END = "<!-- v6-to-v7 option table end -->"
+
+VERB_TABLE_START = "<!-- verb table start -->"
+VERB_TABLE_END = "<!-- verb table end -->"
 
 EXIT_TABLE_START = "<!-- exit code table start -->"
 EXIT_TABLE_END = "<!-- exit code table end -->"
@@ -89,13 +93,16 @@ def scan_help_text() -> str:
 def fenced_blocks(text: str, languages):
     """``(start_line, body_lines)`` of every fenced block in ``languages``.
 
-    ``start_line`` is the 1-based line of the first body line.
+    ``start_line`` is the 1-based line of the first body line. The info
+    string may carry further words after the language, so a block tagged
+    ``bash runnable`` (executed by ``test_docs_runnable``) is a bash block
+    for these sweeps too.
     """
     lines = text.split("\n")
     blocks = []
     index = 0
     while index < len(lines):
-        match = re.match(r"^\s*```(\w+)\s*$", lines[index])
+        match = re.match(r"^\s*```(\w+)(?:[ \t]+\w+)*\s*$", lines[index])
         if match and match.group(1) in languages:
             start = index + 2
             body = []
@@ -195,6 +202,31 @@ def test_migration_page_embeds_the_generated_option_table():
     assert start != -1 and end != -1, "the migration page must carry both table markers"
     region = text[start + len(TABLE_START) + 1 : end]
     assert region == option_table_markdown()
+
+
+def verb_table_markdown() -> str:
+    """The verb table as the built parser itself lists its verbs."""
+    parser = build_parser()
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            rows = "\n".join(
+                f"| `{choice.dest}` | {choice.help} |" for choice in action._choices_actions
+            )
+            return "| Verb | What it does |\n| --- | --- |\n" + rows
+    raise AssertionError("the verb registry registered no subparsers")
+
+
+def test_usage_page_embeds_the_generated_verb_table():
+    """The verbs table between its markers is the parser's own list."""
+    text = _read(USAGE_PAGE)
+    start = text.find(VERB_TABLE_START + "\n")
+    end = text.find(VERB_TABLE_END)
+    assert start != -1 and end != -1, "the usage page must carry both verb table markers"
+    region = text[start + len(VERB_TABLE_START) + 1 : end]
+    assert region == verb_table_markdown() + "\n", (
+        "the verb table drifted from the registry; regenerate it from "
+        "build_parser()'s subparser list"
+    )
 
 
 @pytest.mark.parametrize(
@@ -321,3 +353,95 @@ def test_manifest_field_tables_match_the_schema():
         "the manifest field tables drifted from the schema; regenerate them from "
         "depscan.lib.scan_directory.manifest_fields_markdown"
     )
+
+
+#: A ``depscan`` command up to the end of its line or the next shell operator.
+_COMMAND_RE = re.compile(r"(?<![\w./-])depscan[ \t]+([^\n|;&<>`)]*(?:<[^\n>]*>[^\n|;&<>`)]*)*)")
+_INLINE_CODE_RE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
+
+
+def _code_spans(text: str):
+    """Every fenced block, its continued lines joined, and every inline code span."""
+    fenced: list = []
+    prose: list = []
+    block = None
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            if block is None:
+                block = []
+            else:
+                fenced.append("\n".join(block).replace("\\\n", " "))
+                block = None
+            continue
+        (prose if block is None else block).append(line)
+    yield from fenced
+    yield from _INLINE_CODE_RE.findall("\n".join(prose))
+
+
+def _subcommands(parser) -> dict:
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return action.choices
+    return {}
+
+
+def _unknown_flags(arguments: str) -> list:
+    """The ``--flags`` of one command line that its verb's parser rejects."""
+    try:
+        tokens = shlex.split(arguments, comments=True)
+    except ValueError:
+        tokens = arguments.split()
+    if not tokens or tokens[0] not in VERBS:
+        return []
+    parser = _subcommands(build_parser())[tokens[0]]
+    known = set(parser._option_string_actions)
+    rest = tokens[1:]
+    while rest and rest[0] in _subcommands(parser):
+        parser = _subcommands(parser)[rest.pop(0)]
+        known |= set(parser._option_string_actions)
+    if tokens[0] == "mcp" and "--method" in rest:
+        # An MCP inspector command line: what follows the server is its own.
+        rest = rest[: rest.index("--method")]
+    unknown = []
+    previous = ""
+    for token in rest:
+        flag = token.split("=", 1)[0]
+        # The value of --cdxgen-args is itself a cdxgen command line.
+        is_value = " " in token or previous == "--cdxgen-args"
+        if token.startswith("--") and len(token) > 2 and not is_value and flag not in known:
+            unknown.append(flag)
+        previous = token
+    return unknown
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["query --exposure likely", "vdb download --nope", "scan . --no-such-option=1"],
+)
+def test_unknown_flags_are_detected(command):
+    assert _unknown_flags(command), command
+
+
+def test_documented_flags_exist_on_their_verb():
+    """Every option a page shows after ``depscan <verb>`` is one the parser takes."""
+    checked = 0
+    wrong = []
+    for path in [README, *sorted(DOCS_DIR.rglob("*.md*"))]:
+        if "node_modules" in path.parts:
+            continue
+        for span in _code_spans(path.read_text(encoding="utf-8")):
+            for match in _COMMAND_RE.finditer(span):
+                arguments = match.group(1)
+                checked += "--" in arguments
+                wrong.extend(
+                    f"{path.relative_to(REPO_ROOT).as_posix()}: depscan {arguments.strip()}: {flag}"
+                    for flag in _unknown_flags(arguments)
+                )
+    assert checked > 50, "the sweep found too few commands to mean anything"
+    assert not wrong, "\n".join(wrong)
+
+
+def test_migration_guide_lists_every_verb():
+    text = MIGRATION_PAGE.read_text(encoding="utf-8")
+    sentence = next(line for line in text.split("\n") if "commands start with a verb" in line)
+    assert set(re.findall(r"`depscan ([a-z]+)`", sentence)) == set(VERBS)

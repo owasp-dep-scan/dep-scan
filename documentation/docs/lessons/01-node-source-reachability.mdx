@@ -7,9 +7,9 @@ sidebar_position: 01
 
 This lesson scans a real JavaScript project, the OWASP Juice Shop, at a pinned commit, follows one reached finding from the report to the call site that reached it, and reads one axis the scan could not assess and why. It is the shortest path from "a scanner found CVEs" to "here is the one that matters first".
 
-The inputs are pinned: Juice Shop at commit `33518f5a0911` and the `app-only` database flavor, which is the right flavor for a source-only scan. The output below is from a run on 2026-11-25 with dep-scan 7.0.0a3, cdxgen 13.9.0 from its master branch and atom 4.0.3; the lesson's CI job also installs cdxgen from its master branch. Everything runs locally.
+The inputs are pinned: Juice Shop at commit `33518f5a0911` and the `app-only` database flavor, which is the right flavor for a source-only scan. The output below is from a run on 2026-12-22 with dep-scan 7.0.0rc1, cdxgen 13.12.0 from its master branch and atom 4.0.9, matched offline against an `app-2y` database; the lesson's CI job also installs cdxgen from its master branch.
 
-The commit pins the source, not the dependency tree. Juice Shop at this commit ships no lockfile (its `.npmrc` sets `package-lock=false`), so cdxgen installs the dependencies at scan time, and the versions npm resolves, and with them the finding counts below, can drift from run to run. The install writes `node_modules` and a `package-lock.json` into the clone, and atom leaves its `.chen` cache there; for the throwaway clone the script makes, that is acceptable, but do not point the script at a working copy you care about.
+The commit pins the source, not the dependency tree. Juice Shop at this commit ships no lockfile (its `.npmrc` sets `package-lock=false`), and a scan installs nothing, so the script first has npm resolve the versions into lockfiles, without unpacking a package or running an install script. The versions npm resolves, and with them the finding counts below, can drift from run to run. The step writes `package-lock.json` files into the clone, and atom may leave its `.chen` cache there; for the throwaway clone the script makes, that is acceptable, but do not point the script at a working copy you care about.
 
 ## The script
 
@@ -38,6 +38,15 @@ if [ ! -d "$SRC/.git" ]; then
   git clone --quiet https://github.com/juice-shop/juice-shop.git "$SRC"
 fi
 git -C "$SRC" checkout --quiet $COMMIT
+
+### Resolve the dependency tree
+# A scan installs nothing, and Juice Shop commits no lockfile, so the versions
+# have to be resolved first. This writes the lockfiles only: no package is
+# unpacked and no install script runs.
+for dir in "$SRC" "$SRC/frontend"; do
+  (cd "$dir" && npm install --package-lock-only --package-lock=true \
+    --ignore-scripts --legacy-peer-deps --no-audit --no-fund --loglevel=error)
+done
 echo "project: juice-shop $COMMIT"
 
 ### Scan with atom reachability
@@ -113,15 +122,15 @@ PY
 
 ## Reading the run
 
-The scan reports 93 findings; 11 sit on paths atom traced and 82 were assessed and not reached. The lesson follows CVE-2025-65945 on `pkg:npm/jws@0.2.6`, a signature-verification defect in the `jws` library that Juice Shop's token handling calls. Its grade names the rule that produced it (`reached`), and it cites a witness record:
+The scan reports 160 findings; 22 sit on paths atom traced and 138 were assessed and not reached. The lesson follows CVE-2025-65945 on `pkg:npm/jws@0.2.6`, a signature-verification defect in the `jws` library that Juice Shop's token handling calls. Its grade names the rule that produced it (`reached`), and it cites a witness record:
 
 ```text
 project: juice-shop 33518f5a0911e25d9df747b1e70fb7af279a755c
 atom analyzer status: completed
-reach verdicts: likely: 11, unknown: 82
+reach verdicts: likely: 22, unknown: 138
 reached finding: CVE-2025-65945 on pkg:npm/jws@0.2.6
 grade: moderate (rule reached)
-record: reached-flow from atom 4.0.3
+record: reached-flow from atom 4.0.9
 first hop: routes/verify.ts:111 in jwtChallenge
 axes: {"presence": "proven", "reach": "likely", "exposure": "not_assessed", "barrier": "not_assessed"}
 unassessed: exposure, barrier

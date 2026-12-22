@@ -5,19 +5,17 @@ name: Build Windows SEA Binary
 # bundled under `local_bin/`. The frozen binary therefore produces a CycloneDX
 # BOM + VDR out of the box without requiring Node.js or an `npm install cdxgen`.
 #
-# See `/Users/prabhu/depscan-sea-plan.md` Phase 3 for the design.
-#
 # nyxstone note: nyxstone (a blint `extended`-group dependency, sdist-only,
 # needs LLVM 18) has no Windows support and must never be in this build.
 # depscan's `--all-extras` pulls blint but NOT blint's `extended` extra, so
 # nyxstone should not resolve. We assert that explicitly below. blint's
 # disassembly features that need nyxstone are simply unavailable on the
-# Windows binary — that is expected and documented in the README.
+# Windows binary.
 
 on:
   push:
     branches:
-      - main
+      - master
       - release/*
       - feature/sea
     tags:
@@ -30,11 +28,10 @@ permissions: {}
 jobs:
   Depscan-SEA-Windows-Build:
     runs-on: windows-latest
-    # `contents: write` is required only for `softprops/action-gh-release` to
-    # attach binaries to a tag release. No other elevated permissions are
-    # needed for this workflow.
+    # The build runs project code and its dependencies, on pull requests too,
+    # so it can only read. The publish job holds the write permissions.
     permissions:
-      contents: write
+      contents: read
 
     env:
       # Pin to a stable Python for widest native-wheel coverage of apsw /
@@ -42,7 +39,7 @@ jobs:
       PYTHON_VERSION: '3.14'
       # Keep the bundled cdxgen SEA version in sync with
       # CDXGEN_IMAGE_VERSION in packages/xbom-lib/src/xbom_lib/cdxgen.py.
-      CDXGEN_SEA_VERSION: 'v13.10.1'
+      CDXGEN_SEA_VERSION: 'v13.11.0'
       BINARY_NAME: depscan-windows-amd64
       FORCE_COLOR: '1'
       PYTHONUTF8: '1'
@@ -70,11 +67,14 @@ jobs:
         shell: pwsh
         run: |
           uv python install ${{ env.PYTHON_VERSION }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Sync the entire uv workspace (depscan + ds-*-lib members) with
           # all extras. depscan's extras are dev/server/ext/all; NONE of
           # them pulls nyxstone (that's only in blint's `extended` extra).
           uv sync --all-extras --all-packages
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv pip install "pyinstaller>=6.20.0"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Assert nyxstone is NOT installed (Windows unsupported)
         shell: pwsh
@@ -82,10 +82,9 @@ jobs:
           # Fail fast if anything pulled nyxstone into the venv. We must
           # never bundle it on Windows: it is sdist-only, needs LLVM 18 at
           # build time, and has no Windows support.
-          $nyxstone = uv pip list 2>$null | Select-String -Pattern '^nyxstone' -SimpleMatch
-          # Reset $LASTEXITCODE so a nonzero uv exit doesn't fail the step
-          # prematurely; the next conditional decides whether to fail.
-          $LASTEXITCODE = 0
+          $packages = uv pip list
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $nyxstone = $packages | Select-String -Pattern '^nyxstone'
           if ($nyxstone) {
             Write-Error "::error::nyxstone was pulled into the venv ($nyxstone). It must not ship in the Windows SEA binary."
             exit 1
@@ -110,8 +109,8 @@ jobs:
           $base = "https://github.com/cdxgen/cdxgen/releases/download/${env:CDXGEN_SEA_VERSION}"
           $asset = "cdxgen-windows-amd64.exe"
           Write-Host "Downloading $asset from $base"
-          Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset" -OutFile "build/local_bin/cdxgen.exe"
-          Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset.sha256" -OutFile "build/local_bin/cdxgen.exe.sha256"
+          Invoke-WebRequest -UseBasicParsing -MaximumRetryCount 5 -RetryIntervalSec 20 -Uri "$base/$asset" -OutFile "build/local_bin/cdxgen.exe"
+          Invoke-WebRequest -UseBasicParsing -MaximumRetryCount 5 -RetryIntervalSec 20 -Uri "$base/$asset.sha256" -OutFile "build/local_bin/cdxgen.exe.sha256"
           # cdxgen .sha256 files are formatted as "<hex>  <name>". Extract
           # the hex from the first whitespace-separated field and compare
           # case-insensitively (Get-FileHash emits uppercase).
@@ -162,81 +161,19 @@ jobs:
             --version-file=build/assets/file_version_info.txt `
             --disable-windowed-traceback `
             --noupx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist | Format-Table Name,Length,Mode
 
-      - name: Smoke test - version and --help
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Write-Host "::group::depscan version"
-          & "dist\$env:BINARY_NAME.exe" version
-          Write-Host "::endgroup::"
-          Write-Host "::group::depscan --help (first 10 lines)"
-          & "dist\$env:BINARY_NAME.exe" --help | Select-Object -First 10
-          Write-Host "::endgroup::"
-
-      - name: Smoke test - real scan using the BUNDLED cdxgen
+      - name: Smoke test the binary
         shell: pwsh
         env:
-          # Use the smaller 2-year app-only vuln DB image so the smoke test
-          # doesn't pull the full (default) database.
+          # The two year application database is smaller than the default one.
           VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"
           SCAN_DEBUG_MODE: debug
-          # Deliberately leave CDXGEN_CMD unset and assert cdxgen is NOT on
-          # PATH so we know find_cdxgen_cmd() falls back to local_bin/cdxgen.exe
-          # extracted from _MEIPASS. We also exercise the shell=True path in
-          # exec_tool() which launches the bundled cdxgen.exe via cmd.exe.
         run: |
-          $ErrorActionPreference = 'Stop'
-          $cdxgenOnPath = Get-Command cdxgen -ErrorAction SilentlyContinue
-          if ($cdxgenOnPath) {
-            Write-Error "::error::cdxgen found on PATH at $($cdxgenOnPath.Source); smoke test would not exercise the bundled binary"
-            exit 1
-          }
-          Write-Host "Confirmed: no cdxgen on PATH. The frozen binary must use local_bin/cdxgen.exe."
-
-          # Create a small Python fixture for cdxgen to discover.
-          Remove-Item -Recurse -Force C:\sea\fixture, C:\sea\reports -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force -Path C:\sea\fixture, C:\sea\reports | Out-Null
-          Set-Content -Path C:\sea\fixture\requirements.txt -Value "requests==2.32.0"
-
-          # Run a real scan. --csaf exercises CSAF VEX schema loading
-          # (analysis_lib.vex.data), the HTML report exercises the bundled
-          # report templates, and license scanning touches vendor/.
-          & "dist\$env:BINARY_NAME.exe" `
-            scan C:\sea\fixture `
-            -o C:\sea\reports `
-            --csaf `
-            --no-banner
-
-          Write-Host "::group::reports dir"
-          Get-ChildItem C:\sea\reports | Format-Table Name,Length
-          Write-Host "::endgroup::"
-
-          # BOM + VDR must be produced via the bundled cdxgen.
-          $bom = Get-ChildItem C:\sea\reports -Filter '*bom*.json' -ErrorAction SilentlyContinue
-          $vdr = Get-ChildItem C:\sea\reports -Filter '*.vdr.json' -ErrorAction SilentlyContinue
-          if (-not $bom -and -not $vdr) {
-            Write-Error "::error::No BOM/VDR file produced; bundled cdxgen.exe likely did not run."
-            exit 1
-          }
-
-          # CSAF VEX output exercises the bundled CSAF + CVSS schemas.
-          $csaf = Get-ChildItem C:\sea\reports -Filter '*.csaf.json' -ErrorAction SilentlyContinue
-          if (-not $csaf) {
-            Write-Error "::error::No CSAF VEX document produced; VEX schema data not bundled."
-            exit 1
-          }
-
-          # The HTML report is the rendered report, whose marker section the
-          # console export never carried.
-          $html = Get-Content C:\sea\reports\depscan.html -Raw -ErrorAction SilentlyContinue
-          if (-not $html -or -not ($html -like '*id="policy"*')) {
-            Write-Error "::error::No rendered HTML report produced; the report templates are not bundled."
-            exit 1
-          }
-
-          Write-Host "Smoke test passed: BOM/VDR, CSAF VEX and HTML report all produced."
+          python build/sea-hooks/smoke_test.py --binary "dist/$env:BINARY_NAME.exe" `
+            --cdxgen-version "$env:CDXGEN_SEA_VERSION" --work-dir "$env:RUNNER_TEMP/sea-smoke"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Generate .sha256
         shell: pwsh
@@ -250,6 +187,17 @@ jobs:
           Write-Host "::endgroup::"
           Pop-Location
 
+      - name: Generate the binary SBOM
+        # Lists what PyInstaller bundled, so it runs with the same environment.
+        shell: pwsh
+        run: |
+          uv run --no-sync python build/sea-hooks/binary_sbom.py `
+            --binary "dist/$env:BINARY_NAME.exe" --work-dir "build/$env:BINARY_NAME" `
+            --cdxgen-version "$env:CDXGEN_SEA_VERSION" --cdxgen-asset cdxgen-windows-amd64.exe `
+            --cdxgen-sha256-file build/local_bin/cdxgen.exe.sha256 `
+            --output "dist/$env:BINARY_NAME.exe.cdx.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -257,12 +205,153 @@ jobs:
           path: |
             dist/${{ env.BINARY_NAME }}.exe
             dist/${{ env.BINARY_NAME }}.exe.sha256
+            dist/${{ env.BINARY_NAME }}.exe.cdx.json
           if-no-files-found: error
 
-      - name: Attach binaries to release on tag
+  # The three jobs below run on tags only and run nothing from the repository.
+  # They take the files the build job uploaded, so no write permission is within
+  # reach of the project code and its dependencies.
+  attest:
+    name: Attest and verify
+    needs: Depscan-SEA-Windows-Build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        binary_name:
+          - depscan-windows-amd64
+    permissions:
+      id-token: write
+      attestations: write
+    env:
+      BINARY: ${{ matrix.binary_name }}.exe
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.binary_name }}
+          path: dist
+
+      - name: Check the sha256 the build recorded
+        run: |
+          set -euo pipefail
+          cd dist
+          if [ "$(awk '{print $2}' "${BINARY}.sha256")" != "${BINARY}" ]; then
+            echo "::error::${BINARY}.sha256 does not name ${BINARY}"
+            exit 1
+          fi
+          sha256sum --check --strict "${BINARY}.sha256"
+
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/${{ env.BINARY }}
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: dist/${{ env.BINARY }}
+          sbom-path: dist/${{ env.BINARY }}.cdx.json
+
+      - name: Verify both attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNER: ${{ github.repository }}/.github/workflows/sea-win.yml
+        run: |
+          set -euo pipefail
+          verify() {
+            for attempt in 1 2 3 4 5 6; do
+              if gh attestation verify "dist/${BINARY}" --repo "${GITHUB_REPOSITORY}" \
+                --source-ref "${GITHUB_REF}" --signer-workflow "${SIGNER}" "$@"; then
+                return 0
+              fi
+              echo "attempt ${attempt}: the attestation does not verify yet"
+              sleep 20
+            done
+            echo "::error::${BINARY} has no verifiable attestation."
+            return 1
+          }
+          verify
+          verify --predicate-type https://cyclonedx.org/bom
+
+  await-release:
+    # The publish workflow creates the release once the images and the Python
+    # packages have passed. Nothing is attached before that.
+    name: Wait for the release
+    needs: attest
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 165
+    permissions:
+      contents: read
+    steps:
+      - name: Wait for the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          for attempt in $(seq 1 300); do
+            draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq .draft 2>/dev/null)" || draft=""
+            if [ "${draft}" = "false" ]; then
+              exit 0
+            fi
+            echo "attempt ${attempt}: no published release for ${GITHUB_REF_NAME} yet"
+            sleep 30
+          done
+          echo "::error::There is no published release for ${GITHUB_REF_NAME}."
+          exit 1
+
+  attach:
+    name: Attach to the release
+    needs: await-release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        binary_name:
+          - depscan-windows-amd64
+    permissions:
+      contents: write
+    env:
+      BINARY: ${{ matrix.binary_name }}.exe
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.binary_name }}
+          path: dist
+
+      - name: Check the sha256 the build recorded
+        run: |
+          set -euo pipefail
+          cd dist
+          if [ "$(awk '{print $2}' "${BINARY}.sha256")" != "${BINARY}" ]; then
+            echo "::error::${BINARY}.sha256 does not name ${BINARY}"
+            exit 1
+          fi
+          sha256sum --check --strict "${BINARY}.sha256"
+
+      - name: Name the release kind
+        id: release
+        # Only vX.Y.Z is a final release.
+        run: |
+          if [[ "${GITHUB_REF}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Attach to the release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
-        if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
-            dist/${{ env.BINARY_NAME }}.exe
-            dist/${{ env.BINARY_NAME }}.exe.sha256
+            dist/${{ env.BINARY }}
+            dist/${{ env.BINARY }}.sha256
+            dist/${{ env.BINARY }}.cdx.json
+          fail_on_unmatched_files: true
+          prerelease: ${{ steps.release.outputs.prerelease }}
+          # The publish workflow marks the release as latest once every
+          # asset of it has been verified.
+          make_latest: 'false'

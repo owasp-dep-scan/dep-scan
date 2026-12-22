@@ -20,6 +20,15 @@ if [ ! -d "$SRC/.git" ]; then
   git clone --quiet https://github.com/juice-shop/juice-shop.git "$SRC"
 fi
 git -C "$SRC" checkout --quiet $COMMIT
+
+### Resolve the dependency tree
+# A scan installs nothing, and Juice Shop commits no lockfile, so the versions
+# have to be resolved first. This writes the lockfiles only: no package is
+# unpacked and no install script runs.
+for dir in "$SRC" "$SRC/frontend"; do
+  (cd "$dir" && npm install --package-lock-only --package-lock=true \
+    --ignore-scripts --legacy-peer-deps --no-audit --no-fund --loglevel=error)
+done
 echo "project: juice-shop $COMMIT"
 
 ### Scan with atom reachability

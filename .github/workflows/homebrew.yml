@@ -1,0 +1,165 @@
+# Updates the Homebrew tap (owasp-dep-scan/homebrew-tap) to a final release.
+#
+# The publish workflow calls this after the release has been verified, and it
+# can be run by hand with the tag. The formula is rendered from the template
+# in contrib/homebrew with the sha256 of each binary, after the binaries'
+# attestations have been verified, and pushed with a fine-grained token stored
+# as the HOMEBREW_TAP_TOKEN secret (contents read and write on the tap). A
+# fork without the secret renders and verifies the formula and stops there.
+#
+# A caller has to grant contents: read and attestations: read.
+
+name: Update the Homebrew tap
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The final release tag, for example v7.0.0
+        type: string
+        required: true
+    secrets:
+      HOMEBREW_TAP_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The final release tag, for example v7.0.0
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: homebrew-tap
+  cancel-in-progress: false
+
+jobs:
+  update-tap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check the tag
+        run: |
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Only a final release tag (vX.Y.Z) updates the tap."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Check the tap token
+        id: token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -n "${HOMEBREW_TAP_TOKEN}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif [ "${GITHUB_REPOSITORY}" = "owasp-dep-scan/dep-scan" ]; then
+            echo "::error::No HOMEBREW_TAP_TOKEN secret, so the tap cannot be updated to ${TAG}. Add a fine-grained token with contents read and write on owasp-dep-scan/homebrew-tap."
+            exit 1
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No HOMEBREW_TAP_TOKEN secret, so the tap is not updated."
+          fi
+
+      - name: Wait for the binaries
+        run: |
+          set -euo pipefail
+          wanted=""
+          for binary in depscan-darwin-arm64 depscan-linux-arm64 depscan-linux-amd64; do
+            wanted="${wanted} ${binary} ${binary}.sha256"
+          done
+          missing="${wanted}"
+          for attempt in $(seq 1 40); do
+            # An asset that is still uploading is listed, and cannot be downloaded.
+            have="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets \
+              -q '.assets[] | select(.state == "uploaded") | .name' || true)"
+            missing=""
+            for asset in ${wanted}; do
+              grep -qxF "${asset}" <<< "${have}" || missing="${missing} ${asset}"
+            done
+            if [ -z "${missing}" ]; then
+              exit 0
+            fi
+            echo "attempt ${attempt}: still waiting for${missing}"
+            sleep 60
+          done
+          echo "::error::Timed out waiting for the release assets:${missing}"
+          exit 1
+
+      - name: Download and verify the binaries
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          cd assets
+          for binary in depscan-darwin-arm64 depscan-linux-arm64 depscan-linux-amd64; do
+            gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" -p "${binary}" -p "${binary}.sha256"
+            sha256sum --check --strict "${binary}.sha256"
+            case "${binary}" in
+              depscan-darwin-*) workflow=sea-mac.yml ;;
+              *) workflow=sea-linux.yml ;;
+            esac
+            verified=false
+            for attempt in 1 2 3 4 5 6; do
+              if gh attestation verify "${binary}" --repo "${GITHUB_REPOSITORY}" \
+                --source-ref "refs/tags/${TAG}" \
+                --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/${workflow}"; then
+                verified=true
+                break
+              fi
+              echo "attempt ${attempt}: the attestation of ${binary} does not verify yet"
+              sleep 20
+            done
+            if [ "${verified}" != "true" ]; then
+              echo "::error::${binary} has no verifiable attestation."
+              exit 1
+            fi
+          done
+
+      - name: Render the formula
+        run: |
+          python3 contrib/homebrew/render_formula.py --tag "${TAG}" \
+            --assets-dir assets --output dep-scan.rb
+
+      - name: Push the formula to the tap
+        if: steps.token.outputs.enabled == 'true'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The credential is passed to git through its environment, so it is
+          # in no remote URL, config file or command line.
+          basic="$(printf 'x-access-token:%s' "${HOMEBREW_TAP_TOKEN}" | base64 | tr -d '\n')"
+          echo "::add-mask::${basic}"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${basic}"
+          git clone --depth 1 https://github.com/owasp-dep-scan/homebrew-tap.git tap
+          mkdir -p tap/Formula
+          status=0
+          python3 contrib/homebrew/render_formula.py --tag "${TAG}" --assets-dir assets \
+            --current tap/Formula/dep-scan.rb --output tap/Formula/dep-scan.rb || status=$?
+          if [ "${status}" -eq 3 ]; then
+            echo "::warning::The tap holds a newer dep-scan than ${TAG} and is left as it is."
+            exit 0
+          fi
+          [ "${status}" -eq 0 ] || exit "${status}"
+          git -C tap config user.name "owasp-dep-scan automation"
+          git -C tap config user.email "cloud@appthreat.com"
+          git -C tap add Formula/dep-scan.rb
+          if git -C tap diff --cached --quiet; then
+            echo "The tap formula is already at ${TAG}."
+            exit 0
+          fi
+          git -C tap commit -m "dep-scan ${TAG#v}"
+          git -C tap push origin HEAD:main

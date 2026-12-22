@@ -39,6 +39,8 @@ build/*
 !build/sea-hooks/
 !build/sea-hooks/rt-depscan-cdxgen.py
 !build/sea-hooks/verify_versions.py
+!build/sea-hooks/binary_sbom.py
+!build/sea-hooks/smoke_test.py
 develop-eggs/
 dist/
 downloads/

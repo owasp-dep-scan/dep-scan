@@ -8,7 +8,56 @@ package" means. The fingerprint module has its own stricter rule (the
 is the comparison the rest of the tool uses.
 """
 
+from typing import Any, Mapping
 from urllib.parse import unquote
+
+from packageurl import PackageURL
+
+#: The BOM component property that records the identity derived for a
+#: component with no purl of its own, so a reader can follow an ``affects``
+#: ref back to the component.
+IDENTITY_PROPERTY = "depscan:component:identity"
+
+
+def is_purl(value: Any) -> bool:
+    """Whether ``value`` is a package URL that parses."""
+    if not isinstance(value, str) or not value.startswith("pkg:"):
+        return False
+    try:
+        PackageURL.from_string(value)
+    except ValueError:
+        return False
+    return True
+
+
+def component_identity(component: Mapping[str, Any]) -> str:
+    """The package URL a BOM component is known by in findings.
+
+    A component's own ``purl``; failing that its ``bom-ref`` when that is a
+    package URL; failing that, for a component the database can be asked
+    about by CPE or URL, ``pkg:generic/<name>@<version>`` built from what it
+    states (with its ``group`` as the namespace). Empty for any other
+    component. Matching, findings, the component rows of the evidence store
+    and the VEX product tree all name a component with this one function.
+    """
+    purl = component.get("purl")
+    if isinstance(purl, str) and purl:
+        return purl
+    ref = component.get("bom-ref")
+    if isinstance(ref, str) and is_purl(ref):
+        return ref
+    searchable = (
+        component.get("cpe") or component.get("url") or component.get("externalReferences")
+    )
+    name = component.get("name")
+    if not searchable or not name:
+        return ""
+    return PackageURL(
+        type="generic",
+        namespace=str(component.get("group") or "") or None,
+        name=str(name),
+        version=str(component.get("version") or "") or None,
+    ).to_string()
 
 
 def decoded_purl(purl: str) -> str:

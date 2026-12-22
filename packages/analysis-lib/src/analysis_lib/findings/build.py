@@ -228,6 +228,7 @@ def finding_from_entry(
         from analysis_lib.dbcoverage import (
             DATA_MISSING,
             IDENTITY_UNKNOWN,
+            NO_ADVISORY_SOURCE,
             VERSION_NOT_COMPARABLE,
         )
         from vdb.lib.shard_store import purl_type_of
@@ -237,7 +238,12 @@ def finding_from_entry(
             database_gap = database_coverage.coverage_for_type(purl_type_of(component_ref))
         if database_gap is not None:
             token, detail = database_gap
-            if token in (DATA_MISSING, IDENTITY_UNKNOWN, VERSION_NOT_COMPARABLE):
+            if token in (
+                DATA_MISSING,
+                IDENTITY_UNKNOWN,
+                VERSION_NOT_COMPARABLE,
+                NO_ADVISORY_SOURCE,
+            ):
                 coverage = Coverage(state="not_assessed")
             coverage_reasons.append(
                 CoverageReason(

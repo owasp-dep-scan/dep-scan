@@ -4,13 +4,11 @@ name: Build Linux SEA Binaries
 # (glibc amd64 + arm64) with the matching cdxgen SEA binary bundled under
 # `local_bin/`. The frozen binary therefore produces a CycloneDX BOM + VDR
 # out of the box without requiring Node.js or an `npm install cdxgen`.
-#
-# See `/Users/prabhu/depscan-sea-plan.md` Phase 1 for the design.
 
 on:
   push:
     branches:
-      - main
+      - master
       - release/*
       - feature/sea
     tags:
@@ -35,11 +33,10 @@ jobs:
             arch: arm64
             binary_name: depscan-linux-arm64
             cdxgen_asset: cdxgen-linux-arm64
-    # `contents: write` is required only for `softprops/action-gh-release` to
-    # attach binaries to a tag release. No other elevated permissions are
-    # needed for this workflow.
+    # The build runs project code and its dependencies, on pull requests too,
+    # so it can only read. The publish job holds the write permissions.
     permissions:
-      contents: write
+      contents: read
 
     env:
       # Python for the SEA build. 3.14 has full native-wheel coverage for
@@ -48,7 +45,7 @@ jobs:
       PYTHON_VERSION: '3.14'
       # Keep the bundled cdxgen SEA version in sync with
       # CDXGEN_IMAGE_VERSION in packages/xbom-lib/src/xbom_lib/cdxgen.py.
-      CDXGEN_SEA_VERSION: 'v13.10.1'
+      CDXGEN_SEA_VERSION: 'v13.11.0'
       FORCE_COLOR: '1'
       PYTHONUTF8: '1'
 
@@ -90,8 +87,8 @@ jobs:
           mkdir -p build/local_bin
           base="https://github.com/cdxgen/cdxgen/releases/download/${CDXGEN_SEA_VERSION}"
           echo "Downloading ${{ matrix.cdxgen_asset }} from ${base}"
-          curl -fL "${base}/${{ matrix.cdxgen_asset }}" -o build/local_bin/cdxgen
-          curl -fL "${base}/${{ matrix.cdxgen_asset }}.sha256" -o build/local_bin/cdxgen.sha256
+          curl -fL --retry 5 --retry-delay 20 --retry-all-errors "${base}/${{ matrix.cdxgen_asset }}" -o build/local_bin/cdxgen
+          curl -fL --retry 5 --retry-delay 20 --retry-all-errors "${base}/${{ matrix.cdxgen_asset }}.sha256" -o build/local_bin/cdxgen.sha256
           # cdxgen .sha256 files are formatted as "<hex>  <name>". Extract
           # the hex from the first field so the comparison is format-independent.
           expected="$(awk '{print $1}' build/local_bin/cdxgen.sha256)"
@@ -130,75 +127,14 @@ jobs:
             --noupx
           ls -la dist/
 
-      - name: Smoke test - version and --help
-        run: |
-          set -euo pipefail
-          echo "::group::depscan version"
-          ./dist/${{ matrix.binary_name }} version
-          echo "::endgroup::"
-          echo "::group::depscan --help (first 10 lines)"
-          ./dist/${{ matrix.binary_name }} --help | head -10
-          echo "::endgroup::"
-
-      - name: Smoke test - real scan using the BUNDLED cdxgen
+      - name: Smoke test the binary
         env:
-          # Use the smaller 2-year app-only vuln DB image so the smoke test
-          # doesn't pull the full (default) database.
+          # The two year application database is smaller than the default one.
           VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"
           SCAN_DEBUG_MODE: debug
-          # Deliberately leave CDXGEN_CMD unset and assert cdxgen is NOT on
-          # PATH so we know find_cdxgen_cmd() falls back to local_bin/cdxgen
-          # extracted from _MEIPASS.
         run: |
-          set -euo pipefail
-          if command -v cdxgen >/dev/null 2>&1; then
-            echo "::error::cdxgen found on PATH at $(command -v cdxgen); smoke test would not exercise the bundled binary"
-            exit 1
-          fi
-          echo "Confirmed: no cdxgen on PATH. The frozen binary must use local_bin/cdxgen."
-
-          # Create a small Python fixture for cdxgen to discover.
-          rm -rf /tmp/sea-fixture /tmp/sea-reports
-          mkdir -p /tmp/sea-fixture /tmp/sea-reports
-          printf 'requests==2.32.0\n' > /tmp/sea-fixture/requirements.txt
-
-          # Run a real scan. --csaf exercises CSAF VEX schema loading
-          # (analysis_lib.vex.data), the HTML report exercises the bundled
-          # report templates, and license scanning touches vendor/.
-          ./dist/${{ matrix.binary_name }} \
-            scan /tmp/sea-fixture \
-            -o /tmp/sea-reports \
-            --csaf \
-            --no-banner
-
-          echo "::group::reports dir"
-          ls -la /tmp/sea-reports/
-          echo "::endgroup::"
-
-          # BOM + VDR must be produced via the bundled cdxgen.
-          found_bom=0
-          for f in /tmp/sea-reports/*bom*.json /tmp/sea-reports/*.vdr.json; do
-            [ -e "$f" ] && { found_bom=1; break; }
-          done
-          if [ "${found_bom}" -ne 1 ]; then
-            echo "::error::No BOM/VDR file produced; bundled cdxgen likely did not run."
-            exit 1
-          fi
-
-          # CSAF VEX output exercises the bundled CSAF + CVSS schemas.
-          if ! ls /tmp/sea-reports/*.csaf.json >/dev/null 2>&1; then
-            echo "::error::No CSAF VEX document produced; VEX schema data not bundled."
-            exit 1
-          fi
-
-          # The HTML report is the rendered report, whose marker section
-          # the console export never carried.
-          if ! grep -q 'id="policy"' /tmp/sea-reports/depscan.html >/dev/null 2>&1; then
-            echo "::error::No rendered HTML report produced; the report templates are not bundled."
-            exit 1
-          fi
-
-          echo "Smoke test passed: BOM/VDR, CSAF VEX and HTML report all produced."
+          python3 build/sea-hooks/smoke_test.py --binary "dist/${{ matrix.binary_name }}" \
+            --cdxgen-version "${CDXGEN_SEA_VERSION}" --work-dir "${RUNNER_TEMP}/sea-smoke"
 
       - name: Generate .sha256
         run: |
@@ -209,6 +145,16 @@ jobs:
           cat ${{ matrix.binary_name }}.sha256
           echo "::endgroup::"
 
+      - name: Generate the binary SBOM
+        # Lists what PyInstaller bundled, so it runs with the same environment.
+        run: |
+          set -euo pipefail
+          uv run --no-sync python build/sea-hooks/binary_sbom.py \
+            --binary "dist/${{ matrix.binary_name }}" --work-dir "build/${{ matrix.binary_name }}" \
+            --cdxgen-version "${CDXGEN_SEA_VERSION}" --cdxgen-asset "${{ matrix.cdxgen_asset }}" \
+            --cdxgen-sha256-file build/local_bin/cdxgen.sha256 \
+            --output "dist/${{ matrix.binary_name }}.cdx.json"
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -216,12 +162,155 @@ jobs:
           path: |
             dist/${{ matrix.binary_name }}
             dist/${{ matrix.binary_name }}.sha256
+            dist/${{ matrix.binary_name }}.cdx.json
           if-no-files-found: error
 
-      - name: Attach binaries to release on tag
+  # The three jobs below run on tags only and run nothing from the repository.
+  # They take the files the build job uploaded, so no write permission is within
+  # reach of the project code and its dependencies.
+  attest:
+    name: Attest and verify
+    needs: Depscan-SEA-Linux-Build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        binary_name:
+          - depscan-linux-amd64
+          - depscan-linux-arm64
+    permissions:
+      id-token: write
+      attestations: write
+    env:
+      BINARY: ${{ matrix.binary_name }}
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.binary_name }}
+          path: dist
+
+      - name: Check the sha256 the build recorded
+        run: |
+          set -euo pipefail
+          cd dist
+          if [ "$(awk '{print $2}' "${BINARY}.sha256")" != "${BINARY}" ]; then
+            echo "::error::${BINARY}.sha256 does not name ${BINARY}"
+            exit 1
+          fi
+          sha256sum --check --strict "${BINARY}.sha256"
+
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/${{ env.BINARY }}
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: dist/${{ env.BINARY }}
+          sbom-path: dist/${{ env.BINARY }}.cdx.json
+
+      - name: Verify both attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNER: ${{ github.repository }}/.github/workflows/sea-linux.yml
+        run: |
+          set -euo pipefail
+          verify() {
+            for attempt in 1 2 3 4 5 6; do
+              if gh attestation verify "dist/${BINARY}" --repo "${GITHUB_REPOSITORY}" \
+                --source-ref "${GITHUB_REF}" --signer-workflow "${SIGNER}" "$@"; then
+                return 0
+              fi
+              echo "attempt ${attempt}: the attestation does not verify yet"
+              sleep 20
+            done
+            echo "::error::${BINARY} has no verifiable attestation."
+            return 1
+          }
+          verify
+          verify --predicate-type https://cyclonedx.org/bom
+
+  await-release:
+    # The publish workflow creates the release once the images and the Python
+    # packages have passed. Nothing is attached before that.
+    name: Wait for the release
+    needs: attest
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 165
+    permissions:
+      contents: read
+    steps:
+      - name: Wait for the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          for attempt in $(seq 1 300); do
+            draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq .draft 2>/dev/null)" || draft=""
+            if [ "${draft}" = "false" ]; then
+              exit 0
+            fi
+            echo "attempt ${attempt}: no published release for ${GITHUB_REF_NAME} yet"
+            sleep 30
+          done
+          echo "::error::There is no published release for ${GITHUB_REF_NAME}."
+          exit 1
+
+  attach:
+    name: Attach to the release
+    needs: await-release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        binary_name:
+          - depscan-linux-amd64
+          - depscan-linux-arm64
+    permissions:
+      contents: write
+    env:
+      BINARY: ${{ matrix.binary_name }}
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.binary_name }}
+          path: dist
+
+      - name: Check the sha256 the build recorded
+        run: |
+          set -euo pipefail
+          cd dist
+          if [ "$(awk '{print $2}' "${BINARY}.sha256")" != "${BINARY}" ]; then
+            echo "::error::${BINARY}.sha256 does not name ${BINARY}"
+            exit 1
+          fi
+          sha256sum --check --strict "${BINARY}.sha256"
+
+      - name: Name the release kind
+        id: release
+        # Only vX.Y.Z is a final release.
+        run: |
+          if [[ "${GITHUB_REF}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Attach to the release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
-        if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
-            dist/${{ matrix.binary_name }}
-            dist/${{ matrix.binary_name }}.sha256
+            dist/${{ env.BINARY }}
+            dist/${{ env.BINARY }}.sha256
+            dist/${{ env.BINARY }}.cdx.json
+          fail_on_unmatched_files: true
+          prerelease: ${{ steps.release.outputs.prerelease }}
+          # The publish workflow marks the release as latest once every
+          # asset of it has been verified.
+          make_latest: 'false'

@@ -13,9 +13,14 @@ Every scan collects this report once and records the tools, the platform and the
 
 ## The command
 
-```bash
+```bash runnable
 depscan doctor               # text for people
 depscan doctor --format json # JSON for scripts and agents
+```
+
+The gate form names the capabilities a scan needs:
+
+```bash
 depscan doctor --require vulnerabilities,reachability:go
 ```
 
@@ -54,7 +59,7 @@ Tools
   atom            4.0.3            ~/.local/bin/atom (path)
   atom-tools      1.0.5            ~/project/.venv/bin/atom-tools (path)
   edga            version unknown  - (not found)
-    edga was not found on PATH; it ships in atom's container images and improves the C and C++ front end
+    edga was not found on PATH; it ships in dep-scan's and atom's container images and improves the C and C++ front end
   node            26.13.1          /opt/homebrew/bin/node (path)
   python          3.15.0           ~/project/.venv/bin/python (runtime)
   cdxgen-plugins  4.3.1            .../plugins (cdxgen-install)
@@ -92,16 +97,20 @@ Capabilities
   license              available
   mcp                  available
   supply-chain         available
-    note: container scans emit crypto findings from the cbom-security pack while the crypto capability is not implemented in this version
+  services             available
+    note: Authentication a producer states only by matching call text, or that arrives as the merged authenticated boolean of a service, is read as unknown; only the properties dosai and kosi write for a route, the per-operation OpenAPI security value of an OpenAPI file, and the services golem, rusi and scalasem write count as stated. Outbound services and MCP client configuration are never exposure
+  ai                   available
+    note: A model or dataset with no advisory source, such as a Hugging Face model, is reported as not assessed rather than clean. The ai-performance rules AIP-001 and AIP-002 fail to evaluate in cdxgen today, and dep-scan's own rules whose fact no producer writes are listed as not assessed, never passed
   binary               available
+  crypto               available
   memory-safety        unavailable: tool:atom
   mobile               not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/625)
   mobile:android       not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/625)
   code                 not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/605)
-  crypto               not implemented yet (https://github.com/owasp-dep-scan/dep-scan/issues/606)
+    note: cdx-audit's golem-security, kosi-security and rusi-security packs already report code-category findings on source trees, from the evidence the reachability engines wrote into the BOM; the atom code analyzer itself is still to come
 ```
 
-The version of each tool is reported as the tool printed it, and a tool whose version could not be read is reported as `version unknown`. dep-scan never compares a tool's version with a minimum: cdxgen, cdx-audit, atom, blint, golem, rusi, kosi, dosai and the rest are used whatever version they report, or none. The one exception follows the checks a scan makes: a scan skips Go or .NET analysis when `go version` or `dotnet --version` fails, so the report marks those runtimes unusable in the same case. cdx-audit, which the supply-chain check runs and the cdxgen npm package ships, is found through `CDX_AUDIT_CMD`, then on `PATH`, then beside the cdxgen install. edga, which the memory-safety check uses as the C and C++ front end when it is present, is listed whether or not it is installed, so the capability table can name it.
+The version of each tool is reported as the tool printed it, and a tool whose version could not be read is reported as `version unknown`. dep-scan never compares a tool's version with a minimum: cdxgen, cdx-audit, atom, blint, golem, rusi, kosi, dosai and the rest are used whatever version they report, or none. The one exception follows the checks a scan makes: a scan skips Go or .NET analysis when `go version` or `dotnet --version` fails, so the report marks those runtimes unusable in the same case. cdx-audit, which the supply-chain check runs and the cdxgen npm package ships, is found through `CDX_AUDIT_CMD`, then on `PATH`, then beside the cdxgen install. edga, which the memory-safety check uses as the C and C++ front end when it is present, is listed whether or not it is installed, so the capability table can name it. dep-scan's container images carry edga 0.4.1.
 
 ## The JSON document
 

@@ -6,3 +6,10 @@ assessed critical findings:
 findings total:
 refused scan exit code: 4
 error verb: scan exitCode: 4
+Gate pass: no-new-findings
+unchanged pin, gate exit code: 0
+Gate FAIL: no-new-findings
+downgraded pin, gate exit code: 3
+CVE-2024-35195 new
+CVE-2024-47081 new
+CVE-2026-25645 existing

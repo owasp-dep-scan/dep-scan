@@ -269,10 +269,10 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         kind=TARGET,
         v7_display="depscan scan <dir> --target-kind bom-dir",
         note="The value becomes the positional target with its kind forced, as "
-        "--bom-dir forced it (detection reads a directory holding other JSON "
-        "files, such as OpenAPI documents, as source); a --src given with it is "
-        "dropped, because a BOM directory scan generates nothing from the "
-        "source directory.",
+        "--bom-dir forced it (detection reads a directory whose tree holds "
+        "anything but CycloneDX documents, dep-scan output, hidden files and "
+        "docs as source); a --src given with it is dropped, because a BOM "
+        "directory scan generates nothing from the source directory.",
     ),
     OptionRow(
         v6_flags=("--purl",),
