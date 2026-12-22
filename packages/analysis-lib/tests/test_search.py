@@ -283,14 +283,24 @@ def _fuzzy_rows(monkeypatch, alternative):
             {"name": "pkg:npm/lodash", "version": "4.17.20", "purl": "pkg:npm/Zzz@1.0"},
             "pkg:npm/Zzz@1.0",
         ),
-        # Without a purl the component's bom-ref names it, never the
+        # Without a purl a bom-ref that is one names it, never the
         # alternative search term.
         (
-            {"name": "pkg:npm/lodash", "version": "4.17.20", "bom-ref": "ref-1", "cpe": "cpe:x"},
-            "ref-1",
+            {
+                "name": "pkg:npm/lodash",
+                "version": "4.17.20",
+                "bom-ref": "pkg:npm/own@1",
+                "cpe": "cpe:x",
+            },
+            "pkg:npm/own@1",
         ),
-        # Without a purl or a bom-ref nothing names it.
-        ({"name": "pkg:npm/lodash", "version": "4.17.20", "cpe": "cpe:x"}, ""),
+        # Otherwise the identity built from its name and version does.
+        (
+            {"name": "pkg:npm/lodash", "version": "4.17.20", "bom-ref": "ref-1", "cpe": "cpe:x"},
+            "pkg:generic/pkg:npm/lodash@4.17.20",
+        ),
+        # With no purl, purl bom-ref, CPE or URL nothing names it.
+        ({"name": "pkg:npm/lodash", "version": "4.17.20"}, ""),
     ],
 )
 def test_a_fuzzy_match_never_records_the_search_term_as_the_component(monkeypatch, pkg, expected):

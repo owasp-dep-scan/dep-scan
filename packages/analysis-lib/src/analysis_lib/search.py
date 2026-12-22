@@ -1,3 +1,4 @@
+import copy
 import logging
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
@@ -14,6 +15,7 @@ from vdb.lib.search import (
 )
 
 from analysis_lib.normalize import create_pkg_variations, dealias_packages, dedup
+from analysis_lib.purls import component_identity
 
 # Named under the "depscan" tree so depscan's logging setup keeps it; the
 # library stays usable without depscan.
@@ -392,26 +394,25 @@ def _pkg_to_locator(pkg: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]
     """Convert a package dict to a vdb search locator.
 
     Mirrors the term-priority used by search_expanded: purl, then cpe, then url.
-    Purls are canonicalised for search (T4). Returns ``(locator, component_ref)``
-    so the caller can restore matched_by to the component after hydration.
+    Purls are canonicalised for search (T4). Returns ``(locator, identity)``,
+    the identity of :func:`analysis_lib.purls.component_identity`, so the
+    caller can name the component in ``matched_by`` after hydration.
     """
     purl = pkg.get("purl") or ""
     if purl:
         return {"purl": canonicalize_search_purl(purl)}, purl
     cpe = pkg.get("cpe")
     if cpe:
-        return {"cpe": cpe}, _component_ref(pkg)
+        return {"cpe": cpe}, component_identity(pkg)
     url = pkg.get("url")
     if url:
-        return {"url": url}, _component_ref(pkg)
+        return {"url": url}, component_identity(pkg)
     return None, ""
 
 
-def _component_ref(pkg: Dict[str, Any]) -> str:
-    """What a finding names a component by: its purl, or its bom-ref when it
-    has none. Empty when it has neither, and the VDR export then counts its
-    rows as naming no component."""
-    return str(pkg.get("purl") or pkg.get("bom-ref") or "")
+def _locator_term(locator: Dict[str, Any]) -> str:
+    """The text a locator asks the database for."""
+    return locator.get("purl") or locator.get("cpe") or locator.get("url") or ""
 
 
 def find_vulns_batched(
@@ -429,8 +430,11 @@ def find_vulns_batched(
     When no custom-data overlay is loaded (the common case), pass 2 hydrates
     the index hits captured in pass 1 directly via ``get_cve_data_batched``,
     avoiding a redundant index query. When custom data is present, each matched
-    purl is re-searched with ``with_data=True`` so DB + overlay results are
-    merged correctly.
+    term is re-searched with ``with_data=True`` by the search for its kind so
+    DB + overlay results are merged correctly.
+
+    A term is searched and hydrated once, and every component that asks with
+    it gets its own copy of the rows.
 
     ``filters`` is applied only in pass 1 (``search_packages_batched`` and the
     custom-data ``search_by_purl_like``). Pass 2's ``get_cve_data_batched`` does
@@ -444,20 +448,20 @@ def find_vulns_batched(
     from vdb.lib.search import CUSTOM_DATA_CACHE
 
     locators: List[Dict[str, Any]] = []
-    # Map canonical search term -> component purl or bom-ref for matched_by
-    term_to_original: Dict[str, str] = {}
+    # Each search term and the identities of the components asking with it,
+    # in order and without repeats (the values of a dict used as a set).
+    term_refs: Dict[str, Dict[str, None]] = {}
     for pkg in expanded_list:
         # Versionless-purl skip (non-fuzzy only — fuzzy mode uses the serial
         # path). See Discussion #465.
         if pkg.get("purl") and not pkg.get("version"):
             continue
-        loc, component_ref = _pkg_to_locator(pkg)
+        loc, identity = _pkg_to_locator(pkg)
         if loc:
-            locators.append(loc)
-            if component_ref:
-                key = loc.get("purl") or loc.get("cpe") or ""
-                if key:
-                    term_to_original[key] = component_ref
+            term = _locator_term(loc)
+            if term not in term_refs:
+                locators.append(loc)
+            term_refs.setdefault(term, {})[identity] = None
     if not locators:
         return []
 
@@ -465,7 +469,7 @@ def find_vulns_batched(
     # are pushed down here so the index hits (and result_count) already reflect
     # the narrowed set.
     hits_by_term: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-    matched_terms: List[str] = []
+    matched: Dict[str, Dict[str, Any]] = {}
     for batch in search_packages_batched(
         locators, batch_size=50, with_data=False, filters=filters
     ):
@@ -479,45 +483,68 @@ def find_vulns_batched(
                 if purl:
                     coverage_sink.note_search_gap(purl)
             if summary.get("result_count", 0) > 0:
-                term = summary["locator"].get("purl") or summary["locator"].get("cpe") or ""
+                term = _locator_term(summary["locator"])
                 if term:
                     hits_by_term[term] = summary.get("results", [])
-                    matched_terms.append(term)
-    if not matched_terms:
+                    matched[term] = summary["locator"]
+    if not matched:
         return []
 
     has_custom = bool(CUSTOM_DATA_CACHE)
     db_conn, _ = _vdb_db.get(read_only=True)
     raw_results: List = []
-    for term in matched_terms:
+    for term, locator in matched.items():
         hits = hits_by_term[term]
-        original = term_to_original.get(term, term)
+        kind = "purl" if locator.get("purl") else "cpe" if locator.get("cpe") else "url"
         if has_custom:
             # Custom overlay may add or override results; re-search this term
-            # with full data so DB + custom are merged by search_by_purl_like.
+            # with full data so DB + custom are merged by its own search.
+            search_logic = {
+                "purl": search_by_purl_like,
+                "cpe": search_by_cpe_like,
+                "url": search_by_url,
+            }[kind]
             results = list(
-                search_guarding_coverage(
-                    search_by_purl_like, term, with_data=True, filters=filters
-                )
+                search_guarding_coverage(search_logic, term, with_data=True, filters=filters)
             )
         else:
             # Direct hydration of the index hits from pass 1 — avoids
             # re-querying the cve_index for matched components. get_cve_data_batched
             # takes no filters (verified); pass 1 already narrowed the hits.
             results = list(get_cve_data_batched(db_conn, hits, term))
-        _restore_matched_by(results, term, original)
-        raw_results.extend(results)
+        refs = list(term_refs.get(term) or {term: None})
+        # Copied before the first component's rows are renamed.
+        copies = [copy.deepcopy(results) for _ in refs[1:]]
+        for ref, rows in zip(refs, [results, *copies]):
+            if kind == "purl":
+                _restore_matched_by(rows, term, ref)
+            else:
+                _name_component(rows, ref, kind)
+            raw_results.extend(rows)
     return raw_results
 
 
 def _restore_matched_by(results, canonical_term, original_term):
-    """Set matched_by back to the component's own purl or bom-ref after a
-    search that asked with a canonicalized purl or with its CPE."""
+    """Set matched_by back to the component's own purl after a search that
+    asked with its canonical form."""
     if not results or canonical_term == original_term:
         return
     for r in results:
         if r.get("matched_by") == canonical_term:
             r["matched_by"] = original_term
+
+
+def _name_component(results, identity: str, via: str) -> None:
+    """Name the component a CPE or URL search answered for, and record which
+    of the two it was.
+
+    Every row is renamed whatever it carries: a URL search asks by a purl it
+    derives from the URL, which names no component of the BOM. A component
+    with no identity is left unnamed, because a CPE or URL is not a
+    reference the BOM knows it by."""
+    for r in results:
+        r["matched_by"] = identity
+        r["match_via"] = via
 
 
 def search_expanded(
@@ -563,9 +590,12 @@ def search_expanded(
             search_logic, search_term, coverage_sink=coverage_sink, with_data=True, filters=filters
         )
     ):
-        # A component searched by its CPE has no purl, and the CPE is not a
-        # reference the BOM knows it by.
-        _restore_matched_by(res, search_term, _component_ref(pkg))
+        if search_term == pkg.get("cpe"):
+            _name_component(res, component_identity(pkg), "cpe")
+        elif search_term == pkg.get("url"):
+            _name_component(res, component_identity(pkg), "url")
+        else:
+            _restore_matched_by(res, search_term, component_identity(pkg))
         raw_results.extend(res)
     elif fuzzy_search:
         # Perform fuzzy search if requested retaining the search logic
@@ -578,16 +608,15 @@ def search_expanded(
             alt_search_term = f"{alt_search_term}@{pkg.get('version')}"
         if res := search_logic(alt_search_term, with_data=True, filters=filters):
             # The rows name the alternative term the search was asked for,
-            # which is not a purl the BOM spells. The component the rows
-            # answer for is named by its purl, or by its bom-ref when it has
-            # none, so matched_by goes back to that and the finding links to
-            # the component; the search term never stands in for it.
+            # which is not a purl the BOM spells. matched_by goes back to
+            # the component's identity, so the finding links to the
+            # component; the search term never stands in for it.
             # match_via records that the rows came from the fuzzy search,
             # which the purl alone does not tell.
-            component_ref = _component_ref(pkg)
+            identity = component_identity(pkg)
             for row in res:
                 row["match_via"] = "fuzzy"
-                row["matched_by"] = component_ref
+                row["matched_by"] = identity
             raw_results.extend(res)
     return raw_results
 

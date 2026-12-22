@@ -20,9 +20,11 @@ DIRECT = "direct"
 FOLDED = "folded"
 IDENTITY_TABLE = "identity-table"
 FUZZY = "fuzzy"
+CPE = "cpe"
+URL = "url"
 
 #: Every value of ``match_via``, in the order a finding lists them.
-MATCH_VIA_VALUES = (DIRECT, FOLDED, IDENTITY_TABLE, FUZZY)
+MATCH_VIA_VALUES = (DIRECT, FOLDED, IDENTITY_TABLE, FUZZY, CPE, URL)
 
 
 def version_less(purl: str) -> str:
@@ -107,7 +109,7 @@ class MatchBasisMap:
         via: Optional[str] = None,
     ) -> None:
         """Record one row. ``via`` is stated by a search that knows how the
-        row was reached (the fuzzy search); otherwise it is derived from the
+        row was reached (the fuzzy, CPE and URL searches); otherwise it is derived from the
         two purls."""
         if not advisory_id or not ref or not (matched_by or purl_prefix):
             return
@@ -153,6 +155,8 @@ _VIA_TEXT = {
     FOLDED: "a folded spelling of the name",
     IDENTITY_TABLE: "the C/C++ recipe identity table",
     FUZZY: "the fuzzy search",
+    CPE: "the component's CPE",
+    URL: "the component's URL",
 }
 
 
