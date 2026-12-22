@@ -9,6 +9,7 @@ JSON. The table must expand affects[] into per-component rows and the caption
 must count (id, affects) pairs.
 """
 
+import io
 import json
 import os
 
@@ -81,7 +82,7 @@ def _options(**overrides):
 
 
 def _render(table):
-    console = Console(record=True, width=250, force_terminal=False)
+    console = Console(file=io.StringIO(), record=True, width=250, force_terminal=False)
     console.print(table)
     return console.export_text()
 
