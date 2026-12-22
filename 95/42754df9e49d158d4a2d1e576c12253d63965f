@@ -1,0 +1,27 @@
+build/sea-hooks/binary_sbom.py
+  s_70fea12e586121::t_250a8a6d1d3abc 59-60,135,138,145-147,168,228
+build/sea-hooks/smoke_test.py
+  s_70fea12e586121::t_fde3f074b8d200 109-111,117
+test/test_release_templates.py
+  s_70fea12e586121::t_1aae4f35e97db6 7-8,12-13,20-30,33,36,39-60,65-66,68-80,137-265
+test/test_sea_helpers.py
+  s_70fea12e586121::t_ba01a154d3b6f5 1-212
+test/test_sea_workflows.py
+  s_70fea12e586121::t_07b9bb08dc363f 1-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9542754df9e49d158d4a2d1e576c12253d63965f",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
