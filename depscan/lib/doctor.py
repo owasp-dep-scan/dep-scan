@@ -1411,7 +1411,7 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
             "edga",
             find_executable("edga"),
             _parse_regex(_EDGA_VERSION_RE),
-            "edga was not found on PATH; it ships in atom's container images "
+            "edga was not found on PATH; it ships in dep-scan's and atom's container images "
             "and improves the C and C++ front end",
         )
         node = pool.submit(
