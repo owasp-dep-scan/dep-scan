@@ -29,6 +29,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
+from analysis_lib.matchbasis import php_locators
 from vdb.lib.shard_store import GROUP_SHARDS, purl_type_of
 
 LOG = logging.getLogger("depscan.analysis_lib")
@@ -230,7 +231,15 @@ class DatabaseCoverage:
         if not search_purl or not search_purl.startswith("pkg:"):
             return
         purl = self._bom_purls.get(search_purl, search_purl)
-        self.note_uncovered(purl_type_of(purl), purl)
+        ptype = purl_type_of(purl)
+        # A name answered from another type's rows leaves its own type
+        # covered when only the other type's shard is missing.
+        if self.shard_records and self.answering_shard(ptype) is not None:
+            for locator_type in _locator_types(purl):
+                if self.answering_shard(locator_type) is None:
+                    ptype = locator_type
+                    break
+        self.note_uncovered(ptype, purl)
 
     def note_stale_component(self, record: Any, ptype: str, purl: str) -> None:
         """Record a component a lagging shard answers."""
@@ -359,9 +368,11 @@ class DatabaseCoverage:
 
         The questions are batched: a recipe type (conan, vcpkg) is asked
         once per distinct purl, because its snapshot versions differ from
-        its releases; every other type is asked once, because the answer
-        (rows for the type or none) is the same for all of its purls. An
-        older vdb without the helper falls back to the type list in
+        its releases. Every other type is asked once for the names its own
+        rows answer, and once for each further type vdb answers some of its
+        names from (a Composer name for a WordPress plugin reads the
+        ``pkg:wordpress`` rows), because the answer (rows or none) is the
+        same within such a group. An older vdb without the helper falls back to the type list in
         ``vdb.meta``, and one without that records nothing new, exactly as
         before. Returns the purls the probe answered (checked or not), so
         the caller can still apply the flavor's documented scope to the
@@ -374,8 +385,11 @@ class DatabaseCoverage:
         if recipe:
             candidates: List[List[str]] = [[purl] for purl in dict.fromkeys(purls)]
         else:
-            # One representative answers for the type.
-            candidates = [purls[:1]]
+            groups: Dict[Tuple[str, ...], List[str]] = {}
+            for purl in dict.fromkeys(purls):
+                groups.setdefault(_locator_types(purl), []).append(purl)
+            # One representative answers for each group.
+            candidates = list(groups.values())
         answered: Set[str] = set()
         for group in candidates:
             try:
@@ -449,8 +463,15 @@ class DatabaseCoverage:
             for purl in purls:
                 if record is None:
                     self.note_uncovered(ptype, purl)
-                elif record.name in self.lagging_shards:
+                    continue
+                if record.name in self.lagging_shards:
                     self.note_stale_component(record, ptype, purl)
+                for locator_type in _locator_types(purl):
+                    other = self.answering_shard(locator_type)
+                    if other is None:
+                        self.note_uncovered(locator_type, purl)
+                    elif other.name in self.lagging_shards:
+                        self.note_stale_component(other, locator_type, purl)
 
     def missing_reason_for_type(self, ptype: str) -> Optional[str]:
         """The missing-data reason for a purl type, or None when covered."""
@@ -729,6 +750,14 @@ def unchecked_component_count(coverage: Any) -> int:
 
 def _rounded(value: Any) -> Optional[float]:
     return round(float(value), 1) if isinstance(value, (int, float)) else None
+
+
+def _locator_types(purl: str) -> Tuple[str, ...]:
+    """The purl types, other than its own, vdb answers a component's name
+    from, as vdb's own identity table says. Empty for almost every name, and
+    with a vdb that has no such table."""
+    types = {purl_type_of(locator) for locator in php_locators(purl)}
+    return tuple(sorted(types - {purl_type_of(purl)}))
 
 
 def components_by_type(pkg_list: List[Dict[str, Any]]) -> Dict[str, List[str]]:
