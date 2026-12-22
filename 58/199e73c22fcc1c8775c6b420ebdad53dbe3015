@@ -1,0 +1,19 @@
+test/test_mcp_tools.py
+  s_41d81c2bdce1d2::t_1e15215257e45d 1146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "58199e73c22fcc1c8775c6b420ebdad53dbe3015",
+  "prompts": {},
+  "sessions": {
+    "s_41d81c2bdce1d2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_895444f4-c14d-412e-b569-8e6124143735",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}

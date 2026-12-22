@@ -1,0 +1,20 @@
+.github/workflows/lessons.yml
+  h_6a4cc5cdf68def 56-57
+documentation/docs/lessons/10-crypto-pqc.mdx
+  h_6a4cc5cdf68def 1-333
+documentation/lessons/10-crypto-pqc/expect.txt
+  h_6a4cc5cdf68def 1-24
+documentation/lessons/10-crypto-pqc/run.sh
+  h_6a4cc5cdf68def 1-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2360aeaf4d8a488f8a1a05568173c4b4c57c6795",
+  "prompts": {},
+  "humans": {
+    "h_6a4cc5cdf68def": {
+      "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}

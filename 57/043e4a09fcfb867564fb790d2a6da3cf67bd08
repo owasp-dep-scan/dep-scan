@@ -1,0 +1,113 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/dosai.py
+  s_41d81c2bdce1d2::t_eda3ec66826d15 123,1477-1479
+test/test_pipeline.py
+  s_41d81c2bdce1d2::t_a1a1c57be1d1b2 1398
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_41d81c2bdce1d2::t_29d1f928fc02f7 69,73-74,76-83,122,127
+  s_41d81c2bdce1d2::t_7d8baca1afb6cc 70-72,75,84-86,88-121,123-126,128-130
+  s_41d81c2bdce1d2::t_11ae09ccbcfa83 87
+depscan/commands/checks.py
+  s_41d81c2bdce1d2::t_080f5c81493865 66-72,75
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdxgen.py
+  s_41d81c2bdce1d2::t_52398d87ca101e 147
+  s_41d81c2bdce1d2::t_9ebe008f1f7f56 576-578
+packages/analysis-lib/tests/test_cdx_audit_adapter.py
+  s_41d81c2bdce1d2::t_1077328a9c9966 234-237,254-263
+  s_41d81c2bdce1d2::t_cdd1a9fc95e9e4 264-265
+packages/analysis-lib/tests/test_evidence_golem.py
+  s_41d81c2bdce1d2::t_53f541c9f8d784 236,242-244,258-275
+  s_41d81c2bdce1d2::t_cd182a59eb3ec6 276-277
+packages/analysis-lib/tests/test_mcp_schemas.py
+  s_41d81c2bdce1d2::t_0dfd3f1d8138e0 141-142
+  s_41d81c2bdce1d2::t_b249702702fdf8 389
+packages/analysis-lib/src/analysis_lib/data/focus_rules.yaml
+  s_41d81c2bdce1d2::t_b8bfc8e4624642 125-126
+depscan/lib/pipeline.py
+  s_41d81c2bdce1d2::t_a036954690d854 1252-1261,1263-1265,1267-1273,1276,1278-1279,1282,1340,1624
+  s_41d81c2bdce1d2::t_b47d58d73eb27e 4322,4330,4352,4373
+  s_41d81c2bdce1d2::t_fccf1c54d01a0b 2938
+  s_41d81c2bdce1d2::t_614eb5665d990f 4848,4850,5179,5182,5186
+  s_41d81c2bdce1d2::t_2bafaf10ca8daf 4285-4306
+packages/analysis-lib/src/analysis_lib/evidence/adapters/atom.py
+  s_41d81c2bdce1d2::t_4b5fb517c7e105 75,709-710
+  s_41d81c2bdce1d2::t_26d1b1bc15ec29 706-708
+packages/analysis-lib/tests/test_evidence_cdxgen.py
+  s_41d81c2bdce1d2::t_1077328a9c9966 485-488,507-516
+  s_41d81c2bdce1d2::t_39e29ca84dcc7c 517-518
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_41d81c2bdce1d2::t_9f40e1fdf7d1c9 18-19,140-141,158,162
+  s_41d81c2bdce1d2::t_2a5ad2194523ef 163
+documentation/docs/results/prioritization.mdx
+  s_41d81c2bdce1d2::t_b8bfc8e4624642 28,76
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_41d81c2bdce1d2::t_9fe2d23ed755cc 278-281,295-297
+  s_41d81c2bdce1d2::t_9c3fb000489dfa 298
+packages/analysis-lib/src/analysis_lib/evidence/adapters/golem.py
+  s_41d81c2bdce1d2::t_7c1a071a4c7094 77,452-454
+test/test_check_registry.py
+  s_41d81c2bdce1d2::t_20022f6f576bd4 204-209
+  s_41d81c2bdce1d2::t_cdf765a507a288 1-131,134-141,143-145,148-150,174-181,183-199,202-203,211-217,219-265,268-387
+  s_41d81c2bdce1d2::t_e3d5b38cfa0913 132-133,142,146-147
+  s_41d81c2bdce1d2::t_d41cb8cf23d37d 151-160,163-164,167-168,171-173,182,210,218
+  s_41d81c2bdce1d2::t_1f0f61538cf8fd 161-162,165-166,169-170
+  s_41d81c2bdce1d2::t_ab9721ddc0fbc6 200-201
+  s_41d81c2bdce1d2::t_ffac8d626627c0 388
+  s_41d81c2bdce1d2::t_729cbf26f4dd5d 266-267
+packages/analysis-lib/tests/test_evidence_dosai.py
+  s_41d81c2bdce1d2::t_3e11a574722e02 1068,1070,1075,1079
+  s_41d81c2bdce1d2::t_945251cf49aef8 231,233-235,251-261
+  s_41d81c2bdce1d2::t_0f988e2fe77ced 262-263
+contrib/corpus/score.py
+  s_41d81c2bdce1d2::t_ccd28789a0fd62 71-85
+depscan/lib/doctor.py
+  s_41d81c2bdce1d2::t_ccd28789a0fd62 890-892,904
+packages/analysis-lib/tests/test_output_schemas.py
+  s_41d81c2bdce1d2::t_a1a1c57be1d1b2 86-88,91-92
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_41d81c2bdce1d2::t_37a6ae34aeac43 129-132
+packages/analysis-lib/src/analysis_lib/evidence/adapters/cdx_audit.py
+  s_41d81c2bdce1d2::t_144fa7ef7e58f6 65,426-428
+  s_41d81c2bdce1d2::t_a3b60ed266a0d0 429
+documentation/docs/reference/cli.mdx
+  s_41d81c2bdce1d2::t_b8bfc8e4624642 421
+packages/analysis-lib/tests/test_evidence_kosi.py
+  s_41d81c2bdce1d2::t_ea450d6fc654a9 225,227-229,247-259
+  s_41d81c2bdce1d2::t_b3304e657f84cf 260-261
+packages/analysis-lib/tests/test_evidence_tracebom.py
+  s_41d81c2bdce1d2::t_5f3c22d0a41236 208,210-212,226-235
+  s_41d81c2bdce1d2::t_115042b6cb96b4 236-237
+packages/analysis-lib/tests/test_evidence_atom.py
+  s_41d81c2bdce1d2::t_5f3c22d0a41236 391,393-395,397-399,409-418
+  s_41d81c2bdce1d2::t_388dc4896294a6 419-420
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-coverage-output.schema.json
+  s_41d81c2bdce1d2::t_77716d855203d9 3
+packages/analysis-lib/src/analysis_lib/evidence/adapters/kosi.py
+  s_41d81c2bdce1d2::t_7c1a071a4c7094 89,482-484
+packages/analysis-lib/src/analysis_lib/evidence/adapters/rusi.py
+  s_41d81c2bdce1d2::t_4b7d0b59b0a02a 503-505
+  s_41d81c2bdce1d2::t_1f9bbf39dcccde 79
+packages/analysis-lib/src/analysis_lib/evidence/adapters/tracebom.py
+  s_41d81c2bdce1d2::t_1bc49c00885f59 111,466-468
+packages/analysis-lib/tests/test_evidence_rusi.py
+  s_41d81c2bdce1d2::t_42abfbc8530fe6 176-178,198-214
+  s_41d81c2bdce1d2::t_7f634087ac20c2 215-216
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_41d81c2bdce1d2::t_481daa8c3595f3 1-37,41-59,62-181
+  s_41d81c2bdce1d2::t_4867d3eb0056b1 38-40,60-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57043e4a09fcfb867564fb790d2a6da3cf67bd08",
+  "prompts": {},
+  "sessions": {
+    "s_41d81c2bdce1d2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_895444f4-c14d-412e-b569-8e6124143735",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}

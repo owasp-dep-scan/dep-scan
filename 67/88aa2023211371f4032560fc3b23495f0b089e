@@ -1,0 +1,38 @@
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_41d81c2bdce1d2::t_3cac86e47159e1 680
+  s_41d81c2bdce1d2::t_fee349a581856b 682,685-686,688
+  s_41d81c2bdce1d2::t_e8bf310fbed63e 26
+test/test_check_registry.py
+  s_41d81c2bdce1d2::t_cc505ddceaf2da 373
+  s_41d81c2bdce1d2::t_5228ff5c6dece5 385
+  s_41d81c2bdce1d2::t_90b156a0aac4c0 102-104
+  s_41d81c2bdce1d2::t_b958182eff62c4 116
+  s_41d81c2bdce1d2::t_206603b32c579c 43
+  s_41d81c2bdce1d2::t_d3222d93aed35d 268-270
+  s_41d81c2bdce1d2::t_ba56ca4124deb1 279
+depscan/lib/pipeline.py
+  s_41d81c2bdce1d2::t_018c2ae97dc754 3042
+  s_41d81c2bdce1d2::t_e8b581391f456b 3043-3047,3052
+  s_41d81c2bdce1d2::t_0e7fc93c076489 45
+packages/analysis-lib/tests/test_analyzers_registry.py
+  s_41d81c2bdce1d2::t_0f655b276e70e8 167-176
+  s_41d81c2bdce1d2::t_88c0fd4c307811 66,68
+depscan/commands/checks.py
+  s_41d81c2bdce1d2::t_f8e968eb9a5c33 97-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6788aa2023211371f4032560fc3b23495f0b089e",
+  "prompts": {},
+  "sessions": {
+    "s_41d81c2bdce1d2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_895444f4-c14d-412e-b569-8e6124143735",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
