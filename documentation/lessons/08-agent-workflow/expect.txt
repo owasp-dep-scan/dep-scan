@@ -5,3 +5,9 @@ findingCount:
 countsBySeverity:
 medium findings:
 read back:
+skill: depscan-triage
+tools the skill names, all offered: use_scan, get_focus, why, propose_triage True
+verdict:
+proposal: proposed by lesson-agent
+approved: entry tr-
+: in_triage, proposed by lesson-agent, approved by lesson-reviewer
