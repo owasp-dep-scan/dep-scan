@@ -5,7 +5,7 @@ sidebar_position: 11
 
 # Lesson 11: an Android app with the binary check
 
-This lesson scans a real Android app: the UnCrackable Level 2 APK from the OWASP mas-crackmes repository, pinned at a commit so the input never moves. An app is a bundle of other people's code, and the scan shows what dep-scan recovers from it, what the binary check says about the app's hardening, and, just as important, what the vulnerability database cannot check: an app's own code and its bundled native library have no package-url type the database holds rows for, and the scan says so instead of counting them as clean.
+This lesson scans a real Android app: the UnCrackable Level 2 APK from the OWASP mas-crackmes repository, pinned at a commit so the input never moves. An app is a bundle of other people's code, and the scan shows what dep-scan recovers from it, what the binary check says about the app's hardening, and, just as important, what the vulnerability database cannot check: an app's own code and its bundled native library are described by no advisory source, and the scan says so instead of counting them as clean.
 
 The inputs are `OWASP/mas-crackmes` at commit `d27a4857` (the `UnCrackable-Level2.apk` asset, 899 KB) and dep-scan 7.0.0rc1 with blint 4.2.0 from the `ext` extra. The scan names the `app-only` database flavor, which matches the embedded Java libraries. The output below is from a run on 2026-12-22 with those versions, made offline against an `app-2y` database. The script fails when the scan reports any other set of findings or unchecked components.
 
@@ -103,8 +103,8 @@ component kinds: cryptographic-asset: 3, file: 1, library: 12
 native library: libfoo.so with ABIs arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64
 finding: CHECK_ANDROID_BTI_PAC (low) on pkg:android/libfoo.so
 finding: CHECK_ANDROID_RELRO_16K (high) on pkg:android/libfoo.so
-not checked: pkg:android/classes@root='1.0' (data-missing)
-not checked: pkg:android/libfoo.so (data-missing)
+not checked: pkg:android/classes@root='1.0' (no-advisory-source)
+not checked: pkg:android/libfoo.so (no-advisory-source)
 ```
 
 One of the two findings reads:
@@ -123,12 +123,12 @@ One of the two findings reads:
 
 The finding's location names the APK and the library's path inside it, `UnCrackable-Level2.apk!lib/arm64-v8a/libfoo.so`. The two rules are Android's own hardening requirements: BTI and PAC branch protection on arm64 code, and a RELRO segment that ends 16 KB-aligned for the 16 KB page devices.
 
-The `not checked` lines are the ones an app review must not skip past. The database holds no rows for the `android` package-url type, so the app's own code and its native library are recorded as `data-missing` under `database.coverage.notAssessedComponents` in the manifest, and `depscan why` says it in words:
+The `not checked` lines are the ones an app review must not skip past. The Android rows a database can hold are for the platform, and no advisory source describes an app's own code or its bundled native library, so both are recorded as `no-advisory-source` under `database.coverage.notAssessedComponents` in the manifest, and `depscan why` says it in words:
 
 ```text
 Not assessed
   where the component is used: no record locates it, and the enrichment stage for apk was skipped: reachability analysis is off
-  whether the component has known vulnerabilities: the database could not check it (the database holds no rows for this package-url type); it was not assessed
+  whether the component has known vulnerabilities: the database could not check it (no advisory source describes an app's own code or its bundled native libraries; the Android rows a database can hold are for the platform); it was not assessed
 ```
 
 The embedded maven libraries, in contrast, match against the database like any other Java dependency, which is where an app review gets its advisory answers today.
@@ -137,5 +137,5 @@ The embedded maven libraries, in contrast, match against the database like any o
 
 - An `.apk` target is detected by its file header; the binary check reviews the app with blint and reports `binary-hardening` findings of the same model as every other check.
 - The inventory keeps the app's own code, its native libraries with their ABIs, and its embedded Java libraries apart, so each kind can be matched, reviewed or explained on its own.
-- What the database cannot check is part of the answer: the `android` purl type has no rows, the scan records the gap with its reason, and `depscan why` states it; a clean verdict never rests on it.
+- What the database cannot check is part of the answer: no advisory source describes the app's own code, the scan records the gap with its reason, and `depscan why` states it; a clean verdict never rests on it.
 - The deeper mobile answers (tracker SDK inventory, per-ABI hardening beyond the checks above, reachability inside the app, iOS review) are planned work, and [the mobile page](../targets/mobile-apps) says so.

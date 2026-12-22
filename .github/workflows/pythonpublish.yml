@@ -12,6 +12,11 @@
 # published with its notes. The SEA workflows wait for it and add the
 # binaries.
 #
+# Steps that download or talk to a registry are tried again when they fail:
+# an image build once more, and the cdxgen installs, tags and lookups up to
+# five times in all. That relaxes no check: what fails one stops the release,
+# and a rerun of the failed jobs keeps the images that passed.
+#
 # A fork runs all of it against its own registry namespace and releases,
 # except the upload to PyPI and the Homebrew tap.
 
@@ -92,7 +97,8 @@ jobs:
         # The test fixtures and examples in the tree pin old packages that
         # dep-scan does not ship, so they are left out.
         run: |
-          npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0
+          python3 contrib/release/publish_release.py retry -- \
+            npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0
           cdxgen -t python --profile research -o bom.json \
             --exclude 'contrib/**' --exclude 'test/**' \
             --exclude 'packages/*/tests/**' --exclude 'documentation/**' .
@@ -196,9 +202,12 @@ jobs:
       - name: Build and push the image by digest
         # No tag: nothing a user would pull by name moves before the doctor
         # gate. Without the builder's own provenance the digest is that of
-        # the platform manifest, which is what the index lists.
+        # the platform manifest, which is what the index lists. A failed
+        # attempt is followed by a second one, because the build downloads
+        # from a dozen hosts; a cache that cannot be written is no failure.
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         id: build
+        continue-on-error: true
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -207,10 +216,37 @@ jobs:
           provenance: false
           outputs: type=image,"name=${{ steps.names.outputs.both }}",push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
           cache-from: type=gha,scope=depscan-${{ matrix.variant }}-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=depscan-${{ matrix.variant }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=depscan-${{ matrix.variant }}-${{ matrix.arch }},ignore-error=true
+      - name: Wait before the second attempt
+        if: steps.build.outcome == 'failure'
+        run: sleep 60
+      - name: Build and push the image by digest, second attempt
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        id: rebuild
+        if: steps.build.outcome == 'failure'
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
+          outputs: type=image,"name=${{ steps.names.outputs.both }}",push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
+          cache-from: type=gha,scope=depscan-${{ matrix.variant }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=depscan-${{ matrix.variant }}-${{ matrix.arch }},ignore-error=true
+      - name: Name the image that was pushed
+        # Both attempts failing ends the job at the second one; an attempt
+        # that reports no digest ends it here.
+        id: image
+        env:
+          DIGEST: ${{ steps.build.outcome == 'success' && steps.build.outputs.digest || steps.rebuild.outputs.digest }}
+        run: python3 contrib/release/publish_release.py image-digest "${DIGEST}"
+      - name: Pull the image
+        env:
+          IMAGE: ${{ steps.names.outputs.primary }}@${{ steps.image.outputs.digest }}
+        run: python3 contrib/release/publish_release.py retry -- docker pull --quiet "${IMAGE}"
       - name: Smoke test the image with depscan doctor
         env:
-          IMAGE: ${{ steps.names.outputs.primary }}@${{ steps.build.outputs.digest }}
+          IMAGE: ${{ steps.names.outputs.primary }}@${{ steps.image.outputs.digest }}
         run: python3 contrib/release/publish_release.py doctor-gate "${IMAGE}"
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
@@ -227,10 +263,11 @@ jobs:
         # The full document is a release asset. actions/attest refuses one
         # above 16 MiB, so the attested copy leaves out the file components.
         env:
-          IMAGE: ${{ steps.names.outputs.primary }}@${{ steps.build.outputs.digest }}
+          IMAGE: ${{ steps.names.outputs.primary }}@${{ steps.image.outputs.digest }}
           ASSET: ${{ steps.sbom.outputs.asset }}
         run: |
-          npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0
+          python3 contrib/release/publish_release.py retry -- \
+            npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0
           mkdir -p image
           cdxgen -t docker -o "image/${ASSET}" "${IMAGE}"
           python3 contrib/release/publish_release.py reduce-sbom \
@@ -239,18 +276,18 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
           subject-name: ${{ steps.names.outputs.primary }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
       - name: Attest the image SBOM
         uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e  # v4.1.0
         with:
           subject-name: ${{ steps.names.outputs.primary }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ steps.image.outputs.digest }}
           sbom-path: ${{ runner.temp }}/attest.cdx.json
           push-to-registry: true
       - name: Record the digest that passed
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.image.outputs.digest }}
         run: printf '%s\n' "${DIGEST}" > image/digest
       - name: Keep the digest and the SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

@@ -25,6 +25,7 @@ import pytest
 
 from analysis_lib.dbcoverage import (
     DATA_MISSING,
+    NO_ADVISORY_SOURCE,
     IDENTITY_UNKNOWN,
     OS_TYPES,
     VERSION_NOT_COMPARABLE,
@@ -1148,6 +1149,29 @@ def test_the_probe_runs_for_a_connected_complete_database_not_for_a_build_date(m
     no_date.record_components(pkgs)
     assert calls == [BAZEL_PURL]
     assert no_date.not_assessed == {BAZEL_PURL: DATA_MISSING}
+
+
+def test_an_android_apps_own_code_has_no_advisory_source(monkeypatch):
+    """A complete database holds ``pkg:android`` rows for the platform, so
+    vdb answers the type as covered. The app's own code and libraries are
+    still recorded as not assessed; a platform component is probed."""
+    from vdb.lib import search as vdb_search
+
+    calls = []
+
+    def probe(purl):
+        calls.append(purl)
+        return {"status": "covered", "answerable": True}
+
+    monkeypatch.setattr(vdb_search, "lookup_coverage", probe)
+    app = ["pkg:android/classes@root='1.0'", "pkg:android/libfoo.so?abi=arm64-v8a%2Cx86"]
+    platform = "pkg:android/platform/frameworks/base@12"
+    pkgs = [{"purl": purl} for purl in [*app, platform, "pkg:android/:linux_kernel:@5"]]
+    coverage = DatabaseCoverage(complete_database=True)
+    coverage.record_components(pkgs)
+    assert coverage.not_assessed == dict.fromkeys(app, NO_ADVISORY_SOURCE)
+    assert calls and not set(calls) & set(app)
+    assert "no advisory source" in " ".join(coverage.summary_lines())
 
 
 def test_an_application_flavor_keeps_its_os_scope_whatever_the_probe_answers(monkeypatch):

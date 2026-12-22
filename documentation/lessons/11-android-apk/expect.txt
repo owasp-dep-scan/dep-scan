@@ -3,6 +3,6 @@ component kinds: cryptographic-asset: 3, file: 1, library: 12
 native library: libfoo.so with ABIs arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64
 finding: CHECK_ANDROID_BTI_PAC (low) on pkg:android/libfoo.so
 finding: CHECK_ANDROID_RELRO_16K (high) on pkg:android/libfoo.so
-not checked: pkg:android/classes@root='1.0' (data-missing)
-not checked: pkg:android/libfoo.so (data-missing)
-  whether the component has known vulnerabilities: the database could not check it (the database holds no rows for this package-url type); it was not assessed
+not checked: pkg:android/classes@root='1.0' (no-advisory-source)
+not checked: pkg:android/libfoo.so (no-advisory-source)
+  whether the component has known vulnerabilities: the database could not check it (no advisory source describes an app's own code or its bundled native libraries; the Android rows a database can hold are for the platform); it was not assessed

@@ -479,7 +479,7 @@
           "properties": {
             "notAssessedComponents": {
               "type": "array",
-              "description": "The components a complete database said it cannot check, asked per component while the scan matched: a purl type the build holds no rows for (reason data-missing), a C/C++ recipe with no entry in the database's identity mapping (reason identity-unknown), or a version the database cannot compare, such as a ConanCenter cci.* snapshot (reason version-not-comparable). None of them was assessed; an empty result must not read as clean for them. A database that offers no per-component answer, and a type no component of the scan carried, is not listed.",
+              "description": "The components a complete database said it cannot check, asked per component while the scan matched: a purl type the build holds no rows for (reason data-missing), a C/C++ recipe with no entry in the database's identity mapping (reason identity-unknown), a version the database cannot compare, such as a ConanCenter cci.* snapshot (reason version-not-comparable), or an Android app's own code or native library, which no advisory source describes (reason no-advisory-source). None of them was assessed; an empty result must not read as clean for them. A database that offers no per-component answer, and a type no component of the scan carried, is not listed.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -494,7 +494,7 @@
                   },
                   "reason": {
                     "type": "string",
-                    "description": "Why the database could not check it: data-missing, identity-unknown or version-not-comparable."
+                    "description": "Why the database could not check it: data-missing, identity-unknown, version-not-comparable or no-advisory-source."
                   }
                 }
               }

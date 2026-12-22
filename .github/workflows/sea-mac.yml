@@ -101,8 +101,8 @@ jobs:
           mkdir -p build/local_bin
           base="https://github.com/cdxgen/cdxgen/releases/download/${CDXGEN_SEA_VERSION}"
           echo "Downloading ${{ matrix.cdxgen_asset }} from ${base}"
-          curl -fL "${base}/${{ matrix.cdxgen_asset }}" -o build/local_bin/cdxgen
-          curl -fL "${base}/${{ matrix.cdxgen_asset }}.sha256" -o build/local_bin/cdxgen.sha256
+          curl -fL --retry 5 --retry-delay 20 --retry-all-errors "${base}/${{ matrix.cdxgen_asset }}" -o build/local_bin/cdxgen
+          curl -fL --retry 5 --retry-delay 20 --retry-all-errors "${base}/${{ matrix.cdxgen_asset }}.sha256" -o build/local_bin/cdxgen.sha256
           # cdxgen .sha256 files are formatted as "<hex>  <name>". Extract
           # the hex from the first field so the comparison is format-independent.
           expected="$(awk '{print $1}' build/local_bin/cdxgen.sha256)"

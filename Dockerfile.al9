@@ -63,6 +63,7 @@ RUN set -e; \
             ;; \
         *) echo >&2 "error: unsupported architecture: '$ARCH_NAME'"; exit 1 ;; \
     esac; \
+    printf 'retry = 5\nretry-delay = 10\nretry-connrefused\n' > /root/.curlrc; \
     echo -e "[nodejs]\nname=nodejs\nstream=24\nprofiles=\nstate=enabled\n" > /etc/dnf/modules.d/nodejs.module \
     && microdnf install -y php php-curl php-zip php-bcmath php-json php-pear php-mbstring php-devel make gcc git-core \
         python3 python3-devel python3-pip diffutils openssl libicu \
@@ -122,7 +123,7 @@ RUN set -e; \
     && node -e 'import(process.env.GLOBAL_NODE_MODULES_PATH + "/@cdxgen/cdxgen/lib/inventory/atomUtils.js").then((m) => { const found = { "php-parse": m.resolvePhpParseBin(), phpastgen: m.resolvePhpAstgenBin(), "scalasem.js": m.parsetoolsFile("scalasem.js") }; const missing = Object.keys(found).filter((name) => !found[name]); if (missing.length) { console.error("cdxgen cannot find " + missing.join(", ") + " from atom-parsetools"); process.exit(1); } }).catch((e) => { console.error(e); process.exit(1); })' \
     && rm ~/.local/bin/uv ~/.local/bin/uvx \
     && npm cache clean --force \
-    && rm -rf /root/.npm /root/.cache \
+    && rm -rf /root/.npm /root/.cache /root/.curlrc \
     && chown -R owasp:owasp /opt \
     && chmod a-w -R /opt \
     && rm -rf /var/cache/yum \

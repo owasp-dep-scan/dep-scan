@@ -49,6 +49,9 @@ IDENTITY_UNKNOWN = "identity-unknown"
 #: A version the database cannot compare, such as a ConanCenter snapshot
 #: (``cci.20240531``) that pins an upstream commit instead of a release.
 VERSION_NOT_COMPARABLE = "version-not-comparable"
+#: A component no advisory source describes, whatever the database holds: an
+#: Android app's own code and native libraries.
+NO_ADVISORY_SOURCE = "no-advisory-source"
 
 #: What each not-assessed reason means, in the words the manifest, the
 #: console, ``depscan why`` and the HTML report share. The tokens are the
@@ -61,6 +64,10 @@ NOT_ASSESSED_REASONS = {
     ),
     VERSION_NOT_COMPARABLE: (
         "the version is a snapshot the database cannot compare against stored version ranges"
+    ),
+    NO_ADVISORY_SOURCE: (
+        "no advisory source describes an app's own code or its bundled native "
+        "libraries; the Android rows a database can hold are for the platform"
     ),
 }
 
@@ -78,6 +85,7 @@ _NOT_ASSESSED_LABELS = {
     DATA_MISSING: "with no rows for their purl type",
     IDENTITY_UNKNOWN: "with no identity mapping",
     VERSION_NOT_COMPARABLE: "with a snapshot version",
+    NO_ADVISORY_SOURCE: "with no advisory source",
 }
 
 
@@ -165,7 +173,9 @@ class DatabaseCoverage:
     #: with their reason token: a type it holds no rows for
     #: (:data:`DATA_MISSING`), a recipe its identity mapping does not know
     #: (:data:`IDENTITY_UNKNOWN`) or a version it cannot compare
-    #: (:data:`VERSION_NOT_COMPARABLE`). Separate from ``uncovered``, which
+    #: (:data:`VERSION_NOT_COMPARABLE`). An Android app's own components are
+    #: here too (:data:`NO_ADVISORY_SOURCE`), whatever the database answers
+    #: for their type. Separate from ``uncovered``, which
     #: is the shard-store condition, and from the flavor scope, which is the
     #: flavor's documented type list: this is the database's own per-component
     #: answer. Keyed by purl so a component cannot be recorded twice.
@@ -453,6 +463,10 @@ class DatabaseCoverage:
 
         self.note_no_advisory_source_components(pkg_list)
         for ptype, purls in components_by_type(pkg_list).items():
+            if self.shards_connected or self.complete_database:
+                for purl in filter(is_android_app_code, purls):
+                    self.note_not_assessed(purl, NO_ADVISORY_SOURCE)
+                purls = [purl for purl in purls if not is_android_app_code(purl)]
             for purl in purls:
                 self._bom_purls.setdefault(canonicalize_search_purl(purl), purl)
             if not self.shards_connected:
@@ -770,6 +784,17 @@ def _coverage_group(purl: str) -> Tuple[str, ...]:
     return (*_locator_types(purl), *sorted(kinds))
 
 
+def is_android_app_code(purl: str) -> bool:
+    """Whether a purl names a part of an Android app: ``pkg:android/<name>``
+    with no namespace, as blint writes the app, its DEX code and its native
+    libraries. The advisory feed names platform components instead, such as
+    ``platform/frameworks/base`` and ``:linux_kernel:``."""
+    if purl_type_of(purl) != "android":
+        return False
+    name = version_less(purl).split("/", 1)[-1]
+    return "/" not in name and not name.startswith((":", "%3A", "%3a"))
+
+
 def components_by_type(pkg_list: List[Dict[str, Any]]) -> Dict[str, List[str]]:
     """Group a package list's purls by their purl type, in scan order."""
     grouped: Dict[str, List[str]] = {}
@@ -788,6 +813,7 @@ __all__ = [
     "DATA_STALE",
     "IDENTITY_UNKNOWN",
     "VERSION_NOT_COMPARABLE",
+    "NO_ADVISORY_SOURCE",
     "NOT_ASSESSED_REASONS",
     "DatabaseCoverage",
     "MATCHING_CAPABILITY",
