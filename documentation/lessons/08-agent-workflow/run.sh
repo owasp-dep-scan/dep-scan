@@ -8,8 +8,9 @@
 # skill of the agent plugin: the focus set, a triage proposal, and the
 # review in which a person approves it.
 #
-# Needs: dep-scan with the mcp extra (pip install "owasp-depscan[mcp]"),
-# Node.js with npx for the inspector, and an app-only database.
+# Needs: a dep-scan checkout (the script reads agent-plugin/skills), dep-scan
+# with the mcp extra (pip install "owasp-depscan[mcp]"), Node.js with npx for
+# the inspector, and an app-only database.
 set -euo pipefail
 
 WORK="${WORK:-/tmp/depscan-lesson-08}"
