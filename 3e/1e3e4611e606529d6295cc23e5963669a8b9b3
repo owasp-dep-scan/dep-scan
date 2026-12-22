@@ -1,0 +1,23 @@
+documentation/docs/lessons/08-agent-workflow.mdx
+  s_70fea12e586121::t_8f17416f687eef 8,10,19,22-25,33,36-38,41,103-160,191-225,230
+documentation/lessons/08-agent-workflow/expect.txt
+  s_70fea12e586121::t_dd0b7127a79e6d 8-13
+documentation/lessons/08-agent-workflow/run.sh
+  s_70fea12e586121::t_b775935a13c460 3,6-9,17,20-22,25,87-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3e1e3e4611e606529d6295cc23e5963669a8b9b3",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
