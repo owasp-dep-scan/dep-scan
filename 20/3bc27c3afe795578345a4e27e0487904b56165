@@ -1,0 +1,23 @@
+documentation/docs/lessons/07-ci-gating.mdx
+  s_70fea12e586121::t_771b56bc02abb6 8,10,23,65-103,148-170,175
+documentation/lessons/07-ci-gating/expect.txt
+  s_70fea12e586121::t_b8009b91bab9cc 9-15
+documentation/lessons/07-ci-gating/run.sh
+  s_70fea12e586121::t_7bf552431f0373 7,49-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "203bc27c3afe795578345a4e27e0487904b56165",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
