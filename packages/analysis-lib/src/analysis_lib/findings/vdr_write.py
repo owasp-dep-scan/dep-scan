@@ -50,7 +50,8 @@ MATCHED_BY_PROPERTY = "depscan:matched-by"
 
 #: The component property that says the database could not check the
 #: component. Its value is the reason token (``data-missing``,
-#: ``identity-unknown``, ``version-not-comparable``). A component carries it
+#: ``identity-unknown``, ``version-not-comparable``,
+#: ``no-advisory-source``). A component carries it
 #: because no vulnerability entry can: a component the database could not
 #: check has no finding, and its absence from ``vulnerabilities`` must not
 #: read as clean.
