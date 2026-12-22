@@ -17,6 +17,7 @@ const sidebars: SidebarsConfig = {
         'start/installation',
         'start/first-scan',
         'start/vulnerability-database',
+        'start/offline',
       ],
     },
     {
@@ -54,6 +55,8 @@ const sidebars: SidebarsConfig = {
         'targets/crypto',
         'targets/supply-chain',
         'targets/licences',
+        'targets/services',
+        'targets/ai',
       ],
     },
     {
@@ -126,6 +129,8 @@ const sidebars: SidebarsConfig = {
         'lessons/07-ci-gating',
         'lessons/08-agent-workflow',
         'lessons/09-vulnerable-repos',
+        'lessons/10-crypto-pqc',
+        'lessons/11-android-apk',
       ],
     },
   ],
