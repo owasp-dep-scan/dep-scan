@@ -392,19 +392,26 @@ def _pkg_to_locator(pkg: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str]
     """Convert a package dict to a vdb search locator.
 
     Mirrors the term-priority used by search_expanded: purl, then cpe, then url.
-    Purls are canonicalised for search (T4). Returns ``(locator, original_purl)``
-    so the caller can restore matched_by to the SBOM purl after hydration.
+    Purls are canonicalised for search (T4). Returns ``(locator, component_ref)``
+    so the caller can restore matched_by to the component after hydration.
     """
     purl = pkg.get("purl") or ""
     if purl:
         return {"purl": canonicalize_search_purl(purl)}, purl
     cpe = pkg.get("cpe")
     if cpe:
-        return {"cpe": cpe}, ""
+        return {"cpe": cpe}, _component_ref(pkg)
     url = pkg.get("url")
     if url:
-        return {"url": url}, ""
+        return {"url": url}, _component_ref(pkg)
     return None, ""
+
+
+def _component_ref(pkg: Dict[str, Any]) -> str:
+    """What a finding names a component by: its purl, or its bom-ref when it
+    has none. Empty when it has neither, and the VDR export then counts its
+    rows as naming no component."""
+    return str(pkg.get("purl") or pkg.get("bom-ref") or "")
 
 
 def find_vulns_batched(
@@ -437,20 +444,20 @@ def find_vulns_batched(
     from vdb.lib.search import CUSTOM_DATA_CACHE
 
     locators: List[Dict[str, Any]] = []
-    # Map canonical search term -> original SBOM purl for matched_by restoration
+    # Map canonical search term -> component purl or bom-ref for matched_by
     term_to_original: Dict[str, str] = {}
     for pkg in expanded_list:
         # Versionless-purl skip (non-fuzzy only — fuzzy mode uses the serial
         # path). See Discussion #465.
         if pkg.get("purl") and not pkg.get("version"):
             continue
-        loc, original_purl = _pkg_to_locator(pkg)
+        loc, component_ref = _pkg_to_locator(pkg)
         if loc:
             locators.append(loc)
-            if original_purl:
+            if component_ref:
                 key = loc.get("purl") or loc.get("cpe") or ""
                 if key:
-                    term_to_original[key] = original_purl
+                    term_to_original[key] = component_ref
     if not locators:
         return []
 
@@ -504,7 +511,8 @@ def find_vulns_batched(
 
 
 def _restore_matched_by(results, canonical_term, original_term):
-    """Restore the original-case purl as matched_by after a canonicalized search."""
+    """Set matched_by back to the component's own purl or bom-ref after a
+    search that asked with a canonicalized purl or with its CPE."""
     if not results or canonical_term == original_term:
         return
     for r in results:
@@ -523,7 +531,6 @@ def search_expanded(
     raw_results = []
     # Default search order is purl or cpe or url (pcu)
     search_term = pkg.get("purl") or pkg.get("cpe") or pkg.get("url")
-    original_purl = pkg.get("purl") or ""
     # Canonicalise the purl for search (lowercase for case-insensitive types)
     # so mixed-case SBOM purls still match vdb entries. matched_by is restored
     # to the original purl afterwards to keep downstream linking intact.
@@ -556,7 +563,9 @@ def search_expanded(
             search_logic, search_term, coverage_sink=coverage_sink, with_data=True, filters=filters
         )
     ):
-        _restore_matched_by(res, search_term, original_purl)
+        # A component searched by its CPE has no purl, and the CPE is not a
+        # reference the BOM knows it by.
+        _restore_matched_by(res, search_term, _component_ref(pkg))
         raw_results.extend(res)
     elif fuzzy_search:
         # Perform fuzzy search if requested retaining the search logic
@@ -575,7 +584,7 @@ def search_expanded(
             # the component; the search term never stands in for it.
             # match_via records that the rows came from the fuzzy search,
             # which the purl alone does not tell.
-            component_ref = original_purl or str(pkg.get("bom-ref") or "")
+            component_ref = _component_ref(pkg)
             for row in res:
                 row["match_via"] = "fuzzy"
                 row["matched_by"] = component_ref
