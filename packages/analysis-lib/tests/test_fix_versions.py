@@ -143,3 +143,24 @@ def test_a_fix_named_in_prose_must_be_above_the_installed_version():
     assert get_version_from_detail("Fixed before 1.8.1", "1.8.1", PHPEXCEL) == ""
     assert names_one_package(RECORDS["CVE-2025-23210"]) is False
     assert names_one_package(_record(_entry(PHPEXCEL), _entry(PHPEXCEL + "@1.0"))) is True
+
+
+@pytest.mark.parametrize("bound", ["2.14.2+sp999", "1.7.1-sp999", "8.12.1-r15341999", "*"])
+def test_a_bound_that_names_no_release_is_not_a_fix(bound):
+    purl = "pkg:apk/alpaquita/lib"
+    hit = {"purl_prefix": purl, "matched_by": f"{purl}@1.0.0"}
+    record = _record(_entry(purl, bound))
+    assert get_unaffected({**hit, "source_data": record}) == ""
+    assert get_unaffected({**hit, "matching_vers": f"vers:apk/>=1.0.0|<{bound}"}) == ""
+    both = _record(_entry(purl, bound, "9.0.0"))
+    assert get_unaffected({**hit, "source_data": both}) == "9.0.0"
+
+
+def test_an_open_range_names_no_fix():
+    purl = "pkg:apk/alpaquita/linux-lts"
+    hit = {
+        "purl_prefix": purl,
+        "matched_by": f"{purl}@6.6.1-r0",
+        "matching_vers": "vers:apk/>=6.1.193-r0|*",
+    }
+    assert get_unaffected(hit) == ""

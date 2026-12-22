@@ -32,7 +32,7 @@ from analysis_lib.merge import combine_references
 from cvss import CVSSError
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
 from vdb.lib.cve import affected_purl_prefix
-from vdb.lib.utils import parse_cpe
+from vdb.lib.utils import SEAL_NO_FIX_CEILING_RE, parse_cpe
 from vdb.lib.vers import compare_debian_lenient, compare_rpm_lenient, comparator_for_scheme
 
 
@@ -550,6 +550,14 @@ def _affected_of_row(affected: List, purl_prefix: str) -> List[Dict]:
     return matched
 
 
+def _names_release(version: str) -> bool:
+    """False for a bound that names no release: the ``*`` of an open range,
+    and the patch-999 ceiling (``2.14.2+sp999``) Seal Security publishes when
+    it has no fix, which vdb leaves out of ``fix_version`` too."""
+    text = str(version or "").strip()
+    return bool(text) and text != "*" and not SEAL_NO_FIX_CEILING_RE.search(text)
+
+
 def _record_fix(vuln: Dict, installed: str) -> str:
     """The fixed version the advisory record states for the matched package:
     the lowest one above the installed version. Versions that cannot be
@@ -561,7 +569,7 @@ def _record_fix(vuln: Dict, installed: str) -> str:
     unordered: List[str] = []
     for entry in _affected_of_row(affected, vuln.get("purl_prefix") or ""):
         for ver in entry.get("versions") or []:
-            if ver.get("status") != "unaffected" or not ver.get("version"):
+            if ver.get("status") != "unaffected" or not _names_release(ver.get("version")):
                 continue
             upgrade = _is_upgrade(ver["version"], installed, purl)
             if upgrade:
@@ -602,7 +610,11 @@ def get_unaffected(vuln):
     if fix == PLACEHOLDER_FIX_VERSION:
         return fix
     # A trailing lower bound (">=3.0.0") is no fix.
-    if fix.startswith((">", "=")) or _is_upgrade(fix, installed, purl) is False:
+    if (
+        fix.startswith((">", "="))
+        or not _names_release(fix)
+        or _is_upgrade(fix, installed, purl) is False
+    ):
         return ""
     return fix
 
