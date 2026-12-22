@@ -7,7 +7,7 @@ sidebar_position: 11
 
 This lesson scans a real Android app: the UnCrackable Level 2 APK from the OWASP mas-crackmes repository, pinned at a commit so the input never moves. An app is a bundle of other people's code, and the scan shows what dep-scan recovers from it, what the binary check says about the app's hardening, and, just as important, what the vulnerability database cannot check: an app's own code and its bundled native library have no package-url type the database holds rows for, and the scan says so instead of counting them as clean.
 
-The inputs are `OWASP/mas-crackmes` at commit `d27a4857` (the `UnCrackable-Level2.apk` asset, 899 KB) and dep-scan 7.0.0rc1 with blint 4.2.0 from the `ext` extra. The scan names the `app-only` database flavor, which matches the embedded Java libraries. The output below is from a run on 2026-12-21 with those versions.
+The inputs are `OWASP/mas-crackmes` at commit `d27a4857` (the `UnCrackable-Level2.apk` asset, 899 KB) and dep-scan 7.0.0rc1 with blint 4.2.0 from the `ext` extra. The scan names the `app-only` database flavor, which matches the embedded Java libraries. The output below is from a run on 2026-12-22 with those versions, made offline against an `app-2y` database. The script fails when the scan reports any other set of findings or unchecked components.
 
 ## The script
 
@@ -68,6 +68,22 @@ manifest = json.load(open(f"{d}/depscan.manifest.json"))
 gaps = manifest.get("database", {}).get("coverage", {}).get("notAssessedComponents", [])
 for gap in gaps:
     print(f"not checked: {gap.get('purl', '').split('?')[0]} ({gap.get('reason')})")
+
+# The page quotes these two lists as complete, so any other result fails here.
+found = sorted(
+    (finding["rule"], finding["components"][0].split("?")[0])
+    for finding in findings["findings"]
+)
+unchecked = sorted(gap.get("purl", "").split("?")[0].split("@")[0] for gap in gaps)
+expected_found = [
+    ("CHECK_ANDROID_BTI_PAC", "pkg:android/libfoo.so"),
+    ("CHECK_ANDROID_RELRO_16K", "pkg:android/libfoo.so"),
+]
+expected_unchecked = ["pkg:android/classes", "pkg:android/libfoo.so"]
+if found != expected_found:
+    sys.exit(f"unexpected findings: {found}")
+if unchecked != expected_unchecked:
+    sys.exit(f"unexpected unchecked components: {unchecked}")
 PY
 
 ### Ask why the app's own code was not checked
@@ -88,6 +104,7 @@ native library: libfoo.so with ABIs arm64-v8a%2Carmeabi-v7a%2Cx86%2Cx86_64
 finding: CHECK_ANDROID_BTI_PAC (low) on pkg:android/libfoo.so
 finding: CHECK_ANDROID_RELRO_16K (high) on pkg:android/libfoo.so
 not checked: pkg:android/classes@root='1.0' (data-missing)
+not checked: pkg:android/libfoo.so (data-missing)
 ```
 
 One of the two findings reads:
@@ -96,7 +113,7 @@ One of the two findings reads:
 {
   "category": "binary-hardening",
   "rule": "CHECK_ANDROID_BTI_PAC",
-  "title": "arm64 library without BTI/PAC branch protection (no .note.gnu.property BTI/PAC; arm64 code)",
+  "title": "arm64 library without BTI/PAC branch protection (no .note.gnu.property BTI/PAC; arm64 code is not branch-protected (rebuild with -mbranch-protection=standard))",
   "severity": "low",
   "coverage": { "state": "assessed" },
   "producer": { "name": "blint", "version": "4.2.0" },
@@ -106,7 +123,7 @@ One of the two findings reads:
 
 The finding's location names the APK and the library's path inside it, `UnCrackable-Level2.apk!lib/arm64-v8a/libfoo.so`. The two rules are Android's own hardening requirements: BTI and PAC branch protection on arm64 code, and a RELRO segment that ends 16 KB-aligned for the 16 KB page devices.
 
-The last line is the one an app review must not skip past. The database holds no rows for the `android` package-url type, so the app's own code is recorded as `data-missing` under `database.coverage.notAssessedComponents` in the manifest, and `depscan why` says it in words:
+The `not checked` lines are the ones an app review must not skip past. The database holds no rows for the `android` package-url type, so the app's own code and its native library are recorded as `data-missing` under `database.coverage.notAssessedComponents` in the manifest, and `depscan why` says it in words:
 
 ```text
 Not assessed

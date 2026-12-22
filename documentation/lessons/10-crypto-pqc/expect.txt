@@ -9,7 +9,7 @@ redacted bom-refs: 2
 3. Post-quantum CAs
 count: 1
 action: ca | items: 1
-action: resign | items: 1
+action: resign | items: 3
 ca item: p32-fixture.invalid at certs/server.crt
 plan outcome: steps policy: nist-ir-8547
 step: re-issue

@@ -14,6 +14,7 @@ import re
 import shlex
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,18 @@ def runnable_blocks():
         for match in RUNNABLE_BLOCK_RE.finditer(text):
             line = text[: match.start()].count("\n") + 2
             yield path, line, match.group(1)
+
+
+#: The runnable blocks each page carries. A page that gains or loses one is
+#: changed here too, so a block cannot silently stop being run.
+EXPECTED_BLOCKS = {
+    "docs/integrate/agents.mdx": 3,
+    "docs/reference/configuration.mdx": 1,
+    "docs/reference/doctor.mdx": 1,
+    "docs/reference/schemas.mdx": 1,
+}
+
+FENCE_RE = re.compile(r"^\s*(?:```+|~~~+)[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
 
 
 def commands_of(body: str):
@@ -67,15 +80,21 @@ def commands_of(body: str):
     return commands
 
 
-def test_runnable_blocks_exist():
-    """The convention is in use; a number above zero, from real pages."""
-    blocks = list(runnable_blocks())
-    assert blocks, "no ```bash runnable block exists under documentation/"
-    pages = {path.name for path, _, _ in blocks}
-    assert len(pages) >= 3, (
-        f"runnable blocks live only on {sorted(pages)}; the doctor, schema, "
-        "agents and configuration pages should keep theirs"
-    )
+def test_runnable_blocks_are_where_expected():
+    """Each page carries the number of runnable blocks recorded above."""
+    found = Counter(path.relative_to(DOCS_DIR).as_posix() for path, _, _ in runnable_blocks())
+    assert dict(found) == EXPECTED_BLOCKS
+
+
+def test_no_fence_misspells_the_runnable_marker():
+    """A fence with more than a language, or that mentions running, is
+    exactly ``bash runnable``; anything else would be skipped unnoticed."""
+    wrong = []
+    for path in sorted(DOCS_DIR.rglob("*.mdx")):
+        for info in FENCE_RE.findall(path.read_text(encoding="utf-8")):
+            if (len(info.split()) > 1 or "run" in info.lower()) and info != f"bash {RUNNABLE_TAG}":
+                wrong.append(f"{path.relative_to(REPO_ROOT).as_posix()}: {info}")
+    assert not wrong, f"unknown fence markers: {wrong}"
 
 
 @pytest.mark.parametrize(
@@ -92,12 +111,12 @@ def test_runnable_command_block(path, line, body, tmp_path):
     env = dict(os.environ)
     scripts = str(Path(sys.executable).parent)
     env["PATH"] = os.pathsep.join([scripts, env.get("PATH", "")])
-    # A runnable block must not touch the user's own configuration, and
-    # must not find a database some machine happens to hold: neither is
-    # part of the contract the page states.
+    # A runnable block must not touch the user's own configuration or
+    # database: neither is part of the contract the page states.
     env["XDG_CONFIG_HOME"] = str(tmp_path)
     env["APPDATA"] = str(tmp_path)
     env["DEPSCAN_CONFIG"] = str(tmp_path / "absent-depscan.toml")
+    env["VDB_HOME"] = str(tmp_path / "vdb")
     for command_line, tokens in commands_of(body):
         result = subprocess.run(
             tokens,

@@ -59,7 +59,7 @@ Tools
   atom            4.0.3            ~/.local/bin/atom (path)
   atom-tools      1.0.5            ~/project/.venv/bin/atom-tools (path)
   edga            version unknown  - (not found)
-    edga was not found on PATH; it ships in atom's container images and improves the C and C++ front end
+    edga was not found on PATH; it ships in dep-scan's and atom's container images and improves the C and C++ front end
   node            26.13.1          /opt/homebrew/bin/node (path)
   python          3.15.0           ~/project/.venv/bin/python (runtime)
   cdxgen-plugins  4.3.1            .../plugins (cdxgen-install)
@@ -110,7 +110,7 @@ Capabilities
     note: cdx-audit's golem-security, kosi-security and rusi-security packs already report code-category findings on source trees, from the evidence the reachability engines wrote into the BOM; the atom code analyzer itself is still to come
 ```
 
-The version of each tool is reported as the tool printed it, and a tool whose version could not be read is reported as `version unknown`. dep-scan never compares a tool's version with a minimum: cdxgen, cdx-audit, atom, blint, golem, rusi, kosi, dosai and the rest are used whatever version they report, or none. The one exception follows the checks a scan makes: a scan skips Go or .NET analysis when `go version` or `dotnet --version` fails, so the report marks those runtimes unusable in the same case. cdx-audit, which the supply-chain check runs and the cdxgen npm package ships, is found through `CDX_AUDIT_CMD`, then on `PATH`, then beside the cdxgen install. edga, which the memory-safety check uses as the C and C++ front end when it is present, is listed whether or not it is installed, so the capability table can name it.
+The version of each tool is reported as the tool printed it, and a tool whose version could not be read is reported as `version unknown`. dep-scan never compares a tool's version with a minimum: cdxgen, cdx-audit, atom, blint, golem, rusi, kosi, dosai and the rest are used whatever version they report, or none. The one exception follows the checks a scan makes: a scan skips Go or .NET analysis when `go version` or `dotnet --version` fails, so the report marks those runtimes unusable in the same case. cdx-audit, which the supply-chain check runs and the cdxgen npm package ships, is found through `CDX_AUDIT_CMD`, then on `PATH`, then beside the cdxgen install. edga, which the memory-safety check uses as the C and C++ front end when it is present, is listed whether or not it is installed, so the capability table can name it. dep-scan's container images carry edga 0.4.1.
 
 ## The JSON document
 

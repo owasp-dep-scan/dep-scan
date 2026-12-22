@@ -5,7 +5,7 @@ title: Memory safety
 
 # C and C++ memory safety
 
-Memory-safety defects, out-of-bounds writes, use-after-free and the rest, are the largest class of exploited vulnerabilities in native code, and most of them never get a CVE before they get exploited. The `memory-safety` check runs atom's memory-safety command over the C and C++ sources of the scanned tree, maps each finding into a dep-scan finding of the `memory-safety` category, and reads the unsafe-boundary inventory of the scan's BOM. It needs `atom` on the PATH; naming the check without it stops the scan before any work runs, with the doctor's reason.
+Memory-safety defects, out-of-bounds writes, use-after-free and the rest, are the largest class of exploited vulnerabilities in native code, and most of them never get a CVE before they get exploited. The `memory-safety` check runs atom's memory-safety command over the C and C++ sources of the scanned tree, maps each finding into a dep-scan finding of the `memory-safety` category, and reads the unsafe-boundary inventory of the scan's BOM. It needs `atom` on the PATH; naming the check without it stops the scan before any work runs, with the doctor's reason. dep-scan's container images carry atom; the standalone binaries do not.
 
 ```bash
 depscan scan ./my-c-project --checks memory-safety --no-banner
@@ -25,7 +25,7 @@ The stage runs `atom memory-safety` once per tree per scan, whatever the number 
 - `--exclude` for every `node_modules`, `site-packages` and `dist-packages` directory in the tree, and for the reports directory when it sits inside the tree: dependencies are not the application's code, and `--memory-safety-deps` reads them one package at a time.
 - `--parse-report` names a file in the scan directory; every file it lists as unparsed, dropped or partial becomes a not-assessed entry for that file on the analyzer entry, so a project atom could not parse is never reported as free of defects.
 - `--compile-commands` when the tree carries a `compile_commands.json` (the root or a common build directory); `--auto-defines` otherwise, whose macro census changes what is analysed. `--memory-safety-configure` (or `DEPSCAN_MEMORY_SAFETY_CONFIGURE=true`) lets the scan run the project's CMake configure into the scan directory to export a database; a `depscan.toml` cannot turn it on.
-- `--c-frontend edg-fallback` when `depscan doctor` finds `edga` on the PATH.
+- `--c-frontend edg-fallback` when `depscan doctor` finds `edga` on the PATH. dep-scan's container images carry edga 0.4.1, so a scan inside them passes it.
 - `--min-confidence medium` by default, `--memory-safety-min-confidence` to choose another.
 - `--reuse-atom` when this scan's own cdxgen run wrote an atom file for the tree (`analysis/atom/<type>/<token>/c-app.atom`, written after the scan started), the tree has no directory the run would exclude, and the tree held no `.chen` cache before the scan. No version is checked: an atom that cannot load the file makes the run build its own. An atom file dep-scan wrote in an earlier scan is never reused.
 

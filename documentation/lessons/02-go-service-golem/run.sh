@@ -2,8 +2,8 @@
 # Lesson 02: a Go service with call-graph reachability through golem.
 #
 # Scans a Go microservice project at a pinned commit, follows one reached
-# finding to the call path golem traced, and reads the budget caveat that
-# tempers the verdict.
+# finding to the call path golem traced, and reads the caveats that qualify
+# the verdict.
 #
 # Needs: dep-scan, cdxgen, the Go toolchain, golem (from cdxgen-plugins-bin),
 # and an app-only vulnerability database. The first run lets golem download

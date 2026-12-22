@@ -29,7 +29,7 @@ pip install "owasp-depscan[ext]"
 
 ## The container image
 
-The `ghcr.io/owasp-dep-scan/dep-scan` image carries dep-scan, cdxgen at the pinned version, the language analyzer binaries, blint and a current toolchain, so nothing else is installed on the host:
+The `ghcr.io/owasp-dep-scan/dep-scan` image carries dep-scan, cdxgen at the pinned version, the language analyzer binaries, atom with the edga 0.4.1 C and C++ front end, blint and a current toolchain, so nothing else is installed on the host:
 
 ```bash
 docker run --rm -v $PWD:/app ghcr.io/owasp-dep-scan/dep-scan depscan scan /app --reports-dir /app/reports
@@ -54,7 +54,7 @@ brew trust --tap owasp-dep-scan/tap
 brew install dep-scan
 ```
 
-`brew trust` accepts the tap, which Homebrew requires before loading formulae from a third-party tap when `HOMEBREW_REQUIRE_TAP_TRUST` is set. The tap covers macOS Apple silicon and Linux on both architectures; each final release updates it automatically from the release assets, and there is no Intel macOS entry for the reason the next section gives.
+`brew trust` accepts the tap, which Homebrew requires before loading formulae from a third-party tap when `HOMEBREW_REQUIRE_TAP_TRUST` is set. The tap covers macOS Apple silicon and Linux on both architectures; each final release updates the formula from its release assets, as a step of the release after they have been verified. From 7.0.0 the tap has no Intel macOS build, for the reason the next section gives.
 
 ## Standalone binaries
 
@@ -69,7 +69,7 @@ Single-file executables are attached to each [GitHub release](https://github.com
 | macOS | Apple silicon | `depscan-darwin-arm64` |
 | Windows | x86_64 | `depscan-windows-amd64.exe` |
 
-Each asset has a matching `.sha256` file for verification:
+Each asset has a matching `.sha256` file for verification and a CycloneDX SBOM named after it with the `.cdx.json` suffix:
 
 ```bash
 curl -LO https://github.com/owasp-dep-scan/dep-scan/releases/latest/download/depscan-linux-amd64
@@ -79,9 +79,51 @@ chmod +x depscan-linux-amd64
 ./depscan-linux-amd64 scan $PWD --reports-dir $PWD/reports
 ```
 
+The binaries carry no `cdx-audit` and no atom. Unless the machine has them installed, `depscan doctor` reports the `supply-chain` capability unavailable (`tool:cdx-audit`) and the `memory-safety` capability unavailable (`tool:atom`). For those checks use the container image, which carries both, or install with pip and npm: the `@cdxgen/cdxgen` npm package ships `cdx-audit`, and `npm install -g @appthreat/atom` adds atom.
+
 The macOS binaries are unsigned, so Gatekeeper may block the first run; clear the quarantine attribute with `xattr -d com.apple.quarantine ./depscan-darwin-arm64`, or allow the binary under System Settings, Privacy & Security.
 
 Two limits of the binaries are worth knowing before choosing them. The vulnerability database is still downloaded on the first scan; select it with `depscan vdb download` as everywhere else. And the binaries bundle blint without its optional disassembly backend, so disassembly-based binary analysis is unavailable there. The Python package does not bring that backend either: the `ext` extra installs blint 4.2.0 without its `extended` extra, so a scan that needs disassembly needs `blint[extended]` (which brings the appthreat-nyxstone disassembler) installed into the same Python environment.
+
+## Verify what you downloaded
+
+The release workflow attests what it builds, and the GitHub CLI checks those attestations. Build provenance attestations cover the wheels and source distributions published to PyPI, both container images (the multi-architecture index and the image of each architecture, under the names `dep-scan` or `depscan` and `depscan-al9` or `dep-scan-al9`) and the standalone binaries. The wheels, the image of each architecture and each standalone binary also carry a CycloneDX SBOM attestation. Nothing else on a release page is attested: `bom.json`, the VEX document, the `.sha256` files and the SBOM files themselves have no attestation of their own.
+
+`gh attestation verify` checks build provenance unless `--predicate-type` names another kind, and `--source-ref` limits the result to what was built from the release tag:
+
+```bash
+VERSION=7.0.0
+
+# A standalone binary downloaded from the release, and its SBOM attestation
+gh attestation verify depscan-linux-amd64 --repo owasp-dep-scan/dep-scan \
+    --source-ref "refs/tags/v$VERSION"
+gh attestation verify depscan-linux-amd64 --repo owasp-dep-scan/dep-scan \
+    --source-ref "refs/tags/v$VERSION" --predicate-type https://cyclonedx.org/bom
+
+# A wheel and the source distribution, downloaded from PyPI
+gh attestation verify "owasp_depscan-$VERSION-py3-none-any.whl" \
+    --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION"
+gh attestation verify "owasp_depscan-$VERSION-py3-none-any.whl" \
+    --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION" \
+    --predicate-type https://cyclonedx.org/bom
+gh attestation verify "owasp_depscan-$VERSION.tar.gz" \
+    --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION"
+
+# The default and AlmaLinux 9 images: the index, then one architecture
+# (use arm64 in place of amd64 for the other)
+for image in dep-scan dep-scan-al9; do
+    ref="ghcr.io/owasp-dep-scan/$image"
+    gh attestation verify "oci://$ref:v$VERSION" \
+        --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION"
+    digest=$(docker buildx imagetools inspect "$ref:v$VERSION" \
+        --format '{{range .Manifest.Manifests}}{{if eq .Platform.Architecture "amd64"}}{{.Digest}}{{end}}{{end}}')
+    gh attestation verify "oci://$ref@$digest" \
+        --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION"
+    gh attestation verify "oci://$ref@$digest" \
+        --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION" \
+        --predicate-type https://cyclonedx.org/bom
+done
+```
 
 ## What to install for what
 
