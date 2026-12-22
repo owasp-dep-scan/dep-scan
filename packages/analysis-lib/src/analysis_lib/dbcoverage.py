@@ -372,11 +372,11 @@ class DatabaseCoverage:
         rows answer, and once for each further type vdb answers some of its
         names from (a Composer name for a WordPress plugin reads the
         ``pkg:wordpress`` rows), because the answer (rows or none) is the
-        same within such a group. An older vdb without the helper falls back to the type list in
-        ``vdb.meta``, and one without that records nothing new, exactly as
-        before. Returns the purls the probe answered (checked or not), so
-        the caller can still apply the flavor's documented scope to the
-        rest.
+        same within such a group. An older vdb without the helper falls back
+        to the type list in ``vdb.meta``, and one without that records nothing
+        new, exactly as before. Returns the purls the probe answered (checked
+        or not), so the caller can still apply the flavor's documented scope
+        to the rest.
         """
         probe = self._lookup_probe()
         if probe is None:
@@ -754,8 +754,7 @@ def _rounded(value: Any) -> Optional[float]:
 
 def _locator_types(purl: str) -> Tuple[str, ...]:
     """The purl types, other than its own, vdb answers a component's name
-    from, as vdb's own identity table says. Empty for almost every name, and
-    with a vdb that has no such table."""
+    from, as vdb's own identity table says. Empty for almost every name."""
     types = {purl_type_of(locator) for locator in php_locators(purl)}
     return tuple(sorted(types - {purl_type_of(purl)}))
 

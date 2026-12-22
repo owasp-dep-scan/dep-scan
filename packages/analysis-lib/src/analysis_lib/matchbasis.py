@@ -14,7 +14,6 @@ and component, the sorted locators and ways. Both lists depend only on the
 set of rows, never on the order the database returned them in.
 """
 
-from importlib import import_module
 from typing import Dict, Optional, Tuple
 
 DIRECT = "direct"
@@ -51,9 +50,9 @@ def via_of(matched_by: str, purl_prefix: str) -> str:
     ``direct`` when the row is the purl's own prefix spelled the same way,
     ``identity-table`` when vdb's identity tables list the row as a locator
     of the name (a Conan or vcpkg recipe, a Composer name for code filed
-    elsewhere, a WordPress slug), and ``folded`` for any other row
-    (a case or PEP 503 fold of the name, a distro release folded into the
-    path, an encoded name).
+    elsewhere, a WordPress slug), and ``folded`` for any other row (a case or
+    PEP 503 fold of the name, a distro release folded into the path, an
+    encoded name).
     """
     own = _own_prefix(matched_by or "")
     if not purl_prefix or own == purl_prefix:
@@ -72,17 +71,14 @@ def via_of(matched_by: str, purl_prefix: str) -> str:
 
 def php_locators(purl: str) -> set:
     """The further locators vdb searches for a Composer or WordPress name,
-    lower case, none with a vdb that has no such table."""
-    try:
-        identities = import_module("vdb.lib.php_identities")
-    except ImportError:
-        return set()
+    lower case."""
+    from vdb.lib import php_identities
     from vdb.lib.utils import parse_purl
 
     parsed = parse_purl(purl) or {}
     return {
         locator.lower()
-        for locator in identities.locators_for(
+        for locator in php_identities.locators_for(
             parsed.get("type") or "",
             parsed.get("namespace"),
             (parsed.get("name") or "").lower(),

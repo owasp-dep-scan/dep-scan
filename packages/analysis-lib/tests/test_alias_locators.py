@@ -3,15 +3,11 @@
 A Composer component can be answered by rows stored under an alias locator
 (Magento's metapackage by community-edition, a wpackagist plugin by its
 WordPress rows), and by Packagist advisories whose only id starts ``PKSA-``.
-vdb's identity table is stood in for here, so the tests hold with a vdb that
-has no such table yet.
 """
 
-import sys
 from types import SimpleNamespace
 
 import pytest
-import vdb.lib
 from vdb.lib import search as vdb_search
 
 from analysis_lib import VdrAnalysisKV
@@ -24,25 +20,9 @@ from analysis_lib.normalize import dedup
 from analysis_lib.suggestions import get_suggested_version_map
 from analysis_lib.vex.vulnerabilities import build_vulnerability
 
-ALIASES = {
-    ("composer", "magento", "product-community-edition"): [
-        "pkg:composer/magento/community-edition"
-    ],
-    ("composer", "wpackagist-plugin", "asgaros-forum"): ["pkg:wordpress/plugin/asgaros-forum"],
-    ("composer", "wp-theme", "twenty"): ["pkg:wordpress/theme/twenty"],
-}
 MAGENTO = "pkg:composer/magento/product-community-edition@2.3.2"
 OWN = "pkg:composer/magento/product-community-edition"
 ALIAS = "pkg:composer/magento/community-edition"
-
-
-@pytest.fixture(autouse=True)
-def identity_table(monkeypatch):
-    table = SimpleNamespace(
-        locators_for=lambda ptype, namespace, name: ALIASES.get((ptype, namespace, name), [])
-    )
-    monkeypatch.setitem(sys.modules, "vdb.lib.php_identities", table)
-    monkeypatch.setattr(vdb.lib, "php_identities", table, raising=False)
 
 
 def _row(prefix, fix, matched_by=MAGENTO, cve="CVE-2019-8121"):

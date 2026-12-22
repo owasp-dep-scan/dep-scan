@@ -6276,7 +6276,7 @@ def _attribute_atom_result(ctx, scan, result):
                         kind="record-skipped",
                         detail=(
                             f"{unmatched} atom usage records name no package in the BOM's "
-                            "evinse evidence at their location and were left unattributed "
+                            "evinse evidence at their lines and were left unattributed "
                             "rather than joined by module name"
                         ),
                     ),

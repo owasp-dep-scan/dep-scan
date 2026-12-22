@@ -37,9 +37,9 @@ The doctor looks for each plugin the way the program that runs it does, so a plu
 | php | `PHP_CMD`, then `php` on `PATH`. |
 | trivy, cdxrs, cdxui, sourcekitten, osquery | The plugins directory. |
 
-A variable that names a file that does not exist is skipped, and the lookup goes on to the next step, except for `PHP_PARSER_BIN` and `PHP_ASTGEN_BIN`: cdxgen passes their values to atom unchecked, so the report marks the tool unusable.
+A variable that names a file that does not exist is skipped, and the lookup goes on to the next step, except for `PHP_PARSER_BIN` and `PHP_ASTGEN_BIN`: cdxgen passes their values to atom unchecked, so the report marks the tool unusable. `KOSI_CMD` may also name the jar the plugins build produces (`kosi-all.jar`), which only `java -jar` can start: the doctor and the scans start it that way, and with no java on `PATH` the report marks kosi unusable and says so.
 
-The atom-parsetools package is looked up inside the cdxgen install and under the directory above `GLOBAL_NODE_MODULES_PATH`, and nowhere else. A global `npm install` that names `@appthreat/atom-parsetools` together with cdxgen places the package beside cdxgen, where only the variable reaches it; without it atom parses no PHP. The three PHP tools are optional for the `reachability` capability, so a missing one does not make reachability unavailable for other languages. `KOSI_CMD` may also name the jar the plugins build produces (`kosi-all.jar`), which only `java -jar` can start: the doctor and the scans start it that way, and with no java on `PATH` the report marks kosi unusable and says so.
+The atom-parsetools package is looked up inside the cdxgen install and under the directory above `GLOBAL_NODE_MODULES_PATH`, and nowhere else. A global `npm install` that names `@appthreat/atom-parsetools` together with cdxgen places the package beside cdxgen, where only the variable reaches it; without it atom parses no PHP. The three PHP tools are optional for the `reachability` capability, so a missing one does not make reachability unavailable for other languages.
 
 ## Example text report
 

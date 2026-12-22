@@ -1274,7 +1274,7 @@ def _rebuild_from_manifest(
         if unmatched:
             LOG.warning(
                 "%d atom usage record(s) name no package in the BOMs' evinse "
-                "evidence at their location and were left unattributed.",
+                "evidence at their lines and were left unattributed.",
                 unmatched,
             )
         # The records both joins left without purls get the import and
