@@ -197,7 +197,7 @@ fi
 
 ## Reading the run
 
-The scan is one command. The console names the check's own warnings first, and the verdict line counts every finding of the scan, the nine vulnerability advisories on the Java and Python dependencies included:
+The scan is one command. The console names the check's own warnings first, and the verdict line counts every finding of the scan: ten crypto findings, nine advisories on the Java and Python dependencies, and 44 on the Go standard library at the version `go.mod` names. The advisory counts follow the database, so they will differ with a newer one:
 
 ```text
 project: crypto-polyglot-fixture
@@ -205,11 +205,9 @@ project: crypto-polyglot-fixture
 WARNING Left 4 crypto finding(s) out of the VDR files: no component the files carry names them; they stay in the findings document: [...]
 [...]
 Coverage
-  1 analysis step could not run.
-  - analyzers/universal (vdb): 44 vulnerability rows named no component and are not in the VDR or
-  the findings
+  Every component was assessed and every analysis step ran.
 [...]
-Verdict: No findings need your attention, out of 19 found. 1 analysis step could not run.
+Verdict: 3 of 63 findings need your attention.
 ```
 
 The reader the script runs next separates the ten crypto findings from the rest and reads the manifest's `crypto` analyzer entry, which carries one coverage reading per language of the scan:
@@ -285,7 +283,7 @@ The two upgrade steps rest on cdxgen's `cdx:crypto:pqc:libraryReadyFrom` propert
 
 ## Progress across scans
 
-A migration takes years, so the second half of the lesson shows movement. The clean fixture's cryptography is all correct, and its first scan reports one migration finding, `PQC-002`, and no misuse. Its readiness row sits under the TLS action for a different reason: the module's own TLS default is classical, held back by the `go` directive in its `go.mod`:
+A migration takes years, so the second half of the lesson shows movement. The clean fixture's cryptography is all correct, and its first scan reports one migration finding, `PQC-002`, and no misuse; the other findings of that scan are advisories on the Go standard library. Its readiness row sits under the TLS action for a different reason: the module's own TLS default is classical, held back by the `go` directive in its `go.mod`:
 
 ```text
 before: tlsDefault classical (override go-directive:go1.22)
@@ -326,7 +324,7 @@ The recipe script also fails when it cannot judge: a side whose crypto inventory
 
 ## What was not assessed
 
-The run above says what it could not do, in its own words. Java and Kotlin read `not-assessed` because kosi's syntax tier publishes no crypto evidence. Python read `not-assessed` because no producer read it. Three agility facts read `not assessed` with the cdxgen issue named. The coverage panel counts the vulnerability rows that named no component, and a warning names the four crypto findings left out of the VDR files, which stay in the findings document. On a machine without dosai, dotnet joins the languages with its own reason. A tree the producers could not read is never reported as free of quantum-vulnerable cryptography; the reading is `not-assessed`, with the reason beside it.
+The run above says what it could not do, in its own words. Java and Kotlin read `not-assessed` because kosi's syntax tier publishes no crypto evidence. Python read `not-assessed` because no producer read it. Three agility facts read `not assessed` with the cdxgen issue named. A warning names the four crypto findings left out of the VDR files, which stay in the findings document. On a machine without dosai, dotnet joins the languages with its own reason. A tree the producers could not read is never reported as free of quantum-vulnerable cryptography; the reading is `not-assessed`, with the reason beside it.
 
 The full behaviour of the check, the policies, the readiness facts and the roll-up of several scans are on [the crypto page](../targets/crypto).
 
