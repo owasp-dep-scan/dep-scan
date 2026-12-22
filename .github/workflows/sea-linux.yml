@@ -4,13 +4,11 @@ name: Build Linux SEA Binaries
 # (glibc amd64 + arm64) with the matching cdxgen SEA binary bundled under
 # `local_bin/`. The frozen binary therefore produces a CycloneDX BOM + VDR
 # out of the box without requiring Node.js or an `npm install cdxgen`.
-#
-# See `/Users/prabhu/depscan-sea-plan.md` Phase 1 for the design.
 
 on:
   push:
     branches:
-      - main
+      - master
       - release/*
       - feature/sea
     tags:
@@ -35,13 +33,10 @@ jobs:
             arch: arm64
             binary_name: depscan-linux-arm64
             cdxgen_asset: cdxgen-linux-arm64
-    # `contents: write` is required only for `softprops/action-gh-release` to
-    # attach binaries to a tag release; `id-token` and `attestations` are
-    # required to sign the build provenance of what is attached.
+    # The build runs project code and its dependencies, on pull requests too,
+    # so it can only read. The publish job holds the write permissions.
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
 
     env:
       # Python for the SEA build. 3.14 has full native-wheel coverage for
@@ -132,109 +127,14 @@ jobs:
             --noupx
           ls -la dist/
 
-      - name: Smoke test - version and --help
-        run: |
-          set -euo pipefail
-          echo "::group::depscan version"
-          ./dist/${{ matrix.binary_name }} version
-          echo "::endgroup::"
-          echo "::group::depscan --help (first 10 lines)"
-          ./dist/${{ matrix.binary_name }} --help | head -10
-          echo "::endgroup::"
-
-      - name: Smoke test - depscan doctor
-        # The bundled cdxgen must answer the reachability capability through
-        # the frozen binary's own tool discovery. cdx-audit is not part of
-        # the cdxgen SEA, so the supply-chain capability is not required.
-        run: |
-          set -euo pipefail
-          ./dist/${{ matrix.binary_name }} doctor --require reachability
-
-      - name: Smoke test - purl scan
+      - name: Smoke test the binary
         env:
-          VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"
-        run: |
-          set -euo pipefail
-          rm -rf /tmp/sea-purl-reports
-          ./dist/${{ matrix.binary_name }} scan pkg:pypi/requests@2.32.0 \
-            -o /tmp/sea-purl-reports --no-banner
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          reports = Path("/tmp/sea-purl-reports")
-          manifest = json.loads((reports / "depscan.manifest.json").read_text())
-          inputs = manifest.get("inputs") or []
-          assert any(
-              i.get("type") == "purl" and i.get("path") == "pkg:pypi/requests@2.32.0"
-              for i in inputs
-          ), f"the manifest does not record the purl target: {inputs}"
-          document = json.loads((reports / "depscan.findings.json").read_text())
-          for finding in document.get("findings", []):
-              for purl in finding.get("components", []):
-                  assert purl == "pkg:pypi/requests@2.32.0", f"unexpected component {purl}"
-          print("purl scan smoke test passed")
-          PY
-
-      - name: Smoke test - real scan using the BUNDLED cdxgen
-        env:
-          # Use the smaller 2-year app-only vuln DB image so the smoke test
-          # doesn't pull the full (default) database.
+          # The two year application database is smaller than the default one.
           VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"
           SCAN_DEBUG_MODE: debug
-          # Deliberately leave CDXGEN_CMD unset and assert cdxgen is NOT on
-          # PATH so we know find_cdxgen_cmd() falls back to local_bin/cdxgen
-          # extracted from _MEIPASS.
         run: |
-          set -euo pipefail
-          if command -v cdxgen >/dev/null 2>&1; then
-            echo "::error::cdxgen found on PATH at $(command -v cdxgen); smoke test would not exercise the bundled binary"
-            exit 1
-          fi
-          echo "Confirmed: no cdxgen on PATH. The frozen binary must use local_bin/cdxgen."
-
-          # Create a small Python fixture for cdxgen to discover.
-          rm -rf /tmp/sea-fixture /tmp/sea-reports
-          mkdir -p /tmp/sea-fixture /tmp/sea-reports
-          printf 'requests==2.32.0\n' > /tmp/sea-fixture/requirements.txt
-
-          # Run a real scan. --csaf exercises CSAF VEX schema loading
-          # (analysis_lib.vex.data), the HTML report exercises the bundled
-          # report templates, and license scanning touches vendor/.
-          ./dist/${{ matrix.binary_name }} \
-            scan /tmp/sea-fixture \
-            -o /tmp/sea-reports \
-            --csaf \
-            --no-banner
-
-          echo "::group::reports dir"
-          ls -la /tmp/sea-reports/
-          echo "::endgroup::"
-
-          # BOM + VDR must be produced via the bundled cdxgen.
-          found_bom=0
-          for f in /tmp/sea-reports/*bom*.json /tmp/sea-reports/*.vdr.json; do
-            [ -e "$f" ] && { found_bom=1; break; }
-          done
-          if [ "${found_bom}" -ne 1 ]; then
-            echo "::error::No BOM/VDR file produced; bundled cdxgen likely did not run."
-            exit 1
-          fi
-
-          # CSAF VEX output exercises the bundled CSAF + CVSS schemas.
-          if ! ls /tmp/sea-reports/*.csaf.json >/dev/null 2>&1; then
-            echo "::error::No CSAF VEX document produced; VEX schema data not bundled."
-            exit 1
-          fi
-
-          # The HTML report is the rendered report, whose marker section
-          # the console export never carried.
-          if ! grep -q 'id="policy"' /tmp/sea-reports/depscan.html >/dev/null 2>&1; then
-            echo "::error::No rendered HTML report produced; the report templates are not bundled."
-            exit 1
-          fi
-
-          echo "Smoke test passed: BOM/VDR, CSAF VEX and HTML report all produced."
+          python3 build/sea-hooks/smoke_test.py --binary "dist/${{ matrix.binary_name }}" \
+            --cdxgen-version "${CDXGEN_SEA_VERSION}" --work-dir "${RUNNER_TEMP}/sea-smoke"
 
       - name: Generate .sha256
         run: |
@@ -245,35 +145,15 @@ jobs:
           cat ${{ matrix.binary_name }}.sha256
           echo "::endgroup::"
 
-      - name: Set up Node.js
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
-        with:
-          node-version: '24.x'
-          package-manager-cache: false
-
-      - name: Generate the binary SBOM with cdxgen
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Generate the binary SBOM
+        # Lists what PyInstaller bundled, so it runs with the same environment.
         run: |
           set -euo pipefail
-          # The venv leads PATH so cdxgen's binary analysis finds blint.
-          export PATH="$PWD/.venv/bin:$PATH"
-          npm install -g @cdxgen/cdxgen@13.11.0
-          cdxgen -t binary -o "dist/${{ matrix.binary_name }}.cdx.json" "dist/${{ matrix.binary_name }}"
-          python3 -c "import json; d = json.load(open('dist/${{ matrix.binary_name }}.cdx.json')); assert len(d.get('components', [])) >= 1, 'the binary SBOM lists no component; blint did not run'"
-
-      - name: Attest the binary
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
-        with:
-          subject-path: dist/${{ matrix.binary_name }}
-          push-to-registry: false
-
-      - name: Verify the binary attestation
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh attestation verify "dist/${{ matrix.binary_name }}" --repo "${GITHUB_REPOSITORY}"
+          uv run --no-sync python build/sea-hooks/binary_sbom.py \
+            --binary "dist/${{ matrix.binary_name }}" --work-dir "build/${{ matrix.binary_name }}" \
+            --cdxgen-version "${CDXGEN_SEA_VERSION}" --cdxgen-asset "${{ matrix.cdxgen_asset }}" \
+            --cdxgen-sha256-file build/local_bin/cdxgen.sha256 \
+            --output "dist/${{ matrix.binary_name }}.cdx.json"
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -285,11 +165,85 @@ jobs:
             dist/${{ matrix.binary_name }}.cdx.json
           if-no-files-found: error
 
-      - name: Attach binaries to release on tag
+  publish:
+    name: Attest and attach
+    needs: Depscan-SEA-Linux-Build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        binary_name:
+          - depscan-linux-amd64
+          - depscan-linux-arm64
+    # This job runs nothing from the repository. It takes the files the build
+    # job uploaded, so the write permissions below are out of reach of the
+    # project code and its dependencies.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      BINARY: ${{ matrix.binary_name }}
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.binary_name }}
+          path: dist
+
+      - name: Check the sha256 the build recorded
+        run: |
+          set -euo pipefail
+          cd dist
+          if [ "$(awk '{print $2}' "${BINARY}.sha256")" != "${BINARY}" ]; then
+            echo "::error::${BINARY}.sha256 does not name ${BINARY}"
+            exit 1
+          fi
+          sha256sum --check --strict "${BINARY}.sha256"
+
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/${{ env.BINARY }}
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: dist/${{ env.BINARY }}
+          sbom-path: dist/${{ env.BINARY }}.cdx.json
+
+      - name: Verify both attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNER: ${{ github.repository }}/.github/workflows/sea-linux.yml
+        run: |
+          set -euo pipefail
+          gh attestation verify "dist/${BINARY}" --repo "${GITHUB_REPOSITORY}" \
+            --source-ref "${GITHUB_REF}" --signer-workflow "${SIGNER}"
+          gh attestation verify "dist/${BINARY}" --repo "${GITHUB_REPOSITORY}" \
+            --source-ref "${GITHUB_REF}" --signer-workflow "${SIGNER}" \
+            --predicate-type https://cyclonedx.org/bom
+
+      - name: Name the release kind
+        id: release
+        # Only vX.Y.Z is a final release.
+        run: |
+          if [[ "${GITHUB_REF}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Attach to the release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
-        if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
-            dist/${{ matrix.binary_name }}
-            dist/${{ matrix.binary_name }}.sha256
-            dist/${{ matrix.binary_name }}.cdx.json
+            dist/${{ env.BINARY }}
+            dist/${{ env.BINARY }}.sha256
+            dist/${{ env.BINARY }}.cdx.json
+          fail_on_unmatched_files: true
+          prerelease: ${{ steps.release.outputs.prerelease }}
+          # The publish workflow marks the release as latest once every
+          # asset of it has been verified.
+          make_latest: 'false'
