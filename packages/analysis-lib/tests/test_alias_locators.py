@@ -13,6 +13,7 @@ from vdb.lib import search as vdb_search
 from analysis_lib import VdrAnalysisKV
 from analysis_lib import vdr as vdr_module
 from analysis_lib.advisory import get_unaffected
+from analysis_lib.config import project_type_purl_types
 from analysis_lib.dbcoverage import DATA_MISSING, DatabaseCoverage
 from analysis_lib.findings.sarif_write import log_from_findings
 from analysis_lib.matchbasis import DIRECT, FOLDED, IDENTITY_TABLE, basis_sentence, via_of
@@ -63,7 +64,7 @@ def test_a_wordpress_row_gives_the_composer_component_its_fix():
             "cna": {
                 "affected": [
                     {
-                        "packageURL": "pkg:wordpress/plugin/asgaros-forum",
+                        "packageURL": "pkg:generic/wordpress/plugin/asgaros-forum",
                         "versions": [{"version": "3.1.0", "status": "unaffected"}],
                     }
                 ]
@@ -73,7 +74,7 @@ def test_a_wordpress_row_gives_the_composer_component_its_fix():
     hit = {
         "source_data": record,
         "matched_by": "pkg:composer/wpackagist-plugin/asgaros-forum@1.9.0",
-        "purl_prefix": "pkg:wordpress/plugin/asgaros-forum",
+        "purl_prefix": "pkg:generic/wordpress/plugin/asgaros-forum",
     }
     assert get_unaffected(hit) == "3.1.0"
 
@@ -110,12 +111,40 @@ def test_coverage_asks_once_per_group_of_names(monkeypatch):
     plain = ["pkg:composer/monolog/monolog@3.0.0", "pkg:composer/twig/twig@3.0.0"]
     plugins = [
         "pkg:composer/wpackagist-plugin/asgaros-forum@1.9.0",
-        "pkg:composer/wp-theme/twenty@1.0",
+        "pkg:composer/wp-plugin/akismet@5.3",
     ]
+    themes = ["pkg:composer/wp-theme/twenty@1.0"]
     coverage = DatabaseCoverage(complete_database=True)
-    coverage.record_components([{"purl": p} for p in [plain[0], *plugins, plain[1]]])
-    assert calls == [plain[0], plugins[0]]
+    coverage.record_components([{"purl": p} for p in [plain[0], *plugins, *themes, plain[1]]])
+    assert calls == [plain[0], plugins[0], themes[0]]
+    assert coverage.not_assessed == dict.fromkeys([*plugins, *themes], DATA_MISSING)
+
+
+def test_wordpress_code_on_disk_is_asked_apart_from_other_generic_names(monkeypatch):
+    """A database can hold generic rows from CPEs and no WordPress plugin
+    rows, so one answer cannot stand for both."""
+    calls = []
+
+    def probe(purl):
+        calls.append(purl)
+        return {"status": "no_rows_for_type" if "/plugin/" in purl else "covered"}
+
+    monkeypatch.setattr(vdb_search, "lookup_coverage", probe)
+    other = ["pkg:generic/openssl/openssl@3.0.0", "pkg:generic/zlib/zlib@1.3"]
+    core = "pkg:generic/wordpress/wordpress@6.4.2"
+    plugins = [
+        "pkg:generic/wordpress/plugin/akismet@5.3",
+        "pkg:generic/wordpress/plugin/hello-dolly@1.7.2",
+    ]
+    theme = "pkg:generic/wordpress/theme/astra@4.6.0"
+    coverage = DatabaseCoverage(complete_database=True)
+    coverage.record_components([{"purl": p} for p in [other[0], core, *plugins, theme, other[1]]])
+    assert calls == [other[0], core, plugins[0], theme]
     assert coverage.not_assessed == dict.fromkeys(plugins, DATA_MISSING)
+
+
+def test_a_php_project_carries_wordpress_and_application_purls():
+    assert project_type_purl_types("php") == ("composer", "generic", "github")
 
 
 def test_coverage_of_a_shard_store_needs_the_alias_rows_shard():
@@ -124,12 +153,12 @@ def test_coverage_of_a_shard_store_needs_the_alias_rows_shard():
     coverage.note_shard_store([composer], [])
     plugin = "pkg:composer/wpackagist-plugin/asgaros-forum@1.9.0"
     coverage.record_components([{"purl": plugin}, {"purl": "pkg:composer/monolog/monolog@3.0.0"}])
-    assert coverage.uncovered == {"wordpress": {plugin}}
+    assert coverage.uncovered == {"generic": {plugin}}
     assert coverage.coverage_for_type("composer") is None
     coverage = DatabaseCoverage()
     coverage.note_shard_store([composer], [])
     coverage.note_search_gap(plugin)
-    assert coverage.uncovered == {"wordpress": {plugin}}
+    assert coverage.uncovered == {"generic": {plugin}}
 
 
 def test_a_packagist_advisory_hit_reaches_the_vdr_and_sarif(monkeypatch):

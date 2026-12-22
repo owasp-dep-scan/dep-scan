@@ -29,7 +29,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from analysis_lib.matchbasis import php_locators
+from analysis_lib.matchbasis import php_locators, version_less
+from vdb.lib.php_identities import is_wordpress_feed_locator
 from vdb.lib.shard_store import GROUP_SHARDS, purl_type_of
 
 LOG = logging.getLogger("depscan.analysis_lib")
@@ -369,10 +370,11 @@ class DatabaseCoverage:
         The questions are batched: a recipe type (conan, vcpkg) is asked
         once per distinct purl, because its snapshot versions differ from
         its releases. Every other type is asked once for the names its own
-        rows answer, and once for each further type vdb answers some of its
-        names from (a Composer name for a WordPress plugin reads the
-        ``pkg:wordpress`` rows), because the answer (rows or none) is the
-        same within such a group. An older vdb without the helper falls back
+        rows answer, once for each further type vdb answers some of its
+        names from, and once for each kind of WordPress code (core, plugins
+        and themes, whose ``pkg:generic/wordpress`` rows vdb reports on
+        apart from the other generic rows). The answer (rows or none) is
+        the same within such a group. An older vdb without the helper falls back
         to the type list in ``vdb.meta``, and one without that records nothing
         new, exactly as before. Returns the purls the probe answered (checked
         or not), so the caller can still apply the flavor's documented scope
@@ -387,7 +389,7 @@ class DatabaseCoverage:
         else:
             groups: Dict[Tuple[str, ...], List[str]] = {}
             for purl in dict.fromkeys(purls):
-                groups.setdefault(_locator_types(purl), []).append(purl)
+                groups.setdefault(_coverage_group(purl), []).append(purl)
             # One representative answers for each group.
             candidates = list(groups.values())
         answered: Set[str] = set()
@@ -757,6 +759,15 @@ def _locator_types(purl: str) -> Tuple[str, ...]:
     from, as vdb's own identity table says. Empty for almost every name."""
     types = {purl_type_of(locator) for locator in php_locators(purl)}
     return tuple(sorted(types - {purl_type_of(purl)}))
+
+
+def _coverage_group(purl: str) -> Tuple[str, ...]:
+    """What decides vdb's coverage answer for a purl besides its own type: the
+    further types it is answered from, and the kinds of WordPress code among
+    its locators, a purl that names such code itself included."""
+    locators = {*php_locators(purl), version_less(purl).lower()}
+    kinds = {loc.rpartition("/")[0] for loc in locators if is_wordpress_feed_locator(loc)}
+    return (*_locator_types(purl), *sorted(kinds))
 
 
 def components_by_type(pkg_list: List[Dict[str, Any]]) -> Dict[str, List[str]]:
