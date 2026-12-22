@@ -58,13 +58,13 @@ def test_every_lesson_has_script_and_expectations():
         expect = directory / "expect.txt"
         assert script.is_file(), f"{directory.name} has no run.sh"
         assert expect.is_file(), f"{directory.name} has no expect.txt"
-        assert expect.read_text().strip(), f"{directory.name} has empty expect.txt"
+        assert expect.read_text(encoding="utf-8").strip(), f"{directory.name} has empty expect.txt"
 
 
 def test_every_script_is_bash_with_pinned_inputs():
     """A script states its needs in a comment and stops on its own errors."""
     for directory in lesson_dirs():
-        text = (directory / "run.sh").read_text()
+        text = (directory / "run.sh").read_text(encoding="utf-8")
         assert text.startswith("#!/usr/bin/env bash\n"), (
             f"{directory.name}/run.sh must start with the bash shebang"
         )
@@ -84,8 +84,10 @@ def test_page_embeds_the_script_verbatim():
         by_name[directory.name] = directory
     for page in pages:
         assert page.stem in by_name, f"{page.name} has no lesson directory named {page.stem}"
-        script = (by_name[page.stem] / "run.sh").read_text().rstrip("\n")
-        blocks = [block.rstrip("\n") for block in fenced_bash_blocks(page.read_text())]
+        script = (by_name[page.stem] / "run.sh").read_text(encoding="utf-8").rstrip("\n")
+        blocks = [
+            block.rstrip("\n") for block in fenced_bash_blocks(page.read_text(encoding="utf-8"))
+        ]
         assert script in blocks, (
             f"{page.name} must embed {page.stem}/run.sh verbatim in one bash block"
         )
@@ -98,10 +100,10 @@ def test_page_quotes_the_expectations():
     for directory in lesson_dirs():
         page = PAGES_DIR / f"{directory.name}.mdx"
         assert page.is_file(), f"{directory.name} has no lesson page"
-        quoted = "\n".join(fenced_blocks(page.read_text(), "text"))
+        quoted = "\n".join(fenced_blocks(page.read_text(encoding="utf-8"), "text"))
         missing = [
             line
-            for line in (directory / "expect.txt").read_text().splitlines()
+            for line in (directory / "expect.txt").read_text(encoding="utf-8").splitlines()
             if line.strip() and line not in quoted
         ]
         assert not missing, f"{page.name} does not quote the expectation lines: {missing}"
@@ -110,7 +112,7 @@ def test_page_quotes_the_expectations():
 def test_workflow_runs_every_lesson():
     """The lessons workflow's matrix names each lesson directory once, so a
     new lesson cannot be added without the job that re-runs it."""
-    workflow = yaml.safe_load(WORKFLOW.read_text())
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     include = workflow["jobs"]["lessons"]["strategy"]["matrix"]["include"]
     names = [entry["lesson"] for entry in include]
     assert len(names) == len(set(names)), "the matrix names a lesson twice"
