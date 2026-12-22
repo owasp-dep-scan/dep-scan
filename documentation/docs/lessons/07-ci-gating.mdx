@@ -5,9 +5,9 @@ sidebar_position: 07
 
 # Lesson 7: CI gating
 
-This lesson is the CI job in miniature: a scan with the CI profile, the exit codes, the JSON contract, and a gate on the findings file that reads the coverage block so an unassessed finding cannot pass as a clean one. The scan target is a pinned package URL, so the lesson runs in seconds and shows the shape without a project's noise; the [CI page](../integrate/ci) is the workflow around it.
+This lesson is the CI job in miniature: a scan with the CI profile, the exit codes, the JSON contract, a gate on the findings file that reads the coverage block so an unassessed finding cannot pass as a clean one, and a gate against a baseline that fails only on what a change adds. The scan target is a pinned package URL, so the lesson runs in seconds and shows the shape without a project's noise; the [CI page](../integrate/ci) is the workflow around it.
 
-The inputs are pinned: `pkg:pypi/requests@2.31.0`, dep-scan 7.0.0a3 and the `app-only` database flavor. The output below is from a run on 2026-11-25. One deliberate negative case is included: a refused capability, because a gate that never saw a failure is not a gate.
+The inputs are pinned: `pkg:pypi/requests@2.31.0` and `pkg:pypi/requests@2.32.4`, dep-scan 7.0.0rc1 and the `app-only` database flavor the script asks for. The output below is from a run on 2026-12-22 made offline against an `app-2y` database, so the counts follow that database. One deliberate negative case is included: a refused capability, because a gate that never saw a failure is not a gate.
 
 ## The script
 
@@ -20,7 +20,7 @@ The commands live in `documentation/lessons/07-ci-gating/run.sh` (and `expect.tx
 # Runs the CI profile over a pinned package URL, shows the exit code and the
 # JSON output contract, and gates on the findings file with a short Python
 # step, reading the coverage block so an unassessed finding cannot pass as a
-# clean one.
+# clean one. Then gates on what a change adds, against a baseline scan.
 #
 # Needs: dep-scan and an app-only vulnerability database. The scan itself is
 # a package URL search, so it is fast and needs no project.
@@ -60,6 +60,45 @@ print(f"assessed critical findings: {len(critical)}")
 allfindings = len(f["findings"])
 not_assessed = [x for x in f["findings"] if x["coverage"]["state"] == "not_assessed"]
 print(f"findings total: {allfindings}, not assessed: {len(not_assessed)}")
+PY
+
+### Gate on what a change adds, against a baseline
+cat > "$WORK/decisions.toml" <<'TOML'
+[[expect]]
+id = "no-new-findings"
+description = "A change adds no new finding"
+new = true
+action = "fail"
+TOML
+
+# The target branch pins requests 2.32.4; its scan directory is the baseline.
+depscan scan pkg:pypi/requests@2.32.4 --profile ci --vdb-flavor app-only \
+  --no-banner -o "$SCANS/base" > /dev/null 2>&1
+
+# A change that leaves the pin alone adds nothing and passes.
+set +e
+depscan scan pkg:pypi/requests@2.32.4 --profile ci --vdb-flavor app-only \
+  --no-banner --baseline "$SCANS/base" --decisions "$WORK/decisions.toml" \
+  -o "$SCANS/unchanged"
+rc=$?
+set -e
+echo "unchanged pin, gate exit code: $rc"
+
+# A change that moves the pin back to 2.31.0 brings findings the baseline
+# does not have, and fails.
+set +e
+depscan scan pkg:pypi/requests@2.31.0 --profile ci --vdb-flavor app-only \
+  --no-banner --baseline "$SCANS/base" --decisions "$WORK/decisions.toml" \
+  -o "$SCANS/downgrade"
+rc=$?
+set -e
+echo "downgraded pin, gate exit code: $rc"
+
+python3 - "$SCANS/downgrade" <<'PY'
+import json, sys
+findings = json.load(open(f"{sys.argv[1]}/depscan.findings.json"))["findings"]
+for x in sorted(findings, key=lambda x: x["rule"]):
+    print(x["rule"], x["baseline"])
 PY
 
 ### What a failing scan looks like
@@ -106,8 +145,32 @@ error verb: scan exitCode: 4
 
 What this lesson shows is the workflow's own gate, and the decisions file now gives that gate a home in the repository: a committed `.depscan/decisions.toml` fails the build on the findings that matter (exit 3 when a fail-action expectation matches, 4 when a required capability was not assessed) while the decisions themselves are reviewed in pull requests. This lesson's Python gate remains the shape for a policy the team does not want to commit, and the coverage filter is the part any gate must keep.
 
+## Gating against a baseline
+
+A project with findings it has not fixed yet still needs a gate, and the useful question for a pull request is what it adds. `--baseline` names an earlier scan directory and marks every finding `new` or `existing` against it, and an expectation with `new = true` fails on the new ones. The lesson stands in for the target branch with a scan of `requests@2.32.4`, and for two pull requests with a scan of the same pin and a scan of an older one. In CI the baseline is the scan directory the target branch's last run kept, which [the CI page](../integrate/ci) covers.
+
+The change that leaves the pin alone passes, although its scan still reports a finding:
+
+```text
+Gate pass: no-new-findings (A change adds no new finding)
+unchanged pin, gate exit code: 0
+```
+
+The downgrade fails with exit code 3, and the findings file says which findings are its own:
+
+```text
+Gate FAIL: no-new-findings (A change adds no new finding), matched 2 finding(s)
+downgraded pin, gate exit code: 3
+CVE-2024-35195 new
+CVE-2024-47081 new
+CVE-2026-25645 existing
+```
+
+A decisions file that holds a gate replaces the malware gate that `--profile ci` carries on its own, so a committed file that wants both states both.
+
 ## Takeaways
 
 - `--profile ci` is the CI-shaped scan, and `--fail-on-error` is how a degraded scan refuses to pass as clean.
 - Exit code 0 means the scan ran; the gate is yours, over the findings file.
+- A `new = true` expectation with `--baseline` fails a change for what it adds, not for what the project already had.
 - The coverage block belongs in every gate condition, or an unassessed finding passes as clean.
