@@ -1,5 +1,6 @@
 """The SBOM and smoke test scripts of the standalone binaries."""
 
+import hashlib
 import importlib.util
 import json
 import urllib.error
@@ -67,16 +68,57 @@ def test_bundled_files_are_traced_to_their_distributions(tmp_path):
     )
     _write(work / "Analysis-00.toc", repr(toc))
 
-    found = binary_sbom.bundled_distributions(
-        binary_sbom.toc_sources(work), distributions, prefix=str(venv)
+    entries = binary_sbom.toc_entries(work)
+    found, unowned = binary_sbom.attribute(
+        {source for _, source, _ in entries}, distributions, prefix=str(venv)
     )
 
     assert [d.metadata["Name"] for d in found] == ["blint", "ds-lib", "owasp-depscan"]
+    assert unowned == {str(stray)}
+
+
+def test_unowned_libraries_are_listed_and_the_rest_is_counted(tmp_path):
+    stdlib = tmp_path / "python" / "lib"
+    library = _write(tmp_path / "brew" / "libssl.so", "ssl")
+    extension = _write(stdlib / "lib-dynload" / "_ssl.so", "ext")
+    module = _write(stdlib / "json.py")
+    data = _write(tmp_path / "brew" / "cert.pem")
+    owned = _write(tmp_path / "site" / "owned.so")
+    entries = [
+        ("libssl.so", str(library), "BINARY"),
+        ("lib-dynload\\_ssl.so".replace("\\", "/"), str(extension), "EXTENSION"),
+        ("json", str(module), "PYMODULE"),
+        ("cert.pem", str(data), "DATA"),
+        ("owned.so", str(owned), "BINARY"),
+    ]
+    unowned = {str(path) for path in (library, extension, module, data)}
+
+    files, properties = binary_sbom.unowned_parts(entries, unowned, stdlib=str(stdlib))
+
+    assert [f["name"] for f in files] == ["lib-dynload/_ssl.so", "libssl.so"]
+    assert files[1]["hashes"][0]["content"] == hashlib.sha256(b"ssl").hexdigest()
+    assert {p["name"].rsplit(":", 1)[1]: p["value"] for p in properties} == {
+        "stdlib-modules": "1",
+        "files": "1",
+        "file-names": "cert.pem",
+        "static-libraries": binary_sbom.STATIC_NOTE,
+    }
+    document = _sbom(tmp_path, None, files=files, properties=properties)
+    text = json.dumps(document)
+    assert str(tmp_path) not in text and tmp_path.as_posix() not in text
+    assert {f["bom-ref"] for f in files} <= set(document["dependencies"][0]["dependsOn"])
+
+
+def test_a_table_of_contents_names_are_written_with_forward_slashes(tmp_path):
+    source = str(_write(tmp_path / "x.pyd"))
+    toc = [("lib\\x.pyd", source, "EXTENSION")]
+    _write(tmp_path / "work" / "Analysis-00.toc", repr(toc))
+    assert binary_sbom.toc_entries(tmp_path / "work") == [("lib/x.pyd", source, "EXTENSION")]
 
 
 def test_a_work_directory_without_a_table_of_contents_is_an_error(tmp_path):
     with pytest.raises(SystemExit):
-        binary_sbom.toc_sources(tmp_path)
+        binary_sbom.toc_entries(tmp_path)
 
 
 def _published(version="13.11.0"):
@@ -102,10 +144,10 @@ def _published(version="13.11.0"):
     }
 
 
-def _sbom(tmp_path, published, names=("owasp-depscan", "blint")):
+def _sbom(tmp_path, published, names=("owasp-depscan", "blint"), **extra):
     binary = _write(tmp_path / "depscan-linux-amd64", "binary")
     distributions = [_installed(tmp_path / "site", name) for name in names]
-    return binary_sbom.build_sbom(binary, distributions, "v13.11.0", "a" * 64, published)
+    return binary_sbom.build_sbom(binary, distributions, "v13.11.0", "a" * 64, published, **extra)
 
 
 @pytest.mark.parametrize("published", [_published(), None], ids=["published", "no-sbom"])
