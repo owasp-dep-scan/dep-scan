@@ -33,22 +33,57 @@ formula covers Apple silicon and Linux.
 
 ### Verifying the release artifacts
 
-Every artifact this release publishes carries a build attestation:
+Build provenance attestations cover the wheels and source distributions
+published to PyPI, both container images (the multi-architecture index and
+the image of each architecture, under the names `dep-scan` or `depscan` and
+`depscan-al9` or `dep-scan-al9`) and the standalone binaries. The wheels,
+the image of each architecture and each standalone binary also carry a
+CycloneDX SBOM attestation. Nothing else on the release page is attested:
+`bom.json`, `depscan-self-vex.cdx.json`, the `.sha256` files and the SBOM
+files themselves have no attestation of their own.
+
+`gh attestation verify` checks build provenance unless `--predicate-type`
+names another kind, and `--source-ref` limits the result to what was built
+from the release tag:
 
 ```bash
-# A standalone binary downloaded from the release
-gh attestation verify depscan-linux-amd64 --repo owasp-dep-scan/dep-scan
+VERSION=<VERSION>
 
-# The container image, by digest
-gh attestation verify oci://ghcr.io/owasp-dep-scan/dep-scan@sha256:<digest> --repo owasp-dep-scan/dep-scan
+# A standalone binary downloaded from the release, and its SBOM attestation
+gh attestation verify depscan-linux-amd64 --repo owasp-dep-scan/dep-scan \
+    --source-ref "refs/tags/v$VERSION"
+gh attestation verify depscan-linux-amd64 --repo owasp-dep-scan/dep-scan \
+    --source-ref "refs/tags/v$VERSION" --predicate-type https://cyclonedx.org/bom
 
-# A wheel installed from PyPI (after downloading it)
-gh attestation verify owasp_depscan-<VERSION>-py3-none-any.whl --repo owasp-dep-scan/dep-scan
+# A wheel and the source distribution, downloaded from PyPI
+gh attestation verify "owasp_depscan-$VERSION-py3-none-any.whl" \
+    --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION"
+gh attestation verify "owasp_depscan-$VERSION-py3-none-any.whl" \
+    --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION" \
+    --predicate-type https://cyclonedx.org/bom
+gh attestation verify "owasp_depscan-$VERSION.tar.gz" \
+    --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION"
+
+# The default and AlmaLinux 9 images: the index, then one architecture
+# (use arm64 in place of amd64 for the other)
+for image in dep-scan dep-scan-al9; do
+    ref="ghcr.io/owasp-dep-scan/$image"
+    gh attestation verify "oci://$ref:v$VERSION" \
+        --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION"
+    digest=$(docker buildx imagetools inspect "$ref:v$VERSION" \
+        --format '{{range .Manifest.Manifests}}{{if eq .Platform.Architecture "amd64"}}{{.Digest}}{{end}}{{end}}')
+    gh attestation verify "oci://$ref@$digest" \
+        --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION"
+    gh attestation verify "oci://$ref@$digest" \
+        --repo owasp-dep-scan/dep-scan --source-ref "refs/tags/v$VERSION" \
+        --predicate-type https://cyclonedx.org/bom
+done
 ```
 
 The release also carries `depscan-self-vex.cdx.json`, the VEX document
-`depscan vex` wrote of dep-scan's own scan, and an SBOM beside every
-standalone binary and for the source and the image.
+`depscan vex` wrote of dep-scan's own scan, a CycloneDX SBOM beside every
+standalone binary (`<binary>.cdx.json`), and SBOMs for the source and the
+image.
 
 ### Support for 6.3.x
 
