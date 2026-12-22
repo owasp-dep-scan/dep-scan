@@ -88,6 +88,9 @@ PROJECTS = {
     "ds-xbom-lib": "packages/xbom-lib/pyproject.toml",
 }
 
+#: The repository whose releases go to PyPI.
+UPSTREAM = "owasp-dep-scan/dep-scan"
+
 PUBLISH_WORKFLOW = "pythonpublish.yml"
 PROVENANCE = "https://slsa.dev/provenance/v1"
 CYCLONEDX = "https://cyclonedx.org/bom"
@@ -171,15 +174,18 @@ def release_kind(ref: str) -> dict[str, str]:
 
 
 def check_version(tag: str, root: Path = REPO_ROOT) -> None:
-    """A tag must name the version every package of the workspace declares."""
+    """A tag must be ``v`` and the version every package declares, as written.
+
+    ``build/sea-hooks/verify_versions.py`` compares the same way, so a
+    spelling that passes here also passes the binary builds.
+    """
     import tomllib
 
-    wanted = normalize_version(tag)
     wrong = []
     for name, path in PROJECTS.items():
         data = tomllib.loads((root / path).read_text(encoding="utf-8"))
         version = data["project"]["version"]
-        if normalize_version(version) != wanted:
+        if tag != f"v{version}":
             wrong.append(f"{name} is {version}")
     if wrong:
         raise Failure(f"the tag {tag} does not match the packages: {', '.join(wrong)}")
@@ -314,6 +320,16 @@ def write_reduced_sbom(full: Path, out: Path, asset: str, limit: int = ATTEST_LI
     print(f"{out}: {len(data)} bytes, {len(reduced['components'])} top-level components")
 
 
+def check_source_sbom(document: dict) -> None:
+    """The source SBOM must carry the evidence the research profile collects.
+
+    cdxgen still writes a BOM when atom fails, only without the call stacks.
+    """
+    check_components(document, "the source SBOM")
+    if not any(c.get("evidence", {}).get("callstack") for c in document["components"]):
+        raise Failure("the source SBOM holds no call stack evidence, so atom did not run")
+
+
 def normalize_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -359,6 +375,57 @@ def inspect(reference: str) -> dict:
     if not DIGEST_RE.fullmatch(str(document.get("digest", ""))):
         raise Failure(f"{reference} has no digest")
     return document
+
+
+def find(reference: str) -> dict | None:
+    """:func:`inspect`, or None when the registry has no such reference."""
+    try:
+        return inspect(reference)
+    except Failure as error:
+        if str(error).endswith(f"{reference}: not found"):
+            return None
+        raise
+
+
+def on_pypi(version: str) -> bool:
+    """Whether any project of the workspace has this version on PyPI."""
+    for project in PROJECTS:
+        url = f"https://pypi.org/pypi/{project}/{version}/json"
+        try:
+            with urllib.request.urlopen(url, timeout=60):
+                return True
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise Failure(f"{url}: {error}") from error
+        except (urllib.error.URLError, TimeoutError) as error:
+            raise Failure(f"{url}: {error}") from error
+    return False
+
+
+def check_released_tags(
+    names: list[str], tag: str, digests: dict[str, str], repository: str
+) -> None:
+    """A version whose distributions are on PyPI keeps the images it has.
+
+    A rebuild of a released tag gives other images. PyPI refuses its files,
+    but only after the image tags have moved, so it is refused here.
+    """
+    if repository.lower() != UPSTREAM:
+        return
+    moved = []
+    for name in names:
+        index = find(f"{name}:{tag}")
+        if index and platforms(index, f"{name}:{tag}") != digests:
+            moved.append(f"{name}:{tag}")
+        for arch, digest in digests.items():
+            existing = find(f"{name}:{tag}-{arch}")
+            if existing and existing["digest"] != digest:
+                moved.append(f"{name}:{tag}-{arch}")
+    if moved and on_pypi(normalize_version(tag)):
+        raise Failure(
+            f"{tag} is on PyPI, so its images are not replaced, and {', '.join(moved)} "
+            "would be. Release a new version instead."
+        )
 
 
 def platforms(index: dict, label: str) -> dict[str, str]:
@@ -462,21 +529,53 @@ def is_newest(tag: str, released: list[str]) -> bool:
 
 
 def final_releases(repository: str) -> list[str]:
-    query = ".[] | select((.draft or .prerelease) | not) | .tag_name"
-    return run(["gh", "api", "--paginate", f"repos/{repository}/releases", "-q", query]).split()
+    """The tags of the published releases that are not pre-releases."""
+    query = ".[] | [.tag_name, .draft, .prerelease] | @tsv"
+    output = run(["gh", "api", "--paginate", f"repos/{repository}/releases", "-q", query])
+    rows = (line.split("\t") for line in output.splitlines() if line.strip())
+    return [tag for tag, draft, prerelease in rows if draft == prerelease == "false"]
 
 
-def move_latest(name: str, tag: str, digest: str, repository: str) -> None:
-    """Point ``latest`` at a final release that no newer release has passed."""
+def latest_release(repository: str) -> str | None:
+    """The tag of the release GitHub marks as latest, or None without one."""
+    try:
+        return run(["gh", "api", f"repos/{repository}/releases/latest", "-q", ".tag_name"]).strip()
+    except Failure as error:
+        if "HTTP 404" in str(error):
+            return None
+        raise
+
+
+def check_not_latest(tag: str, repository: str) -> None:
+    """A release that is latest already would be served before it is verified."""
+    if latest_release(repository) == tag:
+        raise Failure(
+            f"the release {tag} is already marked as the latest one, so it is public before "
+            "anything here has checked it. Mark the previous final release as the latest "
+            "release, then rerun. If an earlier attempt of this run promoted the release, "
+            "it is complete: rerun only its failed jobs."
+        )
+
+
+def move_latest(repository: str, tag: str) -> None:
+    """Point ``latest`` of every image name at a verified final release.
+
+    All names move in one step and only when no newer final release exists,
+    and each is read back.
+    """
     if not is_newest(tag, final_releases(repository)):
-        print(f"A newer final release exists, so {name}:latest stays where it is.")
+        print("A newer final release exists, so latest stays where it is.")
         return
-    run(
-        ["docker", "buildx", "imagetools", "create", "--prefer-index=false"]
-        + ["-t", f"{name}:latest", f"{name}@{digest}"]
-    )
-    if inspect(f"{name}:latest")["digest"] != digest:
-        raise Failure(f"{name}:latest is not {digest}")
+    names = [name for variant in VARIANT_NAMES for name in image_names(variant, repository)]
+    digests = {name: inspect(f"{name}:{tag}")["digest"] for name in names}
+    for name, digest in digests.items():
+        run(
+            ["docker", "buildx", "imagetools", "create", "--prefer-index=false"]
+            + ["-t", f"{name}:latest", f"{name}@{digest}"]
+        )
+    for name, digest in digests.items():
+        if inspect(f"{name}:latest")["digest"] != digest:
+            raise Failure(f"{name}:latest is not {digest}")
 
 
 def promote_release(tag: str, repository: str) -> None:
@@ -487,8 +586,15 @@ def promote_release(tag: str, repository: str) -> None:
     release = run(["gh", "api", f"repos/{repository}/releases/tags/{tag}", "-q", ".id"]).strip()
     run(
         ["gh", "api", "--method", "PATCH", f"repos/{repository}/releases/{release}"]
-        + ["-f", "make_latest=legacy"]
+        + ["-f", "make_latest=true"]
     )
+
+    def read_back():
+        latest = latest_release(repository)
+        if latest != tag:
+            raise Failure(f"the latest release is {latest}")
+
+    retry(read_back, 5, 10, f"{tag} did not become the latest release")
     print(f"{tag} is the latest release.")
 
 
@@ -504,14 +610,18 @@ def missing_assets(present: list[str]) -> list[str]:
 
 
 def wait_for_assets(tag: str, repository: str, attempts: int = 60) -> None:
-    """The SEA workflows attach the binaries while this workflow runs."""
+    """The SEA workflows attach the binaries while this workflow runs.
+
+    An asset counts once its upload has finished.
+    """
 
     def step():
         output = run(
             ["gh", "release", "view", tag, "--repo", repository]
-            + ["--json", "assets", "-q", ".assets[].name"]
+            + ["--json", "assets", "-q", ".assets[] | [.name, .state] | @tsv"]
         )
-        missing = missing_assets(output.split())
+        rows = (line.split("\t") for line in output.splitlines() if line.strip())
+        missing = missing_assets([name for name, state in rows if state == "uploaded"])
         if missing:
             raise Failure(f"still waiting for {', '.join(missing)}")
 
@@ -539,16 +649,25 @@ def read_json(path: Path) -> dict:
         raise Failure(f"{path.name} is not a JSON document: {error}") from error
 
 
-def verify_assets(tag: str, repository: str, workdir: Path) -> None:
-    """Every release asset, downloaded and checked."""
-    workdir.mkdir(parents=True, exist_ok=True)
-    for asset in expected_assets():
+def download_asset(tag: str, repository: str, asset: str, workdir: Path) -> None:
+    """One release asset, tried a few times before it counts as missing."""
+
+    def step():
         run(
             ["gh", "release", "download", tag, "--repo", repository]
             + ["--pattern", asset, "--dir", str(workdir), "--clobber"]
         )
         if not (workdir / asset).is_file():
             raise Failure(f"the release has no asset {asset}")
+
+    retry(step, 5, 30, f"{asset} could not be downloaded")
+
+
+def verify_assets(tag: str, repository: str, workdir: Path) -> None:
+    """Every release asset, downloaded and checked."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    for asset in expected_assets():
+        download_asset(tag, repository, asset, workdir)
     for asset in ("bom.json", *IMAGE_SBOM_ASSETS.values()):
         check_components(read_json(workdir / asset), asset)
     if read_json(workdir / "depscan-self-vex.cdx.json").get("bomFormat") != "CycloneDX":
@@ -625,12 +744,9 @@ def verify_distributions(
 def verify_release(tag: str, repository: str, dist: Path, from_pypi: bool, workdir: Path) -> None:
     """Everything a release tag publishes; anything absent is a failure."""
     wait_for_assets(tag, repository)
-    newest = FINAL_TAG_RE.fullmatch(tag) and is_newest(tag, final_releases(repository))
     for variant in VARIANT_NAMES:
         for name in image_names(variant, repository):
-            digest = verify_image(name, tag, repository, f"refs/tags/{tag}")
-            if newest and inspect(f"{name}:latest")["digest"] != digest:
-                raise Failure(f"{name}:latest is not the image of {tag}")
+            verify_image(name, tag, repository, f"refs/tags/{tag}")
     verify_assets(tag, repository, workdir / "assets")
     verify_distributions(tag, repository, dist, from_pypi, workdir / "pypi")
 
@@ -647,17 +763,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     command("release-kind", "ref")
     command("check-version", "tag")
+    command("check-not-latest", "tag", "repository")
     command("names", "variant", "repository")
     command("doctor-gate", "image")
     command("sbom-asset", "variant", "arch")
     command("reduce-sbom", "full", "out", "asset")
     command("check-self-sbom", "bom", "freeze")
-    publish = command("publish-index", "variant", "repository")
+    command("check-source-sbom", "bom")
+    publish = command("publish-index", "variant", "repository", "ref")
     for arch in ARCHITECTURES:
         publish.add_argument(f"--{arch}", required=True)
     command("verify-images", "variant", "repository", "tag", "source_ref")
     command("verify-distributions", "tag", "repository", "dist", "workdir")
-    command("move-latest", "variant", "repository", "tag")
+    command("move-latest", "repository", "tag")
     command("promote-release", "tag", "repository")
     verify = command("verify-release", "tag", "repository", "dist", "workdir")
     verify.add_argument("--from-pypi", action="store_true")
@@ -669,6 +787,8 @@ def dispatch(args: argparse.Namespace) -> None:
         write_outputs(release_kind(args.ref))
     elif args.command == "check-version":
         check_version(args.tag)
+    elif args.command == "check-not-latest":
+        check_not_latest(args.tag, args.repository)
     elif args.command == "names":
         write_outputs(names_outputs(args.variant, args.repository))
     elif args.command == "doctor-gate":
@@ -677,6 +797,8 @@ def dispatch(args: argparse.Namespace) -> None:
         write_outputs({"asset": IMAGE_SBOM_ASSETS[(args.variant, args.arch)]})
     elif args.command == "reduce-sbom":
         write_reduced_sbom(Path(args.full), Path(args.out), args.asset)
+    elif args.command == "check-source-sbom":
+        check_source_sbom(read_json(Path(args.bom)))
     elif args.command == "check-self-sbom":
         freeze = Path(args.freeze).read_text(encoding="utf-8")
         check_self_sbom(read_json(Path(args.bom)), freeze)
@@ -688,6 +810,10 @@ def dispatch(args: argparse.Namespace) -> None:
         for arch, digest in digests.items():
             if not DIGEST_RE.fullmatch(digest):
                 raise Failure(f"{digest!r} is not the digest of the {arch} image")
+        if args.ref.startswith("refs/tags/"):
+            check_released_tags(
+                names, args.ref.removeprefix("refs/tags/"), digests, args.repository
+            )
         indexes = [publish_index(name, tags, digests, annotations) for name in names]
         write_outputs({"tag": tags[0], "primary": indexes[0], "alias": indexes[1]})
     elif args.command == "verify-images":
@@ -697,9 +823,7 @@ def dispatch(args: argparse.Namespace) -> None:
         dist, workdir = Path(args.dist), Path(args.workdir)
         verify_distributions(args.tag, args.repository, dist, False, workdir)
     elif args.command == "move-latest":
-        for name in image_names(args.variant, args.repository):
-            digest = inspect(f"{name}:{args.tag}")["digest"]
-            move_latest(name, args.tag, digest, args.repository)
+        move_latest(args.repository, args.tag)
     elif args.command == "promote-release":
         promote_release(args.tag, args.repository)
     elif args.command == "verify-release":
