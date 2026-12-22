@@ -1,0 +1,23 @@
+test/test_sea_helpers.py
+  s_70fea12e586121::t_a59366ea15b70b 31-40
+  s_70fea12e586121::t_f0fbc3b266196b 41-42
+test/test_publish_workflow.py
+  s_70fea12e586121::t_a59366ea15b70b 533-543
+  s_70fea12e586121::t_0e05306c6cfba0 544
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "85fe0cea754a6982039516bd6ab2a11af916a802",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
