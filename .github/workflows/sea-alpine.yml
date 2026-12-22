@@ -217,8 +217,11 @@ jobs:
             dist/${{ matrix.binary_name }}.cdx.json
           if-no-files-found: error
 
-  publish:
-    name: Attest and attach
+  # The three jobs below run on tags only and run nothing from the repository.
+  # They take the files the build job uploaded, so no write permission is within
+  # reach of the project code and its dependencies.
+  attest:
+    name: Attest and verify
     needs: Depscan-SEA-Musl-Build
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
@@ -228,11 +231,7 @@ jobs:
         binary_name:
           - depscan-linux-amd64-musl
           - depscan-linux-arm64-musl
-    # This job runs nothing from the repository. It takes the files the build
-    # job uploaded, so the write permissions below are out of reach of the
-    # project code and its dependencies.
     permissions:
-      contents: write
       id-token: write
       attestations: write
     env:
@@ -271,11 +270,79 @@ jobs:
           SIGNER: ${{ github.repository }}/.github/workflows/sea-alpine.yml
         run: |
           set -euo pipefail
-          gh attestation verify "dist/${BINARY}" --repo "${GITHUB_REPOSITORY}" \
-            --source-ref "${GITHUB_REF}" --signer-workflow "${SIGNER}"
-          gh attestation verify "dist/${BINARY}" --repo "${GITHUB_REPOSITORY}" \
-            --source-ref "${GITHUB_REF}" --signer-workflow "${SIGNER}" \
-            --predicate-type https://cyclonedx.org/bom
+          verify() {
+            for attempt in 1 2 3 4 5 6; do
+              if gh attestation verify "dist/${BINARY}" --repo "${GITHUB_REPOSITORY}" \
+                --source-ref "${GITHUB_REF}" --signer-workflow "${SIGNER}" "$@"; then
+                return 0
+              fi
+              echo "attempt ${attempt}: the attestation does not verify yet"
+              sleep 20
+            done
+            echo "::error::${BINARY} has no verifiable attestation."
+            return 1
+          }
+          verify
+          verify --predicate-type https://cyclonedx.org/bom
+
+  await-release:
+    # The publish workflow creates the release once the images and the Python
+    # packages have passed. Nothing is attached before that.
+    name: Wait for the release
+    needs: attest
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 165
+    permissions:
+      contents: read
+    steps:
+      - name: Wait for the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          for attempt in $(seq 1 300); do
+            draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" --jq .draft 2>/dev/null)" || draft=""
+            if [ "${draft}" = "false" ]; then
+              exit 0
+            fi
+            echo "attempt ${attempt}: no published release for ${GITHUB_REF_NAME} yet"
+            sleep 30
+          done
+          echo "::error::There is no published release for ${GITHUB_REF_NAME}."
+          exit 1
+
+  attach:
+    name: Attach to the release
+    needs: await-release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        binary_name:
+          - depscan-linux-amd64-musl
+          - depscan-linux-arm64-musl
+    permissions:
+      contents: write
+    env:
+      BINARY: ${{ matrix.binary_name }}
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ matrix.binary_name }}
+          path: dist
+
+      - name: Check the sha256 the build recorded
+        run: |
+          set -euo pipefail
+          cd dist
+          if [ "$(awk '{print $2}' "${BINARY}.sha256")" != "${BINARY}" ]; then
+            echo "::error::${BINARY}.sha256 does not name ${BINARY}"
+            exit 1
+          fi
+          sha256sum --check --strict "${BINARY}.sha256"
 
       - name: Name the release kind
         id: release

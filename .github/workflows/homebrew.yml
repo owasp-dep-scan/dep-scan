@@ -81,7 +81,9 @@ jobs:
           done
           missing="${wanted}"
           for attempt in $(seq 1 40); do
-            have="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets -q '.assets[].name' || true)"
+            # An asset that is still uploading is listed, and cannot be downloaded.
+            have="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets \
+              -q '.assets[] | select(.state == "uploaded") | .name' || true)"
             missing=""
             for asset in ${wanted}; do
               grep -qxF "${asset}" <<< "${have}" || missing="${missing} ${asset}"
@@ -107,9 +109,21 @@ jobs:
               depscan-darwin-*) workflow=sea-mac.yml ;;
               *) workflow=sea-linux.yml ;;
             esac
-            gh attestation verify "${binary}" --repo "${GITHUB_REPOSITORY}" \
-              --source-ref "refs/tags/${TAG}" \
-              --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/${workflow}"
+            verified=false
+            for attempt in 1 2 3 4 5 6; do
+              if gh attestation verify "${binary}" --repo "${GITHUB_REPOSITORY}" \
+                --source-ref "refs/tags/${TAG}" \
+                --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/${workflow}"; then
+                verified=true
+                break
+              fi
+              echo "attempt ${attempt}: the attestation of ${binary} does not verify yet"
+              sleep 20
+            done
+            if [ "${verified}" != "true" ]; then
+              echo "::error::${binary} has no verifiable attestation."
+              exit 1
+            fi
           done
 
       - name: Render the formula
@@ -125,7 +139,7 @@ jobs:
           set -euo pipefail
           # The credential is passed to git through its environment, so it is
           # in no remote URL, config file or command line.
-          basic="$(printf 'x-access-token:%s' "${HOMEBREW_TAP_TOKEN}" | base64 -w0)"
+          basic="$(printf 'x-access-token:%s' "${HOMEBREW_TAP_TOKEN}" | base64 | tr -d '\n')"
           echo "::add-mask::${basic}"
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"

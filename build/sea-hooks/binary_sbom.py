@@ -9,9 +9,17 @@ system libraries only. This tool describes what went into the archive:
   table of contents it leaves in its work directory, with the versions
   installed in the locked environment;
 * the CPython interpreter and the PyInstaller bootloader;
+* the shared libraries and extension modules no distribution owns, as file
+  components named by their place in the archive, with the sha256 of the file
+  PyInstaller collected (PyInstaller signs libraries again on macOS, so the
+  copy in a macOS binary differs from it);
 * the bundled cdxgen, with the components of the SBOM cdxgen publishes for
   that release asset when there is one;
 * the binary itself, with its sha256, as ``metadata.component``.
+
+What is left out is recorded in ``metadata.properties``: the number of
+standard library modules, the other files that belong to no distribution,
+and that statically linked libraries are not listed.
 
 Run it with the interpreter that ran PyInstaller, so that the installed
 distributions are the ones that were bundled.
@@ -34,6 +42,7 @@ import os
 import platform
 import re
 import sys
+import sysconfig
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,6 +62,9 @@ TOC_TYPECODES = frozenset(
     {"PYMODULE", "PYMODULE-1", "PYMODULE-2", "PYSOURCE", "EXTENSION", "BINARY", "DATA"}
 )
 
+#: What no table of contents can show.
+STATIC_NOTE = "Libraries linked statically into a bundled file are not listed separately."
+
 CDXGEN_RELEASES = "https://github.com/cdxgen/cdxgen/releases/download"
 
 
@@ -60,24 +72,26 @@ def _key(path: object) -> str:
     return os.path.normcase(os.path.realpath(str(path)))
 
 
-def toc_sources(work_dir: Path) -> set[str]:
-    """The source files PyInstaller collected, from ``Analysis-*.toc``."""
+def toc_entries(work_dir: Path) -> list[tuple[str, str, str]]:
+    """``(name in the archive, source file, type)`` of everything PyInstaller
+    collected, from ``Analysis-*.toc``."""
     tables = sorted(Path(work_dir).glob("Analysis-*.toc"))
     if not tables:
         raise SystemExit(f"no PyInstaller Analysis table of contents in {work_dir}")
-    sources: set[str] = set()
+    entries: dict[tuple[str, str], tuple[str, str, str]] = {}
 
     def walk(node):
         if isinstance(node, tuple) and len(node) == 3 and node[2] in TOC_TYPECODES:
             if isinstance(node[1], str) and os.path.isabs(node[1]):
-                sources.add(node[1])
+                name = str(node[0]).replace("\\", "/")
+                entries[(name, node[2])] = (name, node[1], node[2])
         elif isinstance(node, (list, tuple)):
             for child in node:
                 walk(child)
 
     for table in tables:
         walk(ast.literal_eval(table.read_text(encoding="utf-8")))
-    return sources
+    return sorted(entries.values())
 
 
 def _editable_root(dist: metadata.Distribution) -> str | None:
@@ -94,10 +108,11 @@ def _editable_root(dist: metadata.Distribution) -> str | None:
     return _key(urllib.request.url2pathname(url.path))
 
 
-def bundled_distributions(
+def attribute(
     sources: set[str], distributions=None, prefix: str | None = None
-) -> list[metadata.Distribution]:
-    """The distributions that own at least one of ``sources``.
+) -> tuple[list[metadata.Distribution], set[str]]:
+    """The distributions that own at least one of ``sources``, and the sources
+    none of them owns.
 
     A file of an installed distribution is matched by its RECORD. An editable
     install records no source files, so its files are matched by the source
@@ -118,14 +133,65 @@ def bundled_distributions(
     roots.sort(key=lambda item: len(item[0]), reverse=True)
 
     found: dict[str, metadata.Distribution] = {}
+    unowned: set[str] = set()
     for source in sources:
         key = _key(source)
         dist = owners.get(key)
         if dist is None and not key.startswith(prefix_key):
             dist = next((d for root, d in roots if key.startswith(root)), None)
-        if dist is not None:
+        if dist is None:
+            unowned.add(source)
+        else:
             found[_normalize(dist.metadata["Name"])] = dist
-    return [found[name] for name in sorted(found)]
+    return [found[name] for name in sorted(found)], unowned
+
+
+def _sha256(path: str | os.PathLike) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def unowned_parts(
+    entries: list[tuple[str, str, str]], unowned: set[str], stdlib: str | None = None
+) -> tuple[list[dict], list[dict]]:
+    """File components for the unowned shared libraries, and the properties
+    that record what else of the unowned files the SBOM does not list.
+
+    Only names inside the archive are written, never where a file came from.
+    """
+    stdlib_key = _key(stdlib or sysconfig.get_paths()["stdlib"]) + os.sep
+    files: dict[str, dict] = {}
+    standard: set[str] = set()
+    other: set[str] = set()
+    for name, source, kind in entries:
+        if source not in unowned:
+            continue
+        if os.path.isabs(name):
+            name = os.path.basename(name)
+        if kind in ("BINARY", "EXTENSION"):
+            files[name] = {
+                "type": "file",
+                "name": name,
+                "bom-ref": f"file:{name}",
+                "hashes": [{"alg": "SHA-256", "content": _sha256(source)}],
+            }
+        elif kind.startswith("PY") and _key(source).startswith(stdlib_key):
+            standard.add(name)
+        else:
+            other.add(name)
+    properties = [
+        {"name": "depscan:sbom:omitted:stdlib-modules", "value": str(len(standard))},
+        {"name": "depscan:sbom:omitted:files", "value": str(len(other))},
+        {"name": "depscan:sbom:omitted:static-libraries", "value": STATIC_NOTE},
+    ]
+    if other:
+        properties.append(
+            {"name": "depscan:sbom:omitted:file-names", "value": " ".join(sorted(other))}
+        )
+    return [files[name] for name in sorted(files)], properties
 
 
 def _normalize(name: str) -> str:
@@ -198,11 +264,10 @@ def build_sbom(
     cdxgen_version: str,
     cdxgen_sha256: str,
     published: dict | None,
+    files: list[dict] | None = None,
+    properties: list[dict] | None = None,
 ) -> dict:
-    digest = hashlib.sha256()
-    with open(binary, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
+    files = files or []
     versions = {_normalize(d.metadata["Name"]): d.version for d in distributions}
     depscan_version = versions.get("owasp-depscan")
     if not depscan_version:
@@ -221,6 +286,7 @@ def build_sbom(
     )
     extra, dependencies = cdxgen_components(cdxgen_version, cdxgen_sha256, published)
     components.extend(extra)
+    components.extend(files)
 
     seen: set[str] = set()
     unique = []
@@ -234,6 +300,7 @@ def build_sbom(
 
     root_ref = f"depscan-binary:{binary.name}"
     direct = [c["bom-ref"] for c in unique[: len(distributions) + 1]] + [extra[0]["bom-ref"]]
+    direct += [c["bom-ref"] for c in files]
     graph = [{"ref": root_ref, "dependsOn": direct}]
     listed: set[str] = set()
     for entry in dependencies:
@@ -258,8 +325,9 @@ def build_sbom(
                 "name": binary.name,
                 "version": depscan_version,
                 "bom-ref": root_ref,
-                "hashes": [{"alg": "SHA-256", "content": digest.hexdigest()}],
+                "hashes": [{"alg": "SHA-256", "content": _sha256(binary)}],
             },
+            "properties": properties or [],
         },
         "components": unique,
         "dependencies": graph,
@@ -299,11 +367,21 @@ def main(argv: list[str] | None = None) -> int:
     if published is None:
         print(f"::warning::cdxgen publishes no SBOM at {url}")
 
-    distributions = bundled_distributions(toc_sources(args.work_dir))
+    entries = toc_entries(args.work_dir)
+    distributions, unowned = attribute({source for _, source, _ in entries})
+    files, properties = unowned_parts(entries, unowned)
     bootloader = metadata.distribution("pyinstaller")
     if not any(_normalize(d.metadata["Name"]) == "pyinstaller" for d in distributions):
         distributions.append(bootloader)
-    document = build_sbom(args.binary, distributions, args.cdxgen_version, sha256, published)
+    document = build_sbom(
+        args.binary,
+        distributions,
+        args.cdxgen_version,
+        sha256,
+        published,
+        files,
+        properties,
+    )
     write_sbom(document, args.output)
     return 0
 
