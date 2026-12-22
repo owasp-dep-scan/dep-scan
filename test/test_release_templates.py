@@ -7,15 +7,21 @@ the tool no longer recognises fails the test instead of silently keeping
 the old digest at the next release.
 """
 
-import sys
+import importlib.util
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO_ROOT / "contrib" / "release"))
 
-import update_image_digest  # noqa: E402
+#: The tool under test, loaded from its contrib path: it is a release
+#: script rather than a package module, so it is not importable by name.
+_SPEC = importlib.util.spec_from_file_location(
+    "update_image_digest", REPO_ROOT / "contrib" / "release" / "update_image_digest.py"
+)
+assert _SPEC and _SPEC.loader
+update_image_digest = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(update_image_digest)
 
 TEMPLATE_FILES = [
     REPO_ROOT / "action.yml",
