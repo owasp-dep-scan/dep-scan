@@ -1,0 +1,37 @@
+documentation/docs/integrate/vdr.mdx
+  s_7e413c5863b82a::t_6970b08cc36958 48
+documentation/docs/results/finding-model.mdx
+  s_7e413c5863b82a::t_4c0f74acb97996 54
+documentation/docs/results/finding-out-why.mdx
+  s_7e413c5863b82a::t_7f8ba7735938a3 120
+packages/analysis-lib/src/analysis_lib/dbcoverage.py
+  s_7e413c5863b82a::t_0b3ac418a2c289 233-241,370-374,387-391,465-466,468-473,754-771
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_7e413c5863b82a::t_deb3c11bfef273 108
+packages/analysis-lib/src/analysis_lib/matchbasis.py
+  s_7e413c5863b82a::t_b8d5e6f3cce0a0 6-8,51-53,67-68,72-91,190-193
+packages/analysis-lib/src/analysis_lib/normalize.py
+  s_7e413c5863b82a::t_03bffd5c20c8d9 5,284-287,303,331,334-337
+packages/analysis-lib/src/analysis_lib/suggestions.py
+  s_7e413c5863b82a::t_6651319093c3ad 15,22-32,39,78
+packages/analysis-lib/src/analysis_lib/vex/vulnerabilities.py
+  s_7e413c5863b82a::t_4963eb2b40cc8d 150-155
+packages/analysis-lib/tests/test_alias_locators.py
+  s_7e413c5863b82a::t_b08ea2f8a7228e 1-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6044db348770d6a7a6b541dd60b45c1231da49e1",
+  "prompts": {},
+  "sessions": {
+    "s_7e413c5863b82a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1cde8b0-b93b-4152-989b-bb12b74a2579",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
