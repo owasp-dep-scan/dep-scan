@@ -47,6 +47,7 @@ def _run(
     timeout_ms=300000,
     check=True,
     extra_args=(),
+    with_edga=False,
 ) -> Tuple[memory_safety_lib.AtomRun, Any]:
     """One atom memory-safety run over ``tree``, with the arguments dep-scan
     builds: outputs, the AST cache and the BOM all sit outside the tree."""
@@ -66,6 +67,7 @@ def _run(
         cache_dir=str(out / "cache"),
         options=options or memory_safety_lib.MemorySafetyOptions(),
         excludes=excludes,
+        with_edga=with_edga,
     )
     if extra_args:
         args[-1:-1] = list(extra_args)
@@ -146,14 +148,18 @@ def test_the_cpp_fixture_labels_and_the_negative_control(tmp_path):
 
 def test_the_cpp_template_instances_with_the_edg_frontend(tmp_path):
     """With edga installed the template's finding carries the instances
-    list; without it the mapping is covered by the converter tests."""
+    list; without it the mapping is covered by the converter tests.
+
+    The run passes ``with_edga`` the way a scan does when its doctor report
+    finds a usable edga, so the EDG front end is asked for by name instead
+    of depending on atom's default frontend."""
     if shutil.which("edga") is None:
         pytest.skip(
             "edga is not installed on this machine; the CDT front end does not "
             "export template instance arguments, so the instances list needs it"
         )
     tree = _copy_fixture(tmp_path, "ms-cpp-fixture")
-    _run_info, findings = _run(tmp_path, tree, "cpp")
+    _run_info, findings = _run(tmp_path, tree, "cpp", with_edga=True)
     template = next(f for f in findings if f["file"].endswith("template.cpp"))
     assert template.get("instances"), "the EDG run should name the template instances"
 
