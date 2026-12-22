@@ -109,6 +109,9 @@ project-excludes = [
 ]
 
 [tool.uv]
+# atom-tools reaches rapidfuzz through thefuzz and cleo, whose latest releases
+# cap it below 4. The calls they make work unchanged with 4.
+override-dependencies = ["rapidfuzz>=4.0.1"]
 # blint 4.2 requires wasm-tools 2.2 and multi-demangle 2.1 or later; the
 # constraints keep a resolver from moving either to a later major line that
 # blint 4 was not tested against.
