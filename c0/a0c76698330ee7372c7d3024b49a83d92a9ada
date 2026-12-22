@@ -1,0 +1,37 @@
+depscan/lib/store_rebuild.py
+  s_7e413c5863b82a::t_b1c9992afa716f 1277
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_7e413c5863b82a::t_0ea9d7d4a0185f 119
+packages/server-lib/pyproject.toml
+  s_7e413c5863b82a::t_b1c9992afa716f 9
+packages/analysis-lib/src/analysis_lib/matchbasis.py
+  s_7e413c5863b82a::t_728523c3dcaa08 74-75,81
+  s_7e413c5863b82a::t_b1c9992afa716f 53-55
+documentation/docs/reference/doctor.mdx
+  s_7e413c5863b82a::t_728523c3dcaa08 40,42
+packages/analysis-lib/pyproject.toml
+  s_7e413c5863b82a::t_b1c9992afa716f 9
+depscan/lib/pipeline.py
+  s_7e413c5863b82a::t_b1c9992afa716f 6279
+packages/analysis-lib/src/analysis_lib/dbcoverage.py
+  s_7e413c5863b82a::t_728523c3dcaa08 375-376
+  s_7e413c5863b82a::t_b1c9992afa716f 377-379,757
+pyproject.toml
+  s_7e413c5863b82a::t_b1c9992afa716f 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c0a0c76698330ee7372c7d3024b49a83d92a9ada",
+  "prompts": {},
+  "sessions": {
+    "s_7e413c5863b82a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1cde8b0-b93b-4152-989b-bb12b74a2579",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
