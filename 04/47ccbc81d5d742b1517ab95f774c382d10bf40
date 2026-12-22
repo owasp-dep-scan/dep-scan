@@ -1,0 +1,19 @@
+contrib/release/update_image_digest.py
+  s_70fea12e586121::t_3334de564c0c49 16,60-64,139-144,149-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0447ccbc81d5d742b1517ab95f774c382d10bf40",
+  "prompts": {},
+  "sessions": {
+    "s_70fea12e586121": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ad341d-3173-4195-8128-b1de1e6ab6ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
