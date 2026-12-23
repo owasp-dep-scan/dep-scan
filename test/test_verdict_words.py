@@ -44,7 +44,7 @@ def _verdict(**overrides):
         (
             {"total": 3, "notAssessedFindings": 2, "notAssessedStagesTotal": 1},
             "No findings need your attention, out of 3 found. 2 findings were not assessed "
-            "and 1 analysis step could not run.",
+            "and 1 analysis step did not run or was incomplete.",
         ),
         (
             {"notAssessedComponents": 3},
@@ -54,7 +54,7 @@ def _verdict(**overrides):
         (
             {"total": 2, "notAssessedComponents": 1, "notAssessedStagesTotal": 2},
             "No findings need your attention, out of 2 found. 1 component was not checked by "
-            "the database and 2 analysis steps could not run.",
+            "the database and 2 analysis steps did not run or were incomplete.",
         ),
     ],
 )

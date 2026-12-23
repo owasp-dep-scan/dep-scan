@@ -678,6 +678,34 @@ def test_binary_is_available_with_blint_installed(fakes, monkeypatch):
     assert _capability_signature(doctor_mod.doctor())["binary"] == ("available", ())
 
 
+@pytest.mark.parametrize("present", [True, False])
+def test_the_disassembler_is_reported_and_its_absence_noted(present, fakes, monkeypatch):
+    """blint without nyxstone disassembles nothing: the tool entry says how
+    to install it and the two rows that read disassembly carry a note."""
+    monkeypatch.setattr(doctor_mod, "_vdb_status", lambda: dict(FULL_VDB_DATA))
+    _install_tool(fakes, monkeypatch, "blint")
+    module = None
+    if present:
+        module = types.ModuleType("nyxstone")
+        module.__file__ = str(fakes.record.parent / "nyxstone" / "__init__.py")
+    # A None entry makes the import fail as an absent module does.
+    monkeypatch.setitem(sys.modules, "nyxstone", module)
+
+    report = doctor_mod.doctor()
+
+    entry = _tool_entries(report)["nyxstone"]
+    assert entry.usable is present
+    assert present or "blint[extended]" in entry.reason
+    noted = {
+        capability.name
+        for capability in report.capabilities
+        if any("blint[extended]" in caveat for caveat in capability.caveats)
+    }
+    assert noted == (set() if present else {"binary", "memory-safety"})
+    # The note never changes whether a capability is available.
+    assert _capability_signature(report)["binary"] == ("available", ())
+
+
 # --- the command and the guarantees -------------------------------------------
 
 

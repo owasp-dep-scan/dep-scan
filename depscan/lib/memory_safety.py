@@ -32,12 +32,15 @@ import os
 import signal
 import subprocess
 import sys
+import tomllib
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import unquote
 
 from analysis_lib.purls import comparable_purl
 
+from depscan.lib.exclusions import ExclusionSet, project_roots, walk_kept
+from depscan.lib.projects import SKIPPED_DIRS
 from xbom_lib.process import build_command, tool_env
 
 #: The source extensions the memory-safety scan reads, per atom language.
@@ -178,6 +181,86 @@ def has_rust_sources(tree: str) -> bool:
         if any(name.lower().endswith(".rs") for name in files):
             return True
     return False
+
+
+#: Directories the crate and Kotlin source searches never enter: installed
+#: packages, and what dep-scan's own search for project roots skips.
+_SOURCE_SKIP_DIRS = tuple(dict.fromkeys((*INSTALL_DIR_NAMES, *SKIPPED_DIRS)))
+
+#: The file ``cargo vendor`` writes into every crate it copies.
+_VENDORED_CRATE_FILE = ".cargo-checksum.json"
+
+
+def _workspace_table(crate: str) -> Optional[dict]:
+    """The ``[workspace]`` table of the manifest in ``crate``, or None when
+    it has none or cannot be read."""
+    try:
+        with open(os.path.join(crate, "Cargo.toml"), "rb") as fp:
+            table = tomllib.load(fp).get("workspace")
+    except (OSError, ValueError, RecursionError):
+        return None
+    return table if isinstance(table, dict) else None
+
+
+def find_rust_crates(tree: str, exclusions: Optional[ExclusionSet] = None) -> List[str]:
+    """The directories to run rusi on so that every crate of ``tree`` is
+    read once, as absolute paths, sorted.
+
+    A run on a workspace reads all its members, so a crate below a
+    workspace root gets no run of its own unless it is a workspace itself
+    or the root's ``exclude`` list names it. A crate below a package that
+    is no workspace gets its own run. Crates ``cargo vendor`` copied are
+    dependencies and are left out, and so is what ``exclusions`` matches.
+    """
+    crates: Dict[str, Optional[dict]] = {}
+    for crate in sorted(
+        project_roots(
+            tree,
+            exclusions or ExclusionSet(),
+            ("Cargo.toml",),
+            _SOURCE_SKIP_DIRS,
+            stop_below_roots=False,
+        )
+    ):
+        if os.path.isfile(os.path.join(crate, _VENDORED_CRATE_FILE)):
+            continue
+        workspace = _workspace_table(crate)
+        if workspace is None:
+            parent = max((c for c in crates if crate.startswith(c + os.sep)), key=len, default="")
+            table = crates.get(parent)
+            if table is not None:
+                excluded = table.get("exclude")
+                relative = os.path.relpath(crate, parent).replace(os.sep, "/") + "/"
+                if not any(
+                    relative.startswith(str(name).strip("/") + "/")
+                    for name in (excluded if isinstance(excluded, list) else [])
+                ):
+                    continue
+        crates[crate] = workspace
+    return list(crates)
+
+
+def crate_above(tree: str) -> bool:
+    """Whether a directory above ``tree`` holds a ``Cargo.toml``, which
+    cargo reads for a tree that is a part of a crate."""
+    directory = os.path.abspath(tree)
+    while (parent := os.path.dirname(directory)) != directory:
+        directory = parent
+        if os.path.isfile(os.path.join(directory, "Cargo.toml")):
+            return True
+    return False
+
+
+def has_kotlin_sources(tree: str, exclusions: Optional[ExclusionSet] = None) -> bool:
+    """Whether ``tree`` holds a Kotlin source file. A Gradle script
+    (``.kts``) is no source of the project's own."""
+    return any(
+        name.lower().endswith(".kt")
+        for _root, _dirs, files, _pruned in walk_kept(
+            tree, exclusions or ExclusionSet(), _SOURCE_SKIP_DIRS
+        )
+        for name in files
+    )
 
 
 def install_dirs(tree: str) -> List[str]:

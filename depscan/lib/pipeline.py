@@ -4938,18 +4938,19 @@ def _memory_safety_bom_components(scan) -> List[dict]:
     return components
 
 
-def _parse_report_gaps(subject: str, document: Any):
+def _parse_report_gaps(subject: str, document: Any, tree: Optional[str] = None):
     """The parse report atom wrote for one run, as (file, outcome, message)
     triples, with the reason the report itself could not be read.
 
     ``subject`` names the run in the reason (``the c run``, a package's
     purl); ``document`` is the parsed report, or None when it could not be
-    read or parsed."""
+    read or parsed. With ``tree``, the directory atom read, the files are
+    named relative to it."""
     from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
 
     if not isinstance(document, dict):
         return (), f"the parse report of {subject} could not be read"
-    gaps = memory_safety_adapter.parse_gaps(document)
+    gaps = memory_safety_adapter.parse_gaps(document, tree)
     if not gaps and ("records" not in document or "total" not in document):
         # A report with no record is a complete parse; a document that is
         # not the parse report's shape is not, and says so.
@@ -4959,22 +4960,15 @@ def _parse_report_gaps(subject: str, document: Any):
 
 def _parse_gap_caveats(prefix: str, gaps) -> List[Dict[str, str]]:
     """The coverage-gap caveats of one run's parse gaps, capped at
-    :data:`MEMORY_SAFETY_FILE_CAVEAT_CAP` with the rest counted."""
-    caveats = []
-    for file, outcome, message in gaps[:MEMORY_SAFETY_FILE_CAVEAT_CAP]:
-        detail = f"{file}: {outcome} ({message})" if message else f"{file}: {outcome}"
-        caveats.append({"kind": "coverage-gap", "detail": f"{prefix}{detail}"})
-    if len(gaps) > MEMORY_SAFETY_FILE_CAVEAT_CAP:
-        caveats.append(
-            {
-                "kind": "coverage-gap",
-                "detail": (
-                    f"{prefix}and {len(gaps) - MEMORY_SAFETY_FILE_CAVEAT_CAP} more file(s) the "
-                    "parse report lists as not fully read"
-                ),
-            }
+    :data:`MEMORY_SAFETY_FILE_CAVEAT_CAP` with the other files counted."""
+    from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
+
+    return [
+        {"kind": "coverage-gap", "detail": detail}
+        for detail in memory_safety_adapter.parse_gap_statements(
+            gaps, MEMORY_SAFETY_FILE_CAVEAT_CAP, prefix
         )
-    return caveats
+    ]
 
 
 def _read_json_file(path: str) -> Any:
@@ -5006,9 +5000,9 @@ def _plugin_memsafe_results(
     persisted and the scan's own direct runs wrote under ``analysis/``, the
     lookup the boundary inventory uses. A rusi report carries the findings
     only when its memory-safety pass attached them, so for a tree with Rust
-    sources the stage also runs ``rusi memory-safety`` itself, with the
-    ``stable`` backend that reads the tree and never builds it, and reads
-    the findings array it wrote. A report that states a gap of its own (a
+    sources the stage also runs ``rusi memory-safety`` itself on each crate,
+    with the ``stable`` backend that reads the crate and never builds it,
+    and reads the findings arrays it wrote. A report that states a gap of its own (a
     kosi whose tier runs no memory-safety passes, a rusi whose compiler
     backend could not run or whose skipped-rule list names rules) states it
     here as a not-assessed entry, never as a clean run, and a BOM whose
@@ -5025,18 +5019,18 @@ def _plugin_memsafe_results(
     for producer in contract_adapter.PRODUCER_NAMES:
         version = _doctor_analyzer_version(producer, ctx)
         found = list(places.get(producer, []))
-        rusi_key = "rusi:" + os.path.realpath(tree) if tree else ""
+        pass_key = f"{producer}:{os.path.realpath(tree)}" if tree else ""
         if (
             producer == "rusi"
             and tree
-            and rusi_key not in ctx.memory_safety_trees
+            and pass_key not in ctx.memory_safety_trees
             and not _has_memsafe_findings([document for document, _path in found])
         ):
             # One pass per tree: another type of the same scan that reads
             # the same tree already ran it and holds its findings.
-            ctx.memory_safety_trees[rusi_key] = str(scan.project_type or "")
+            ctx.memory_safety_trees[pass_key] = str(scan.project_type or "")
             stated = len(not_assessed)
-            document, run = _run_rusi_memsafe_pass(
+            document, runs = _run_rusi_memsafe_pass(
                 ctx, scan, tree, options, token, unit, not_assessed
             )
             # What the pass says about itself is the entry's caveat as well
@@ -5046,21 +5040,23 @@ def _plugin_memsafe_results(
                 {"kind": "coverage-gap", "detail": statement}
                 for statement in not_assessed[stated:]
             )
-            if run is not None:
-                producer_runs.append(run)
-            if run is not None and document is not None:
-                findings_path = str(run.get("findings") or "memory-safety.json")
+            producer_runs.extend(runs)
+            if document is not None:
+                findings_path = next(
+                    (str(run["findings"]) for run in runs if run.get("findings")),
+                    "memory-safety.json",
+                )
                 found = [(document, findings_path)]
-        elif producer == "rusi" and rusi_key in ctx.memory_safety_trees and not found:
-            owner = ctx.memory_safety_trees[rusi_key]
+        elif pass_key in ctx.memory_safety_trees and not found:
+            owner = ctx.memory_safety_trees[pass_key]
             if owner != str(scan.project_type or ""):
-                # The entry names where the tree's rusi findings went, so
-                # an entry with none from rusi does not read as a clean run.
+                # The entry names where the tree's findings went, so an entry
+                # with none from the producer does not read as a clean run.
                 caveats.append(
                     {
                         "kind": "coverage-gap",
                         "detail": (
-                            "rusi's memory-safety pass over this tree ran once, for the "
+                            f"{producer}'s memory-safety pass over this tree ran once, for the "
                             f"{owner or 'first'} type; its findings and statements are "
                             "that type's"
                         ),
@@ -5092,7 +5088,7 @@ def _plugin_memsafe_results(
             not_assessed.append(f"{producer} memory-safety: {detail}")
             caveats.append({"kind": "coverage-gap", "detail": detail})
     if producer_runs:
-        run_info["pluginRuns"] = producer_runs
+        run_info["pluginRuns"] = [*run_info.get("pluginRuns", []), *producer_runs]
     return results
 
 
@@ -5261,86 +5257,318 @@ def _run_rusi_memsafe_pass(
     token: str,
     unit: Optional[str],
     not_assessed: List[str],
-) -> Tuple[Optional[Any], Optional[Dict[str, Any]]]:
-    """Run ``rusi memory-safety`` on a tree with Rust sources and return its
-    findings document and the manifest run record, or (None, None) when the
-    tree holds no Rust or the tool is unavailable.
+) -> Tuple[Optional[Any], List[Dict[str, Any]]]:
+    """Run ``rusi memory-safety`` on every crate of a tree with Rust sources
+    and return the findings document and one manifest run record per crate,
+    or ``(None, [])`` when the tree holds no Rust.
 
-    The pass runs with the ``stable`` backend under the atom budget and
-    writes ``memory-safety.json`` into rusi's own analysis directory for the
-    project, which is where the next reader of the scan looks for it.
+    cargo looks for a manifest in the directory it is given and above it,
+    never below, so each crate :func:`memory_safety_lib.find_rust_crates`
+    names gets its own run. The runs use the ``stable`` backend and share
+    one atom budget. Their findings go into one ``memory-safety.json`` in
+    rusi's own analysis directory for the project, which is where the next
+    reader of the scan looks for it, with every file named from ``tree``.
     """
     if not memory_safety_lib.has_rust_sources(tree):
-        return None, None
+        return None, []
     from xbom_lib.rusi import run_rusi_memory_safety
 
     from depscan.lib.bom import _project_label, analysis_producer_dir
 
+    exclusions = ExclusionSet.from_options(ctx.depscan_options)
+    crates = memory_safety_lib.find_rust_crates(tree, exclusions)
+    if not crates:
+        if memory_safety_lib.find_rust_crates(tree):
+            # The user left every crate out, which is no gap.
+            return None, []
+        if not memory_safety_lib.crate_above(tree):
+            not_assessed.append(
+                "rusi memory-safety: the tree holds Rust sources and no Cargo.toml outside its "
+                "dependency and build directories, so rusi had no crate to read"
+            )
+            return None, []
+        crates = [tree]
     producer_dir = analysis_producer_dir(
         str(ctx.reports_dir), "rusi", str(scan.project_type), token, unit
     )
     findings_file = os.path.join(producer_dir, "memory-safety.json")
-    with contextlib.suppress(OSError):
-        os.remove(findings_file)
     timeout_ms = memory_safety_lib.atom_timeout_ms()
-    with tool_activity("rusi", _project_label(tree)):
-        result = run_rusi_memory_safety(
-            tree,
-            findings_file,
-            min_confidence=options.min_confidence or None,
-            timeout=max(1, timeout_ms // 1000),
-            internal_packages=getattr(ctx, "internal_packages", None),
-            logger=LOG,
-        )
-    run = {
-        "producer": "rusi",
-        "command": "memory-safety",
-        "backend": "stable",
-        "minConfidence": options.min_confidence or None,
-        "directory": _relative_path(tree, tree) or os.path.basename(tree),
-    }
-    if result.skipped:
-        run["status"] = "skipped"
-        run["reason"] = result.command_output or "rusi is not installed"
+    deadline = time.monotonic() + timeout_ms / 1000
+    runs: List[Dict[str, Any]] = []
+    documents: List[Any] = []
+    unstated_rules = 0
+    not_started: List[str] = []
+    for crate in crates:
+        directory = _relative_path(crate, tree) or "."
+        label = "" if directory == "." else f" on {directory}"
+        remaining = int(deadline - time.monotonic())
+        run: Dict[str, Any] = {
+            "producer": "rusi",
+            "command": "memory-safety",
+            "backend": "stable",
+            "minConfidence": options.min_confidence or None,
+            "directory": directory,
+        }
+        runs.append(run)
+        if runs[1:] and remaining < 1:
+            run["status"] = "timed-out"
+            run["reason"] = "the budget the crates share was spent"
+            not_started.append(directory)
+            continue
+        with contextlib.suppress(OSError):
+            os.remove(findings_file)
+        lock_file = os.path.join(crate, "Cargo.lock")
+        had_lock = os.path.lexists(lock_file)
+        try:
+            with tool_activity("rusi", _project_label(crate)):
+                result = run_rusi_memory_safety(
+                    crate,
+                    findings_file,
+                    min_confidence=options.min_confidence or None,
+                    timeout=max(1, remaining),
+                    internal_packages=getattr(ctx, "internal_packages", None),
+                    logger=LOG,
+                )
+        finally:
+            # cargo metadata writes the lock file a crate does not have, and
+            # a scan leaves the tree as it found it.
+            if not had_lock:
+                with contextlib.suppress(OSError):
+                    os.remove(lock_file)
+        document, reason = _rusi_memsafe_document(result, findings_file, crate)
+        if result.skipped:
+            run["status"] = "skipped"
+            run["reason"] = reason
+            not_assessed.append(f"rusi memory-safety: the pass was skipped ({reason})")
+            # rusi is missing for every other crate too.
+            break
+        if result.timed_out:
+            run["status"] = "timed-out"
+            not_assessed.append(
+                f"rusi memory-safety: the pass{label} did not finish within its budget "
+                f"({timeout_ms} ms) and was stopped; its findings are not assessed"
+            )
+            continue
+        if document is None:
+            run["status"] = "failed"
+            run["reason"] = reason
+            not_assessed.append(
+                f"rusi memory-safety: the pass{label} failed ({reason}); "
+                "its findings are not assessed"
+            )
+            continue
+        run["status"] = "completed"
+        run["findings"] = _scan_relative(ctx, findings_file)
+        if not (isinstance(document, dict) and isinstance(document.get("skipped_rules"), list)):
+            unstated_rules += 1
+        documents.append(_findings_from_tree(document, directory, tree))
+    if not_started:
+        shown = ", ".join(not_started[:5])
+        more = f" and {len(not_started) - 5} more" if len(not_started) > 5 else ""
         not_assessed.append(
-            f"rusi memory-safety: the pass was skipped ({result.command_output or 'rusi is not installed'})"
+            f"rusi memory-safety: the budget ({timeout_ms} ms) was spent before the pass "
+            f"reached {len(not_started)} of {len(crates)} crates ({shown}{more}); "
+            "their findings are not assessed"
         )
-        return None, run
-    if result.timed_out:
-        run["status"] = "timed-out"
-        not_assessed.append(
-            f"rusi memory-safety: the pass did not finish within its budget ({timeout_ms} ms) "
-            "and was stopped; its findings are not assessed"
-        )
-        return None, run
-    if not result.success:
-        run["status"] = "failed"
-        run["reason"] = result.command_output or "the pass failed without a reason"
-        not_assessed.append(
-            f"rusi memory-safety: the pass failed ({result.command_output or 'no reason'}); "
-            "its findings are not assessed"
-        )
-        return None, run
-    document = _read_json_file(findings_file)
-    if document is None:
-        run["status"] = "failed"
-        run["reason"] = "the findings document could not be read"
-        not_assessed.append(
-            "rusi memory-safety: the findings document could not be read; the pass is not assessed"
-        )
-        return None, run
-    run["status"] = "completed"
-    run["findings"] = _scan_relative(ctx, findings_file)
-    if not (isinstance(document, dict) and isinstance(document.get("skipped_rules"), list)):
+    if unstated_rules:
         # The stable backend never runs the rules that need the compiler
         # backend, and this rusi's findings array does not list them, so a
         # crate with no finding is not a crate those rules passed.
+        subject = "the crate is" if len(crates) == 1 else f"{unstated_rules} crates are"
         not_assessed.append(
             "rusi memory-safety: the stable backend ran, so the rules that need the compiler "
-            "backend did not run, and this rusi does not list them; the crate is not assessed "
+            f"backend did not run, and this rusi does not list them; {subject} not assessed "
             "for the defects those rules find"
         )
-    return document, run
+    with contextlib.suppress(OSError):
+        os.remove(findings_file)
+    if not documents:
+        return None, runs
+    merged = _merge_rusi_documents(documents)
+    with open(findings_file, "w", encoding="utf-8") as fp:
+        json.dump(merged, fp)
+    return merged, runs
+
+
+def _rusi_memsafe_document(result, findings_file: str, crate: str) -> Tuple[Optional[Any], str]:
+    """The findings document one rusi run wrote, or None with the reason."""
+    from analysis_lib.evidence.adapters.memory_safety import relative_in_text
+
+    if result.skipped or not result.success:
+        # What rusi printed names the crate by its full path.
+        output = " ".join(relative_in_text(str(result.command_output or ""), crate).split())
+        fallback = "rusi is not installed" if result.skipped else "no reason"
+        return None, output or fallback
+    document = _read_json_file(findings_file)
+    if document is None:
+        return None, "the findings document could not be read"
+    if _memsafe_findings_list(document) is None:
+        return None, "the findings document holds no findings list"
+    return document, ""
+
+
+def _memsafe_findings_list(document: Any) -> Optional[List[Any]]:
+    """The findings list of a rusi document: the document itself, or the
+    list its report carries. None when it has neither."""
+    if isinstance(document, dict):
+        document = document.get("memory_safety_findings", document.get("memorySafetyFindings"))
+    return document if isinstance(document, list) else None
+
+
+def _findings_from_tree(document: Any, directory: str, tree: str) -> Any:
+    """``document`` with the files its findings name spelled from ``tree``.
+
+    rusi names a file from the crate it ran on, ``directory`` below the
+    tree, and a file of a path dependency outside that crate by its full
+    path."""
+    from analysis_lib.evidence.adapters import is_absolute_path
+    from analysis_lib.evidence.adapters.memory_safety import relative_to_tree
+
+    def renamed(item: Any) -> Any:
+        if not isinstance(item, dict):
+            return item
+        item = dict(item)
+        file = item.get("file")
+        if isinstance(file, str) and file:
+            if is_absolute_path(file):
+                item["file"] = relative_to_tree(file, tree).replace("\\", "/")
+            elif directory != ".":
+                item["file"] = f"{directory}/{file}"
+        if isinstance(item.get("flow"), list):
+            item["flow"] = [renamed(step) for step in item["flow"]]
+        return item
+
+    findings = [renamed(item) for item in _memsafe_findings_list(document) or []]
+    if isinstance(document, list):
+        return findings
+    return {
+        **{key: value for key, value in document.items() if key != "memorySafetyFindings"},
+        "memory_safety_findings": findings,
+    }
+
+
+def _merge_rusi_documents(documents: List[Any]) -> Any:
+    """One document of the findings of every crate's run.
+
+    A crate another one names by path is read by both runs, so a finding at
+    the same rule and place is kept once."""
+    findings: List[Any] = []
+    seen = set()
+    for item in (item for doc in documents for item in _memsafe_findings_list(doc) or []):
+        if isinstance(item, dict):
+            key = json.dumps([item.get(k) for k in ("ruleId", "file", "line", "column")])
+            if key in seen:
+                continue
+            seen.add(key)
+        findings.append(item)
+    reports = [doc for doc in documents if isinstance(doc, dict)]
+    if not reports:
+        return findings
+    merged = {**reports[0], "memory_safety_findings": findings}
+    for key in ("skipped_rules", "diagnostics"):
+        entries: List[Any] = []
+        for report in reports:
+            values = report.get(key)
+            entries.extend(v for v in values or [] if v not in entries)
+        if entries or key in merged:
+            merged[key] = entries
+    return merged
+
+
+def _run_kosi_memsafe_pass(
+    ctx, scan, tree: Optional[str], not_assessed: List[str]
+) -> List[Dict[str, Any]]:
+    """Run kosi for a tree with Kotlin sources whose scan holds no kosi
+    report, and return the manifest run records.
+
+    The BOM step runs kosi only for a scan with reachability on, so a scan
+    of the memory-safety check alone has no report to read. The report goes
+    to kosi's analysis directory for the project, where the boundary
+    inventory and the findings adapter read it. The run uses the
+    ``resolved`` tier, the one that runs the memory-safety passes; it reads
+    the sources and the jars the tree holds, and starts no build.
+    """
+    from depscan.lib.bom import (
+        KOSI_TOOL,
+        _fallback_target,
+        _is_report_ok,
+        _project_label,
+        _tool_table_arguments,
+        analysis_producer_dir,
+    )
+
+    if not tree or not boundary_inventory._tool_types(KOSI_TOOL, str(scan.project_type or "")):
+        return []
+    key = "kosi:" + os.path.realpath(tree)
+    if key in ctx.memory_safety_trees or boundary_inventory.scan_report_places(ctx, scan).get(
+        "kosi"
+    ):
+        return []
+    exclusions = ExclusionSet.from_options(ctx.depscan_options)
+    from analysis_lib.evidence.adapters.memory_safety import relative_in_text
+    from xbom_lib.kosi import RESOLVED_BACKEND, run_kosi
+
+    runs: List[Dict[str, Any]] = []
+    timeout_ms = memory_safety_lib.atom_timeout_ms()
+    deadline = time.monotonic() + timeout_ms / 1000
+    for root in _memory_safety_root_runs(ctx, scan):
+        if not memory_safety_lib.has_kotlin_sources(root.root, exclusions):
+            continue
+        ctx.memory_safety_trees[key] = str(scan.project_type or "")
+        directory = _relative_path(root.root, tree) or "."
+        label = "" if directory == "." else f" on {directory}"
+        run: Dict[str, Any] = {
+            "producer": "kosi",
+            "command": "analyze",
+            "backend": RESOLVED_BACKEND,
+            "directory": directory,
+        }
+        runs.append(run)
+        target, reason = _fallback_target(KOSI_TOOL, root.root, ctx.depscan_options)
+        status = "skipped"
+        if not reason:
+            report_file = os.path.join(
+                analysis_producer_dir(
+                    str(ctx.reports_dir), "kosi", str(scan.project_type), root.token, root.unit
+                ),
+                "kosi.json",
+            )
+            with tool_activity("kosi", _project_label(target)):
+                result = run_kosi(
+                    target,
+                    report_file,
+                    backend=RESOLVED_BACKEND,
+                    timeout=max(1, int(deadline - time.monotonic())),
+                    logger=LOG,
+                    **_tool_table_arguments(ctx.depscan_options, "kosi"),
+                )
+            if result.success and _is_report_ok(KOSI_TOOL)(_read_json_file(report_file)):
+                run["status"] = "completed"
+                run["findings"] = _scan_relative(ctx, report_file)
+                continue
+            if result.timed_out:
+                status = "timed-out"
+                reason = f"it did not finish within its budget ({timeout_ms} ms)"
+            elif result.success:
+                status = "failed"
+                reason = "its report could not be read"
+            else:
+                status = "skipped" if result.skipped else "failed"
+                # The JVM's warnings about its own internals are no reason.
+                lines = [
+                    line
+                    for line in str(result.command_output or "").splitlines()
+                    if line.strip() and not line.startswith("WARNING:")
+                ]
+                reason = relative_in_text(" ".join(lines), target) or "it gave no reason"
+        run["status"] = status
+        run["reason"] = reason
+        verb = "was skipped" if status == "skipped" else "failed"
+        not_assessed.append(
+            f"kosi memory-safety: the pass{label} {verb} ({reason}); "
+            "the Kotlin code is not assessed"
+        )
+    return runs
 
 
 def _inside(path: str, root: str) -> bool:
@@ -5688,11 +5916,11 @@ def _read_atom_run(
         for caveat in adapter_result.caveats or []
         if caveat.kind == "record-skipped"
     )
-    gaps, gap_problem = _parse_report_gaps(subject, parse_report)
+    gaps, gap_problem = _parse_report_gaps(subject, parse_report, tree)
     if gap_problem:
         report.caveats.append({"kind": "coverage-gap", "detail": gap_problem})
     report.caveats.extend(_parse_gap_caveats(f"{purl} " if purl else "", gaps))
-    units = memory_safety_adapter.parse_units(parse_report)
+    units = memory_safety_adapter.parse_units(parse_report, source_root=tree)
     if units is not None:
         run["units"] = units
     if os.path.isfile(parse_report_file):
@@ -6011,6 +6239,10 @@ def stage_memory_safety(ctx, scan) -> bool:
     if spec is None:  # pragma: no cover - the shipped registry carries it
         return False
     bom_files = list(getattr(scan, "bom_files", None) or [])
+    tree, no_tree_reason = _memory_safety_tree(ctx)
+    not_assessed: List[str] = []
+    # Before the boundary inventory, which reads the report kosi writes.
+    kosi_runs = _run_kosi_memsafe_pass(ctx, scan, tree, not_assessed)
     boundary = boundary_inventory.boundary_result(ctx, scan, bom_files)
     target = _scan_target_info(ctx, scan)
     options = _memory_safety_options(ctx)
@@ -6020,14 +6252,12 @@ def stage_memory_safety(ctx, scan) -> bool:
         edga = ctx.doctor_report.tools_by_name().get("edga")
         with_edga = bool(edga and edga.usable)
     deps_requested = bool(ctx.depscan_options.get("memory_safety_deps"))
-    tree, no_tree_reason = _memory_safety_tree(ctx)
     results: List[AdapterResult] = []
-    caveats: List[Dict[str, str]] = []
+    caveats: List[Dict[str, str]] = _gap_caveats(not_assessed)
     targets: List[str] = []
-    not_assessed: List[str] = []
     atom_runs: List[Dict[str, Any]] = []
     usage_results: List[AdapterResult] = []
-    run_info: Dict[str, Any] = {}
+    run_info: Dict[str, Any] = {"pluginRuns": kosi_runs} if kosi_runs else {}
     applies = registry.applies_to(spec, target)
     if boundary is not None:
         caveats.extend(
@@ -6038,6 +6268,11 @@ def stage_memory_safety(ctx, scan) -> bool:
     results.extend(
         _plugin_memsafe_results(ctx, scan, tree, options, caveats, targets, not_assessed, run_info)
     )
+    # A kosi run with no finding and no gap is a clean result, which leaves
+    # no record to show for it.
+    kosi_assessed = any(run["status"] == "completed" for run in kosi_runs) and not any(
+        reason.startswith("kosi memory-safety:") for reason in not_assessed
+    )
     blint_results, suppressed_count = _blint_memsafe_results(ctx, scan, not_assessed, caveats)
     results.extend(blint_results)
     if no_tree_reason and (target.kind in ("bom", "bom-dir")):
@@ -6045,29 +6280,28 @@ def stage_memory_safety(ctx, scan) -> bool:
         # atom has no tree: that is a gap, never "no C or C++ sources".
         not_assessed.append(no_tree_reason)
         caveats.append({"kind": "coverage-gap", "detail": no_tree_reason})
-    elif not applies and not deps_requested and not any(r.records for r in results):
+    elif not (applies or deps_requested or kosi_assessed or any(r.records for r in results)):
         gaps = boundary_inventory.gap_details(boundary)
         # The plugins' own statements about their runs join the reason, so a
         # stage whose every producer said why it did not assess the code
         # never reads as not applicable to it.
         gaps.extend(reason for reason in not_assessed if reason)
-        put_analyzer_entry(
+        entry = _manifest_entry(
             ctx,
             scan,
-            _manifest_entry(
-                ctx,
-                scan,
-                spec,
-                status="not-assessed" if gaps else "not-applicable",
-                reason="; ".join(gaps)
-                if gaps
-                else (
-                    "the scan's tree holds no C or C++ sources, which gives the "
-                    "memory-safety analyzer nothing to read"
-                ),
-                caveats=caveats,
+            spec,
+            status="not-assessed" if gaps else "not-applicable",
+            reason="; ".join(gaps)
+            if gaps
+            else (
+                "the scan's tree holds no C or C++ sources, which gives the "
+                "memory-safety analyzer nothing to read"
             ),
+            caveats=caveats,
         )
+        if run_info:
+            entry["run"] = run_info
+        put_analyzer_entry(ctx, scan, entry)
         scan.not_assessed.extend(not_assessed)
         return True
     root_failures: List[str] = []
@@ -6125,7 +6359,7 @@ def stage_memory_safety(ctx, scan) -> bool:
             "name": os.path.basename(options.memory_api_config),
             "sha256": _file_digest(options.memory_api_config) or "unreadable",
         }
-    ran_anything = bool(atom_runs) or any(r.records for r in results)
+    ran_anything = bool(atom_runs) or kosi_assessed or any(r.records for r in results)
     if covered_by is not None and not ran_anything and not not_assessed:
         put_analyzer_entry(
             ctx,
@@ -6145,7 +6379,11 @@ def stage_memory_safety(ctx, scan) -> bool:
         return True
     read_results = [result for result in results if result is not None]
     completed_runs = [run for run in atom_runs if run.get("status") == "completed"]
-    if not completed_runs and not any(_memsafe_assessed(result) for result in read_results):
+    if not (
+        completed_runs
+        or kosi_assessed
+        or any(_memsafe_assessed(result) for result in read_results)
+    ):
         reason = "; ".join(not_assessed) or (
             "the memory-safety analysis produced no readable findings document"
         )

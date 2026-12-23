@@ -607,7 +607,10 @@ def test_the_rusi_memory_safety_pass_gets_the_settings(monkeypatch, tmp_path):
 
     monkeypatch.setattr(rusi, "run_rusi_memory_safety", run)
     monkeypatch.setattr(pipeline.memory_safety_lib, "has_rust_sources", lambda tree: True)
-    ctx = SimpleNamespace(internal_packages=settings, reports_dir=str(tmp_path))
+    (tmp_path / "Cargo.toml").write_text("[package]\n")
+    ctx = SimpleNamespace(
+        internal_packages=settings, reports_dir=str(tmp_path), depscan_options={}
+    )
     options = pipeline.memory_safety_lib.MemorySafetyOptions()
     pipeline._run_rusi_memsafe_pass(
         ctx, pipeline.TypeScan(project_type="rust"), str(tmp_path), options, "root", None, []

@@ -86,6 +86,27 @@ wheels = [
 ]
 
 [[package]]
+name = "appthreat-nyxstone"
+version = "0.3.5"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/b3/a2b8ab0e299b3a2ac585983d593509d28a97555a9ac349c96590e79b518b/appthreat_nyxstone-0.3.5-cp311-cp311-macosx_10_15_x86_64.whl", hash = "sha256:75a2940e7ae5691b6f0dbbebdbe96d667ee2befbac82d4655b133a93e114cab3", size = 13678609, upload-time = "2026-12-06T17:22:43.245Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/06/cb529e7123341d040542db6ef0eb441b85c363a8cc91f601ac7c3ec171a2/appthreat_nyxstone-0.3.5-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:dfab7b10035a0d89d6c4e8930365013fbd8b10cca20b61a0cf3c302ecb8888de", size = 13409527, upload-time = "2026-12-06T17:22:45.984Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/96/6580482a454ced88190555b80b6a129b90f3d99ed67cab68cfc92b40a037/appthreat_nyxstone-0.3.5-cp311-cp311-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:5be0f4bd50e9e7daaf977bb697c8b0a4941219f6cc99a1e22239d32138754f63", size = 16061347, upload-time = "2026-12-06T17:22:49.282Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/cf/7244b9642d3c00ac69322f7bcd514893146700c773fc70f9b67e0db054db/appthreat_nyxstone-0.3.5-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:42f51728298e9e3b981dbd48a3dd5cdb9a911ff639f31d4362778bff009f808d", size = 16771784, upload-time = "2026-12-06T17:22:52.204Z" },
+    { url = "https://files.pythonhosted.org/packages/96/08/b3e0665b249355f2ba0441826f3bf1cc4fdf6fec51208f09c1f9672edb55/appthreat_nyxstone-0.3.5-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:3b1118e462a86e587224c4f15c70dc1f5af9be2ae0fdb0cd998cc5c5f01be7b5", size = 19967893, upload-time = "2026-12-06T17:22:55.612Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/56/729b953248b8c38ebf8ebb69eba76fd8fc5e6354d545a9151ac5bf5c7ee6/appthreat_nyxstone-0.3.5-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:f3be79c4a937e3ab8d111ce856b0a7e000c1237bb856fddd7409c928b7b7969b", size = 20684925, upload-time = "2026-12-06T17:22:59.166Z" },
+    { url = "https://files.pythonhosted.org/packages/23/38/d49a356be9ea5c5c0f85a648046c47bd1bbec7324b1b044a21fd086c3134/appthreat_nyxstone-0.3.5-cp311-cp311-win_amd64.whl", hash = "sha256:e6edd6b6e0a398c5eaffcdaee1c21c8153bca0e2104744b5a6e9593fe245d0e0", size = 14994162, upload-time = "2026-12-06T17:23:02.741Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/ab/6a1c26103169382d942db23b619faf64590579890e7f0f0bb27827771e3b/appthreat_nyxstone-0.3.5-cp312-abi3-macosx_10_15_x86_64.whl", hash = "sha256:add1f5ebc67964110c81909cf149266141f0d652fd03e7de34ae268bcad8805d", size = 13676935, upload-time = "2026-12-06T17:23:05.494Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/55/8dea7814926d230321e3aa2362847aafd4958b17cf1995b283dadb86df28/appthreat_nyxstone-0.3.5-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:17a79fed478271e6fa5a4540a432c189fbab6df783ee6bd4f3f3cba9b416921d", size = 13409315, upload-time = "2026-12-06T17:23:08.111Z" },
+    { url = "https://files.pythonhosted.org/packages/68/03/641b3b14b23ee44097ff1981acddd301d88357b91538522d7b409ef9f151/appthreat_nyxstone-0.3.5-cp312-abi3-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:525223c7754f5b035e9f217e1d901c6706886870e3d1e267f14fb300463aef39", size = 16054527, upload-time = "2026-12-06T17:23:10.752Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/a5/37eabe36544c0dc6b66c773d72ca9a9b8db24f8972494e3f875bd6675bf8/appthreat_nyxstone-0.3.5-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:26b0b07bc6395911b3c04c5e81a2c3f9a0cea40515d7cb799795b7a4f6ccb88a", size = 16774466, upload-time = "2026-12-06T17:23:13.754Z" },
+    { url = "https://files.pythonhosted.org/packages/28/b2/e2ae02ffbb8a225af155cee7ab263c46ab57a3bfee06f7a1f502ffd752c4/appthreat_nyxstone-0.3.5-cp312-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:ae4882e6bd22447e2631b38b409801ff02d4615c5451652f2a3d32df7276bb8f", size = 19964903, upload-time = "2026-12-06T17:23:16.586Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/a9/f739f1ce48abdc1ab6f6320e61e138211b0c27af13ee5fe31f8127fa15f4/appthreat_nyxstone-0.3.5-cp312-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:65ff1bae86a435a75f0c2b5a48c83ef9ade5e5998c054894f845bfde38707c98", size = 20687037, upload-time = "2026-12-06T17:23:19.744Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/40/5a9f5bb921e4e57d9954aa1a1bb0617ed2e43f18f406d9433ee606f1f6fb/appthreat_nyxstone-0.3.5-cp312-abi3-win_amd64.whl", hash = "sha256:4beb744a3e0e55bb00668b46e64f22b26e77583d90deebfe3c5101037aeaffdc", size = 14990835, upload-time = "2026-12-06T17:23:22.778Z" },
+]
+
+[[package]]
 name = "appthreat-vulnerability-db"
 version = "7.0.11"
 source = { registry = "https://pypi.org/simple" }
@@ -254,7 +275,7 @@ wheels = [
 [[package]]
 name = "blint"
 version = "4.2.0"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/owasp-dep-scan/blint?branch=main#db7dd9a78afee701d151e6684714026a78325e6b" }
 dependencies = [
     { name = "apkinspector" },
     { name = "appdirs" },
@@ -272,10 +293,6 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rich" },
     { name = "wasm-tools" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b8/a1/eb996a957e8eb97a3bf76f7a6a3b47861b9026454eb057b8feb9bf2de01f/blint-4.2.0.tar.gz", hash = "sha256:8a3c4042399fc3f3ce096ae43ffadfbb10dec73f17b4281a43ce8ffc0fd97c1e", size = 2110814, upload-time = "2026-12-20T13:11:20.69Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/66/687eb74917e5a1f751c3208569511c298d7e9c39b51b5fb62928db002aa5/blint-4.2.0-py3-none-any.whl", hash = "sha256:03f63c8a2d9b17129719e6d238ba6088649299ef83958a6340b3dfa08bb45f9b", size = 2253164, upload-time = "2026-12-20T13:11:17.68Z" },
 ]
 
 [[package]]
@@ -1555,6 +1572,7 @@ dependencies = [
 
 [package.optional-dependencies]
 all = [
+    { name = "appthreat-nyxstone", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
     { name = "atom-tools" },
     { name = "blint" },
     { name = "ds-server-lib" },
@@ -1568,6 +1586,7 @@ dev = [
     { name = "pytest-cov" },
 ]
 ext = [
+    { name = "appthreat-nyxstone", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
     { name = "atom-tools" },
     { name = "blint" },
 ]
@@ -1586,11 +1605,13 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "appthreat-nyxstone", marker = "(platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64') and extra == 'all'", specifier = "~=0.3.5" },
+    { name = "appthreat-nyxstone", marker = "(platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64') and extra == 'ext'", specifier = "~=0.3.5" },
     { name = "appthreat-vulnerability-db", specifier = ">=7.0.11,<8" },
     { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.1.0" },
     { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.1.0" },
-    { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.0" },
-    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.0" },
+    { name = "blint", marker = "extra == 'all'", git = "https://github.com/owasp-dep-scan/blint?branch=main" },
+    { name = "blint", marker = "extra == 'ext'", git = "https://github.com/owasp-dep-scan/blint?branch=main" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "defusedxml", specifier = "~=0.7.1" },

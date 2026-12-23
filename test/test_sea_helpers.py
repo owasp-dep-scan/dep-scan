@@ -223,8 +223,14 @@ def test_only_a_missing_cdxgen_sbom_is_tolerated(monkeypatch, status):
             binary_sbom.fetch_cdxgen_sbom("https://example.invalid/x")
 
 
-def _doctor(source="bundled-sea", version="13.11.0"):
-    return {"tools": [{"name": "cdxgen", "source": source, "version": version}]}
+def _doctor(source="bundled-sea", version="13.11.0", disassembler=None):
+    nyxstone = disassembler or {"path": "/tmp/_MEI/nyxstone", "reason": None}
+    return {
+        "tools": [
+            {"name": "cdxgen", "source": source, "version": version},
+            {"name": "nyxstone", **nyxstone},
+        ]
+    }
 
 
 def test_the_doctor_check_wants_the_bundled_cdxgen_at_its_version():
@@ -232,6 +238,12 @@ def test_the_doctor_check_wants_the_bundled_cdxgen_at_its_version():
     for document in (_doctor(source="env"), _doctor(version=None), _doctor(version="13.10.1")):
         with pytest.raises(smoke_test.SmokeFailure):
             smoke_test.check_doctor(document, "v13.11.0")
+
+
+def test_the_doctor_check_wants_a_disassembler_that_loads():
+    missing = _doctor(disassembler={"path": None, "reason": "cannot be imported"})
+    with pytest.raises(smoke_test.SmokeFailure, match="disassembler"):
+        smoke_test.check_doctor(missing, "v13.11.0")
 
 
 def _manifest(status="completed"):

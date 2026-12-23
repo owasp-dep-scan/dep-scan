@@ -115,13 +115,21 @@ jobs:
         run: |
           uv sync --frozen --all-extras --all-packages
           uv export --frozen --all-extras --all-packages --no-dev --no-emit-workspace \
-            -o "${RUNNER_TEMP}/locked.txt" > /dev/null
+            --no-emit-package blint -o "${RUNNER_TEMP}/locked.txt" > /dev/null
+          # blint is locked to a commit of its repository, which carries no
+          # hash, so it is installed on its own. grep fails the step when the
+          # lock names anything but a full commit of that repository.
+          uv export --frozen --all-extras --all-packages --no-dev --no-emit-workspace \
+            --no-hashes --no-annotate -o "${RUNNER_TEMP}/all.txt" > /dev/null
+          grep -E '^blint @ git\+https://github\.com/owasp-dep-scan/blint@[0-9a-f]{40}$' \
+            "${RUNNER_TEMP}/all.txt" > "${RUNNER_TEMP}/blint.txt"
           uv venv "${RUNNER_TEMP}/shipped"
           # --python, because setup-uv sets UV_PYTHON, which would otherwise
           # take precedence over the environment made here. --no-config,
           # because the constraints in pyproject.toml carry no hashes.
           shipped="${RUNNER_TEMP}/shipped/bin/python"
           uv pip install --no-config --python "${shipped}" --no-deps --require-hashes -r "${RUNNER_TEMP}/locked.txt"
+          uv pip install --no-config --python "${shipped}" --no-deps -r "${RUNNER_TEMP}/blint.txt"
           uv pip install --no-config --python "${shipped}" --no-deps dist/*.whl
           "${RUNNER_TEMP}/shipped/bin/depscan" --help > /dev/null
           mkdir -p "${RUNNER_TEMP}/dep-scan"

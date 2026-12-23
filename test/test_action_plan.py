@@ -540,3 +540,101 @@ def test_a_step_names_where_a_traced_path_starts(tmp_path):
     }
     for nothing in (None, {}, {"finding-0": ""}, {"finding-1": "src/app.js:3"}):
         assert reached(nothing) is None
+
+
+def _defect(letter, **location):
+    return {
+        "id": fid(letter),
+        "category": "memory-safety",
+        "rule": f"MS-{letter}",
+        "title": f"Title {letter}",
+        "severity": "high",
+        "components": [],
+        "locations": [location],
+    }
+
+
+def _defect_focus(*letters):
+    return focus_doc(
+        items=[
+            {
+                "position": position,
+                "id": fid(letter),
+                "rule": f"MS-{letter}",
+                "title": f"Title {letter}",
+                "severity": "high",
+                "category": "memory-safety",
+                "components": [],
+            }
+            for position, letter in enumerate(letters, start=1)
+        ]
+    )
+
+
+def test_a_defect_step_and_its_finding_row_name_the_place(tmp_path):
+    findings = [
+        _defect("a", file="src/a.c", line=7, function="ns.copy:void(char*)"),
+        _defect("b", binary="app", offset=64, function="crate::read"),
+        _defect("c", file="<img src=x>", line=1, function="<script>"),
+    ]
+    focus = _defect_focus("a", "b", "c")
+    steps = action_plan.build_action_plan(findings=findings, focus=focus)["steps"]
+    assert [step["place"] for step in steps] == [
+        {"where": "src/a.c:7", "function": "ns.copy"},
+        {"where": "app offset 64", "function": "crate::read"},
+        {"where": "<img src=x>:1", "function": "<script>"},
+    ]
+    html_report.render_documents(
+        out_path=str(tmp_path / "page.html"), findings=findings, focus=focus
+    )
+    page = (tmp_path / "page.html").read_text(encoding="utf-8")
+    assert "At <code>src/a.c:7</code> in <code>ns.copy</code>" in page
+    assert '<span class="f-pkg"><code>src/a.c:7</code> <span class="muted">ns.copy</span>' in page
+    assert "&lt;img src=x&gt;:1" in page
+    assert "<img src=x>" not in page and "<script>:" not in page
+    assert 'data-copy="<' not in page
+
+
+def _skipped_inventory():
+    return {
+        "stages": [
+            {
+                "name": "inventory",
+                "status": "skipped",
+                "projectType": "universal",
+                "notAssessed": ["the post-build lifecycle BOM was not generated"],
+            }
+        ],
+        "analyzers": [
+            {
+                "name": "vdb",
+                "capability": "vulnerabilities",
+                "projectType": "universal",
+                "status": "not-assessed",
+                "reason": "the inventory produced nothing to analyze",
+            }
+        ],
+    }
+
+
+def test_without_a_focus_document_the_manifest_s_gaps_are_counted(tmp_path):
+    plan = action_plan.build_action_plan(findings=[], manifest=_skipped_inventory())
+    assert plan["gaps"]["total"] == 2
+    assert plan["gaps"]["known"] is True
+    html_report.render_documents(
+        out_path=str(tmp_path / "page.html"), findings=[], manifest=_skipped_inventory()
+    )
+    page = (tmp_path / "page.html").read_text(encoding="utf-8")
+    assert '<span class="tile-value">2</span><span class="tile-label">coverage gaps' in page
+    assert "the post-build lifecycle BOM was not generated" in page
+
+
+@pytest.mark.parametrize(
+    "manifest", [None, {"stages": [{"name": "setup", "status": "completed"}]}]
+)
+def test_without_a_focus_document_zero_gaps_is_never_claimed(tmp_path, manifest):
+    html_report.render_documents(
+        out_path=str(tmp_path / "page.html"), findings=[], manifest=manifest
+    )
+    page = (tmp_path / "page.html").read_text(encoding="utf-8")
+    assert '<span class="tile-value">n/a</span><span class="tile-label">coverage gaps' in page

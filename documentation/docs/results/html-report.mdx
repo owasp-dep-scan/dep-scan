@@ -20,7 +20,7 @@ The page opens with the answer and what to do about it, and the detail follows. 
 | What to do next | The [action plan](#the-action-plan) | The focus document, the gate result, the findings file and the manifest |
 | Baseline comparison | Shown only when the run has a baseline: the new, fixed, changed and unchanged counts and the new and fixed findings, up to 15 of each, with the number left out | The comparison the Markdown summary makes, between the scan and the baseline named by `--baseline` or the decisions file's `[baseline]` |
 | Summary counts | Findings by severity as a bar, then by category, severity, exploitability grade and triage state, the baseline marks when a baseline ran, and, folded away, the findings excluded from focus with their reasons | `depscan.findings.json` and the focus document |
-| Findings | A table with one row per finding of the findings file: severity, grade, rule and title, package, first fixed version and triage state. A row opens to the detail | `depscan.findings.json`, with the recorded paths, axis records and dependency paths from `evidence.db` (dependency paths fall back to the BOMs the manifest lists) and the remedy clusters from the focus document |
+| Findings | A table with one row per finding of the findings file: severity, grade, rule and title, package (for a finding with no package, the place of its first location and the function), first fixed version and triage state. A row opens to the detail | `depscan.findings.json`, with the recorded paths, axis records and dependency paths from `evidence.db` (dependency paths fall back to the BOMs the manifest lists) and the remedy clusters from the focus document |
 | Reachability | [What the scan found about reach](#reachability): counts by answer and one row per recorded path | `depscan.findings.json` and `evidence.db` |
 | Remedy clusters | One table of every upgrade the focus document kept: package, versions from and to, whether it crosses a major version, the command or note, the number of findings it resolves, the highest grade and the target check | The focus document |
 | Policy result | The gate status and exit code, every expect and require entry with its outcome and action (fail or warn), its description and reason, and for a require entry the capability, project type and stages it judged; the triage decision counts (applied, suppressed, expired, stale, proposals, shadowed), and the gate's warnings | The gate result: the one the scan wrote to `depscan.expectations.json`, or, for `depscan report`, the one the verb evaluates again with the current decisions file and options |
@@ -40,6 +40,8 @@ The first case that applies gives the word at the top of the page:
 4. Nothing urgent, coverage incomplete: an analysis step, a finding, a component or a policy check was not assessed, or an entry of the findings file could not be read.
 5. No action needed.
 
+Without a focus document the coverage gaps tile counts what the manifest and the findings file state was not assessed, by the focus document's rules, and the coverage section lists the stage and analyzer gaps. When they state nothing the tile reads "n/a" rather than zero.
+
 ## The action plan
 
 "What to do next" lists numbered steps, one per package:
@@ -49,6 +51,8 @@ The first case that applies gives the word at the top of the page:
 - Then the findings that fail the gate without being in focus, grouped by package. At most ten such steps are listed, with the number left out; the focus steps are never cut.
 
 Where an analyzer traced a path to a finding of the step, the step says where that path starts ("Reached from `file:line`") and links to the finding. Only a traced path does this: a record of what a function uses is not a starting point.
+
+A step for a memory-safety finding, or for a finding with no package, names where its first location is (`file:line`, or the binary and offset) and the function.
 
 A step also says why it matters (known exploited, public exploit, EPSS score, reachable, fails the policy gate), warns of a major version change, links to the findings it covers and says when the upgrade resolves more findings than those.
 
@@ -125,7 +129,7 @@ This writes `data-flow.html` (recorded paths, reach and exposure), `services.htm
 
 ## Filtering and sorting
 
-The filter bar selects on category, severity, exploitability grade, triage state and component, and searches the text of every finding. The component filter offers every component the findings name and keeps the findings that name the chosen one, whichever of its components it is. The severity names under the summary bar set the severity filter. When the filters leave nothing, the page says so.
+The filter bar selects on category, severity, exploitability grade, triage state and component, and searches the text of every finding. The component filter offers every component the findings name and keeps the findings that name the chosen one, whichever of its components it is; "(no package)" keeps the findings that name none, such as a defect in the project's own code. The severity names under the summary bar set the severity filter. When the filters leave nothing, the page says so.
 
 The column headers sort the table, and a second click reverses the order; the arrow shows the direction. The Sort and Direction menus do the same and also sort by category, which has no column; they are the way to sort on a narrow screen. Choosing "document order" again, or Reset, puts the findings back in the order of the findings file. A link to a finding opens it, and clears the filters if they hide it.
 

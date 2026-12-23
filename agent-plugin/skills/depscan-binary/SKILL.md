@@ -65,8 +65,8 @@ embedded secret shapes), `findings.json` when a hardening rule fired (for
 example missing PIE or NX), and `blint-output.html`. A missing
 `findings.json` means no hardening rule fired, not that none ran. Add
 `--suggest-fuzzable` for `fuzzables.json`, and `--disassemble` for
-function-level call graphs (it needs the extended install,
-`blint[extended]`, and takes longer).
+function-level call graphs (it takes longer; dep-scan's `ext` extra
+installs the disassembler it uses).
 
 blint 4 also writes `analysis-coverage.json`: what blint could and could
 not analyse. Read it before summarising; what blint left out is not

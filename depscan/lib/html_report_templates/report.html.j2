@@ -60,7 +60,7 @@
   <li><a href="#findings"><span class="tile-value">{{ counts.total }}</span><span class="tile-label">total findings</span></a></li>
   <li><a href="#clusters"><span class="tile-value">{{ upgrade_count if verdict.present else "n/a" }}</span><span class="tile-label">upgrades available</span></a></li>
   <li><a href="#policy"{% if actions.gate_failed %} class="tile-bad"{% endif %}><span class="tile-value">{{ gate.verdict_gate.status if gate.verdict_gate.status else "not run" }}</span><span class="tile-label">policy gate</span></a></li>
-  <li><a href="#coverage"{% if actions.gaps.total %} class="tile-warn"{% endif %}><span class="tile-value">{{ actions.gaps.total }}</span><span class="tile-label">coverage gaps</span></a></li>
+  <li><a href="#coverage"{% if actions.gaps.total %} class="tile-warn"{% endif %}><span class="tile-value">{{ actions.gaps.total if actions.gaps.known else "n/a" }}</span><span class="tile-label">coverage gaps</span></a></li>
 </ul>
 </div>
 </section>
@@ -90,6 +90,7 @@
     <div>
       <h3>{{ step.title }}</h3>
       <p class="step-sub">{{ step.package }}{% if step.projects %}{{ " in " if step.package else "In " }}{% for project in step.projects %}<code>{{ project }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+      {% if step.place %}<p class="step-sub step-place">{% if step.place.where %}At <code>{{ step.place.where }}</code>{% endif %}{% if step.place.function %}{{ " in " if step.place.where else "In " }}<code>{{ step.place.function }}</code>{% endif %}</p>{% endif %}
       {% if step.reached %}
       <p class="reached-from">Reached from <a href="#{{ step.reached.dom_id }}"><code>{{ step.reached.place }}</code></a></p>
       {% endif %}
@@ -117,7 +118,7 @@
         {% for finding in step.findings %}
         <li><span class="badge sev-{{ finding.severity }}">{{ finding.severity }}</span>
           {% if finding.dom_id %}<a class="f-rule" href="#{{ finding.dom_id }}">{{ finding.rule or finding.id }}</a>{% else %}<span class="f-rule">{{ finding.rule }}</span> <code>{{ finding.id }}</code>{% endif %}
-          <span>{{ finding.title }}</span></li>
+          <span>{{ finding.title }}{% if step.findings | length > 1 and finding.place and finding.place.where %} <code>{{ finding.place.where }}</code>{% endif %}</span></li>
         {% endfor %}
         {% if step.findings_more %}<li class="muted">and {{ step.findings_more }} more in <a href="#findings">Findings</a></li>{% endif %}
       </ul>
@@ -285,7 +286,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 </div>
 {% if findings %}
 <div class="f-grid f-head" id="finding-head" aria-hidden="true">
-  <span></span><span data-sort="sev-rank">Severity</span><span data-sort="grade-rank">Grade</span><span data-sort="rule">Finding</span><span data-sort="purl">Package</span><span data-sort="fix">Fix</span><span data-sort="triage-rank">Triage</span>
+  <span></span><span data-sort="sev-rank">Severity</span><span data-sort="grade-rank">Grade</span><span data-sort="rule">Finding</span><span data-sort="purl">Package or location</span><span data-sort="fix">Fix</span><span data-sort="triage-rank">Triage</span>
 </div>
 {% else %}
 <p class="muted">The findings file holds no findings.</p>
@@ -304,7 +305,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
     <span><span class="badge sev-{{ finding.severity }}">{{ finding.severity }}</span></span>
     <span><span class="badge grade-{{ finding.grade }}">{{ finding.grade }}</span></span>
     <span class="f-main"><span class="f-rule">{{ finding.rule }}</span> <span class="f-title">{{ finding.title }}</span></span>
-    <span class="f-pkg">{{ finding.package_label or "-" }}{% if finding.components | length > 1 %} <span class="muted">and {{ finding.components | length - 1 }} more</span>{% endif %}</span>
+    <span class="f-pkg">{% if finding.place %}{% if finding.place.where %}<code>{{ finding.place.where }}</code>{% endif %}{% if finding.place.function %} <span class="muted">{{ finding.place.function }}</span>{% endif %}{% else %}{{ finding.package_label or "-" }}{% if finding.components | length > 1 %} <span class="muted">and {{ finding.components | length - 1 }} more</span>{% endif %}{% endif %}</span>
     <span class="f-fix">{% if finding.fix_versions %}{{ finding.fix_versions[0] }}{% else %}<span class="muted">none</span>{% endif %}</span>
     <span class="f-state">{% if finding.triage.state %}<span class="badge tri-{{ finding.triage.state }}">{{ finding.triage.state }}</span>{% else %}<span class="muted">none</span>{% endif %}</span>
   </summary>
@@ -627,6 +628,14 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 
 <section id="coverage">
 <h2>Coverage and what was not assessed</h2>
+{% if not verdict.present and actions.gaps.stages %}
+  <h3>Stage and analyzer gaps</h3>
+  <ul class="plain-list">
+    {% for gap in actions.gaps.stages %}
+    <li><strong>{{ gap.label }}</strong>: {{ gap.reason }}</li>
+    {% endfor %}
+  </ul>
+{% endif %}
 {% if verdict.present %}
   <p>{{ verdict.coverage_sentence or "Every component was assessed and every analysis step ran." }}</p>
   {% if verdict.not_assessed_by_reason %}
@@ -785,18 +794,111 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 <section id="memory-safety">
 <h2>Memory-safety posture</h2>
 <p class="muted">Facts per component and per binary, each with its producer. What no producer assessed is listed explicitly; there is no score.</p>
-{% macro ms_table(section, code=()) %}
+{% macro ms_table(section) %}
 <div class="scroll">
 <table class="plain">
   <thead><tr>{% for column in section.columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for row in section.rows %}
-    <tr>{% for cell in row %}<td>{% if loop.index0 in code %}<code>{{ cell }}</code>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
+    <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+{{ ms_more(section) }}
+{% endmacro %}
+{% macro ms_head(columns) %}
+  <thead><tr>{% for column in columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+{% endmacro %}
+{% macro ms_more(section) %}
 {% if section.truncated %}<p class="muted">{{ section.shown }} of {{ section.total }} rows shown, and {{ section.truncated }} more. The JSON export (<code>depscan report --format json</code>) holds them all.</p>{% endif %}
+{% endmacro %}
+{% macro ms_components(section) %}
+<div class="scroll">
+<table class="plain ms">
+  {{ ms_head(section.columns) }}
+  <tbody>
+  {% for row in section.rows %}
+    {% set fact = section.findings[loop.index0] %}
+    <tr><td data-label="{{ section.columns[0] }}"><code>{{ row[0] }}</code></td>
+    <td data-label="{{ section.columns[1] }}">{{ row[1] }}</td>
+    <td data-label="{{ section.columns[2] }}">{{ row[2] }}</td>
+    <td data-label="{{ section.columns[3] }}">
+      {%- if fact and fact.target %}{{ fact.lead }}<a href="#{{ fact.target }}" data-filter-text="{{ fact.rule }}" data-filter-component="{{ fact.component }}">{{ fact.count }}</a>
+      {%- else %}{{ row[3] }}{% endif %}</td>
+    <td data-label="{{ section.columns[4] }}"><code>{{ row[4] }}</code></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ ms_more(section) }}
+{% endmacro %}
+{% macro ms_binaries(section) %}
+<div class="scroll">
+<table class="plain ms ms-binaries">
+  {{ ms_head(("Binary", "Coverage", "Hardening", "Properties")) }}
+  <tbody>
+  {% for binary in section.records %}
+    <tr><td data-label="Binary"><code>{{ binary.binary }}</code>
+      {%- if binary.architecture %}<div class="muted">{{ binary.architecture }}</div>{% endif %}</td>
+    <td data-label="Coverage">
+      {% if binary.rulesRun %}<details><summary>{{ binary.rulesRun | length }} rule{{ "" if binary.rulesRun | length == 1 else "s" }} ran</summary><p>{{ binary.rulesText }}</p></details>
+      {% else %}<div>Rules run: {{ binary.rulesText }}</div>{% endif %}
+      <div><span class="ms-label">Functions:</span> {{ binary.functions }}</div>
+      <div><span class="ms-label">{{ "Not assessed" if binary.gapCounts else "Analysis" }}:</span> {{ binary.gaps }}</div>
+      {% if binary.below %}<div><span class="ms-label">Below threshold (per document):</span> {{ binary.below }}</div>{% endif %}
+    </td>
+    <td data-label="Hardening">
+      {% for key, label, text in binary.hardening %}
+      <div class="ms-{{ key }}{% if key == "absent" and text != "none" %} ms-alert{% endif %}"><span class="ms-label">{{ label }}:</span> {{ text }}</div>
+      {% else %}not assessed{% endfor %}
+    </td>
+    <td data-label="Properties">{{ binary.properties }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ ms_more(section) }}
+{% endmacro %}
+{% macro ms_rules(section) %}
+<details class="ms-rules">
+<summary>{{ section.summary }}</summary>
+<div class="scroll">
+<table class="plain ms">
+  {{ ms_head(section.columns) }}
+  <tbody>
+  {% for row in section.rows %}
+    <tr>{% for cell in row %}<td data-label="{{ section.columns[loop.index0] }}">{% if loop.index0 < 2 %}<code>{{ cell }}</code>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ ms_more(section) }}
+</details>
+{% endmacro %}
+{% macro ms_not_assessed(section) %}
+<div class="scroll">
+<table class="plain ms ms-gaps">
+  {{ ms_head(section.columns) }}
+  <tbody>
+  {% for row in section.rows %}
+    {% set extra = section.extras[loop.index0] %}
+    <tr><td data-label="{{ section.columns[0] }}">{{ row[0] }}</td>
+    <td data-label="{{ section.columns[1] }}">{{ row[1] }}</td>
+    <td data-label="{{ section.columns[2] }}">{% if extra.url %}<a href="{{ extra.url }}" rel="noopener">{{ row[2] }}</a>{% else %}{{ row[2] }}{% endif %}</td>
+    <td data-label="{{ section.columns[3] }}">
+      {%- if extra.files %}{{ extra.text }}
+      <details><summary>Files and parser messages ({{ extra.files | length }})</summary><ul>
+      {% for file, messages in extra.files %}
+        <li><code>{{ file }}</code>: {{ messages }}</li>
+      {% endfor %}
+      </ul></details>
+      {%- else %}{{ row[3] }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ ms_more(section) }}
 {% endmacro %}
 {% macro pqc_table(action) %}
 {% set columns = action.columns %}
@@ -834,21 +936,21 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 {% endmacro %}
 {% if memory_safety %}
 {% if memory_safety.components.total %}
-{{ ms_table(memory_safety.components, (0, 4)) }}
+{{ ms_components(memory_safety.components) }}
 {% else %}
   <p class="muted">{{ memory_safety.emptyState }}</p>
 {% endif %}
 {% if memory_safety.binaries.total %}
 <h3>Binaries (blint coverage and hardening)</h3>
-{{ ms_table(memory_safety.binaries, (0,)) }}
+{{ ms_binaries(memory_safety.binaries) }}
 {% endif %}
 {% if memory_safety.rules.total %}
 <h3>Rules not run or off by default (blint)</h3>
-{{ ms_table(memory_safety.rules, (0, 1)) }}
+{{ ms_rules(memory_safety.rules) }}
 {% endif %}
 {% if memory_safety.notAssessed.total %}
 <h3>Not assessed</h3>
-{{ ms_table(memory_safety.notAssessed) }}
+{{ ms_not_assessed(memory_safety.notAssessed) }}
 {% endif %}
 {% else %}
   <p class="muted">No memory-safety posture was built for this report; the memory-safety analysis is not assessed here.</p>

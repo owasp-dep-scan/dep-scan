@@ -747,7 +747,7 @@ def _detail_coverage(focus_doc: Mapping[str, Any], caps: _Caps) -> Optional[str]
     total = int(verdict.get("notAssessedStagesTotal") or 0)
     if not total or not caps.gaps:
         return None
-    lines = ["**Analysis that could not run**", ""]
+    lines = ["**Analysis that did not run or was incomplete**", ""]
     for gap in gaps[: caps.gaps]:
         label = str(gap.get("stage") or "stage")
         if gap.get("projectType"):

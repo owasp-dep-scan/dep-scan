@@ -305,7 +305,9 @@ def test_markdown_budget_shortens_cells_and_drops_whole_rows_never_items():
     )
     assert len(md) <= markdown_report.MAX_MARKDOWN_CHARS
     assert all(fid in md for fid in ids)
-    assert "**Analysis that could not run**" in md and "**Policy gate** failed." in md
+    assert (
+        "**Analysis that did not run or was incomplete**" in md and "**Policy gate** failed." in md
+    )
     assert "[View full report](https://ci.example.com/r/1)" in md
     assert "T|" * 100 not in md
     _assert_whole_rows(md)
@@ -347,7 +349,7 @@ def test_markdown_levels_bound_the_sections(tmp_path, capsys):
         "<details>",
         "| Package |",
         "**Not in focus**",
-        "**Analysis that could not run**",
+        "**Analysis that did not run or was incomplete**",
     ):
         assert part not in analyst0
     # The release preset adds the coverage lines to level 0.

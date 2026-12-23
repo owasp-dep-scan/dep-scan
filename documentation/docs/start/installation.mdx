@@ -16,7 +16,7 @@ pip install owasp-depscan
 
 dep-scan needs Python 3.11 or later. The base install covers vulnerability matching and reachability; the supply-chain check runs the `cdx-audit` command that cdxgen 13.9.0 or newer ships. Four optional extras add more:
 
-- `ext`: the binary and app analysis stack (blint 4 and atom-tools), needed for `--checks binary` and for app targets.
+- `ext`: the binary and app analysis stack (blint 4 with its disassembler, and atom-tools), needed for `--checks binary` and for app targets. The disassembler, appthreat-nyxstone, ships as wheels only, for Linux (glibc and musl, x86_64 and arm64), macOS (x86_64 and arm64) and Windows x86_64. On other machines, Windows on arm64 among them, the extras install blint without it, and `depscan doctor` says that binaries are not disassembled.
 - `mcp`: the Model Context Protocol SDK, needed only by `depscan mcp`.
 - `server`: the server library behind `depscan serve`.
 - `all`: every extra above, plus the PyGithub client.
@@ -83,7 +83,7 @@ The binaries carry no `cdx-audit` and no atom. Unless the machine has them insta
 
 The macOS binaries are unsigned, so Gatekeeper may block the first run; clear the quarantine attribute with `xattr -d com.apple.quarantine ./depscan-darwin-arm64`, or allow the binary under System Settings, Privacy & Security.
 
-Two limits of the binaries are worth knowing before choosing them. The vulnerability database is still downloaded on the first scan; select it with `depscan vdb download` as everywhere else. And the binaries bundle blint without its optional disassembly backend, so disassembly-based binary analysis is unavailable there. The Python package does not bring that backend either: the `ext` extra installs blint 4.2.0 without its `extended` extra, so a scan that needs disassembly needs `blint[extended]` (which brings the appthreat-nyxstone disassembler) installed into the same Python environment.
+One limit of the binaries is worth knowing before choosing them: the vulnerability database is still downloaded on the first scan, and you select it with `depscan vdb download` as everywhere else. The disassembler that blint's binary analysis needs is part of every binary, as it is of the `ext` and `all` extras, so there is nothing to install for it.
 
 ## Verify what you downloaded
 

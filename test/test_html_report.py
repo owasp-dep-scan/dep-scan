@@ -1458,3 +1458,53 @@ def test_wrong_types_for_the_new_inputs_still_render(tmp_path, value):
         )
         assert html.rstrip().endswith("</html>")
     reach_view.evidence_facts(None, value, manifest=value)
+
+
+def test_memory_safety_counts_link_to_their_findings_and_names_stay_text(tmp_path):
+    """A component's finding count points at the first finding it counts,
+    and markup in a file name inside a collapsed group is shown as text."""
+
+    def finding(identifier, rule):
+        return {
+            "id": identifier,
+            "category": "memory-safety",
+            "rule": rule,
+            "producer": {"name": "atom"},
+            "cwes": [121],
+            "confidence": "high",
+        }
+
+    findings = [finding("a", "MS-OTHER-001"), finding("b", "MS-X-001"), finding("c", "MS-X-001")]
+    hostile = '<img src=x onerror=alert(1)>"/</details><script>alert(2)</script>.c'
+    manifest = {
+        "analyzers": [
+            {
+                "name": "memory-safety",
+                "status": "completed",
+                "caveats": [
+                    {"detail": f"{hostile}: partial (<b>bad</b>)"},
+                    {"detail": "src/b.c: unparsed"},
+                ],
+            }
+        ]
+    }
+    from depscan.lib import memory_safety_review
+
+    page = html_report.render_documents(
+        findings=findings,
+        out_path=str(tmp_path / "depscan.html"),
+        memory_safety=memory_safety_review.posture([], findings, manifest),
+    )
+    section = page.split('<section id="memory-safety">')[1].split("</section>")[0]
+    assert (
+        'href="#finding-1" data-filter-text="MS-X-001" data-filter-component="(no package)">2 findings</a>'
+        in section
+    )
+    assert (
+        'href="#finding-0" data-filter-text="MS-OTHER-001" data-filter-component="(no package)">1 finding</a>'
+        in section
+    )
+    assert "<details><summary>Files and parser messages (2)</summary>" in section
+    assert "&lt;script&gt;alert(2)&lt;/script&gt;.c" in section
+    assert "&lt;b&gt;bad&lt;/b&gt;" in section
+    assert "<script" not in section and "<img" not in section and "<b>" not in section

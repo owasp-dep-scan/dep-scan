@@ -660,3 +660,28 @@ def test_an_inventory_producer_caveat_is_not_a_coverage_gap():
     gaps, total = focus_lib.coverage_gaps({"stages": [], "analyzers": [cdxgen, atom]})
     assert total == 1
     assert [gap["analyzer"] for gap in gaps] == ["atom"]
+
+
+def test_files_atom_did_not_fully_read_are_one_gap():
+    details = [
+        "rusi memory-safety: the pass failed (no Cargo.toml); its findings are not assessed",
+        "src/a.cpp: partial (31 problem nodes: Syntax error (line 298))",
+        "src/a.cpp: partial (cannot open source file; the c frontend read it instead)",
+        "src/b.cpp: unparsed (crashed)",
+    ]
+    entry = {
+        "name": "memory-safety",
+        "capability": "memory-safety",
+        "projectType": "c",
+        "status": "completed",
+        "caveats": [{"kind": "coverage-gap", "detail": detail} for detail in details],
+    }
+    gaps, total = focus_lib.coverage_gaps({"stages": [], "analyzers": [entry]})
+    assert total == 2
+    assert [gap["reason"] for gap in gaps] == [
+        details[0],
+        "2 source files were not fully read (1 read in part, 1 not parsed); the manifest's "
+        "memory-safety entry names them",
+    ]
+    # The entry itself keeps every statement.
+    assert [caveat["detail"] for caveat in entry["caveats"]] == details
