@@ -3291,26 +3291,140 @@ def print_tables(document: Dict[str, Any], console: Any, limit: Optional[int] = 
             )
 
 
+#: Most items the HTML report lists under one action.
+HTML_ITEMS_CAP = 50
+
+#: The ``pqcClass`` values in words.
+CLASS_WORDS = {
+    "quantum-vulnerable-public-key": "quantum-vulnerable public key",
+    "quantum-vulnerable-signature": "quantum-vulnerable signature",
+    "quantum-vulnerable-key-establishment": "quantum-vulnerable key establishment",
+    "below-minimum-strength": "below the minimum strength",
+    "dsa-generation-not-approved": "DSA key generation, not approved",
+    "hash-sha1": "SHA-1 hash",
+}
+CNSA_WORDS = {"outside-cnsa": "outside CNSA 2.0", "cnsa-2.0": "in CNSA 2.0"}
+NOT_CLASSIFIED = "not classified"
+
+#: The movements of a comparison that go away from post-quantum readiness,
+#: beside every name ending in ``-regressed``.
+_WRONG_WAY = ("quantum-vulnerable-added", "hybrid-group-removed", "classical-kex-added")
+
+_FACT_WORDS = {
+    "configuredGroups": "configured groups",
+    "configuredHybridPq": "hybrid post-quantum group configured",
+    "effectiveKex": "effective key exchange",
+    "pqcClass": "class",
+    "cnsaStatus": "CNSA status",
+    "deadline": "deadline",
+    "tlsDefault": "TLS default",
+    "sshDefault": "SSH default",
+    "pqReadyFrom": "first post-quantum version",
+    "libraryHasPqApi": "has a post-quantum API",
+}
+
+
+def class_words(value: Any) -> str:
+    """A ``pqcClass`` value in words; ``not classified`` without one."""
+    token = str(value or "").strip()
+    if not token:
+        return NOT_CLASSIFIED
+    return CLASS_WORDS.get(token) or token.replace("-", " ")
+
+
+def _plain(value: Any) -> str:
+    return "" if value is None or isinstance(value, (dict, list)) else str(value).strip()
+
+
+def _html_item(row: Dict[str, Any], action: str) -> Dict[str, Any]:
+    """One item of an action as the HTML report's table shows it."""
+    locations = [loc for loc in _list(row.get("locations")) if isinstance(loc, dict)]
+    place = ""
+    if locations:
+        place = _plain(locations[0].get("file"))
+        if place and isinstance(locations[0].get("line"), int):
+            place += f":{locations[0]['line']}"
+    note = _plain(_dict(row.get("actionNotes")).get(action)) if action != "inventory" else ""
+    cnsa = _plain(row.get("cnsaStatus"))
+    readiness = ""
+    if action in ("tls", "update"):
+        facts = {k: v for k, v in _dict(row.get("readiness")).items() if isinstance(v, dict)}
+        if facts:
+            readiness = readiness_text(facts)
+    return {
+        "name": _plain(row.get("name")) or _plain(row.get("component")) or "-",
+        "version": _plain(row.get("version")),
+        "note": note,
+        "non_upgradable": _plain(row.get("nonUpgradable")),
+        "place": place,
+        "more_places": max(0, len(locations) - 1),
+        "klass": class_words(_plain(row.get("pqcClass"))),
+        "cnsa": CNSA_WORDS.get(cnsa, cnsa),
+        "classified": bool(_plain(row.get("pqcClass")) or cnsa),
+        "reach": _plain(row.get("reach")).replace("_", " "),
+        "grade": _plain(row.get("grade")),
+        "step": _plain(row.get("step")) or "no step stated by the toolchain",
+        "deadline": _plain(row.get("deadline")),
+        "owner": _plain(row.get("owner")),
+        # A due date recorded as midnight UTC is a day.
+        "due": _plain(row.get("due")).removesuffix("T00:00:00Z"),
+        "overdue": bool(row.get("overdue")),
+        "mitigation": _plain(row.get("mitigation")),
+        "decision": any(_plain(row.get(key)) for key in ("owner", "due", "mitigation")),
+        "readiness": readiness,
+    }
+
+
 def html_view(document: Dict[str, Any]) -> Dict[str, Any]:
-    """The view as the HTML section renders it: the short-form sections
-    (the same rows ``depscan.txt`` prints), the not-assessed rows, and
-    the empty statement, each with its full count beside it."""
-    sections = []
-    for section in short_rows(document, cap=50):
-        sections.append(
+    """The view as the HTML section renders it: an overview of the actions,
+    the uses by class, one list of structured rows per action that holds
+    items, the not-assessed rows and the statements that go with them."""
+    actions = []
+    for action in _list(document.get("actions")):
+        if not isinstance(action, dict):
+            continue
+        action_id = _plain(action.get("id"))
+        items = [
+            row
+            for row in _list(action.get("items")) + _list(action.get("dependencies"))
+            if isinstance(row, dict)
+        ]
+        rows = [_html_item(row, action_id) for row in items[:HTML_ITEMS_CAP]]
+        count = action.get("count")
+        total = count if isinstance(count, int) and count > len(items) else len(items)
+        actions.append(
             {
-                "title": section["title"],
-                "columns": ["Item"],
-                "rows": [[line] for line in section["rows"]],
-                "total": section["count"],
-                "shown": len(section["rows"]),
-                "caption": f"count: {section['count']}",
-                "truncated": section["truncated"],
+                "anchor": f"pqc-action-{len(actions) + 1}",
+                "title": _plain(action.get("title")) or action_id or "-",
+                "detail": _plain(action.get("detail")),
+                "folded": action_id == "inventory",
+                "rows": rows,
+                "total": total,
+                "shown": len(rows),
+                "truncated": max(0, total - len(rows)),
+                "columns": {
+                    name: any(row[name] for row in rows)
+                    for name in (
+                        "place",
+                        "classified",
+                        "reach",
+                        "grade",
+                        "deadline",
+                        "decision",
+                        "readiness",
+                    )
+                },
             }
         )
-    not_assessed = document.get("notAssessed") or []
+    classes: Dict[str, int] = {}
+    for row in _list(document.get("assets")):
+        if isinstance(row, dict):
+            words = class_words(_plain(row.get("pqcClass")))
+            classes[words] = classes.get(words, 0) + 1
+    not_assessed = [row for row in _list(document.get("notAssessed")) if isinstance(row, dict)]
     return {
-        "sections": sections,
+        "actions": actions,
+        "classes": sorted(classes.items(), key=lambda item: (-item[1], item[0])),
         "context": context_line(document),
         "policy": policy_line(document),
         "agility": agility_line(document),
@@ -3321,13 +3435,114 @@ def html_view(document: Dict[str, Any]) -> Dict[str, Any]:
             "columns": ["Fact", "Reason"],
             "rows": [
                 [str(row.get("fact") or ""), str(row.get("reason") or "")]
-                for row in not_assessed[:50]
+                for row in not_assessed[:HTML_ITEMS_CAP]
             ],
             "total": len(not_assessed),
-            "shown": min(len(not_assessed), 50),
+            "shown": min(len(not_assessed), HTML_ITEMS_CAP),
             "caption": f"count: {len(not_assessed)}",
-            "truncated": max(0, len(not_assessed) - 50),
+            "truncated": max(0, len(not_assessed) - HTML_ITEMS_CAP),
         },
+    }
+
+
+def _movement(name: Any) -> Dict[str, Any]:
+    from depscan.lib import scan_diff_render
+
+    token = _plain(name)
+    return {
+        "words": scan_diff_render.MOVEMENT_LABELS.get(token, token),
+        "wrong": token.endswith("-regressed") or token in _WRONG_WAY,
+    }
+
+
+def _moved_use(use: Dict[str, Any]) -> Dict[str, Any]:
+    """One use of a comparison: what it is, where, and what moved."""
+    where = _plain(use.get("file"))
+    if where and isinstance(use.get("line"), int):
+        where += f":{use['line']}"
+    changes = []
+    for change in _list(use.get("changes")):
+        if isinstance(change, dict):
+            fact = _plain(change.get("fact"))
+            changes.append(
+                {
+                    "fact": _FACT_WORDS.get(fact, fact),
+                    "before": _plain(change.get("before")) or "not stated",
+                    "after": _plain(change.get("after")) or "not stated",
+                }
+            )
+    return {
+        "name": _plain(use.get("name")) or _plain(use.get("identity")) or "-",
+        "klass": class_words(_plain(use.get("pqcClass"))) if use.get("pqcClass") else "",
+        "where": where,
+        "changes": changes,
+        "movements": [_movement(name) for name in _list(use.get("movements"))],
+    }
+
+
+def _identity_words(use: Any) -> str:
+    """A key or certificate by name and the start of its identity."""
+    doc = _dict(use)
+    identity = _plain(doc.get("identity"))
+    digest = re.search(r"sha256:([0-9a-f]{12})", identity)
+    short = f"sha256:{digest.group(1)}" if digest else identity[:80]
+    name = _plain(doc.get("name"))
+    return f"{name} ({short})" if name and short else name or short or "-"
+
+
+def html_since(section: Dict[str, Any]) -> Dict[str, Any]:
+    """The crypto section of a comparison document as the HTML report shows
+    it, with every movement in words and those that go the wrong way
+    marked. A side that could not be compared is stated with its reason."""
+
+    def listing(name: str) -> Tuple[int, List[Dict[str, Any]]]:
+        block = _dict(section.get(name))
+        uses = [use for use in _list(block.get("uses")) if isinstance(use, dict)]
+        count = block.get("count")
+        return (count if isinstance(count, int) else len(uses)), uses
+
+    assessed = _dict(section.get("assessed"))
+    reasons = [
+        {
+            "side": {"old": "the baseline scan", "new": "this scan"}.get(
+                _plain(row.get("side")), "the comparison"
+            ),
+            "reason": _plain(row.get("reason")),
+        }
+        for row in _list(section.get("notAssessed"))
+        if isinstance(row, dict)
+    ]
+    comparable = not (assessed.get("old") is False or assessed.get("new") is False)
+    movements = [
+        {**_movement(name), "count": count}
+        for name, count in sorted(_dict(section.get("movements")).items())
+        if isinstance(count, int) and count
+    ]
+    groups = []
+    for name, title in (("changed", "Changed"), ("added", "Added"), ("removed", "Removed")):
+        total, uses = listing(name)
+        if total:
+            rows = [_moved_use(use) for use in uses]
+            groups.append(
+                {"title": title, "total": total, "rows": rows, "omitted": total - len(rows)}
+            )
+    total, uses = listing("reIssued")
+    reissued = [
+        {
+            "where": _plain(use.get("file")) or "no place stated",
+            "before": _identity_words(use.get("before")),
+            "after": _identity_words(use.get("after")),
+        }
+        for use in uses
+    ]
+    return {
+        "comparable": comparable,
+        "reasons": reasons,
+        "movements": movements,
+        "groups": groups,
+        "reissued": reissued,
+        "reissued_total": total,
+        "nothing": comparable and not (movements or groups or total),
     }
 
 

@@ -20,12 +20,13 @@ The page opens with the answer and what to do about it, and the detail follows. 
 | What to do next | The [action plan](#the-action-plan) | The focus document, the gate result, the findings file and the manifest |
 | Baseline comparison | Shown only when the run has a baseline: the new, fixed, changed and unchanged counts and the new and fixed findings, up to 15 of each, with the number left out | The comparison the Markdown summary makes, between the scan and the baseline named by `--baseline` or the decisions file's `[baseline]` |
 | Summary counts | Findings by severity as a bar, then by category, severity, exploitability grade and triage state, the baseline marks when a baseline ran, and, folded away, the findings excluded from focus with their reasons | `depscan.findings.json` and the focus document |
-| Findings | A table with one row per finding of the findings file: severity, grade, rule and title, package, first fixed version and triage state. A row opens to the detail | `depscan.findings.json`, with the dependency paths from `evidence.db` (or the BOMs the manifest lists) and the remedy clusters from the focus document |
+| Findings | A table with one row per finding of the findings file: severity, grade, rule and title, package, first fixed version and triage state. A row opens to the detail | `depscan.findings.json`, with the recorded paths, axis records and dependency paths from `evidence.db` (dependency paths fall back to the BOMs the manifest lists) and the remedy clusters from the focus document |
+| Reachability | [What the scan found about reach](#reachability): counts by answer and one row per recorded path | `depscan.findings.json` and `evidence.db` |
 | Remedy clusters | One table of every upgrade the focus document kept: package, versions from and to, whether it crosses a major version, the command or note, the number of findings it resolves, the highest grade and the target check | The focus document |
 | Policy result | The gate status and exit code, every expect and require entry with its outcome and action (fail or warn), its description and reason, and for a require entry the capability, project type and stages it judged; the triage decision counts (applied, suppressed, expired, stale, proposals, shadowed), and the gate's warnings | The gate result: the one the scan wrote to `depscan.expectations.json`, or, for `depscan report`, the one the verb evaluates again with the current decisions file and options |
 | Coverage and what was not assessed | The not-assessed findings by reason, every stage and analyzer gap with its reason, the full stage list, and the database coverage block (package-url types the local database holds no data for, the components a complete database said it cannot check with their reasons, stale shards with their lag, the flavor and build date) | The focus document and `depscan.manifest.json` |
 
-The services, AI inventory, memory-safety and post-quantum sections follow.
+The [services](#services-and-the-ai-inventory), AI inventory, memory-safety and [post-quantum](#post-quantum-migration) sections follow.
 
 A section whose file the directory does not hold says so instead of showing an empty result: a scan that ran no gate has no `depscan.expectations.json`, and its page says the policy result is not available rather than implying a passed gate.
 
@@ -47,6 +48,8 @@ The first case that applies gives the word at the top of the page:
 - A finding no cluster fixes gets the fix recommendation, else its fixed versions, else, for a vulnerability, the advice to review whether the code is affected and record the decision. A malicious package is to be removed.
 - Then the findings that fail the gate without being in focus, grouped by package. At most ten such steps are listed, with the number left out; the focus steps are never cut.
 
+Where an analyzer traced a path to a finding of the step, the step says where that path starts ("Reached from `file:line`") and links to the finding. Only a traced path does this: a record of what a function uses is not a starting point.
+
 A step also says why it matters (known exploited, public exploit, EPSS score, reachable, fails the policy gate), warns of a major version change, links to the findings it covers and says when the upgrade resolves more findings than those.
 
 Above the steps, a failed gate names its failed and not-assessed entries. Below them are the number of further findings that match the focus rules, the upgrades outside focus, expired and proposed triage decisions, and what was not assessed.
@@ -55,18 +58,70 @@ A command has a Copy button unless it holds a control character or a line break.
 
 ## The finding detail
 
-Each finding opens to every component it names, its evidence path, the four exploitability axes with the producers that set them and the grade with its rule, the rule id and CWEs, the fix and the remedy cluster it belongs to, how the database matched the component (the purl it was asked for and every row that answered, worded as [`depscan why`](finding-out-why) words it, or a line saying the scan records no basis), its references, and the triage decision with who made it, who approved it, when it was made and when it expires. The evidence path is the file and line, or the binary and offset, where the finding has one; for a vulnerability it is also the dependency path from the project's root to the component, drawn as a tree:
+Each finding opens to every component it names, the rule id and CWEs, how it is reached, its evidence path, the exploitability table and grade, the fix and the remedy cluster it belongs to, how the database matched the component (the purl it was asked for and every row that answered, worded as [`depscan why`](finding-out-why) words it, or a line saying the scan records no basis), its references, and the triage decision with who made it, who approved it, when it was made and when it expires.
+
+### How it is reached
+
+This block follows the introduction of the finding. It starts with one sentence from the record the finding names as its witness, then draws the steps of that record.
+
+Only a record of kind `reached-flow` is a traced path. Its steps are numbered in order, the first marked "Starts at" and the last "Ends in", each with its symbol and `file:line`. A `usage` or `callsite` record lists what one function uses; the page says so and does not call it a path, a source or a sink.
+
+A step with neither a place nor a name is left out, and so is a step on the same line as the one before it, except that the last step always stays. The page says how many were left out. A path of more than 25 steps shows the first 10 and the last 15, with the number not shown between them. Files below the scanned tree are written relative to it, and other absolute paths are cut to their last parts.
+
+Under the steps are the producer, the kind, the confidence when the record states one, the record id and the record's caveats.
+
+A finding with no path says why: reach was not assessed (with the reason), an analyzer looked and did not observe it (which does not show it is unreachable), reach was judged unlikely or refuted, the record holds no steps or is missing from the store, or the store cannot be read. A scan with no store, or one written by another version, still renders: the page says which parts it cannot show.
+
+### Exploitability
+
+A table gives each of the four axes with its value, one sentence on what that value means (see [exploitability](exploitability)), the producers that set it, and the number of records behind it with up to three of their places. A `likely` reach for a package is at package level: it does not show that the vulnerable function is called. Under the table the grade is explained with the rule that set it, the axis values the rule accepts and whether an unassessed axis capped it.
+
+### Evidence path
+
+The evidence path is the file and line, or the binary and offset, where the finding has one; for a vulnerability it is also the dependency path from the project's root to the component, drawn as a tree:
 
 ```text
 depscan-ci-fixture@1.0.0
 └── lodash@4.17.20
 ```
 
-The tree comes from `evidence.db`, or from the BOMs the manifest lists when the scan has no store. When neither is left, the finding names its remedy cluster's dependency type, direct parents and versions in use instead. Coverage reasons a finding carries (why the analysis behind it did not run) are listed under the axes.
+The tree comes from `evidence.db`, or from the BOMs the manifest lists when the scan has no store. When neither is left, the finding names its remedy cluster's dependency type, direct parents and versions in use instead. Coverage reasons a finding carries (why the analysis behind it did not run) are listed under the exploitability table.
 
 A reference URL is a link only when it is an `http` or `https` URL with a host and the address is exactly the text shown; any other is shown as text with the reason it is not linked (another scheme, longer than 2,048 characters, or whitespace, control characters or HTML entities that would make the address differ from the text).
 
 A malformed findings file is shown rather than hidden. An entry of the findings array that is not a JSON object is still listed as a finding, with its raw value and every field at its default, the summary counts it under category and severity `unknown`, and a caveat above the counts says how many such entries there are. A field of a finding that has the wrong shape (a location or reference that is not an object, a component count that does not match its handles) is named on the finding's own caveat line instead of being dropped silently.
+
+## Reachability
+
+The section counts the findings by their reach value: reached (`proven` or `likely`), looked for and not observed (`unknown`), judged unlikely or ruled out (`unlikely` or `refuted`) and not assessed, with each reason and the number of findings it covers. A finding with no exploitability assessment counts as not assessed.
+
+A table then lists one row per witness record: where the path starts and ends, the number of steps, the package, the producer and the findings that rest on it, with their rule and grade, worst grade first. A record shared by several findings is one row. A usage or call site row says it is not a traced path. At most 50 rows are shown, with the full number, and at most 10 findings per row. With no row, a line says what the scan did or did not look for.
+
+## Services and the AI inventory
+
+A sentence counts the services by direction and authentication. The table gives each service's name, direction ("serves", "calls out" or "not stated"), endpoints, authentication, trust zone, the producer that reported it and the findings that name it (the first five, then a number). A service stated to require no authentication is marked as a warning; one that says nothing about authentication reads "not stated". More than eight endpoints fold away. Endpoints are written with credentials removed and are never links.
+
+The AI inventory lists models, datasets, MCP servers and agent configurations, with the purl beside the name where the two differ.
+
+## Post-quantum migration
+
+The section starts with a table of the migration actions, each with its number of items or "none recorded", then what moved since the baseline when the run has one, then the number of assets in each class. It states no score.
+
+Each action with items has its own table: what (name, version and note) and its next step, then where (`file:line` and how many more places), class and CNSA 2.0 status, reach, grade, deadline, the owner with the due date (marked when overdue) and mitigation, and readiness. A column in which no row has a value is left out. The full inventory is folded away. A table shows at most 50 rows and says how many there are; the JSON export holds them all.
+
+With a baseline that carries crypto, "Since the baseline" lists the movements, marking in words the ones that go away from post-quantum readiness, the facts that changed with their value before and after, the uses added and removed, and the keys and certificates re-issued. A baseline that cannot be compared is stated with its reason, and so is a comparison in which nothing moved.
+
+See [cryptography](../targets/crypto) for what the actions and classes mean.
+
+## Example pages
+
+The repository builds complete example reports from made-up scans, for reading what each section looks like without scanning anything:
+
+```bash
+uv run python -m test.report_examples example-reports
+```
+
+This writes `data-flow.html` (recorded paths, reach and exposure), `services.html` (services, endpoints and the AI inventory), `pqc-transition.html` (post-quantum migration against a baseline), `memory-safety.html` and an `index.html` that links them.
 
 ## Filtering and sorting
 

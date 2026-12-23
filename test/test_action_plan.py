@@ -522,3 +522,21 @@ def test_the_scan_directory_path_is_never_on_the_page(tmp_path):
     assert str(scan_dir) not in actions_of(html)
     findings_section = html[html.index('<section id="findings">') :]
     assert str(scan_dir) not in findings_section[: findings_section.index('<section id="policy">')]
+
+
+def test_a_step_names_where_a_traced_path_starts(tmp_path):
+    findings = [finding("a", LODASH)]
+    focus = focus_doc(
+        [item("a", LODASH, "cl", target="4.17.21")],
+        [cluster("cl", "pkg:npm/lodash", "a", [LODASH_TARGET])],
+    )
+
+    def reached(reached_from):
+        return plan(findings, focus=focus, reached_from=reached_from)["steps"][0]["reached"]
+
+    assert reached({"finding-0": "src/app.js:3"}) == {
+        "place": "src/app.js:3",
+        "dom_id": "finding-0",
+    }
+    for nothing in (None, {}, {"finding-0": ""}, {"finding-1": "src/app.js:3"}):
+        assert reached(nothing) is None

@@ -172,6 +172,10 @@ class ScanFixture:
         #: place of the ones built from ``vulns``.
         self.vuln_findings: Optional[List[Dict[str, Any]]] = None
         self.cdx_audit_records: List[Evidence] = []
+        #: Analyzers whose findings converter runs over ``records``, in
+        #: place of cdx-audit's over its own records.
+        self.converters: Sequence[str] = ()
+        self.converter_kwargs: Dict[str, Dict[str, Any]] = {}
         self.extra_stages: List[Dict[str, Any]] = []
         #: The source tree the scan read: the decisions file lives in it
         #: (``.depscan/decisions.toml``), and the manifest records it
@@ -474,8 +478,9 @@ class ScanFixture:
         )
         findings = scan_directory.build_findings(
             vuln_findings,
-            converters=("cdx-audit",) if self.cdx_audit_records else (),
-            evidence_records=self.cdx_audit_records or None,
+            converters=self.converters or (("cdx-audit",) if self.cdx_audit_records else ()),
+            evidence_records=(self.records if self.converters else self.cdx_audit_records) or None,
+            converter_kwargs=self.converter_kwargs or None,
         )
         expectations_document = None
         stages_extra: List[Dict[str, Any]] = []

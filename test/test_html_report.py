@@ -1277,3 +1277,184 @@ def test_components_the_database_cannot_check_are_listed(tmp_path):
     assert "none of them was assessed" in html
     assert "carried data for every package-url type" not in html
     validate_with_vnu(tmp_path / "depscan.html")
+
+
+def _hostile_scan(tmp_path: Path) -> tuple:
+    """A store whose one path carries markup in its files, symbols, producer
+    and caveat, and whose findings name it."""
+    from analysis_lib.evidence import store
+    from test.scan_fixtures import evidence_record
+
+    path = [
+        (HOSTILE["path"], 1, HOSTILE["title"]),
+        (HOSTILE["path"], 2, HOSTILE["author"]),
+    ]
+    record = evidence_record(
+        "reached-flow",
+        [HOSTILE["purl"]],
+        HOSTILE["path"],
+        2,
+        producer=HOSTILE["author"],
+        source="slices/js/reachables.slices.json",
+        path=path,
+        caveats=[("callgraph", HOSTILE["reason"])],
+    )
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    store.build(str(reports / "evidence.db"), [record])
+    return reports, record
+
+
+def test_markup_in_paths_services_and_crypto_is_shown_as_text(tmp_path):
+    from depscan.lib import reach_view
+
+    reports, record = _hostile_scan(tmp_path)
+    finding: dict = _hostile_finding()
+    finding["exploitability"] = {
+        "axes": {"presence": "proven", "reach": "likely", "exposure": HOSTILE["title"]},
+        "sources": {"reach": [HOSTILE["author"]]},
+        "witness": record.id,
+        "grade": "moderate",
+        "rule": HOSTILE["title"],
+    }
+    unreached: dict = dict(finding, id="dsf1:" + "c" * 64)
+    unreached["exploitability"] = {"axes": {"reach": "not_assessed"}}
+    findings = [finding, unreached]
+    manifest = {
+        "analyzers": [
+            {
+                "name": "atom",
+                "capability": "reachability",
+                "status": "not-assessed",
+                "projectType": "npm",
+                "reason": HOSTILE["reason"],
+            }
+        ],
+        "stages": [
+            {
+                "name": "enrichment",
+                "status": "failed",
+                "projectType": "npm",
+                "reason": HOSTILE["reason"],
+            }
+        ],
+    }
+    evidence = reach_view.evidence_facts(str(reports), findings, manifest=manifest)
+    text = HOSTILE["title"]
+    services = [
+        {
+            "name": HOSTILE["title"],
+            "direction": "inbound",
+            "endpoints": [HOSTILE["url"], HOSTILE["author"]],
+            "authentication": HOSTILE["author"],
+            "trustZone": HOSTILE["reason"],
+            "source": HOSTILE["author"],
+            "findings": 1,
+            "findingIndexes": [0],
+        }
+    ]
+    ai_inventory = {"models": [{"name": text, "purl": HOSTILE["purl"], "detail": text}]}
+    item = {
+        "name": HOSTILE["title"],
+        "version": HOSTILE["author"],
+        "locations": [{"file": HOSTILE["path"], "line": 3}],
+        "pqcClass": HOSTILE["author"],
+        "cnsaStatus": HOSTILE["title"],
+        "step": HOSTILE["reason"],
+        "owner": HOSTILE["author"],
+        "due": HOSTILE["title"],
+        "mitigation": HOSTILE["reason"],
+    }
+    crypto = {
+        "actions": [{"id": "ca", "title": text, "detail": text, "count": 1, "items": [item]}],
+        "assets": [item],
+        "notAssessed": [],
+    }
+    use = {
+        "name": HOSTILE["title"],
+        "file": HOSTILE["path"],
+        "changes": [{"fact": text, "before": HOSTILE["author"], "after": HOSTILE["reason"]}],
+        "movements": [HOSTILE["author"]],
+    }
+    diff = {
+        "crypto": {
+            "movements": {HOSTILE["title"]: 1},
+            "changed": {"count": 1, "uses": [use]},
+            "reIssued": {"count": 1, "uses": [{"file": HOSTILE["path"], "before": use}]},
+            "notAssessed": [{"side": text, "reason": HOSTILE["reason"]}],
+        }
+    }
+    out = tmp_path / "depscan.html"
+    html = html_report.render_documents(
+        findings=findings,
+        manifest=manifest,
+        out_path=str(out),
+        evidence=evidence,
+        services=services,
+        ai_inventory=ai_inventory,
+        crypto=crypto,
+        diff=diff,
+    )
+    page = audit(html)
+    assert len(page.scripts) == 1 and len(page.styles) == 1
+    for mark in PAYLOAD_MARKS:
+        assert mark not in html, mark
+    for _, attrs in page.attrs:
+        assert not any(name.lower().startswith("on") for name in attrs)
+        assert not str(attrs.get("href") or "").lower().startswith("javascript:")
+    # Each new place shows its value, escaped.
+    detail = html[html.index('<section class="wide reach-detail">') :]
+    for expected in ("&lt;svg&gt;/evil.js", "&lt;script&gt;alert(1)", "alert(5)", "alert(4)"):
+        assert expected in detail[: detail.index("</section>")], expected
+    for section in ("reach", "services", "ai-inventory", "crypto"):
+        start = html.index(f'<section id="{section}">')
+        end = html.find('<section id="', start + 1)
+        assert "&lt;" in html[start : end if end > 0 else None], section
+    validate_with_vnu(out)
+
+
+@pytest.mark.parametrize("value", [None, 7, "text", [], [None, 3, "x", []], {"a": 1}])
+def test_wrong_types_for_the_new_inputs_still_render(tmp_path, value):
+    from depscan.lib import reach_view
+
+    finding = _hostile_finding()
+    for services, inventory, diff, crypto, evidence in (
+        (value, value, {"crypto": value}, None, value),
+        (
+            [
+                {
+                    "name": value,
+                    "endpoints": value,
+                    "findingIndexes": value,
+                    "findings": value,
+                    "direction": value,
+                    "authentication": value,
+                }
+            ],
+            {"models": value, "datasets": [value]},
+            {
+                "crypto": {
+                    "movements": value,
+                    "changed": value,
+                    "added": {"uses": value},
+                    "reIssued": {"uses": [value]},
+                    "notAssessed": value,
+                    "assessed": value,
+                }
+            },
+            {"actions": value, "assets": value, "notAssessed": value},
+            {"findings": {0: {"flow": value, "axes": value, "sentence": value}}},
+        ),
+    ):
+        html = html_report.render_documents(
+            findings=[finding],
+            manifest={},
+            out_path=str(tmp_path / "depscan.html"),
+            services=services,
+            ai_inventory=inventory,
+            diff=diff,
+            crypto=crypto,
+            evidence=evidence,
+        )
+        assert html.rstrip().endswith("</html>")
+    reach_view.evidence_facts(None, value, manifest=value)

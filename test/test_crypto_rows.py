@@ -9,11 +9,13 @@ one project; findings, decisions and reach join on that identity.
 
 import json
 import os
+import re
 import shutil
 
 import pytest
 
 from depscan.lib import crypto_view
+from test.test_crypto_view import assert_crypto_rows_in_page
 
 DATA = os.path.join(os.path.dirname(__file__), "data", "crypto-rows-scan")
 
@@ -613,11 +615,17 @@ def test_console_text_report_html_and_mcp_state_the_same_view(
         crypto=document,
     )
     decoded = unescape(html)
-    for section in crypto_view.short_rows(document, cap=50):
-        if section["count"]:
-            assert f"{section['title']} ({section['count']} item(s))" in decoded
-            for line in section["rows"]:
-                assert line in decoded
+    for action in document["actions"]:
+        if action["count"]:
+            assert re.search(
+                re.escape(action["title"])
+                + r"</a></th><td>[^<]*</td><td>"
+                + f"{action['count']}</td>",
+                decoded,
+            )
+    assert_crypto_rows_in_page(html, document)
+    for row in document["notAssessed"][:50]:
+        assert row["reason"] in decoded
 
     # MCP: pages that concatenate to the same rows, with the same counts,
     # and every page validates.
@@ -699,7 +707,8 @@ def test_every_cut_list_says_how_many_rows_it_left_out(recorded_scan):
     crypto_view.print_tables(document, table, limit=2)
     assert f"{total - 2} more of {total}" in table.export_text()
 
-    section = crypto_view.html_view(document)["sections"][0]
+    section = crypto_view.html_view(document)["actions"][0]
+    assert section["title"].endswith("Inventory")
     assert section["total"] == total
     assert section["shown"] + section["truncated"] == total
 

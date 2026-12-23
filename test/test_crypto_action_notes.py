@@ -10,6 +10,7 @@ note that drifts fails.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from collections import Counter
@@ -18,7 +19,7 @@ import pytest
 from analysis_lib.findings import crypto_actions
 from analysis_lib.findings.crypto_actions import action_notes_for_asset
 
-from depscan.lib import crypto_view
+from depscan.lib import crypto_view, html_report
 from test.test_crypto_rows import _CBOMS, READINESS
 
 _NOTES_SCRIPT = """
@@ -128,7 +129,7 @@ def test_a_certificate_gets_the_note_of_the_case_that_placed_it():
     assert none["unassessed"] == "the BOM names no signature algorithm for this certificate"
 
 
-def test_the_notes_are_in_the_json_and_the_short_lines_of_a_recorded_cbom():
+def test_the_notes_are_in_the_json_and_the_short_lines_of_a_recorded_cbom(tmp_path):
     path = os.path.join(READINESS, "mtc-reported", "mtc-reported.cbom.json")
     with open(path, encoding="utf-8") as handle:
         document = json.load(handle)
@@ -140,9 +141,10 @@ def test_the_notes_are_in_the_json_and_the_short_lines_of_a_recorded_cbom():
         "signature algorithm the algorithm tables cannot classify" in line
         for line in sections["unassessed"]["rows"]
     )
-    html = crypto_view.html_view(view)
+    page = html_report.render_documents(
+        findings=[], manifest={}, out_path=str(tmp_path / "depscan.html"), crypto=view
+    )
     assert any(
-        "the BOM names no signature algorithm" in cell[0]
-        for section in html["sections"]
-        for cell in section["rows"]
+        "mtc-ca" in row and "the BOM names no signature algorithm" in row
+        for row in re.findall(r"<tr>.*?</tr>", page, re.S)
     )

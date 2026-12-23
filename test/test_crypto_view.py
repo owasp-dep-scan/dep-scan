@@ -10,6 +10,7 @@ missing evidence store, a project context ranking).
 import io
 import json
 import os
+import re
 import shutil
 
 import pytest
@@ -1000,6 +1001,54 @@ def test_readiness_facts_show_under_tls_and_update_actions():
     assert "agility" not in bc_readiness and "TLS default" not in bc_readiness
 
 
+def assert_crypto_rows_in_page(html, document):
+    """Every item of every action of the view sits in one row of that action's
+    table, with its name, place, class, CNSA status, reach, grade, owner, due
+    date, mitigation and step. The expected values are read from the view
+    itself, not from what the HTML renderer is handed."""
+    from html import unescape
+
+    def text(markup):
+        return " ".join(unescape(re.sub(r"<[^>]+>", " ", markup)).split())
+
+    number = 0
+    for action in document["actions"]:
+        number += 1
+        items = action.get("items", []) + action.get("dependencies", [])
+        if not items:
+            continue
+        start = html.index(f'<div class="pqc-action" id="pqc-action-{number}">')
+        block = html[start : html.index("</table>", start)]
+        assert action["title"] in text(block)
+        rows = [text(row) for row in re.findall(r"<tr>.*?</tr>", block, re.S)][1:]
+        # The class column is left out of a table in which no item states one.
+        classified = any(item.get("pqcClass") or item.get("cnsaStatus") for item in items)
+        assert len(rows) == min(len(items), crypto_view.HTML_ITEMS_CAP)
+        for row, item in zip(rows, items):
+            locations = item.get("locations") or [{}]
+            place = str(locations[0].get("file") or "")
+            if place and isinstance(locations[0].get("line"), int):
+                place += f":{locations[0]['line']}"
+            cnsa = str(item.get("cnsaStatus") or "")
+            expected = [
+                item.get("name") or item.get("component"),
+                place,
+                crypto_view.class_words(item.get("pqcClass")) if classified else "",
+                crypto_view.CNSA_WORDS.get(cnsa, cnsa),
+                str(item.get("reach") or "").replace("_", " "),
+                item.get("grade"),
+                item.get("owner"),
+                str(item.get("due") or "").removesuffix("T00:00:00Z"),
+                item.get("mitigation"),
+                item.get("step") or "no step stated by the toolchain",
+            ]
+            for value in expected:
+                if value:
+                    assert " ".join(str(value).split()) in row, (value, row)
+            if item.get("overdue"):
+                assert "overdue" in row
+
+
 def test_all_surfaces_say_the_same_short_form(tmp_path, monkeypatch):
     """The console, depscan.txt, report --level 2, the HTML section and the
     MCP tool render one view: the text outputs are equal and the HTML and
@@ -1057,7 +1106,7 @@ def test_all_surfaces_say_the_same_short_form(tmp_path, monkeypatch):
     report_lib._render_crypto_view(fake_result)
     assert saved.export_text() == console_text
 
-    # The HTML report carries the same lines in its crypto section.
+    # The HTML report carries every item of every action in a table row.
     html = html_report.render_documents(
         findings=[],
         manifest={"depscanVersion": "7.0.0"},
@@ -1066,12 +1115,7 @@ def test_all_surfaces_say_the_same_short_form(tmp_path, monkeypatch):
     )
     assert 'id="crypto"' in html
     decoded = unescape(html)
-    for section in crypto_view.short_rows(document):
-        if not section["count"]:
-            continue
-        assert section["title"] in decoded
-        for line in section["rows"]:
-            assert line in decoded
+    assert_crypto_rows_in_page(html, document)
     for row in document["notAssessed"]:
         assert str(row["reason"]) in decoded
 

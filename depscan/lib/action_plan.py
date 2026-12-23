@@ -311,6 +311,7 @@ def _step(
     entries: List[Dict[str, Any]],
     cluster: Dict[str, Any],
     gate_ids: set,
+    reached_from: Dict[str, str],
 ) -> Dict[str, Any]:
     """One step for the findings of one package."""
     first = entries[0]
@@ -415,6 +416,14 @@ def _step(
         "resolves_others": resolves > len(entries),
         "unresolved_count": unresolved_count if covered else 0,
         "gate_only": not any(e["in_focus"] for e in entries),
+        "reached": next(
+            (
+                {"place": _s(reached_from[e["dom_id"]]), "dom_id": e["dom_id"]}
+                for e in entries
+                if _s(reached_from.get(e["dom_id"]))
+            ),
+            None,
+        ),
     }
 
 
@@ -492,12 +501,14 @@ def build_action_plan(
     expectations: Any = None,
     manifest: Any = None,
     gate: Any = None,
+    reached_from: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """The plan as plain values.
 
     ``gate`` is the gate status and exit code the page shows
     (``{"status": ..., "exitCode": ...}``); without it the focus document's
-    verdict is read.
+    verdict is read. ``reached_from`` maps a finding's page id to the place
+    its traced path starts; a step holding such a finding names it.
     """
     finding_list = _l(findings)
     doc = _d(focus)
@@ -568,7 +579,7 @@ def build_action_plan(
         entries = groups[key]
         cid = key[len("cluster:") :] if key.startswith("cluster:") else ""
         used_clusters.add(cid)
-        step = _step(entries, clusters.get(cid, {}), gate_ids)
+        step = _step(entries, clusters.get(cid, {}), gate_ids, _d(reached_from))
         step["number"] = number
         step["cluster_dom_id"] = cluster_dom.get(cid, "")
         steps.append(step)
