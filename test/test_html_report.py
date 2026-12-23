@@ -130,7 +130,25 @@ def _hostile_documents():
                 "rule": HOSTILE["title"],
                 "title": HOSTILE["title"],
                 "severity": '"><img src=x onerror=alert(7)>',
-            }
+                "components": [HOSTILE["purl"]],
+                "projects": [HOSTILE["author"]],
+                "clusterId": HOSTILE["purl"],
+                "reasons": {
+                    "intelligence": [HOSTILE["title"], "kev", "epss:" + HOSTILE["author"]],
+                    "fix": {
+                        "targetVersion": HOSTILE["author"],
+                        "recommendation": HOSTILE["reason"],
+                        "fixedVersions": [HOSTILE["title"]],
+                    },
+                },
+                "next": [{"kind": "why", "command": HOSTILE["title"]}],
+            },
+            {
+                "position": 2,
+                "id": finding["id"],
+                "clusterId": HOSTILE["purl"],
+                "components": [HOSTILE["purl"]],
+            },
         ],
         "excluded": [
             {
@@ -150,6 +168,9 @@ def _hostile_documents():
                 "resolvesCount": 1,
                 "recommendation": HOSTILE["reason"],
                 "highestGrade": '"><svg onload=alert(8)>',
+                "transitiveNote": HOSTILE["reason"],
+                "unresolved": [{"id": finding["id"], "reason": HOSTILE["title"]}],
+                "unresolvedCount": 1,
                 "directParents": [{"purl": HOSTILE["purl"]}],
                 "versionsInUse": [{"purl": HOSTILE["purl"], "version": HOSTILE["title"]}],
                 "targets": [
@@ -159,6 +180,9 @@ def _hostile_documents():
                         "targetCheck": HOSTILE["reason"],
                         "upgradeCommand": HOSTILE["title"],
                         "upgradeNote": HOSTILE["reason"],
+                        "targetCheckNote": HOSTILE["author"],
+                        "dependencyType": "transitive",
+                        "otherAdvisoriesAtTarget": [HOSTILE["title"]],
                     }
                 ],
             },
@@ -188,6 +212,14 @@ def _hostile_documents():
                 "status": "pass",
                 "findings": [],
                 "evidence": [],
+                "reason": HOSTILE["reason"],
+            },
+            {
+                "kind": "expect",
+                "id": HOSTILE["title"],
+                "status": "fail",
+                "findings": [finding["id"]],
+                "description": HOSTILE["author"],
                 "reason": HOSTILE["reason"],
             },
             {
@@ -368,17 +400,29 @@ def test_markup_values_are_shown_as_text(tmp_path):
     sections = {
         "meta": html[html.index('<p class="meta">') : html.index('<nav id="toc">')],
         "focus": html[html.index('<ol class="focus-list">') : html.index("</ol>")],
+        "actions": html[
+            html.index('<section id="actions">') : html.index('<section id="summary">')
+        ],
         "clusters": html[
             html.index('<section id="clusters">') : html.index('<section id="policy">')
         ],
-        "policy": html[html.index('<section id="policy">') : html.index("<footer>")],
+        "policy": html[
+            html.index('<section id="policy">') : html.index('<section id="coverage">')
+        ],
         "coverage": html[
-            html.index('<section id="coverage">') : html.index('<section id="findings">')
+            html.index('<section id="coverage">') : html.index('<section id="services">')
         ],
         "footer": html[html.index("<footer>") :],
     }
     assert escaped_author in sections["meta"]
     assert escaped_author in sections["focus"]
+    for escaped in (
+        escaped_author,
+        "&lt;script&gt;alert(1)&lt;/script&gt;",
+        "&lt;svg onload=alert(3)&gt;",
+        "&lt;script&gt;document.location",
+    ):
+        assert escaped in sections["actions"], escaped
     assert "&lt;svg onload=alert(3)&gt;" in sections["clusters"]
     assert escaped_author in sections["policy"]
     assert "&lt;svg&gt;/evil.js" in sections["policy"], "the gate entry's stage project type"
@@ -844,7 +888,7 @@ def test_a_finding_lists_every_component(tmp_path):
     assert SUPPLY_CHAIN_FINDING["id"] in section
     assert "<li><code>pkg:npm/safe-buffer@5.1.2</code></li>" in section
     assert "<li><code>pkg:npm/safe-buffer@5.2.1</code></li>" in section
-    assert "pkg:npm/safe-buffer@5.1.2 and 1 more" in html
+    assert 'safe-buffer 5.1.2 <span class="muted">and 1 more</span>' in html
     assert 'data-components="pkg:npm/safe-buffer@5.1.2\npkg:npm/safe-buffer@5.2.1"' in html
     assert "INT-026" in html and "supply-chain" in html
     # Without the script the controls stay hidden: every finding is listed
@@ -890,8 +934,12 @@ function El(attrs) {
   this.children = [];
   this.textContent = this.attrs.id || "";
   var classes = new Set((this.attrs["class"] || "").split(" ").filter(Boolean));
-  this.classList = { remove: function (c) { classes.delete(c); }, contains: function (c) { return classes.has(c); } };
+  this.classList = { add: function (c) { classes.add(c); }, remove: function (c) { classes.delete(c); }, contains: function (c) { return classes.has(c); } };
+  this.open = false;
 }
+El.prototype.setAttribute = function (name, value) { this.attrs[name] = String(value); };
+El.prototype.removeAttribute = function (name) { delete this.attrs[name]; };
+El.prototype.scrollIntoView = function () {};
 El.prototype.getAttribute = function (name) { return name in this.attrs ? this.attrs[name] : null; };
 El.prototype.addEventListener = function (type, fn) { this.listeners[type] = fn; };
 El.prototype.appendChild = function (child) {
@@ -900,6 +948,7 @@ El.prototype.appendChild = function (child) {
   this.children.push(child);
 };
 El.prototype.querySelectorAll = function () { return this.children.slice(); };
+El.prototype.insertBefore = function (child) { this.children.push(child); };
 El.prototype.fire = function (type) { this.listeners[type](); };
 var elements = {};
 var list = new El({id: "finding-list"});
@@ -911,11 +960,22 @@ elements["finding-list"] = list;
 });
 elements["sort-dir"].value = "1";
 elements["finding-controls"] = new El({id: "finding-controls", "class": "toolbar hidden-controls"});
+elements["no-match"] = new El({id: "no-match"});
+elements["no-match"].hidden = true;
 var document = {
-  getElementById: function (id) { return elements[id]; },
-  createElement: function () { return new El({}); }
+  getElementById: function (id) {
+    return elements[id] || list.children.filter(function (row) { return row.getAttribute("id") === id; })[0] || null;
+  },
+  createElement: function () { return new El({}); },
+  querySelectorAll: function () { return []; }
 };
-var window = { setTimeout: function (fn) { fn(); return 1; }, clearTimeout: function () {} };
+var windowListeners = {};
+var window = {
+  location: { hash: "" },
+  addEventListener: function (type, fn) { windowListeners[type] = fn; },
+  setTimeout: function (fn) { fn(); return 1; },
+  clearTimeout: function () {}
+};
 """
 
 DOM_ACTIONS = r"""
@@ -937,6 +997,14 @@ out.component_filter = visible();
 elements["filter-reset"].fire("click");
 out.after_reset = order();
 out.visible_after_reset = visible();
+elements["filter-text"].value = "no finding holds this text";
+elements["filter-text"].fire("input");
+out.empty_shown = !elements["no-match"].hidden;
+window.location.hash = "#finding-1";
+windowListeners.hashchange();
+out.opened = elements["finding-list"].children.filter(function (row) { return row.open; }).map(function (row) { return row.getAttribute("id"); });
+out.filter_after_link = elements["filter-text"].value;
+out.empty_after_link = !elements["no-match"].hidden;
 console.log(JSON.stringify(out));
 """
 
@@ -980,6 +1048,12 @@ def test_filter_script_filters_by_component_and_restores_the_order(tmp_path):
     assert out["component_filter"] == [f"finding-{ids.index('finding-4')}"]
     assert out["after_reset"] == ids
     assert out["visible_after_reset"] == ids
+    # Filters that leave nothing say so; a link to a hidden finding clears
+    # them and opens it.
+    assert out["empty_shown"]
+    assert out["opened"] == ["finding-1"]
+    assert out["filter_after_link"] == ""
+    assert not out["empty_after_link"]
 
 
 FIXTURE_TREE = '<pre class="dependency-tree">depscan-ci-fixture@1.0.0\n└── lodash@4.17.20</pre>'

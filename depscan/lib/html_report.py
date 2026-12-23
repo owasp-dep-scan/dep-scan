@@ -28,7 +28,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib import matchbasis
-from depscan.lib import markdown_report
+from depscan.lib import action_plan, markdown_report
 from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
 
 #: Template directory of this module, and the one page template.
@@ -126,6 +126,11 @@ def safe_href(url: Any) -> Optional[str]:
 
 def _rank(name: str, value: str) -> int:
     return _ORDER_RANK.get(name, {}).get(value, len(_ORDER_RANK.get(name, ())))
+
+
+def _in_order(name: str, counts: Dict[str, int]) -> Dict[str, int]:
+    """``counts`` from the worst severity or grade to the mildest."""
+    return dict(sorted(counts.items(), key=lambda entry: _rank(name, entry[0])))
 
 
 def _tree_label(ref: Any) -> str:
@@ -475,6 +480,8 @@ def _finding_view(
     view["category_rank"] = _rank("category", view["category"])
     view["triage_rank"] = _rank("triage", view["triage"]["state"] or "none")
     view["purl"] = view["components"][0] if view["components"] else ""
+    view["package_label"] = markdown_report.package_label(view["purl"]) if view["purl"] else ""
+    view["why_command"] = action_plan.why_command(view["id"])
     return view
 
 
@@ -497,9 +504,12 @@ def _cluster_view(cluster: Any) -> Dict[str, Any]:
                 else None,
             }
         )
+    for shown in targets:
+        command = shown["upgrade_command"] or _s(doc.get("upgradeCommand"))
+        shown["copyable"] = action_plan.is_copyable(command)
     return {
         "id": _s(doc.get("id")) or "-",
-        "package": markdown_report._short_purl(_s(doc.get("package")) or "-"),
+        "name": action_plan.package_name(doc.get("package"))["full"] or "-",
         "dependency_type": _s(doc.get("dependencyType")) or "unknown",
         "crosses_major": _s(doc.get("crossesMajor")) or "unknown",
         "resolves_count": doc.get("resolvesCount")
@@ -862,6 +872,16 @@ def build_context(
     for view in views:
         view["cluster_dom_id"] = dom_of.get(view["cluster_id"], "")
     skipped = sum(1 for finding in finding_list if not isinstance(finding, dict))
+    verdict = _verdict_view(focus)
+    gate = _gate_view(expectations, focus)
+    actions = action_plan.build_action_plan(
+        findings=finding_list,
+        focus=focus,
+        expectations=expectations,
+        manifest=manifest_doc,
+        gate=gate["verdict_gate"],
+    )
+    severity_counts = _in_order("severity", _count_by(finding_list, "severity"))
     decisions = _d(manifest_doc.get("decisions"))
     focus_rules = _d(manifest_doc.get("focusRules"))
     return {
@@ -876,18 +896,20 @@ def build_context(
         "counts": {
             "total": len(finding_list),
             "category": _count_by(finding_list, "category"),
-            "severity": _count_by(finding_list, "severity"),
+            "severity": severity_counts,
         },
-        "grade_counts": _grade_counts(finding_list),
+        "grade_counts": _in_order("grade", _grade_counts(finding_list)),
         "triage_counts": _triage_counts(finding_list),
         "baseline_counts": _baseline_counts(finding_list),
         "skipped_findings": skipped,
         "findings": views,
-        "verdict": _verdict_view(focus),
+        "verdict": verdict,
+        "actions": actions,
+        "upgrade_count": _upgrade_count(verdict, cluster_views),
         "clusters": cluster_views,
         "stages": _stage_views(manifest_doc),
         "database": _database_view(manifest_doc),
-        "gate": _gate_view(expectations, focus),
+        "gate": gate,
         "services": services or [],
         "ai_inventory": ai_inventory or {},
         "memory_safety": memory_safety_view(memory_safety),
@@ -900,6 +922,15 @@ def build_context(
             "triage": list(TRIAGE_ORDER),
         },
     }
+
+
+def _upgrade_count(verdict: Dict[str, Any], clusters: List[Dict[str, Any]]) -> int:
+    """The remedy clusters that name an upgrade: all the scan had, less the
+    kept ones that have no fixing version."""
+    total = verdict["clusters_total"]
+    if total is None:
+        total = len(clusters)
+    return max(0, total - sum(1 for cluster in clusters if not cluster["targets"]))
 
 
 def _grade_counts(findings: List[Dict[str, Any]]) -> Dict[str, int]:

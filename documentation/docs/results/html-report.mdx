@@ -6,23 +6,52 @@ description: What depscan.html shows, where each section's data comes from, and 
 
 # The HTML report
 
-Every scan writes `depscan.html` into the scan directory, and `depscan report --format html` renders the same page again from a saved scan, with the decisions re-applied. The page is one self-contained file: the styles and the small filter script are inline, it loads nothing from the network (no fonts, no scripts, no images), and the only links it makes clickable are the `http` and `https` references the findings themselves carry. Every value that comes from the scanned project or an advisory is shown as escaped text, so a title or a package name that contains markup reads as markup, never runs as it. The page works with JavaScript turned off: every finding is in the document, and the filters and sorting only hide and reorder what is already there.
+Every scan writes `depscan.html` into the scan directory, and `depscan report --format html` renders the same page again from a saved scan, with the decisions re-applied. The page is one self-contained file: the styles and the small script are inline, it loads nothing from the network (no fonts, no scripts, no images), and the only links it makes clickable are the `http` and `https` references the findings themselves carry. Every value that comes from the scanned project or an advisory is shown as escaped text, so a title or a package name that contains markup reads as markup, never runs as it. The page works with JavaScript turned off: every finding is in the document, and the filters and sorting only hide and reorder what is already there. The copy buttons are added by the script, so without it they are not shown. The colors follow the system's light or dark setting, and printing the page gives a light copy without the controls.
 
 The page is a view of the [scan directory](scan-directory). The scan writes it last, after the manifest, the findings file, the focus document and the gate result are final, so the page lists every stage the manifest records (the render and SARIF stages included) and the time the scan finished. `depscan report --format html` renders the same page from those files, so a re-render of an unchanged scan differs only in its timestamps and in naming the report run as the one that evaluated the gate, and it can re-render a scan directory copied to another machine without rescanning.
 
 ## The sections
 
+The page opens with the answer and what to do about it, and the detail follows. A bar under the header links to every section.
+
 | Section | What it shows | Read from |
 | --- | --- | --- |
-| Verdict | The verdict sentence, the counts behind it, the focus set and the excluded findings with their reasons | The focus document: the one the scan wrote to `depscan.focus.json`, or, for `depscan report`, the one the verb builds again from the findings with the decisions applied now |
+| Verdict | A status word, the verdict sentence, what is not in focus, and counts that link to their sections: findings that need attention, total findings, upgrades available, the policy gate and coverage gaps | The focus document (the one the scan wrote to `depscan.focus.json`, or, for `depscan report`, the one the verb builds again from the findings with the decisions applied now) and the gate result |
+| What to do next | The [action plan](#the-action-plan) | The focus document, the gate result, the findings file and the manifest |
 | Baseline comparison | Shown only when the run has a baseline: the new, fixed, changed and unchanged counts and the new and fixed findings, up to 15 of each, with the number left out | The comparison the Markdown summary makes, between the scan and the baseline named by `--baseline` or the decisions file's `[baseline]` |
-| Summary counts | Findings by category, severity, exploitability grade and triage state, and the baseline marks when a baseline ran | `depscan.findings.json` |
-| Coverage and what was not assessed | The not-assessed findings by reason, every stage and analyzer gap with its reason, the full stage list, and the database coverage block (package-url types the local database holds no data for, the components a complete database said it cannot check with their reasons, stale shards with their lag, the flavor and build date) | The focus document and `depscan.manifest.json` |
-| Findings | One entry per finding of the findings file, collapsed by default, with filters and sorting | `depscan.findings.json`, with the dependency paths from `evidence.db` (or the BOMs the manifest lists) and the remedy clusters from the focus document |
-| Remedy clusters | The clusters the focus document kept, with each target's versions, upgrade command and target check | The focus document |
+| Summary counts | Findings by severity as a bar, then by category, severity, exploitability grade and triage state, the baseline marks when a baseline ran, and, folded away, the findings excluded from focus with their reasons | `depscan.findings.json` and the focus document |
+| Findings | A table with one row per finding of the findings file: severity, grade, rule and title, package, first fixed version and triage state. A row opens to the detail | `depscan.findings.json`, with the dependency paths from `evidence.db` (or the BOMs the manifest lists) and the remedy clusters from the focus document |
+| Remedy clusters | One table of every upgrade the focus document kept: package, versions from and to, whether it crosses a major version, the command or note, the number of findings it resolves, the highest grade and the target check | The focus document |
 | Policy result | The gate status and exit code, every expect and require entry with its outcome and action (fail or warn), its description and reason, and for a require entry the capability, project type and stages it judged; the triage decision counts (applied, suppressed, expired, stale, proposals, shadowed), and the gate's warnings | The gate result: the one the scan wrote to `depscan.expectations.json`, or, for `depscan report`, the one the verb evaluates again with the current decisions file and options |
+| Coverage and what was not assessed | The not-assessed findings by reason, every stage and analyzer gap with its reason, the full stage list, and the database coverage block (package-url types the local database holds no data for, the components a complete database said it cannot check with their reasons, stale shards with their lag, the flavor and build date) | The focus document and `depscan.manifest.json` |
+
+The services, AI inventory, memory-safety and post-quantum sections follow.
 
 A section whose file the directory does not hold says so instead of showing an empty result: a scan that ran no gate has no `depscan.expectations.json`, and its page says the policy result is not available rather than implying a passed gate.
+
+## The status word
+
+The first case that applies gives the word at the top of the page:
+
+1. Verdict not available: the directory holds no focus document.
+2. Policy gate failed: the gate's exit code is not zero.
+3. Action needed: at least one finding is in focus.
+4. Nothing urgent, coverage incomplete: an analysis step, a finding, a component or a policy check was not assessed, or an entry of the findings file could not be read.
+5. No action needed.
+
+## The action plan
+
+"What to do next" lists numbered steps, one per package:
+
+- A step for each package with a finding in focus, in focus order. Where a remedy cluster fixes it, the step is the upgrade, with a line for each version in use, the command or the ecosystem's note, and the target check when it is not verified. A transitive dependency names its direct parents.
+- A finding no cluster fixes gets the fix recommendation, else its fixed versions, else, for a vulnerability, the advice to review whether the code is affected and record the decision. A malicious package is to be removed.
+- Then the findings that fail the gate without being in focus, grouped by package. At most ten such steps are listed, with the number left out; the focus steps are never cut.
+
+A step also says why it matters (known exploited, public exploit, EPSS score, reachable, fails the policy gate), warns of a major version change, links to the findings it covers and says when the upgrade resolves more findings than those.
+
+Above the steps, a failed gate names its failed and not-assessed entries. Below them are the number of further findings that match the focus rules, the upgrades outside focus, expired and proposed triage decisions, and what was not assessed.
+
+A command has a Copy button unless it holds a control character or a line break. Run it in the project the step names. The plan never shows the `next` commands of the focus document, which carry the scan directory's absolute path; each finding shows `depscan why <finding id>` instead.
 
 ## The finding detail
 
@@ -41,7 +70,11 @@ A malformed findings file is shown rather than hidden. An entry of the findings 
 
 ## Filtering and sorting
 
-The filter bar selects on category, severity, exploitability grade, triage state and component, and searches the text of every finding. The component filter offers every component the findings name and keeps the findings that name the chosen one, whichever of its components it is. Sorting reorders the findings by severity, grade, category, triage state or first component; choosing "document order" again, or Reset, puts them back in the order of the findings file. Both are plain DOM operations on the entries already in the page; nothing is fetched and no value is interpreted, so the filters can never change what a finding says. The filter bar needs the script, so with JavaScript off it is not shown and the page lists every finding.
+The filter bar selects on category, severity, exploitability grade, triage state and component, and searches the text of every finding. The component filter offers every component the findings name and keeps the findings that name the chosen one, whichever of its components it is. The severity names under the summary bar set the severity filter. When the filters leave nothing, the page says so.
+
+The column headers sort the table, and a second click reverses the order; the arrow shows the direction. The Sort and Direction menus do the same and also sort by category, which has no column; they are the way to sort on a narrow screen. Choosing "document order" again, or Reset, puts the findings back in the order of the findings file. A link to a finding opens it, and clears the filters if they hide it.
+
+All of this is plain DOM operations on the entries already in the page; nothing is fetched and no value is interpreted, so the filters can never change what a finding says. The filter bar needs the script, so with JavaScript off it is not shown and the page lists every finding.
 
 ## Rendering it again
 
