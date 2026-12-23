@@ -10,7 +10,7 @@ mcp`` listing tools, so every surface counts the same records the same
 way. Nothing here runs a tool.
 """
 
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib.evidence.service_facts import redact_credentials, service_direction
 from rich import box
@@ -83,8 +83,32 @@ def service_rows(
     on any of the collapsed records. Endpoints are shown without
     credentials even when an older store kept them.
     """
+    return [row for row, _named in _services_with_findings(records, findings)]
+
+
+def service_rows_with_findings(
+    records: Optional[Iterable[Any]], findings: Optional[Iterable[Any]]
+) -> List[Dict[str, Any]]:
+    """The rows of :func:`service_rows`, each also naming in
+    ``findingIndexes`` the positions its counted findings have in
+    ``findings``. The HTML report links to them; the console and the MCP
+    tool keep the plain rows."""
+    return [
+        {**row, "findingIndexes": named}
+        for row, named in _services_with_findings(records, findings)
+    ]
+
+
+def _services_with_findings(
+    records: Optional[Iterable[Any]], findings: Optional[Iterable[Any]]
+) -> List[Tuple[Dict[str, Any], List[int]]]:
+    """Each service row with the positions of its findings."""
     held = [record for record in records or [] if _is_service_record(record)]
-    finding_dicts = [finding for finding in findings or [] if isinstance(finding, dict)]
+    finding_dicts = [
+        (position, finding)
+        for position, finding in enumerate(findings or [])
+        if isinstance(finding, dict)
+    ]
     grouped: Dict[tuple, List[Any]] = {}
     for record in held:
         attributes = _attributes(record)
@@ -95,19 +119,19 @@ def service_rows(
             str(attributes.get("bomRef") or ""),
         )
         grouped.setdefault(key, []).append(record)
-    rows: List[Dict[str, Any]] = []
+    rows: List[Tuple[Dict[str, Any], List[int]]] = []
     for key in sorted(grouped):
         group = grouped[key]
         first = group[0]
         attributes = _attributes(first)
         record_ids = {record.id for record in group}
-        count = 0
+        named: List[int] = []
         identities = {
             (asset.type, asset.identity)
             for record in group
             for asset in getattr(getattr(record, "subject", None), "assets", None) or []
         }
-        for finding in finding_dicts:
+        for position, finding in finding_dicts:
             hit = bool(record_ids & set(finding.get("evidence") or []))
             if not hit:
                 hit = any(
@@ -116,7 +140,7 @@ def service_rows(
                     for asset in finding.get("assets") or []
                 )
             if hit:
-                count += 1
+                named.append(position)
         state = attributes.get("authenticatedState")
         if attributes.get("authenticated") is True or state == "stated-true":
             authentication = "stated-authenticated"
@@ -125,18 +149,21 @@ def service_rows(
         else:
             authentication = "not stated"
         rows.append(
-            {
-                "name": str(attributes.get("name") or ""),
-                "endpoints": [
-                    redact_credentials(str(endpoint))
-                    for endpoint in attributes.get("endpoints") or []
-                ],
-                "direction": service_direction(attributes),
-                "authentication": authentication,
-                "trustZone": str(attributes.get("trustZone") or "-"),
-                "source": str(attributes.get("detector") or "-"),
-                "findings": count,
-            }
+            (
+                {
+                    "name": str(attributes.get("name") or ""),
+                    "endpoints": [
+                        redact_credentials(str(endpoint))
+                        for endpoint in attributes.get("endpoints") or []
+                    ],
+                    "direction": service_direction(attributes),
+                    "authentication": authentication,
+                    "trustZone": str(attributes.get("trustZone") or "-"),
+                    "source": str(attributes.get("detector") or "-"),
+                    "findings": len(named),
+                },
+                named,
+            )
         )
     return rows
 

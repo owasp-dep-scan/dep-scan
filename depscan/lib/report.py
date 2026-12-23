@@ -838,7 +838,7 @@ def run_report_args(args: argparse.Namespace) -> int:
         # The findings carry the decisions this run applied (they were
         # changed in place), so the page shows the gate as it stands now,
         # the way the markdown summary does.
-        from depscan.lib import html_report, markdown_report
+        from depscan.lib import html_report, markdown_report, reach_view
 
         diff_doc = markdown_report.compute_baseline_diff(
             result, expectations, cli_baseline=getattr(args, "baseline", None)
@@ -866,6 +866,9 @@ def run_report_args(args: argparse.Namespace) -> int:
                 ai_inventory=ai_inventory,
                 memory_safety=_memory_safety_posture(result),
                 crypto=_crypto_posture(result),
+                evidence=reach_view.evidence_facts(
+                    str(result.reports_dir), result.findings, manifest=result.manifest
+                ),
             )
         except (OSError, TemplateError) as exc:
             print(

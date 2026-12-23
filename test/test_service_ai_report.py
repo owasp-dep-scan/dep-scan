@@ -145,3 +145,67 @@ def test_a_finding_document_the_tables_read_validates():
     records = _records(BOM)
     for record in records:
         validate("depscan-evidence", record.to_dict())
+
+
+def test_the_html_services_table_says_direction_authentication_and_findings(tmp_path):
+    findings = [
+        {
+            "id": "dsf1:" + str(number) * 64,
+            "category": "service",
+            "rule": f"service-rule-{number}",
+            "title": "t",
+            "severity": "high",
+            "coverage": {"state": "assessed"},
+            "producer": {"name": "saasbom", "version": "1"},
+        }
+        for number in range(7)
+    ]
+    services = [
+        {
+            "name": "public-api",
+            "direction": "inbound",
+            "endpoints": [f"https://api.example.com/r{number}" for number in range(10)]
+            + ["https://user:hunter2-secret@api.example.com/"],
+            "authentication": "stated-unauthenticated",
+            "trustZone": "public",
+            "source": "dosai",
+            "findings": 7,
+            "findingIndexes": list(range(7)),
+        },
+        {"name": "gateway", "direction": "outbound", "authentication": "not-stated"},
+    ]
+    html = html_report.render_documents(
+        findings=findings,
+        manifest={},
+        out_path=str(tmp_path / "depscan.html"),
+        services=services,
+    )
+    section = html[html.index('<section id="services">') : html.index('<section id="ai-')]
+    assert (
+        "2 services: 1 serving requests, 1 called by the application, 0 with no direction stated."
+        in section
+    )
+    assert "no authentication" in section and "not stated" in section
+    assert "serves" in section and "calls out" in section
+    assert "hunter2" not in html
+    assert '<a href="https://api.example.com' not in section
+    assert "<details" in section and "3 more" in section
+    links = [f"service-rule-{number}" for number in range(7)]
+    assert [rule for rule in links if rule in section] == links[:5]
+    assert "and 2 more" in section
+
+
+def test_service_rows_with_findings_add_the_positions_and_nothing_else():
+    records = _records(BOM)
+    api = next(r for r in records if (r.attributes or {}).get("name") == "public-api")
+    asset = api.subject.assets[0]
+    findings = [
+        {"category": "vulnerability"},
+        {"category": "service", "assets": [{"type": asset.type, "identity": asset.identity}]},
+    ]
+    plain = service_ai_review.service_rows(records, findings)
+    positioned = service_ai_review.service_rows_with_findings(records, findings)
+    for before, after in zip(plain, positioned):
+        indexes = after.pop("findingIndexes")
+        assert after == before and "findingIndexes" not in before
+        assert indexes == ([1] if after["name"] == "public-api" else [])

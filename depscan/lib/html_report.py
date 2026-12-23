@@ -28,7 +28,8 @@ from jinja2 import Environment, FileSystemLoader
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib import matchbasis
-from depscan.lib import markdown_report
+from analysis_lib.evidence.service_facts import redact_credentials
+from depscan.lib import action_plan, markdown_report, reach_view
 from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
 
 #: Template directory of this module, and the one page template.
@@ -50,6 +51,20 @@ TRIAGE_ORDER = (
     "resolved_with_pedigree",
 )
 AXES = ("presence", "reach", "exposure", "barrier")
+
+#: Most witness paths the reachability table lists, findings named beside
+#: one of them, and service findings linked before the rest are counted.
+MAX_FLOWS = 50
+MAX_FLOW_FINDINGS = 10
+MAX_SERVICE_FINDINGS = 5
+#: Most endpoints of a service listed before the rest are folded away.
+MAX_ENDPOINTS = 8
+
+_NO_EVIDENCE = "The evidence store was not read for this page."
+_NOT_GRADED = (
+    "The finding carries no exploitability assessment, so the scan records nothing "
+    "about how it is reached."
+)
 
 #: Display rank maps for the sort keys written into ``data-*`` attributes.
 _ORDER_RANK = {
@@ -126,6 +141,11 @@ def safe_href(url: Any) -> Optional[str]:
 
 def _rank(name: str, value: str) -> int:
     return _ORDER_RANK.get(name, {}).get(value, len(_ORDER_RANK.get(name, ())))
+
+
+def _in_order(name: str, counts: Dict[str, int]) -> Dict[str, int]:
+    """``counts`` from the worst severity or grade to the mildest."""
+    return dict(sorted(counts.items(), key=lambda entry: _rank(name, entry[0])))
 
 
 def _tree_label(ref: Any) -> str:
@@ -216,8 +236,7 @@ def service_ai_facts(
     from depscan.lib import service_ai_review
 
     records = service_ai_review.records_for_scan(reports_dir)
-    finding_dicts = [finding for finding in _l(findings) if isinstance(finding, dict)]
-    services = service_ai_review.service_rows(records, finding_dicts)
+    services = service_ai_review.service_rows_with_findings(records, _l(findings))
     inventory = service_ai_review.ai_inventory_rows(records)
     if service_ai_review.ai_inventory_is_empty(inventory):
         inventory = {}
@@ -388,6 +407,7 @@ def _finding_view(
         ]
         axes.append({"name": axis, "value": value, "sources": sources})
     view["axes"] = axes
+    view["graded"] = bool(exploitability)
     view["grade"] = _s(exploitability.get("grade")) or "unassessed"
     view["grade_rule"] = _s(exploitability.get("rule"))
     view["grade_unassessed"] = [
@@ -475,6 +495,8 @@ def _finding_view(
     view["category_rank"] = _rank("category", view["category"])
     view["triage_rank"] = _rank("triage", view["triage"]["state"] or "none")
     view["purl"] = view["components"][0] if view["components"] else ""
+    view["package_label"] = markdown_report.package_label(view["purl"]) if view["purl"] else ""
+    view["why_command"] = action_plan.why_command(view["id"])
     return view
 
 
@@ -484,13 +506,17 @@ def _cluster_view(cluster: Any) -> Dict[str, Any]:
     targets = []
     for target in _l(doc.get("targets")):
         t = _d(target)
+        upgrade_command = _s(t.get("upgradeCommand"))
         targets.append(
             {
                 "from_versions": [_s(v) for v in _l(t.get("fromVersions")) if _s(v)],
                 "target_version": _s(t.get("targetVersion")),
                 "crosses_major": _s(t.get("crossesMajor")),
                 "target_check": _s(t.get("targetCheck")),
-                "upgrade_command": _s(t.get("upgradeCommand")),
+                "upgrade_command": upgrade_command,
+                "copyable": action_plan.is_copyable(
+                    upgrade_command or _s(doc.get("upgradeCommand"))
+                ),
                 "upgrade_note": _s(t.get("upgradeNote")),
                 "resolves_count": t.get("resolvesCount")
                 if isinstance(t.get("resolvesCount"), int)
@@ -499,7 +525,7 @@ def _cluster_view(cluster: Any) -> Dict[str, Any]:
         )
     return {
         "id": _s(doc.get("id")) or "-",
-        "package": markdown_report._short_purl(_s(doc.get("package")) or "-"),
+        "name": action_plan.package_name(doc.get("package"))["full"] or "-",
         "dependency_type": _s(doc.get("dependencyType")) or "unknown",
         "crosses_major": _s(doc.get("crossesMajor")) or "unknown",
         "resolves_count": doc.get("resolvesCount")
@@ -796,14 +822,199 @@ def memory_safety_view(memory_safety: Optional[Dict[str, Any]]) -> Dict[str, Any
 
 
 def crypto_view(crypto: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """The crypto section's tables as rows of text, the same short-form
-    rows the console and ``depscan.txt`` print, or an empty dictionary
-    when the report was given no crypto document."""
+    """The crypto section as structured rows, one per item of each
+    migration action, or an empty dictionary when the report was given no
+    crypto document."""
     if not crypto:
         return {}
     from depscan.lib import crypto_view as crypto_view_lib
 
     return crypto_view_lib.html_view(crypto)
+
+
+def crypto_since(diff: Any) -> Dict[str, Any]:
+    """What moved in the crypto inventory since the baseline, from the
+    comparison document, or an empty dictionary when it carries none."""
+    section = _d(diff).get("crypto")
+    if not isinstance(section, dict):
+        return {}
+    from depscan.lib import crypto_view as crypto_view_lib
+
+    return crypto_view_lib.html_since(section)
+
+
+def _finding_facts(view: Dict[str, Any], facts: Dict[str, Any], read: bool) -> None:
+    """Put what the evidence store says about one finding on its view. A
+    finding the facts do not cover keeps its axes with their meanings and
+    states that the records were not read."""
+    flow = _d(facts.get("flow"))
+    view["flow"] = flow if _l(flow.get("steps")) else None
+    view["flow_sentence"] = _s(facts.get("sentence")) or (
+        _NOT_GRADED if read and not view["graded"] else _NO_EVIDENCE
+    )
+    view["grade_sentence"] = _s(facts.get("grade"))
+    rows = {_s(_d(axis).get("name")): _d(axis) for axis in _l(facts.get("axes"))}
+    for axis in view["axes"]:
+        row = rows.get(axis["name"], {})
+        axis["meaning"] = _s(row.get("meaning")) or reach_view.MEANINGS[axis["name"]].get(
+            axis["value"], "The page has no explanation for this value."
+        )
+        axis["count"] = row.get("count") if isinstance(row.get("count"), int) else None
+        axis["places"] = [_s(place) for place in _l(row.get("places")) if _s(place)]
+        axis["more"] = row.get("more") if isinstance(row.get("more"), int) else 0
+        axis["reason"] = _s(row.get("reason"))
+
+
+def _reach_section(views: List[Dict[str, Any]], evidence: Dict[str, Any]) -> Dict[str, Any]:
+    """The counts by reach value and one row per witness path."""
+    counts = {"reached": 0, "not_observed": 0, "ruled_out": 0, "not_assessed": 0}
+    reasons: Dict[str, int] = {}
+    flows: Dict[str, Dict[str, Any]] = {}
+    for view in views:
+        reach = next(axis for axis in view["axes"] if axis["name"] == "reach")
+        value = reach["value"]
+        if value in reach_view.REACHED_VALUES:
+            counts["reached"] += 1
+        elif value == "unknown":
+            counts["not_observed"] += 1
+        elif value in ("unlikely", "refuted"):
+            counts["ruled_out"] += 1
+        else:
+            counts["not_assessed"] += 1
+            if not view["graded"]:
+                reason = "the finding carries no exploitability assessment"
+            else:
+                reason = reach["reason"] or "no reason recorded"
+            reasons[reason] = reasons.get(reason, 0) + 1
+        flow = view["flow"]
+        if not flow:
+            continue
+        row = flows.setdefault(_s(flow.get("id")), {"flow": flow, "findings": [], "packages": []})
+        row["findings"].append(view)
+        if view["package_label"] and view["package_label"] not in row["packages"]:
+            row["packages"].append(view["package_label"])
+    rows = []
+    for row in flows.values():
+        found = sorted(row["findings"], key=lambda view: (view["grade_rank"], view["index"]))
+        rows.append(
+            {
+                **row,
+                "findings": found[:MAX_FLOW_FINDINGS],
+                "findings_more": max(0, len(found) - MAX_FLOW_FINDINGS),
+                "rank": (found[0]["grade_rank"], found[0]["index"]),
+            }
+        )
+    rows.sort(key=lambda row: row["rank"])
+    available = bool(evidence.get("available"))
+    if not views:
+        empty = "There are no findings, so there is no path to show."
+    elif not available:
+        empty = _s(evidence.get("reason")) or _NO_EVIDENCE
+    elif counts["reached"]:
+        one = counts["reached"] == 1
+        empty = (
+            f"{counts['reached']} finding{' is' if one else 's are'} reached, and no record "
+            f"with a path was found for {'it' if one else 'them'}."
+        )
+    elif counts["not_observed"]:
+        empty = "Analyzers looked and observed no finding being reached, so there is no path."
+    elif counts["ruled_out"]:
+        empty = "No finding is reached, so there is no path."
+    else:
+        empty = "Reach was not assessed for any finding, so no path was looked for."
+    return {
+        "counts": counts,
+        "reasons": sorted(reasons.items(), key=lambda item: (-item[1], item[0])),
+        "flows": rows[:MAX_FLOWS],
+        "flows_total": len(rows),
+        "empty": empty,
+    }
+
+
+def _service_views(services: Any, findings: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The services table: each row with its direction and authentication in
+    words, its endpoints without credentials and links to its findings."""
+    rows = []
+    for service in _l(services):
+        if not isinstance(service, dict):
+            continue
+        endpoints = [
+            redact_credentials(_s(endpoint))
+            for endpoint in _l(service.get("endpoints"))
+            if _s(endpoint)
+        ]
+        named = [
+            findings[position]
+            for position in _l(service.get("findingIndexes"))
+            if isinstance(position, int) and 0 <= position < len(findings)
+        ]
+        count = service.get("findings") if isinstance(service.get("findings"), int) else 0
+        authentication = _s(service.get("authentication"))
+        rows.append(
+            {
+                "name": _s(service.get("name")) or "-",
+                "direction": {"inbound": "serves", "outbound": "calls out"}.get(
+                    _s(service.get("direction")), "not stated"
+                ),
+                "endpoints": endpoints[:MAX_ENDPOINTS],
+                "endpoints_rest": endpoints[MAX_ENDPOINTS:],
+                "authentication": _AUTHENTICATION.get(authentication, "not stated"),
+                "warn": authentication == "stated-unauthenticated",
+                "trust_zone": _s(service.get("trustZone")) or "-",
+                "source": _s(service.get("source")) or "-",
+                "links": named[:MAX_SERVICE_FINDINGS],
+                "count": max(count, len(named)),
+                "more": max(0, max(count, len(named)) - len(named[:MAX_SERVICE_FINDINGS])),
+            }
+        )
+    total = len(rows)
+    directions = [row["direction"] for row in rows]
+    parts = [
+        f"{directions.count('serves')} serving requests",
+        f"{directions.count('calls out')} called by the application",
+        f"{directions.count('not stated')} with no direction stated",
+    ]
+    unauthenticated = sum(1 for row in rows if row["warn"])
+    unstated = sum(1 for row in rows if row["authentication"] == "not stated")
+    summary = (
+        f"{total} service{'' if total == 1 else 's'}: {', '.join(parts)}. "
+        f"{unauthenticated} stated to require no authentication; {unstated} with "
+        "authentication not stated."
+    )
+    return {"rows": rows, "summary": summary}
+
+
+_AUTHENTICATION = {
+    "stated-authenticated": "authentication required",
+    "stated-unauthenticated": "no authentication",
+}
+
+
+def _ai_views(inventory: Any) -> List[Dict[str, Any]]:
+    """The AI inventory by kind, each item with its name and, when it says
+    something else, its purl."""
+    groups = []
+    for key, label in (
+        ("models", "Models"),
+        ("datasets", "Datasets"),
+        ("mcpServers", "MCP servers"),
+        ("agentConfigs", "Agent configurations"),
+    ):
+        items = []
+        for item in _l(_d(inventory).get(key)):
+            if not isinstance(item, dict):
+                continue
+            name, purl = _s(item.get("name")), _s(item.get("purl"))
+            items.append(
+                {
+                    "name": name or purl or "-",
+                    "purl": purl if name and purl != name else "",
+                    "detail": _s(item.get("detail")) or "-",
+                }
+            )
+        if items:
+            groups.append({"label": label, "items": items})
+    return groups
 
 
 def build_context(
@@ -819,6 +1030,7 @@ def build_context(
     ai_inventory: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     memory_safety: Optional[Dict[str, Any]] = None,
     crypto: Optional[Dict[str, Any]] = None,
+    evidence: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """The template context for one report, from the four documents.
 
@@ -827,7 +1039,9 @@ def build_context(
     has a baseline; the baseline section is prepared by the function the
     Markdown summary uses, so both list the same new and fixed findings.
     ``dependencies`` are the facts of :func:`dependency_facts`, which the
-    findings' evidence paths show.
+    findings' evidence paths show. ``evidence`` is the answer of
+    :func:`depscan.lib.reach_view.evidence_facts` for the same findings list:
+    the recorded paths, the records behind each axis and the grade rules.
 
     Every document is optional and tolerated in any wrong shape: a section
     whose document is missing renders its own not-available line, and a
@@ -859,9 +1073,27 @@ def build_context(
         view["dom_id"] = f"cluster-{position}"
         dom_of.setdefault(view["id"], view["dom_id"])
         cluster_views.append(view)
+    evidence_doc = _d(evidence)
+    by_index = _d(evidence_doc.get("findings"))
     for view in views:
         view["cluster_dom_id"] = dom_of.get(view["cluster_id"], "")
+        _finding_facts(view, _d(by_index.get(view["index"])), bool(evidence_doc))
     skipped = sum(1 for finding in finding_list if not isinstance(finding, dict))
+    verdict = _verdict_view(focus)
+    gate = _gate_view(expectations, focus)
+    actions = action_plan.build_action_plan(
+        findings=finding_list,
+        focus=focus,
+        expectations=expectations,
+        manifest=manifest_doc,
+        gate=gate["verdict_gate"],
+        reached_from={
+            view["dom_id"]: _s(view["flow"].get("start_place"))
+            for view in views
+            if view["flow"] and view["flow"].get("traced")
+        },
+    )
+    severity_counts = _in_order("severity", _count_by(finding_list, "severity"))
     decisions = _d(manifest_doc.get("decisions"))
     focus_rules = _d(manifest_doc.get("focusRules"))
     return {
@@ -876,22 +1108,26 @@ def build_context(
         "counts": {
             "total": len(finding_list),
             "category": _count_by(finding_list, "category"),
-            "severity": _count_by(finding_list, "severity"),
+            "severity": severity_counts,
         },
-        "grade_counts": _grade_counts(finding_list),
+        "grade_counts": _in_order("grade", _grade_counts(finding_list)),
         "triage_counts": _triage_counts(finding_list),
         "baseline_counts": _baseline_counts(finding_list),
         "skipped_findings": skipped,
         "findings": views,
-        "verdict": _verdict_view(focus),
+        "verdict": verdict,
+        "actions": actions,
+        "upgrade_count": _upgrade_count(verdict, cluster_views),
         "clusters": cluster_views,
         "stages": _stage_views(manifest_doc),
         "database": _database_view(manifest_doc),
-        "gate": _gate_view(expectations, focus),
-        "services": services or [],
-        "ai_inventory": ai_inventory or {},
+        "gate": gate,
+        "services": _service_views(services, views),
+        "ai_inventory": _ai_views(ai_inventory),
+        "reach": _reach_section(views, evidence_doc),
         "memory_safety": memory_safety_view(memory_safety),
         "crypto": crypto_view(crypto),
+        "crypto_since": crypto_since(diff),
         "baseline": markdown_report.baseline_section_data(diff, focus),
         "orders": {
             "severity": list(SEVERITY_ORDER),
@@ -900,6 +1136,15 @@ def build_context(
             "triage": list(TRIAGE_ORDER),
         },
     }
+
+
+def _upgrade_count(verdict: Dict[str, Any], clusters: List[Dict[str, Any]]) -> int:
+    """The remedy clusters that name an upgrade: all the scan had, less the
+    kept ones that have no fixing version."""
+    total = verdict["clusters_total"]
+    if total is None:
+        total = len(clusters)
+    return max(0, total - sum(1 for cluster in clusters if not cluster["targets"]))
 
 
 def _grade_counts(findings: List[Dict[str, Any]]) -> Dict[str, int]:
@@ -942,6 +1187,7 @@ def render_documents(
     ai_inventory: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     memory_safety: Optional[Dict[str, Any]] = None,
     crypto: Optional[Dict[str, Any]] = None,
+    evidence: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Render the page from the four documents and write ``out_path``.
 
@@ -961,9 +1207,13 @@ def render_documents(
         ai_inventory=ai_inventory,
         memory_safety=memory_safety,
         crypto=crypto,
+        evidence=evidence,
     )
     environment = Environment(
         loader=FileSystemLoader(_TEMPLATE_DIR),
+        # Indentation before a block tag is dropped, which keeps a page with
+        # thousands of findings smaller.
+        lstrip_blocks=True,
         # Escaping is on for every template this module loads; no template
         # opts out, and none builds markup from project values.
         autoescape=True,

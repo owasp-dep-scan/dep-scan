@@ -105,6 +105,7 @@ from depscan.lib.exclusions import ExclusionSet
 from depscan.lib.projects import SKIPPED_DIRS
 from depscan.lib import doctor as doctor_lib
 from depscan.lib import html_report
+from depscan.lib import reach_view
 from depscan.lib import logger as logger_lib
 from depscan.lib import decisions as decisions_mod
 from depscan.lib import scan_directory, vdb_setup
@@ -1716,6 +1717,7 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
             ai_inventory=ai_inventory,
             memory_safety=memory_safety,
             crypto=crypto_doc,
+            evidence=reach_view.evidence_facts(str(ctx.reports_dir), findings, manifest=manifest),
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"

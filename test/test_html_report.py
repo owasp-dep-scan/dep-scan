@@ -130,7 +130,25 @@ def _hostile_documents():
                 "rule": HOSTILE["title"],
                 "title": HOSTILE["title"],
                 "severity": '"><img src=x onerror=alert(7)>',
-            }
+                "components": [HOSTILE["purl"]],
+                "projects": [HOSTILE["author"]],
+                "clusterId": HOSTILE["purl"],
+                "reasons": {
+                    "intelligence": [HOSTILE["title"], "kev", "epss:" + HOSTILE["author"]],
+                    "fix": {
+                        "targetVersion": HOSTILE["author"],
+                        "recommendation": HOSTILE["reason"],
+                        "fixedVersions": [HOSTILE["title"]],
+                    },
+                },
+                "next": [{"kind": "why", "command": HOSTILE["title"]}],
+            },
+            {
+                "position": 2,
+                "id": finding["id"],
+                "clusterId": HOSTILE["purl"],
+                "components": [HOSTILE["purl"]],
+            },
         ],
         "excluded": [
             {
@@ -150,6 +168,9 @@ def _hostile_documents():
                 "resolvesCount": 1,
                 "recommendation": HOSTILE["reason"],
                 "highestGrade": '"><svg onload=alert(8)>',
+                "transitiveNote": HOSTILE["reason"],
+                "unresolved": [{"id": finding["id"], "reason": HOSTILE["title"]}],
+                "unresolvedCount": 1,
                 "directParents": [{"purl": HOSTILE["purl"]}],
                 "versionsInUse": [{"purl": HOSTILE["purl"], "version": HOSTILE["title"]}],
                 "targets": [
@@ -159,6 +180,9 @@ def _hostile_documents():
                         "targetCheck": HOSTILE["reason"],
                         "upgradeCommand": HOSTILE["title"],
                         "upgradeNote": HOSTILE["reason"],
+                        "targetCheckNote": HOSTILE["author"],
+                        "dependencyType": "transitive",
+                        "otherAdvisoriesAtTarget": [HOSTILE["title"]],
                     }
                 ],
             },
@@ -188,6 +212,14 @@ def _hostile_documents():
                 "status": "pass",
                 "findings": [],
                 "evidence": [],
+                "reason": HOSTILE["reason"],
+            },
+            {
+                "kind": "expect",
+                "id": HOSTILE["title"],
+                "status": "fail",
+                "findings": [finding["id"]],
+                "description": HOSTILE["author"],
                 "reason": HOSTILE["reason"],
             },
             {
@@ -368,17 +400,29 @@ def test_markup_values_are_shown_as_text(tmp_path):
     sections = {
         "meta": html[html.index('<p class="meta">') : html.index('<nav id="toc">')],
         "focus": html[html.index('<ol class="focus-list">') : html.index("</ol>")],
+        "actions": html[
+            html.index('<section id="actions">') : html.index('<section id="summary">')
+        ],
         "clusters": html[
             html.index('<section id="clusters">') : html.index('<section id="policy">')
         ],
-        "policy": html[html.index('<section id="policy">') : html.index("<footer>")],
+        "policy": html[
+            html.index('<section id="policy">') : html.index('<section id="coverage">')
+        ],
         "coverage": html[
-            html.index('<section id="coverage">') : html.index('<section id="findings">')
+            html.index('<section id="coverage">') : html.index('<section id="services">')
         ],
         "footer": html[html.index("<footer>") :],
     }
     assert escaped_author in sections["meta"]
     assert escaped_author in sections["focus"]
+    for escaped in (
+        escaped_author,
+        "&lt;script&gt;alert(1)&lt;/script&gt;",
+        "&lt;svg onload=alert(3)&gt;",
+        "&lt;script&gt;document.location",
+    ):
+        assert escaped in sections["actions"], escaped
     assert "&lt;svg onload=alert(3)&gt;" in sections["clusters"]
     assert escaped_author in sections["policy"]
     assert "&lt;svg&gt;/evil.js" in sections["policy"], "the gate entry's stage project type"
@@ -844,7 +888,7 @@ def test_a_finding_lists_every_component(tmp_path):
     assert SUPPLY_CHAIN_FINDING["id"] in section
     assert "<li><code>pkg:npm/safe-buffer@5.1.2</code></li>" in section
     assert "<li><code>pkg:npm/safe-buffer@5.2.1</code></li>" in section
-    assert "pkg:npm/safe-buffer@5.1.2 and 1 more" in html
+    assert 'safe-buffer 5.1.2 <span class="muted">and 1 more</span>' in html
     assert 'data-components="pkg:npm/safe-buffer@5.1.2\npkg:npm/safe-buffer@5.2.1"' in html
     assert "INT-026" in html and "supply-chain" in html
     # Without the script the controls stay hidden: every finding is listed
@@ -890,8 +934,12 @@ function El(attrs) {
   this.children = [];
   this.textContent = this.attrs.id || "";
   var classes = new Set((this.attrs["class"] || "").split(" ").filter(Boolean));
-  this.classList = { remove: function (c) { classes.delete(c); }, contains: function (c) { return classes.has(c); } };
+  this.classList = { add: function (c) { classes.add(c); }, remove: function (c) { classes.delete(c); }, contains: function (c) { return classes.has(c); } };
+  this.open = false;
 }
+El.prototype.setAttribute = function (name, value) { this.attrs[name] = String(value); };
+El.prototype.removeAttribute = function (name) { delete this.attrs[name]; };
+El.prototype.scrollIntoView = function () {};
 El.prototype.getAttribute = function (name) { return name in this.attrs ? this.attrs[name] : null; };
 El.prototype.addEventListener = function (type, fn) { this.listeners[type] = fn; };
 El.prototype.appendChild = function (child) {
@@ -900,6 +948,7 @@ El.prototype.appendChild = function (child) {
   this.children.push(child);
 };
 El.prototype.querySelectorAll = function () { return this.children.slice(); };
+El.prototype.insertBefore = function (child) { this.children.push(child); };
 El.prototype.fire = function (type) { this.listeners[type](); };
 var elements = {};
 var list = new El({id: "finding-list"});
@@ -911,11 +960,22 @@ elements["finding-list"] = list;
 });
 elements["sort-dir"].value = "1";
 elements["finding-controls"] = new El({id: "finding-controls", "class": "toolbar hidden-controls"});
+elements["no-match"] = new El({id: "no-match"});
+elements["no-match"].hidden = true;
 var document = {
-  getElementById: function (id) { return elements[id]; },
-  createElement: function () { return new El({}); }
+  getElementById: function (id) {
+    return elements[id] || list.children.filter(function (row) { return row.getAttribute("id") === id; })[0] || null;
+  },
+  createElement: function () { return new El({}); },
+  querySelectorAll: function () { return []; }
 };
-var window = { setTimeout: function (fn) { fn(); return 1; }, clearTimeout: function () {} };
+var windowListeners = {};
+var window = {
+  location: { hash: "" },
+  addEventListener: function (type, fn) { windowListeners[type] = fn; },
+  setTimeout: function (fn) { fn(); return 1; },
+  clearTimeout: function () {}
+};
 """
 
 DOM_ACTIONS = r"""
@@ -937,6 +997,14 @@ out.component_filter = visible();
 elements["filter-reset"].fire("click");
 out.after_reset = order();
 out.visible_after_reset = visible();
+elements["filter-text"].value = "no finding holds this text";
+elements["filter-text"].fire("input");
+out.empty_shown = !elements["no-match"].hidden;
+window.location.hash = "#finding-1";
+windowListeners.hashchange();
+out.opened = elements["finding-list"].children.filter(function (row) { return row.open; }).map(function (row) { return row.getAttribute("id"); });
+out.filter_after_link = elements["filter-text"].value;
+out.empty_after_link = !elements["no-match"].hidden;
 console.log(JSON.stringify(out));
 """
 
@@ -980,6 +1048,12 @@ def test_filter_script_filters_by_component_and_restores_the_order(tmp_path):
     assert out["component_filter"] == [f"finding-{ids.index('finding-4')}"]
     assert out["after_reset"] == ids
     assert out["visible_after_reset"] == ids
+    # Filters that leave nothing say so; a link to a hidden finding clears
+    # them and opens it.
+    assert out["empty_shown"]
+    assert out["opened"] == ["finding-1"]
+    assert out["filter_after_link"] == ""
+    assert not out["empty_after_link"]
 
 
 FIXTURE_TREE = '<pre class="dependency-tree">depscan-ci-fixture@1.0.0\n└── lodash@4.17.20</pre>'
@@ -1203,3 +1277,184 @@ def test_components_the_database_cannot_check_are_listed(tmp_path):
     assert "none of them was assessed" in html
     assert "carried data for every package-url type" not in html
     validate_with_vnu(tmp_path / "depscan.html")
+
+
+def _hostile_scan(tmp_path: Path) -> tuple:
+    """A store whose one path carries markup in its files, symbols, producer
+    and caveat, and whose findings name it."""
+    from analysis_lib.evidence import store
+    from test.scan_fixtures import evidence_record
+
+    path = [
+        (HOSTILE["path"], 1, HOSTILE["title"]),
+        (HOSTILE["path"], 2, HOSTILE["author"]),
+    ]
+    record = evidence_record(
+        "reached-flow",
+        [HOSTILE["purl"]],
+        HOSTILE["path"],
+        2,
+        producer=HOSTILE["author"],
+        source="slices/js/reachables.slices.json",
+        path=path,
+        caveats=[("callgraph", HOSTILE["reason"])],
+    )
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    store.build(str(reports / "evidence.db"), [record])
+    return reports, record
+
+
+def test_markup_in_paths_services_and_crypto_is_shown_as_text(tmp_path):
+    from depscan.lib import reach_view
+
+    reports, record = _hostile_scan(tmp_path)
+    finding: dict = _hostile_finding()
+    finding["exploitability"] = {
+        "axes": {"presence": "proven", "reach": "likely", "exposure": HOSTILE["title"]},
+        "sources": {"reach": [HOSTILE["author"]]},
+        "witness": record.id,
+        "grade": "moderate",
+        "rule": HOSTILE["title"],
+    }
+    unreached: dict = dict(finding, id="dsf1:" + "c" * 64)
+    unreached["exploitability"] = {"axes": {"reach": "not_assessed"}}
+    findings = [finding, unreached]
+    manifest = {
+        "analyzers": [
+            {
+                "name": "atom",
+                "capability": "reachability",
+                "status": "not-assessed",
+                "projectType": "npm",
+                "reason": HOSTILE["reason"],
+            }
+        ],
+        "stages": [
+            {
+                "name": "enrichment",
+                "status": "failed",
+                "projectType": "npm",
+                "reason": HOSTILE["reason"],
+            }
+        ],
+    }
+    evidence = reach_view.evidence_facts(str(reports), findings, manifest=manifest)
+    text = HOSTILE["title"]
+    services = [
+        {
+            "name": HOSTILE["title"],
+            "direction": "inbound",
+            "endpoints": [HOSTILE["url"], HOSTILE["author"]],
+            "authentication": HOSTILE["author"],
+            "trustZone": HOSTILE["reason"],
+            "source": HOSTILE["author"],
+            "findings": 1,
+            "findingIndexes": [0],
+        }
+    ]
+    ai_inventory = {"models": [{"name": text, "purl": HOSTILE["purl"], "detail": text}]}
+    item = {
+        "name": HOSTILE["title"],
+        "version": HOSTILE["author"],
+        "locations": [{"file": HOSTILE["path"], "line": 3}],
+        "pqcClass": HOSTILE["author"],
+        "cnsaStatus": HOSTILE["title"],
+        "step": HOSTILE["reason"],
+        "owner": HOSTILE["author"],
+        "due": HOSTILE["title"],
+        "mitigation": HOSTILE["reason"],
+    }
+    crypto = {
+        "actions": [{"id": "ca", "title": text, "detail": text, "count": 1, "items": [item]}],
+        "assets": [item],
+        "notAssessed": [],
+    }
+    use = {
+        "name": HOSTILE["title"],
+        "file": HOSTILE["path"],
+        "changes": [{"fact": text, "before": HOSTILE["author"], "after": HOSTILE["reason"]}],
+        "movements": [HOSTILE["author"]],
+    }
+    diff = {
+        "crypto": {
+            "movements": {HOSTILE["title"]: 1},
+            "changed": {"count": 1, "uses": [use]},
+            "reIssued": {"count": 1, "uses": [{"file": HOSTILE["path"], "before": use}]},
+            "notAssessed": [{"side": text, "reason": HOSTILE["reason"]}],
+        }
+    }
+    out = tmp_path / "depscan.html"
+    html = html_report.render_documents(
+        findings=findings,
+        manifest=manifest,
+        out_path=str(out),
+        evidence=evidence,
+        services=services,
+        ai_inventory=ai_inventory,
+        crypto=crypto,
+        diff=diff,
+    )
+    page = audit(html)
+    assert len(page.scripts) == 1 and len(page.styles) == 1
+    for mark in PAYLOAD_MARKS:
+        assert mark not in html, mark
+    for _, attrs in page.attrs:
+        assert not any(name.lower().startswith("on") for name in attrs)
+        assert not str(attrs.get("href") or "").lower().startswith("javascript:")
+    # Each new place shows its value, escaped.
+    detail = html[html.index('<section class="wide reach-detail">') :]
+    for expected in ("&lt;svg&gt;/evil.js", "&lt;script&gt;alert(1)", "alert(5)", "alert(4)"):
+        assert expected in detail[: detail.index("</section>")], expected
+    for section in ("reach", "services", "ai-inventory", "crypto"):
+        start = html.index(f'<section id="{section}">')
+        end = html.find('<section id="', start + 1)
+        assert "&lt;" in html[start : end if end > 0 else None], section
+    validate_with_vnu(out)
+
+
+@pytest.mark.parametrize("value", [None, 7, "text", [], [None, 3, "x", []], {"a": 1}])
+def test_wrong_types_for_the_new_inputs_still_render(tmp_path, value):
+    from depscan.lib import reach_view
+
+    finding = _hostile_finding()
+    for services, inventory, diff, crypto, evidence in (
+        (value, value, {"crypto": value}, None, value),
+        (
+            [
+                {
+                    "name": value,
+                    "endpoints": value,
+                    "findingIndexes": value,
+                    "findings": value,
+                    "direction": value,
+                    "authentication": value,
+                }
+            ],
+            {"models": value, "datasets": [value]},
+            {
+                "crypto": {
+                    "movements": value,
+                    "changed": value,
+                    "added": {"uses": value},
+                    "reIssued": {"uses": [value]},
+                    "notAssessed": value,
+                    "assessed": value,
+                }
+            },
+            {"actions": value, "assets": value, "notAssessed": value},
+            {"findings": {0: {"flow": value, "axes": value, "sentence": value}}},
+        ),
+    ):
+        html = html_report.render_documents(
+            findings=[finding],
+            manifest={},
+            out_path=str(tmp_path / "depscan.html"),
+            services=services,
+            ai_inventory=inventory,
+            diff=diff,
+            crypto=crypto,
+            evidence=evidence,
+        )
+        assert html.rstrip().endswith("</html>")
+    reach_view.evidence_facts(None, value, manifest=value)

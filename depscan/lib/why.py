@@ -61,6 +61,7 @@ _FIXED_RULES = {
     ),
     "proven-barrier": "a proven barrier lowers the grade by one step from what the table gives",
     "no-matching-rule": "no row of the rule table matched the four axis values",
+    "migration-cap": "a migration finding never grades critical on its own",
 }
 
 _SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "unknown")
@@ -490,6 +491,51 @@ def _analyzer_reasons(ctx: Context, name: Optional[str]) -> Optional[str]:
     return "; ".join(reasons[:3]) or None
 
 
+def axis_documents(
+    ctx: Context,
+    finding: Dict[str, Any],
+    comparables: Sequence[str],
+    *,
+    witness: bool = False,
+    memo: Optional[Dict[Any, Any]] = None,
+) -> Dict[str, Any]:
+    """The four exploitability axes of a graded finding: each with its value,
+    the producers that set it, the records behind it and, when it was not
+    assessed, why. ``witness`` adds the recorded path to the reach axis.
+
+    A caller that explains many findings passes one ``memo`` dictionary for
+    all of them: findings of one package share their records, so each query
+    then runs once.
+    """
+    exploitability = as_dict(finding.get("exploitability"))
+    axes = as_dict(exploitability.get("axes"))
+    sources = as_dict(exploitability.get("sources"))
+    memo = {} if memo is None else memo
+    ecosystem = ""
+    components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+    if components:
+        ecosystem = lookup.purl_type(handles_comparable(components[0]))
+    documents: Dict[str, Any] = {}
+    for axis in AXES:
+        value = axes.get(axis)
+        reason_key = ("reason", axis, ecosystem, str(value))
+        if reason_key not in memo:
+            memo[reason_key] = _axis_reason(ctx, axis, finding, str(value))
+        reason = memo[reason_key]
+        named = [x for x in as_list(sources.get(axis)) if isinstance(x, str)]
+        key = ("evidence", axis, tuple(comparables), tuple(named))
+        if key not in memo:
+            memo[key] = axis_evidence(ctx, axis, comparables, named)
+        entry: Dict[str, Any] = {"value": value, "sources": list(named), "evidence": memo[key]}
+        if reason:
+            entry["notAssessed"] = reason
+            ctx.note(f"the {axis} axis", reason)
+        if witness and axis == "reach" and exploitability.get("witness"):
+            entry["witness"] = _witness(ctx, exploitability["witness"])
+        documents[axis] = entry
+    return documents
+
+
 # --- the advisory -----------------------------------------------------------------------
 
 
@@ -798,33 +844,11 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
         }
         document["axes"] = None
     else:
-        axes = as_dict(exploitability.get("axes"))
-        sources = as_dict(exploitability.get("sources"))
         document["grade"] = {
             "value": exploitability.get("grade"),
             "rule": rule_document(ctx, exploitability.get("rule")),
         }
-        axis_docs: Dict[str, Any] = {}
-        for axis in AXES:
-            value = axes.get(axis)
-            reason = _axis_reason(ctx, axis, finding, str(value))
-            entry: Dict[str, Any] = {
-                "value": value,
-                "sources": [x for x in as_list(sources.get(axis)) if isinstance(x, str)],
-                "evidence": axis_evidence(
-                    ctx,
-                    axis,
-                    comparables,
-                    [x for x in as_list(sources.get(axis)) if isinstance(x, str)],
-                ),
-            }
-            if reason:
-                entry["notAssessed"] = reason
-                ctx.note(f"the {axis} axis", reason)
-            if axis == "reach" and exploitability.get("witness"):
-                entry["witness"] = _witness(ctx, exploitability["witness"])
-            axis_docs[axis] = entry
-        document["axes"] = axis_docs
+        document["axes"] = axis_documents(ctx, finding, comparables, witness=True)
     coverage = finding.get("coverage") if isinstance(finding.get("coverage"), dict) else {}
     document["coverage"] = {
         "state": coverage.get("state"),

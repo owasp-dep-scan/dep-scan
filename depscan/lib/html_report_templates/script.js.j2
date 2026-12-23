@@ -1,0 +1,213 @@
+(function () {
+  "use strict";
+
+  // Copy buttons. A command holding a control character or a line break
+  // gets none: pasted, the line break would run it unread.
+  var UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+  function selectText(node) {
+    var range = document.createRange();
+    range.selectNodeContents(node);
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  function copy(node, button) {
+    var label = button.textContent;
+    function done(word) {
+      button.textContent = word;
+      window.setTimeout(function () { button.textContent = label; }, 1500);
+    }
+    function fallback() {
+      // Browsers without a clipboard for file:// pages: select the text.
+      selectText(node);
+      done("Selected");
+    }
+    var clipboard = window.navigator && window.navigator.clipboard;
+    if (!clipboard) { fallback(); return; }
+    clipboard.writeText(node.textContent).then(function () { done("Copied"); }, fallback);
+  }
+  function button(label) {
+    var made = document.createElement("button");
+    made.type = "button";
+    made.textContent = label;
+    return made;
+  }
+  function all(selector) {
+    return Array.prototype.slice.call(document.querySelectorAll(selector));
+  }
+  all("code[data-copy]").forEach(function (code) {
+    if (UNSAFE.test(code.textContent)) return;
+    var made = button("Copy");
+    made.addEventListener("click", function () { copy(code, made); });
+    code.parentNode.insertBefore(made, code.nextSibling);
+  });
+
+  var list = document.getElementById("finding-list");
+  if (!list) return;
+  var rows = Array.prototype.slice.call(list.querySelectorAll("details.finding"));
+  var category = document.getElementById("filter-category");
+  var severity = document.getElementById("filter-severity");
+  var grade = document.getElementById("filter-grade");
+  var triage = document.getElementById("filter-triage");
+  var component = document.getElementById("filter-component");
+  var text = document.getElementById("filter-text");
+  var sortKey = document.getElementById("sort-key");
+  var sortDir = document.getElementById("sort-dir");
+  var shown = document.getElementById("shown-count");
+  var empty = document.getElementById("no-match");
+  var head = document.getElementById("finding-head");
+  var headers = [];
+  var legend = [];
+
+  function fill(select, values) {
+    values.forEach(function (value) {
+      var option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    });
+  }
+  function components(row) {
+    var value = row.getAttribute("data-components") || "";
+    return value ? value.split("\n") : [];
+  }
+  function distinct(attribute) {
+    var seen = {};
+    rows.forEach(function (row) {
+      var values = attribute === "data-components" ? components(row) : [row.getAttribute(attribute)];
+      values.forEach(function (value) { if (value) seen[value] = true; });
+    });
+    return Object.keys(seen).sort();
+  }
+  fill(category, distinct("data-category"));
+  fill(severity, distinct("data-severity"));
+  fill(grade, distinct("data-grade"));
+  fill(triage, distinct("data-triage"));
+  fill(component, distinct("data-components"));
+  // The controls only work with the script; without it the page lists
+  // every finding and shows no controls.
+  document.getElementById("finding-controls").classList.remove("hidden-controls");
+
+  var timer = null;
+  function apply() {
+    var wanted = {
+      "data-category": category.value,
+      "data-severity": severity.value,
+      "data-grade": grade.value,
+      "data-triage": triage.value
+    };
+    var query = text.value.trim().toLowerCase();
+    var count = 0;
+    rows.forEach(function (row) {
+      var keep = true;
+      for (var attribute in wanted) {
+        if (wanted[attribute] && row.getAttribute(attribute) !== wanted[attribute]) {
+          keep = false;
+          break;
+        }
+      }
+      if (keep && component.value && components(row).indexOf(component.value) === -1) keep = false;
+      if (keep && query && (row.textContent || "").toLowerCase().indexOf(query) === -1) keep = false;
+      row.hidden = !keep;
+      if (keep) count += 1;
+    });
+    shown.textContent = count + " shown";
+    if (empty) empty.hidden = count !== 0 || rows.length === 0;
+    legend.forEach(function (entry) {
+      entry.button.setAttribute("aria-pressed", String(severity.value === entry.value));
+    });
+  }
+  function index(row) { return Number(row.getAttribute("data-index")); }
+  function numeric(value) { return value !== "" && isFinite(Number(value)); }
+  function sortRows() {
+    // An empty key is the document order, which data-index records, so
+    // choosing it again or pressing Reset puts the findings back.
+    var key = sortKey.value || "index";
+    var direction = key === "index" ? 1 : Number(sortDir.value) || 1;
+    rows.sort(function (a, b) {
+      var left = a.getAttribute("data-" + key) || "";
+      var right = b.getAttribute("data-" + key) || "";
+      var order = numeric(left) && numeric(right)
+        ? Number(left) - Number(right)
+        : left.localeCompare(right, undefined, { numeric: true });
+      return direction * order || index(a) - index(b);
+    });
+    rows.forEach(function (row) { list.appendChild(row); });
+    headers.forEach(function (entry) {
+      if (entry.key === sortKey.value) entry.button.setAttribute("data-dir", sortDir.value);
+      else entry.button.removeAttribute("data-dir");
+      entry.button.setAttribute(
+        "aria-label",
+        "Sort by " + entry.button.textContent +
+          (entry.key !== sortKey.value ? ""
+            : sortDir.value === "1" ? ", now ascending" : ", now descending")
+      );
+    });
+  }
+  function rerun() { sortRows(); apply(); }
+  function reset() {
+    category.value = ""; severity.value = ""; grade.value = ""; triage.value = "";
+    component.value = ""; text.value = ""; sortKey.value = ""; sortDir.value = "1";
+    rerun();
+  }
+  [category, severity, grade, triage, component].forEach(function (select) {
+    select.addEventListener("change", apply);
+  });
+  sortKey.addEventListener("change", rerun);
+  sortDir.addEventListener("change", rerun);
+  text.addEventListener("input", function () {
+    if (timer) window.clearTimeout(timer);
+    timer = window.setTimeout(apply, 200);
+  });
+  document.getElementById("filter-reset").addEventListener("click", reset);
+
+  // Column headers sort, and stay in step with the sort selects.
+  if (head) {
+    Array.prototype.slice.call(head.querySelectorAll("[data-sort]")).forEach(function (cell) {
+      var key = cell.getAttribute("data-sort");
+      var made = button(cell.textContent);
+      cell.textContent = "";
+      cell.appendChild(made);
+      headers.push({ key: key, button: made });
+      made.addEventListener("click", function () {
+        sortDir.value = sortKey.value === key && sortDir.value === "1" ? "-1" : "1";
+        sortKey.value = key;
+        rerun();
+      });
+    });
+    head.classList.add("scripted");
+    head.removeAttribute("aria-hidden");
+  }
+
+  // The severity legend sets the severity filter.
+  all("[data-set-severity]").forEach(function (item) {
+    var value = item.getAttribute("data-set-severity");
+    var made = button("");
+    while (item.firstChild) made.appendChild(item.firstChild);
+    item.appendChild(made);
+    made.setAttribute("aria-pressed", "false");
+    legend.push({ value: value, button: made });
+    made.addEventListener("click", function () {
+      severity.value = severity.value === value ? "" : value;
+      apply();
+      document.getElementById("findings").scrollIntoView();
+    });
+  });
+
+  // A link to a finding opens it, clearing the filters that would hide it.
+  function reveal() {
+    var hash = (window.location && window.location.hash) || "";
+    if (!/^#finding-\d+$/.test(hash)) return;
+    var row = document.getElementById(hash.slice(1));
+    if (!row) return;
+    if (row.hidden) reset();
+    row.open = true;
+    row.scrollIntoView();
+  }
+  window.addEventListener("hashchange", reveal);
+  // Following the same link twice changes no hash, so clicks are read too.
+  all('a[href^="#finding-"]').forEach(function (link) {
+    link.addEventListener("click", function () { window.setTimeout(reveal, 0); });
+  });
+  reveal();
+})();
