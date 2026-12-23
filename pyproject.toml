@@ -130,6 +130,9 @@ constraint-dependencies = [
 ]
 
 [tool.uv.sources]
+# uv installs blint from its repository, at the commit uv.lock names. The
+# published package still asks for the release from PyPI.
+blint = { git = "https://github.com/owasp-dep-scan/blint", branch = "main" }
 ds-xbom-lib = { workspace = true }
 ds-analysis-lib = { workspace = true }
 ds-server-lib = { workspace = true }
