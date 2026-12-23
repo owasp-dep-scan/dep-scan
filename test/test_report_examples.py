@@ -14,22 +14,34 @@ from test import report_examples
 from test.test_html_report import _masked, audit, validate_with_vnu
 
 
-@pytest.fixture(scope="module")
-def built(tmp_path_factory):
-    """Every example's scan and page, built once."""
-    pages = {}
-    for name, (_title, build) in report_examples.EXAMPLES.items():
-        work = tmp_path_factory.mktemp(name)
+class _Examples(dict):
+    """The scan and page of each example, built when a test asks for it."""
+
+    def __init__(self, tmp_path_factory):
+        super().__init__()
+        self._tmp_path_factory = tmp_path_factory
+
+    def __missing__(self, name):
+        _title, build = report_examples.EXAMPLES[name]
+        work = self._tmp_path_factory.mktemp(name)
         scan, extra = build(work)
         out = work / f"{name}.html"
-        pages[name] = SimpleNamespace(
+        self[name] = SimpleNamespace(
             work=work,
             scan=scan,
             extra=extra,
             out=out,
             html=report_examples.render(scan, out, extra),
         )
-    return pages
+        return self[name]
+
+
+@pytest.fixture
+def built(tmp_path_factory):
+    """The examples, built per test: the fixtures that keep a test away from
+    the machine's vulnerability database and configuration are per test too,
+    and a page built outside them would show what that database says."""
+    return _Examples(tmp_path_factory)
 
 
 def _section(html, name):
