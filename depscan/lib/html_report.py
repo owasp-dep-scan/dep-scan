@@ -810,15 +810,27 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
     }
 
 
-def memory_safety_view(memory_safety: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def memory_safety_view(
+    memory_safety: Optional[Dict[str, Any]], findings: Optional[List[Any]] = None
+) -> Dict[str, Any]:
     """The memory-safety section's tables as rows of text, the same rows
     and caps the console prints, or an empty dictionary when the report
-    was given no posture document."""
+    was given no posture document. A component row's finding count carries
+    the element id of the first of ``findings`` it counts."""
     if not memory_safety:
         return {}
     from depscan.lib import memory_safety_review
 
-    return memory_safety_review.view(memory_safety)
+    data = memory_safety_review.view(memory_safety)
+    first: Dict[Any, str] = {}
+    for index, finding in enumerate(findings or []):
+        key = memory_safety_review.fact_key(finding)
+        if key is not None:
+            first.setdefault(key, f"finding-{index}")
+    for fact in data["components"]["findings"]:
+        if fact is not None:
+            fact["target"] = first.get(fact["key"])
+    return data
 
 
 def crypto_view(crypto: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -1125,7 +1137,7 @@ def build_context(
         "services": _service_views(services, views),
         "ai_inventory": _ai_views(ai_inventory),
         "reach": _reach_section(views, evidence_doc),
-        "memory_safety": memory_safety_view(memory_safety),
+        "memory_safety": memory_safety_view(memory_safety, finding_list),
         "crypto": crypto_view(crypto),
         "crypto_since": crypto_since(diff),
         "baseline": markdown_report.baseline_section_data(diff, focus),

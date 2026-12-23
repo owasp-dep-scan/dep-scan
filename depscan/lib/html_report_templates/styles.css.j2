@@ -219,6 +219,21 @@ table.rich .nowrap { white-space: nowrap; }
 table.rich .command { margin: 0; flex-wrap: nowrap; }
 table.rich .command code.cmd { flex-basis: auto; }
 
+/* Memory safety */
+table.ms td { overflow-wrap: break-word; min-width: 6rem; }
+table.ms td code { overflow-wrap: anywhere; }
+table.ms details summary { cursor: pointer; color: var(--link); }
+table.ms details p { margin: 0.25rem 0; }
+table.ms ul { margin: 0.25rem 0; padding-left: 1.1rem; }
+table.ms-binaries td:nth-child(1) { width: 18%; }
+table.ms-binaries td:nth-child(2) { width: 30%; min-width: 14rem; }
+table.ms-binaries td:nth-child(3) { min-width: 18rem; }
+table.ms-gaps td:nth-child(3) a { white-space: nowrap; }
+table.ms-gaps td:nth-child(4) { min-width: 16rem; }
+.ms-label { font-weight: 600; }
+.ms-alert { background: var(--high-bg); color: var(--high-fg); border-radius: 5px; padding: 0 0.35rem; }
+details.ms-rules > summary { cursor: pointer; font-weight: 600; }
+
 /* Findings */
 .legend { color: var(--muted); font-size: 0.85rem; max-width: 60rem; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem 0.6rem; align-items: flex-end; background: var(--bg); padding: 0.6rem 0; }
@@ -325,6 +340,15 @@ footer { color: var(--muted); font-size: 0.82rem; padding-top: 1.5rem; padding-b
   .toolbar .field { flex: 1 1 8rem; }
   .toolbar select { max-width: none; width: 100%; }
 }
+/* On a narrow screen each memory-safety row is a block of labelled cells. */
+@media screen and (max-width: 52rem) {
+  table.ms, table.ms tbody, table.ms tr, table.ms td { display: block; }
+  table.ms thead { display: none; }
+  table.ms tr { border-bottom: 1px solid var(--line-strong); padding: 0.35rem 0; }
+  table.ms tr:last-child { border-bottom: 0; }
+  table.plain.ms td { border-bottom: 0; padding: 0.2rem 0.7rem; width: auto; min-width: 0; }
+  table.ms td::before { content: attr(data-label); display: block; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
@@ -338,4 +362,5 @@ footer { color: var(--muted); font-size: 0.82rem; padding-top: 1.5rem; padding-b
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   header, main, footer { max-width: none; padding-left: 0; padding-right: 0; }
   .scroll { overflow: visible; }
+  #memory-safety details::details-content { content-visibility: visible; }
 }

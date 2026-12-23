@@ -395,6 +395,15 @@
           "type": "string",
           "description": "The producer that would state the fact, or dep-scan when the scan's own entry states the gap."
         },
+        "status": {
+          "type": "string",
+          "enum": ["not-applicable"],
+          "description": "Set on an analyzer entry that had nothing to read, which is not a failed run."
+        },
+        "readElsewhere": {
+          "type": "boolean",
+          "description": "Set with status when another memory-safety entry of the scan completed."
+        },
         "issue": {
           "type": "string",
           "description": "The upstream issue that would carry the fact, such as cdxgen#5000."

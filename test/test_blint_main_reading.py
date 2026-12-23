@@ -256,7 +256,7 @@ def test_a_suppressed_finding_never_reads_as_a_clean_empty_state():
     assert coverage["suppressedCount"] == 1
     assert coverage["complete"] is True
     sentence = memory_safety_review.view(posture)["emptyState"]
-    assert "safe-language gate held back 1 finding(s)" in sentence
+    assert "safe-language gate held back 1 finding," in sentence
     assert "No memory-safety findings in this scan's evidence." != sentence
     # The recording without the entry still reads clean: the control.
     clean = _posture(_extract(_document("libbad.dylib-memory-safety.json")).records)

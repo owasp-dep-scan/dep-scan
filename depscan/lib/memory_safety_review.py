@@ -31,11 +31,15 @@ that was not run each become a not-assessed row.
 The same builder feeds the console tables, the HTML section, the
 ``report --format json`` export and the ``depscan mcp`` listing tool, so
 every surface states the same facts from the same records. The console
-and the HTML page render the rows :func:`view` builds, so they print the
-same columns and mark the same truncations. Nothing here runs a tool.
+and the HTML page render the rows :func:`view` builds, so they state the
+same facts and mark the same truncations; the page lays some of them out
+differently and keeps long lists collapsed. :func:`view` also groups
+repeated rows for reading, which the posture document itself never does.
+Nothing here runs a tool.
 """
 
 import os
+import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib.findings.exploitability import MEMORY_SAFETY_CWES
@@ -43,6 +47,8 @@ from analysis_lib.purls import comparable_purl
 from rich import box
 from rich.markup import escape
 from rich.table import Table
+
+from depscan.lib.memory_safety import NATIVE_EXTS
 
 #: The console table titles.
 POSTURE_TABLE_TITLE = "Memory-safety posture"
@@ -55,6 +61,44 @@ BINARIES_CAP = 100
 RULES_CAP = 100
 NOT_ASSESSED_CAP = 100
 EVIDENCE_SHOWN = 3
+#: The most binaries one grouped rule row names before counting the rest.
+RULE_BINARIES_SHOWN = 5
+#: The example files a grouped parse row names on the console.
+PARSE_EXAMPLES_SHOWN = 3
+
+#: The upstream issues the not-assessed rows name, with their pages. The
+#: HTML page links a reference only when it is one of these.
+ISSUE_URLS = {
+    f"{repository}#{number}": f"https://github.com/{owner}/{repository}/issues/{number}"
+    for owner, repository, number in (
+        ("cdxgen", "cdxgen", 4999),
+        ("cdxgen", "cdxgen", 5000),
+        ("cdxgen", "cdxgen", 5001),
+        ("cdxgen", "cdxgen", 5002),
+        ("owasp-dep-scan", "dosai", 172),
+        ("AppThreat", "atom", 443),
+        ("AppThreat", "atom", 444),
+        ("AppThreat", "vulnerability-db", 332),
+    )
+}
+
+#: The statements pipeline.py writes about atom's parse report: one per
+#: file, with a dependency's purl in front for its own run, and one that
+#: counts the files past the cap.
+_PARSE_STATEMENT = re.compile(
+    r"(?:(?P<purl>pkg:\S+) )?(?P<file>.+?): (?P<outcome>partial|dropped|unparsed)"
+    r"(?: \((?P<message>.*)\))?",
+    re.DOTALL,
+)
+_PARSE_REMAINDER = re.compile(
+    r"(?:pkg:\S+ )?and (?P<count>\d+) more file\(s\) the parse report lists as not fully read"
+)
+#: The parse outcomes, the most that was read first, and the words for each.
+_PARSE_OUTCOMES = (
+    ("partial", "read in part"),
+    ("dropped", "left out"),
+    ("unparsed", "not parsed"),
+)
 
 #: The most entries the bounded walk for file kinds no analyzer reads visits.
 WALK_LIMIT = 100_000
@@ -121,6 +165,33 @@ def _text(value: Any) -> Optional[str]:
 def _component_key(finding: Dict[str, Any]) -> str:
     components = [c for c in finding.get("components") or [] if isinstance(c, str) and c]
     return components[0] if components else _APPLICATION
+
+
+def fact_key(finding: Any) -> Optional[Tuple[Any, ...]]:
+    """The component fact a memory-safety finding is counted in, as
+    (component, fact, producer, rule, cwes, confidence), or None for any
+    other entry, an unsafe-boundary inventory included."""
+    if not isinstance(finding, dict) or finding.get("category") != "memory-safety":
+        return None
+    stated = finding.get("producer")
+    producer = str((stated if isinstance(stated, dict) else {}).get("name") or "unknown")
+    rule = str(finding.get("rule") or "")
+    if rule.startswith("MS-BOUNDARY-"):
+        return None
+    is_review = producer == "blint" and rule.startswith("BLINT-MS-API-")
+    cwes = tuple(
+        cwe
+        for cwe in finding.get("cwes") or []
+        if isinstance(cwe, int) and not isinstance(cwe, bool)
+    )
+    return (
+        _component_key(finding),
+        "review" if is_review else "defect",
+        producer,
+        rule,
+        cwes,
+        _text(finding.get("confidence")),
+    )
 
 
 def _row(
@@ -256,18 +327,12 @@ def _defect_facts(
                         ),
                     )
             continue
-        is_review = producer == "blint" and rule.startswith("BLINT-MS-API-")
-        cwes = tuple(
-            cwe
-            for cwe in finding.get("cwes") or []
-            if isinstance(cwe, int) and not isinstance(cwe, bool)
-        )
-        confidence = _text(finding.get("confidence"))
-        key = ("review" if is_review else "defect", producer, rule, cwes, confidence)
+        _component, kind, producer, rule, cwes, confidence = fact_key(finding)
+        key = (kind, producer, rule, cwes, confidence)
         fact = groups.setdefault(component, {}).setdefault(
             key,
             {
-                "fact": "review" if is_review else "defect",
+                "fact": kind,
                 "producer": producer,
                 "rule": rule,
                 "cwe": list(cwes),
@@ -744,19 +809,23 @@ def _entry_rows(
                 "the manifest carries no memory-safety analyzer entry",
             )
         )
+    read_elsewhere = any(entry.get("status") == "completed" for entry in entries)
     for entry in entries:
         status = _text(entry.get("status"))
         subject = str(entry.get("projectType") or "scan")
         if status != "completed":
-            rows.append(
-                _row(
-                    _ANALYSIS_FACT,
-                    subject,
-                    "dep-scan",
-                    _text(entry.get("reason"))
-                    or f"the analyzer's status is {status or 'unstated'}",
-                )
+            row = _row(
+                _ANALYSIS_FACT,
+                subject,
+                "dep-scan",
+                _text(entry.get("reason")) or f"the analyzer's status is {status or 'unstated'}",
             )
+            if status == "not-applicable":
+                # There was nothing to read, which is not a failed run.
+                row["status"] = status
+                if read_elsewhere:
+                    row["readElsewhere"] = True
+            rows.append(row)
         for caveat in entry.get("caveats") or []:
             if not isinstance(caveat, dict):
                 continue
@@ -1198,13 +1267,19 @@ def _fact_detail(fact: Dict[str, Any]) -> str:
         if fact.get("sitesOmitted"):
             parts.append(f"{fact['sitesOmitted']} site(s) omitted")
         return "; ".join(parts) or "no kinds stated"
-    parts = []
-    if fact.get("cwe"):
-        parts.append(", ".join(f"CWE-{cwe}" for cwe in fact["cwe"]))
+    return _fact_lead(fact) + _count(fact.get("count", 0), "finding")
+
+
+def _fact_lead(fact: Dict[str, Any]) -> str:
+    """What a defect or review row states before its finding count."""
+    parts = [f"CWE-{cwe}" for cwe in fact.get("cwe") or []]
     if fact.get("confidence"):
         parts.append(str(fact["confidence"]))
-    parts.append(f"{fact.get('count', 0)} finding(s)")
-    return ", ".join(parts)
+    return "".join(f"{part}, " for part in parts)
+
+
+def _count(number: int, noun: str, plural: Optional[str] = None) -> str:
+    return f"{number} {noun if number == 1 else plural or noun + 's'}"
 
 
 def hardening_text(hardening: Optional[Dict[str, Any]]) -> str:
@@ -1309,6 +1384,48 @@ def suppressed_detail(count: int, entries: Any) -> str:
     return detail + "]"
 
 
+def _hardening_lines(hardening: Optional[Dict[str, Any]]) -> List[Tuple[str, str, str]]:
+    """The hardening column as (key, label, text) lines for the page, with
+    the same facts :func:`hardening_text` states on one line."""
+    if not hardening:
+        return []
+    lines = [
+        (key, label, ", ".join(hardening.get(source) or []) or "none")
+        for key, label, source in (
+            ("present", "Present", "present"),
+            ("partial", "Partial", "partial"),
+            ("absent", "Absent", "absent"),
+            ("not-assessed", "Not assessed", "notAssessed"),
+        )
+    ]
+    build = build_records_text(hardening.get("buildRecords"))
+    if build:
+        lines.append(("build", "Build records", build))
+    checks = sanitizer_checks_text(hardening.get("sanitizerChecks"))
+    if checks:
+        lines.append(("checks", "Sanitizer checks", checks))
+    return lines
+
+
+def _binary_record(binary: Dict[str, Any], row: Tuple[str, ...]) -> Dict[str, Any]:
+    """One binary row as the page lays it out, from the console row."""
+    name, arch, _rules, functions, gaps, below, _hardening, properties = row
+    coverage = binary.get("coverage") or {}
+    return {
+        "binary": name,
+        "architecture": arch,
+        "rulesRun": list(coverage.get("rulesRun") or []),
+        "rulesText": row[2],
+        "functions": functions,
+        "gaps": gaps,
+        # Without counts the text is a state (complete, not complete), not a gap.
+        "gapCounts": bool(coverage.get("notAssessedCounts")) or not coverage,
+        "below": below,
+        "hardening": _hardening_lines(binary.get("hardening")),
+        "properties": properties,
+    }
+
+
 def _binary_view(binary: Dict[str, Any], slice_count: int) -> Tuple[str, ...]:
     coverage = binary.get("coverage")
     if coverage:
@@ -1363,8 +1480,12 @@ def _empty_state(document: Dict[str, Any]) -> Optional[str]:
     was not assessed."""
     if document.get("components"):
         return None
-    facts = {row.get("fact") for row in document.get("notAssessed") or []}
-    if _ANALYSIS_FACT in facts or _EVIDENCE_FACT in facts:
+    rows = document.get("notAssessed") or []
+    facts = {row.get("fact") for row in rows}
+    failed = any(
+        row.get("fact") == _ANALYSIS_FACT and row.get("status") != "not-applicable" for row in rows
+    )
+    if failed or _EVIDENCE_FACT in facts:
         return (
             "No memory-safety findings can be shown: the memory-safety analysis did not "
             "complete or its evidence could not be read. See the not-assessed rows."
@@ -1376,7 +1497,7 @@ def _empty_state(document: Dict[str, Any]) -> Optional[str]:
     if held_back:
         return (
             "No memory-safety findings were recorded, but blint's safe-language gate held "
-            f"back {held_back} finding(s), which is no clean result. See the binaries table "
+            f"back {_count(held_back, 'finding')}, which is no clean result. See the binaries table "
             "for the entries."
         )
     partial = (
@@ -1392,15 +1513,166 @@ def _empty_state(document: Dict[str, Any]) -> Optional[str]:
             "No memory-safety findings were recorded, but part of the scanned code was not "
             "assessed. See the not-assessed rows and the binaries table."
         )
+    if any(row.get("status") == "not-applicable" and not row.get("readElsewhere") for row in rows):
+        return (
+            "No memory-safety findings can be shown: the memory-safety check did not apply, "
+            "because there is nothing in this tree for it to read. See the not-assessed rows."
+        )
     return "No memory-safety findings in this scan's evidence."
+
+
+def _binaries_text(names: List[str]) -> str:
+    if len(names) == 1:
+        return names[0]
+    shown = ", ".join(names[:RULE_BINARIES_SHOWN])
+    hidden = len(names) - RULE_BINARIES_SHOWN
+    if hidden > 0:
+        shown += f" and {hidden} more"
+    return f"{shown} ({len(names)} binaries)"
+
+
+def _group_rules(rule_rows: List[Tuple[str, str, str, str]]) -> List[Tuple[str, str, str, str]]:
+    """One row per rule, state and note, naming the binaries it holds for."""
+    grouped: Dict[Tuple[str, str, str], Dict[str, None]] = {}
+    for binary, rule, state, note in rule_rows:
+        grouped.setdefault((rule, state, note), {})[binary] = None
+    return [
+        (_binaries_text(list(binaries)), rule, state, note)
+        for (rule, state, note), binaries in grouped.items()
+    ]
+
+
+def _rules_summary(rule_rows: List[Tuple[str, str, str, str]]) -> str:
+    """How many rules and binaries the rule rows are about."""
+    parts = []
+    for state, words in (
+        ("not run", "not run"),
+        ("ran, off by default", "run while off by default"),
+    ):
+        rules = {row[1] for row in rule_rows if row[2] == state}
+        if rules:
+            parts.append(f"{_count(len(rules), 'rule')} {words}")
+    binaries = {row[0] for row in rule_rows}
+    return f"{' and '.join(parts)}, across {_count(len(binaries), 'binary', 'binaries')}"
+
+
+def _parse_statement(row: Dict[str, Any]) -> Optional[Tuple[str, str, str]]:
+    """The (file, outcome, message) of a not-assessed row that is one of
+    the pipeline's per-file parse statements, else None."""
+    if row.get("fact") != "memory-safety coverage" or row.get("producer") != "dep-scan":
+        return None
+    match = _PARSE_STATEMENT.fullmatch(str(row.get("reason") or ""))
+    if not match:
+        return None
+    file = match["file"]
+    if "\n" in file or ": " in file or not file.lower().endswith(NATIVE_EXTS):
+        return None
+    if match["purl"]:
+        file = f"{match['purl']} {file}"
+    return file, match["outcome"], match["message"] or ""
+
+
+def _plain_not_assessed(row: Dict[str, Any]) -> Tuple[str, str, str, str]:
+    return (
+        str(row.get("fact") or ""),
+        str(row.get("subject") or ""),
+        row.get("issue") or str(row.get("producer") or ""),
+        str(row.get("reason") or "")
+        + (f" ({_evidence_text(row['evidence'])})" if row.get("evidence") else ""),
+    )
+
+
+def _not_assessed_view(
+    rows: List[Dict[str, Any]],
+) -> List[Tuple[Tuple[str, str, str, str], Dict[str, Any]]]:
+    """The not-assessed rows as text, each with what the page adds to it.
+
+    The gaps of this scan come first, then one row per analyzer entry for
+    the files its parse report lists, then the facts no producer writes
+    yet. A lone parse statement stays as it is."""
+    gaps: List[Dict[str, Any]] = []
+    upstream: List[Dict[str, Any]] = []
+    parsed: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        subject = str(row.get("subject") or "")
+        statement = _parse_statement(row)
+        remainder = (
+            _PARSE_REMAINDER.fullmatch(str(row.get("reason") or ""))
+            if row.get("fact") == "memory-safety coverage"
+            else None
+        )
+        if statement or remainder:
+            group = parsed.setdefault(subject, {"rows": [], "files": {}, "more": 0})
+            group["rows"].append(row)
+            if statement:
+                file, outcome, message = statement
+                group["files"].setdefault(file, []).append((outcome, message))
+            else:
+                group["more"] += int(remainder["count"])
+        elif row.get("issue"):
+            upstream.append(row)
+        else:
+            gaps.append(row)
+    views = [(_plain_not_assessed(row), {}) for row in gaps]
+    for subject, group in parsed.items():
+        if len(group["rows"]) == 1:
+            views.append((_plain_not_assessed(group["rows"][0]), {}))
+            continue
+        files = group["files"]
+        # A file two front ends read is counted once, by the most read.
+        counts = {outcome: 0 for outcome, _words in _PARSE_OUTCOMES}
+        for statements in files.values():
+            outcomes = {outcome for outcome, _message in statements}
+            counts[next(name for name, _words in _PARSE_OUTCOMES if name in outcomes)] += 1
+        stated = [f"{counts[name]} {words}" for name, words in _PARSE_OUTCOMES if counts[name]]
+        if group["more"]:
+            stated.append(f"{group['more']} more past the cap, not named")
+        total = len(files) + group["more"]
+        text = f"{_count(total, 'file')} not fully read by the parser: {', '.join(stated)}"
+        examples = list(files)[:PARSE_EXAMPLES_SHOWN]
+        console = text
+        if examples:
+            console += f"; for example {', '.join(examples)}"
+        views.append(
+            (
+                ("memory-safety coverage", subject, "dep-scan", console),
+                {
+                    "text": text,
+                    "files": [
+                        (
+                            file,
+                            "; ".join(
+                                dict.fromkeys(
+                                    f"{dict(_PARSE_OUTCOMES)[outcome]}"
+                                    + (f" ({message})" if message else "")
+                                    for outcome, message in statements
+                                )
+                            ),
+                        )
+                        for file, statements in files.items()
+                    ],
+                },
+            )
+        )
+    views.extend(
+        (_plain_not_assessed(row), {"url": ISSUE_URLS.get(str(row.get("issue")))})
+        for row in upstream
+    )
+    return views
 
 
 def view(document: Dict[str, Any]) -> Dict[str, Any]:
     """The tables of one posture document as rows of text, with the totals
-    and caps stated, for the console and the HTML page to render alike."""
+    and caps stated, for the console and the HTML page. Each table also
+    carries what the page needs to lay its rows out."""
+    component_facts = [
+        (component["component"], fact)
+        for component in document.get("components") or []
+        for fact in component.get("facts") or []
+    ]
     component_rows = [
         (
-            component["component"],
+            component,
             str(fact.get("fact") or "")
             + (
                 f" {fact['rule']}"
@@ -1411,8 +1683,7 @@ def view(document: Dict[str, Any]) -> Dict[str, Any]:
             _fact_detail(fact),
             _evidence_text(fact.get("evidence") or []),
         )
-        for component in document.get("components") or []
-        for fact in component.get("facts") or []
+        for component, fact in component_facts
     ]
     binaries = document.get("binaries") or []
     slice_counts: Dict[str, int] = {}
@@ -1441,16 +1712,7 @@ def view(document: Dict[str, Any]) -> Dict[str, Any]:
             rule_rows.append(
                 (label, rule.get("id", ""), "ran, off by default", rule.get("precisionNote") or "")
             )
-    not_assessed_rows = [
-        (
-            str(row.get("fact") or ""),
-            str(row.get("subject") or ""),
-            row.get("issue") or str(row.get("producer") or ""),
-            str(row.get("reason") or "")
-            + (f" ({_evidence_text(row['evidence'])})" if row.get("evidence") else ""),
-        )
-        for row in document.get("notAssessed") or []
-    ]
+    not_assessed = _not_assessed_view(document.get("notAssessed") or [])
 
     def section(title, columns, rows, cap):
         return {
@@ -1463,7 +1725,7 @@ def view(document: Dict[str, Any]) -> Dict[str, Any]:
             "truncated": max(0, len(rows) - cap),
         }
 
-    return {
+    data = {
         "components": section(
             POSTURE_TABLE_TITLE,
             ("Component", "Fact", "Producer", "Detail", "Evidence"),
@@ -1487,18 +1749,45 @@ def view(document: Dict[str, Any]) -> Dict[str, Any]:
         ),
         "rules": section(
             RULES_TABLE_TITLE,
-            ("Binary", "Rule", "State", "Precision note"),
-            rule_rows,
+            ("Binaries", "Rule", "State", "Precision note"),
+            _group_rules(rule_rows),
             RULES_CAP,
         ),
         "notAssessed": section(
             NOT_ASSESSED_TABLE_TITLE,
             ("Fact", "Subject", "Producer", "Reason"),
-            not_assessed_rows,
+            [row for row, _extra in not_assessed],
             NOT_ASSESSED_CAP,
         ),
         "emptyState": _empty_state(document),
     }
+    # The key each component row's findings are counted under, None for an
+    # unsafe-boundary row, which counts no findings.
+    data["components"]["findings"] = [
+        None
+        if fact.get("fact") == "unsafe-boundary"
+        else {
+            "key": (
+                component,
+                fact.get("fact"),
+                fact.get("producer"),
+                fact.get("rule"),
+                tuple(fact.get("cwe") or []),
+                fact.get("confidence"),
+            ),
+            "rule": fact.get("rule"),
+            "component": "(no package)" if component == _APPLICATION else component,
+            "lead": _fact_lead(fact),
+            "count": _count(fact.get("count", 0), "finding"),
+        }
+        for component, fact in component_facts[:COMPONENTS_CAP]
+    ]
+    data["binaries"]["records"] = [
+        _binary_record(binary, row) for binary, row in zip(binaries, binary_rows[:BINARIES_CAP])
+    ]
+    data["rules"]["summary"] = _rules_summary(rule_rows) if rule_rows else ""
+    data["notAssessed"]["extras"] = [extra for _row_, extra in not_assessed[:NOT_ASSESSED_CAP]]
+    return data
 
 
 def _table(section: Dict[str, Any], *, fold: bool = False, caption: Optional[str] = None) -> Table:

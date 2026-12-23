@@ -358,11 +358,116 @@ def test_a_not_applicable_entry_is_a_not_assessed_row():
     rows = [row for row in document["notAssessed"] if row["fact"] == "memory-safety analysis"]
     assert len(rows) == 1
     assert "no C or C++ sources" in rows[0]["reason"]
-    assert "did not complete" in memory_safety_review.view(document)["emptyState"]
-    assert (
-        "No memory-safety findings in this scan"
-        not in memory_safety_review.view(document)["emptyState"]
+    assert rows[0]["status"] == "not-applicable"
+    sentence = memory_safety_review.view(document)["emptyState"]
+    assert "did not apply" in sentence and "nothing in this tree" in sentence
+    assert "did not complete" not in sentence
+    assert "No memory-safety findings in this scan" not in sentence
+
+
+@pytest.mark.parametrize(
+    "other, words",
+    [
+        ("failed", "did not complete"),
+        ("not-assessed", "did not complete"),
+        ("completed", "No memory-safety findings in this scan's evidence."),
+    ],
+)
+def test_a_not_applicable_entry_never_hides_what_another_entry_states(other, words):
+    from depscan.lib import memory_safety_review
+
+    entries = [
+        {"name": "memory-safety", "projectType": "python", "status": "not-applicable"},
+        {"name": "memory-safety", "projectType": "c", "status": other},
+    ]
+    document, _findings = _posture([], {"analyzers": entries})
+    assert words in memory_safety_review.view(document)["emptyState"]
+
+
+def _parse_caveats(*details):
+    entry = {
+        "name": "memory-safety",
+        "projectType": "universal",
+        "status": "completed",
+        "caveats": [{"kind": "coverage-gap", "detail": detail} for detail in details],
+    }
+    return {"analyzers": [entry]}
+
+
+def test_parse_statements_collapse_in_the_view_and_stay_whole_in_the_document():
+    from depscan.lib import memory_safety_review, pipeline
+
+    gaps = [
+        ("src/a.cpp", "partial", "Syntax error (line 3)"),
+        ("src/a.cpp", "partial", 'cannot open source file "a.h"'),
+        ("src/b.c", "dropped", ""),
+        ("src/c.c", "unparsed", "no text"),
+    ]
+    details = [c["detail"] for c in pipeline._parse_gap_caveats("", gaps)]
+    details += [c["detail"] for c in pipeline._parse_gap_caveats("pkg:npm/x@1 ", gaps[2:3])]
+    details.append("and 7 more file(s) the parse report lists as not fully read")
+    # Neither of these is a parse statement, whatever it looks like.
+    others = [
+        "rusi memory-safety: partial (the pass stopped)",
+        "the crate build: unparsed",
+    ]
+    manifest = _parse_caveats(*details, *others)
+    manifest["tools"] = [{"name": "golem", "path": None, "reason": "golem was not found"}]
+    findings = [{"category": "vulnerability", "components": ["pkg:golang/x@1"]}]
+    manifest["analyzers"].append({"name": "cdxgen", "status": "completed"})
+    document = memory_safety_review.posture([], findings, manifest)
+    assert [row["reason"] for row in document["notAssessed"]][: len(details)] == details
+    section = memory_safety_review.view(document)["notAssessed"]
+    reasons = [row[3] for row in section["rows"]]
+    assert reasons[:2] == others
+    assert "golem did not run" in reasons[2]
+    assert reasons[3].startswith(
+        "11 files not fully read by the parser: 1 read in part, 2 left out, 1 not parsed, "
+        "7 more past the cap, not named; for example src/a.cpp, src/b.c, src/c.c"
     )
+    assert all(row[2].startswith("cdxgen#") for row in section["rows"][4:])
+    files = dict(section["extras"][3]["files"])
+    assert set(files) == {"src/a.cpp", "src/b.c", "src/c.c", "pkg:npm/x@1 src/b.c"}
+    assert "Syntax error (line 3)" in files["src/a.cpp"]
+    assert 'cannot open source file "a.h"' in files["src/a.cpp"]
+
+
+def test_identical_rule_rows_name_their_binaries():
+    from depscan.lib import memory_safety_review
+
+    rule = {"id": "BLINT-MS-X-001", "precisionNote": "Ships disabled."}
+    coverage = {"rulesRun": ["BLINT-MS-Y-001"], "rulesNotRun": [rule]}
+    document = {
+        "components": [],
+        "binaries": [{"binary": f"bin/{n}", "coverage": coverage} for n in range(8)],
+        "notAssessed": [],
+    }
+    section = memory_safety_review.view(document)["rules"]
+    assert section["rows"] == [
+        (
+            "bin/0, bin/1, bin/2, bin/3, bin/4 and 3 more (8 binaries)",
+            "BLINT-MS-X-001",
+            "not run",
+            "Ships disabled.",
+        )
+    ]
+    assert section["summary"] == "1 rule not run, across 8 binaries"
+
+
+def test_upstream_references_link_only_to_the_known_issues():
+    from depscan.lib import memory_safety_review
+
+    for reference, url in memory_safety_review.ISSUE_URLS.items():
+        assert url.endswith(f"/{reference.replace('#', '/issues/')}")
+    rows = [
+        {"fact": "f", "subject": "scan", "issue": issue, "reason": "r"}
+        for issue in ("dosai#172", "evil#1")
+    ]
+    section = memory_safety_review.view({"notAssessed": rows})["notAssessed"]
+    assert [extra["url"] for extra in section["extras"]] == [
+        "https://github.com/owasp-dep-scan/dosai/issues/172",
+        None,
+    ]
 
 
 def test_blint_statements_the_binary_rows_do_not_hold_stay_in_the_list(monkeypatch):
@@ -812,7 +917,8 @@ def test_empty_state_never_says_clean_when_the_analysis_did_not_run():
         memory_safety=document,
     )
     assert "No memory-safety findings in this scan" not in html
-    assert "did not complete" in html
+    assert "did not apply" in html
+    assert "did not complete" not in html
 
 
 def test_scan_time_posture_reads_the_same_entries_as_the_report(monkeypatch):
@@ -845,10 +951,10 @@ def test_scan_time_posture_reads_the_same_entries_as_the_report(monkeypatch):
     pipeline._render_memory_safety_posture(ctx, target=recorded)
     text = recorded.export_text()
     assert "carries no memory-safety analyzer entry" not in text
-    assert "src/main.c: partial" in text
+    assert "2 files not fully read by the parser: 2 read in part" in text
     saved = Console(width=250, record=True, file=io.StringIO())
     memory_safety_review.print_tables(memory_safety_review.posture([], [], manifest), saved)
-    assert "src/main.c: partial" in saved.export_text()
+    assert "2 files not fully read by the parser" in saved.export_text()
 
 
 def test_the_posture_document_validates_against_the_report_schema():
