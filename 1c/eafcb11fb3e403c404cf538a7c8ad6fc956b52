@@ -1,0 +1,49 @@
+documentation/docs/start/installation.mdx
+  s_948658681fcb92::t_5f4d0c1bd755ac 19
+  s_948658681fcb92::t_14e66229b52aae 86
+pyproject.toml
+  s_948658681fcb92::t_a2a9d91a28099d 58-60,66-68
+  s_948658681fcb92::t_5f4d0c1bd755ac 55-57,61
+.github/workflows/sea-alpine.yml
+  s_948658681fcb92::t_4794ef7b8c3560 17-18,113-114,121-124,160-162
+.github/workflows/sea-linux.yml
+  s_948658681fcb92::t_7dca3688e6f32a 80-81,85-89,128-130
+.github/workflows/sea-mac.yml
+  s_948658681fcb92::t_1337586c210833 80-81,85-88,176-178
+.github/workflows/sea-win.yml
+  s_948658681fcb92::t_4dcac0101eaa21 8-9,68-69,75-77,80,134-136
+agent-plugin/skills/depscan-binary/SKILL.md
+  s_948658681fcb92::t_f62a0796b951c1 68-69
+agent-plugin/skills/depscan-change-risk/SKILL.md
+  s_948658681fcb92::t_8eea4db565438b 127-128
+build/sea-hooks/smoke_test.py
+  s_948658681fcb92::t_6941b58f69116b 53-54,66-70
+depscan/lib/doctor.py
+  s_948658681fcb92::t_55168c0b09d996 20,499-527,1350-1369,1404,1526
+documentation/docs/reference/doctor.mdx
+  s_948658681fcb92::t_ebbb971b5aea65 29-31
+test/test_doctor.py
+  s_948658681fcb92::t_53524a8356eff5 681-708
+test/test_sea_helpers.py
+  s_948658681fcb92::t_ea112afc1c28f8 226-233,243-248
+test/test_sea_workflows.py
+  s_948658681fcb92::t_01fb46da6554b0 223-235
+uv.lock
+  s_948658681fcb92::t_9df2e6c420ec50 88-108,1579,1593,1612-1613
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1ceafcb11fb3e403c404cf538a7c8ad6fc956b52",
+  "prompts": {},
+  "sessions": {
+    "s_948658681fcb92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ddbbb49-ac0f-4ed8-abef-7a84ca5a0a1b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
