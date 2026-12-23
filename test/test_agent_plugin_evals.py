@@ -15,6 +15,7 @@ So an eval can never promise something the saved scan does not show.
 
 import json
 import contextlib
+import os
 import re
 import shutil
 import sqlite3
@@ -102,12 +103,24 @@ def test_every_eval_has_prompt_and_graders():
         assert _graders(name), f"{name} has no grader"
 
 
-def test_a_case_that_reads_a_saved_scan_stages_it_in_its_workspace():
+def test_a_case_that_reads_a_saved_scan_stages_it_in_its_workspace(tmp_path):
     """The run's workspace starts empty, so a prompt that names `test/data/...`
     is answerable only when the case's scaffold script copies those paths. Run
-    the script into a scratch directory and check every named path arrives."""
+    the script into a scratch directory and check every named path arrives.
+
+    The script also stages a depscan from a virtual environment, which it
+    otherwise looks up on PATH and in the developer's home. The test names a
+    stand-in of its own, so the result does not depend on either."""
     import subprocess
     import tempfile
+
+    venv = tmp_path / "venv"
+    site = venv / "lib" / "python3" / "site-packages"
+    site.mkdir(parents=True)
+    (site / "stand-in.py").write_text("", encoding="utf-8")
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
+    # Forward slashes, which the sh that comes with Git on Windows reads too.
+    env = {**os.environ, "DEPSCAN_EVAL_VENV": venv.as_posix()}
 
     staged = 0
     for name in (path.name for path in _eval_dirs()):
@@ -119,7 +132,9 @@ def test_a_case_that_reads_a_saved_scan_stages_it_in_its_workspace():
         assert case is not None, f"{name} names test/data but has no case.yaml scaffold"
         script = EVALS_DIR / name / case["context"]["scaffold_script"]
         with tempfile.TemporaryDirectory() as work:
-            subprocess.run(["sh", str(script)], cwd=work, check=True, capture_output=True)
+            subprocess.run(["sh", str(script)], cwd=work, env=env, check=True, capture_output=True)
+            assert (Path(work) / "bin" / "depscan").is_file(), name
+            assert (Path(work) / ".depscan-site" / "stand-in.py").is_file(), name
             for path in named:
                 assert (Path(work) / path).exists(), (name, path)
         staged += 1
