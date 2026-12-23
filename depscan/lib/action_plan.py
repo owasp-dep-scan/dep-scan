@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
 from analysis_lib.findings.decisions import finding_intelligence_signals
+from depscan.lib import focus as focus_lib
 from depscan.lib import markdown_report
 
 #: Most steps added for findings that fail the gate and are not in focus.
@@ -108,6 +109,39 @@ def package_name(purl: Any) -> Dict[str, str]:
     return {"short": short or full, "full": full, "version": version}
 
 
+#: The single ``:`` that ends the name in an analyzer's full function name,
+#: before the signature; the ``::`` of a qualified name is not one.
+_SIGNATURE_START = re.compile(r"(?<!:):(?!:)")
+
+
+def finding_place(finding: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    """Where a finding's first location is, ``file:line`` or the binary and
+    its offset, with the function, or None when it records neither. All of
+    it is text from the scanned project."""
+    location = next((entry for entry in _l(finding.get("locations")) if _d(entry)), {})
+    where = _s(location.get("file"))
+    line = location.get("line")
+    if where and _n(line):
+        where = f"{where}:{line}"
+    if not where:
+        where = _s(location.get("binary"))
+        offset = location.get("offset")
+        if where and isinstance(offset, int) and not isinstance(offset, bool):
+            where = f"{where} offset {offset}"
+    function = _SIGNATURE_START.split(_s(location.get("function")), maxsplit=1)[0]
+    if not where and not function:
+        return None
+    return {"where": where, "function": function}
+
+
+def _place_of(finding: Dict[str, Any], category: str, components: List[str]):
+    """The place a step names for a finding: a defect in code, or anything
+    else that no package name identifies."""
+    if category == "memory-safety" or not components:
+        return finding_place(finding)
+    return None
+
+
 def _signals(reach: str, intelligence: List[str]) -> List[Dict[str, str]]:
     """The "why" chips of one finding. The words for known exploitation,
     a proof of concept and reachability are the Markdown summary's."""
@@ -166,6 +200,7 @@ def _entry_from_item(item: Dict[str, Any], index: _Index) -> Dict[str, Any]:
         "malware": category == "malware" or _s(reasons.get("focusRule")) == "malicious-package",
         "signals": _signals(_s(reasons.get("reach")), _strings(reasons.get("intelligence"))),
         "dom_id": f"finding-{position}" if position is not None else "",
+        "place": _place_of(finding, category, components),
         "in_focus": True,
     }
 
@@ -190,6 +225,7 @@ def _entry_from_finding(position: int, finding: Dict[str, Any], cluster_id: str)
         "malware": category == "malware",
         "signals": _signals(reach, finding_intelligence_signals(finding)),
         "dom_id": f"finding-{position}",
+        "place": _place_of(finding, category, _strings(finding.get("components"))),
         "in_focus": False,
     }
 
@@ -404,6 +440,7 @@ def _step(
         "title": title,
         # A full name that only repeats the title's is left out.
         "package": name["full"] if name["full"] != name["short"] else "",
+        "place": first["place"],
         "projects": projects,
         "chips": chips,
         "major": any(change["major"] for change in changes),
@@ -459,7 +496,11 @@ def _gaps(verdict: Dict[str, Any], manifest: Dict[str, Any], expectations: Dict,
         "entries": sum(1 for finding in findings if not isinstance(finding, dict)),
     }
     words = (
-        ("stages", "analysis step could not run", "analysis steps could not run"),
+        (
+            "stages",
+            "analysis step did not run or was incomplete",
+            "analysis steps did not run or were incomplete",
+        ),
         ("findings", "finding could not be assessed", "findings could not be assessed"),
         ("components", "component was not assessed", "components were not assessed"),
         ("checks", "policy check was not evaluated", "policy checks were not evaluated"),
@@ -492,6 +533,18 @@ def status_word(
     if gaps:
         return {"key": "incomplete", "word": "Nothing urgent, coverage incomplete", "icon": "?"}
     return {"key": "clear", "word": "No action needed", "icon": "\u2713"}
+
+
+def _gaps_without_focus(manifest: Dict[str, Any], findings: List[Any]):
+    """What the manifest and the findings say was not assessed, shaped like
+    the verdict's fields, or None when there is no manifest to read."""
+    if not (_l(manifest.get("stages")) or _l(manifest.get("analyzers"))):
+        return None
+    try:
+        return focus_lib.manifest_not_assessed(manifest, [f for f in findings if _d(f)])
+    except (AttributeError, TypeError, ValueError):
+        # A manifest of the wrong shape states nothing that can be counted.
+        return None
 
 
 def build_action_plan(
@@ -598,7 +651,11 @@ def build_action_plan(
 
     triage = _d(result.get("triage"))
     focus_count = _n(verdict.get("focusCount"))
-    gaps = _gaps(verdict, _d(manifest), result, finding_list)
+    stated = None if doc else _gaps_without_focus(_d(manifest), finding_list)
+    gaps = _gaps(stated or verdict, _d(manifest), result, finding_list)
+    # Without a focus document only a count the manifest states is shown: an
+    # empty one would claim a coverage nothing has measured.
+    gaps["known"] = bool(doc) or bool(stated and gaps["total"])
     gate_failed = bool(exit_code)
     return {
         "status": status_word(

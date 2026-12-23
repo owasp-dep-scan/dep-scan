@@ -4938,18 +4938,19 @@ def _memory_safety_bom_components(scan) -> List[dict]:
     return components
 
 
-def _parse_report_gaps(subject: str, document: Any):
+def _parse_report_gaps(subject: str, document: Any, tree: Optional[str] = None):
     """The parse report atom wrote for one run, as (file, outcome, message)
     triples, with the reason the report itself could not be read.
 
     ``subject`` names the run in the reason (``the c run``, a package's
     purl); ``document`` is the parsed report, or None when it could not be
-    read or parsed."""
+    read or parsed. With ``tree``, the directory atom read, the files are
+    named relative to it."""
     from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
 
     if not isinstance(document, dict):
         return (), f"the parse report of {subject} could not be read"
-    gaps = memory_safety_adapter.parse_gaps(document)
+    gaps = memory_safety_adapter.parse_gaps(document, tree)
     if not gaps and ("records" not in document or "total" not in document):
         # A report with no record is a complete parse; a document that is
         # not the parse report's shape is not, and says so.
@@ -4959,22 +4960,15 @@ def _parse_report_gaps(subject: str, document: Any):
 
 def _parse_gap_caveats(prefix: str, gaps) -> List[Dict[str, str]]:
     """The coverage-gap caveats of one run's parse gaps, capped at
-    :data:`MEMORY_SAFETY_FILE_CAVEAT_CAP` with the rest counted."""
-    caveats = []
-    for file, outcome, message in gaps[:MEMORY_SAFETY_FILE_CAVEAT_CAP]:
-        detail = f"{file}: {outcome} ({message})" if message else f"{file}: {outcome}"
-        caveats.append({"kind": "coverage-gap", "detail": f"{prefix}{detail}"})
-    if len(gaps) > MEMORY_SAFETY_FILE_CAVEAT_CAP:
-        caveats.append(
-            {
-                "kind": "coverage-gap",
-                "detail": (
-                    f"{prefix}and {len(gaps) - MEMORY_SAFETY_FILE_CAVEAT_CAP} more file(s) the "
-                    "parse report lists as not fully read"
-                ),
-            }
+    :data:`MEMORY_SAFETY_FILE_CAVEAT_CAP` with the other files counted."""
+    from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
+
+    return [
+        {"kind": "coverage-gap", "detail": detail}
+        for detail in memory_safety_adapter.parse_gap_statements(
+            gaps, MEMORY_SAFETY_FILE_CAVEAT_CAP, prefix
         )
-    return caveats
+    ]
 
 
 def _read_json_file(path: str) -> Any:
@@ -5292,6 +5286,10 @@ def _run_rusi_memsafe_pass(
             internal_packages=getattr(ctx, "internal_packages", None),
             logger=LOG,
         )
+    from analysis_lib.evidence.adapters.memory_safety import relative_in_text
+
+    # What rusi printed names the tree by its full path.
+    output = relative_in_text(str(result.command_output or ""), tree)
     run = {
         "producer": "rusi",
         "command": "memory-safety",
@@ -5301,9 +5299,9 @@ def _run_rusi_memsafe_pass(
     }
     if result.skipped:
         run["status"] = "skipped"
-        run["reason"] = result.command_output or "rusi is not installed"
+        run["reason"] = output or "rusi is not installed"
         not_assessed.append(
-            f"rusi memory-safety: the pass was skipped ({result.command_output or 'rusi is not installed'})"
+            f"rusi memory-safety: the pass was skipped ({output or 'rusi is not installed'})"
         )
         return None, run
     if result.timed_out:
@@ -5315,9 +5313,9 @@ def _run_rusi_memsafe_pass(
         return None, run
     if not result.success:
         run["status"] = "failed"
-        run["reason"] = result.command_output or "the pass failed without a reason"
+        run["reason"] = output or "the pass failed without a reason"
         not_assessed.append(
-            f"rusi memory-safety: the pass failed ({result.command_output or 'no reason'}); "
+            f"rusi memory-safety: the pass failed ({output or 'no reason'}); "
             "its findings are not assessed"
         )
         return None, run
@@ -5688,11 +5686,11 @@ def _read_atom_run(
         for caveat in adapter_result.caveats or []
         if caveat.kind == "record-skipped"
     )
-    gaps, gap_problem = _parse_report_gaps(subject, parse_report)
+    gaps, gap_problem = _parse_report_gaps(subject, parse_report, tree)
     if gap_problem:
         report.caveats.append({"kind": "coverage-gap", "detail": gap_problem})
     report.caveats.extend(_parse_gap_caveats(f"{purl} " if purl else "", gaps))
-    units = memory_safety_adapter.parse_units(parse_report)
+    units = memory_safety_adapter.parse_units(parse_report, source_root=tree)
     if units is not None:
         run["units"] = units
     if os.path.isfile(parse_report_file):

@@ -39,16 +39,15 @@ Nothing here runs a tool.
 """
 
 import os
-import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
 from analysis_lib.findings.exploitability import MEMORY_SAFETY_CWES
 from analysis_lib.purls import comparable_purl
 from rich import box
 from rich.markup import escape
 from rich.table import Table
 
-from depscan.lib.memory_safety import NATIVE_EXTS
 
 #: The console table titles.
 POSTURE_TABLE_TITLE = "Memory-safety posture"
@@ -81,24 +80,6 @@ ISSUE_URLS = {
         ("AppThreat", "vulnerability-db", 332),
     )
 }
-
-#: The statements pipeline.py writes about atom's parse report: one per
-#: file, with a dependency's purl in front for its own run, and one that
-#: counts the files past the cap.
-_PARSE_STATEMENT = re.compile(
-    r"(?:(?P<purl>pkg:\S+) )?(?P<file>.+?): (?P<outcome>partial|dropped|unparsed)"
-    r"(?: \((?P<message>.*)\))?",
-    re.DOTALL,
-)
-_PARSE_REMAINDER = re.compile(
-    r"(?:pkg:\S+ )?and (?P<count>\d+) more file\(s\) the parse report lists as not fully read"
-)
-#: The parse outcomes, the most that was read first, and the words for each.
-_PARSE_OUTCOMES = (
-    ("partial", "read in part"),
-    ("dropped", "left out"),
-    ("unparsed", "not parsed"),
-)
 
 #: The most entries the bounded walk for file kinds no analyzer reads visits.
 WALK_LIMIT = 100_000
@@ -1556,20 +1537,11 @@ def _rules_summary(rule_rows: List[Tuple[str, str, str, str]]) -> str:
     return f"{' and '.join(parts)}, across {_count(len(binaries), 'binary', 'binaries')}"
 
 
-def _parse_statement(row: Dict[str, Any]) -> Optional[Tuple[str, str, str]]:
-    """The (file, outcome, message) of a not-assessed row that is one of
-    the pipeline's per-file parse statements, else None."""
+def _parse_statement(row: Dict[str, Any]) -> Optional[memory_safety_adapter.ParseStatement]:
+    """The parse statement a not-assessed row of dep-scan's is, or None."""
     if row.get("fact") != "memory-safety coverage" or row.get("producer") != "dep-scan":
         return None
-    match = _PARSE_STATEMENT.fullmatch(str(row.get("reason") or ""))
-    if not match:
-        return None
-    file = match["file"]
-    if "\n" in file or ": " in file or not file.lower().endswith(NATIVE_EXTS):
-        return None
-    if match["purl"]:
-        file = f"{match['purl']} {file}"
-    return file, match["outcome"], match["message"] or ""
+    return memory_safety_adapter.read_parse_statement(str(row.get("reason") or ""))
 
 
 def _plain_not_assessed(row: Dict[str, Any]) -> Tuple[str, str, str, str]:
@@ -1596,19 +1568,10 @@ def _not_assessed_view(
     for row in rows:
         subject = str(row.get("subject") or "")
         statement = _parse_statement(row)
-        remainder = (
-            _PARSE_REMAINDER.fullmatch(str(row.get("reason") or ""))
-            if row.get("fact") == "memory-safety coverage"
-            else None
-        )
-        if statement or remainder:
-            group = parsed.setdefault(subject, {"rows": [], "files": {}, "more": 0})
+        if statement:
+            group = parsed.setdefault(subject, {"rows": [], "statements": []})
             group["rows"].append(row)
-            if statement:
-                file, outcome, message = statement
-                group["files"].setdefault(file, []).append((outcome, message))
-            else:
-                group["more"] += int(remainder["count"])
+            group["statements"].append(statement)
         elif row.get("issue"):
             upstream.append(row)
         else:
@@ -1618,16 +1581,21 @@ def _not_assessed_view(
         if len(group["rows"]) == 1:
             views.append((_plain_not_assessed(group["rows"][0]), {}))
             continue
-        files = group["files"]
-        # A file two front ends read is counted once, by the most read.
-        counts = {outcome: 0 for outcome, _words in _PARSE_OUTCOMES}
-        for statements in files.values():
-            outcomes = {outcome for outcome, _message in statements}
-            counts[next(name for name, _words in _PARSE_OUTCOMES if name in outcomes)] += 1
-        stated = [f"{counts[name]} {words}" for name, words in _PARSE_OUTCOMES if counts[name]]
-        if group["more"]:
-            stated.append(f"{group['more']} more past the cap, not named")
-        total = len(files) + group["more"]
+        files: Dict[str, List[str]] = {}
+        for statement in group["statements"]:
+            if statement.file:
+                words = memory_safety_adapter.PARSE_OUTCOME_WORDS[statement.outcome]
+                message = f" ({statement.message})" if statement.message else ""
+                files.setdefault(statement.file, []).append(f"{words}{message}")
+        counts, unstated = memory_safety_adapter.count_parse_statements(group["statements"])
+        stated = [
+            f"{counts[outcome]} {words}"
+            for outcome, words in memory_safety_adapter.PARSE_OUTCOME_WORDS.items()
+            if counts[outcome]
+        ]
+        if unstated:
+            stated.append(f"{unstated} more past the cap, not named")
+        total = sum(counts.values()) + unstated
         text = f"{_count(total, 'file')} not fully read by the parser: {', '.join(stated)}"
         examples = list(files)[:PARSE_EXAMPLES_SHOWN]
         console = text
@@ -1639,17 +1607,8 @@ def _not_assessed_view(
                 {
                     "text": text,
                     "files": [
-                        (
-                            file,
-                            "; ".join(
-                                dict.fromkeys(
-                                    f"{dict(_PARSE_OUTCOMES)[outcome]}"
-                                    + (f" ({message})" if message else "")
-                                    for outcome, message in statements
-                                )
-                            ),
-                        )
-                        for file, statements in files.items()
+                        (file, "; ".join(dict.fromkeys(stated_of)))
+                        for file, stated_of in files.items()
                     ],
                 },
             )

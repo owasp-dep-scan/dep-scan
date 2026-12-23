@@ -285,6 +285,19 @@ def _short_purl(purl: str) -> str:
     return purl[len("pkg:") :] if purl.startswith("pkg:") else purl
 
 
+_DISPLAY_NAME = re.compile(r"[\w@./+:~^=-]+", re.ASCII)
+
+
+def _display_purl(purl: str) -> str:
+    """A purl without its ``pkg:`` prefix as a sentence names it, with the
+    percent-escapes decoded (``npm/@scope/name``). One that would decode to
+    anything but the characters of a package name stays as written, so a
+    name cannot add markup to the sentence."""
+    short = _short_purl(purl)
+    decoded = unquote(short)
+    return decoded if _DISPLAY_NAME.fullmatch(decoded) else short
+
+
 def _safe_name(eco: str, name: str) -> bool:
     pattern = _SAFE_NAME_RES.get("os" if eco in _OS_ECOSYSTEMS else eco)
     if pattern is None or not pattern.match(name):
@@ -306,7 +319,7 @@ def _parent_text(parents: Sequence[Mapping[str, Any]], *, limit: int = 2) -> str
     names: List[str] = []
     multi_project = len({p for parent in parents for p in parent.get("projects") or []}) > 1
     for parent in parents[:limit]:
-        text = _short_purl(str(parent["purl"]))
+        text = _display_purl(str(parent["purl"]))
         projects = list(parent.get("projects") or [])
         if multi_project and projects:
             text += (
@@ -654,7 +667,7 @@ def _dependency_summary(
                     entry = {
                         "purl": parent_purl,
                         "handle": handles.component_handle(parent_purl),
-                        "path": " > ".join(_short_purl(p) for p in path),
+                        "path": " > ".join(_display_purl(p) for p in path),
                         "projects": set(),
                     }
                     parents_by_purl[parent_purl] = entry
@@ -857,7 +870,7 @@ def build_remedy_clusters(
     clusters: List[Dict[str, Any]] = []
     for base_purl, entries in groups.items():
         eco = purl_type(base_purl)
-        short_pkg = _short_purl(base_purl)
+        short_pkg = _display_purl(base_purl)
         unresolved: List[Dict[str, Any]] = []
 
         def _unresolved(finding: Mapping[str, Any], comp: str, reason: str) -> None:

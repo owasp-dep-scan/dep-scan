@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+from analysis_lib.findings import clusters as clusters_module
 from analysis_lib.findings.clusters import (
     apply_cluster_recommendations,
     build_remedy_clusters,
@@ -624,3 +626,40 @@ def test_finding_with_several_packages_attributes_fixed_versions_per_component()
     clusters = {c["package"]: c for c in build_remedy_clusters([finding], vulns=vulns)}
     assert clusters["pkg:npm/a"]["targetVersion"] == "1.1.0"
     assert clusters["pkg:npm/b"]["targetVersion"] == "2.3.0"
+
+
+def test_a_recommendation_names_scoped_packages_decoded():
+    purl = "pkg:npm/%40scope/child@1.0.0"
+    parent = "pkg:npm/%40electron/packager@20.3.0"
+    declarations = {
+        comparable_purl(purl): [
+            {
+                "direct": False,
+                "dependencyPath": [parent, purl],
+                "unit": None,
+                "handle": "project:js/root",
+            }
+        ]
+    }
+    findings = [_vuln_finding("dsf1:" + "a" * 64, "CVE-2026-1", purl, fixed=["1.0.1"])]
+    cluster = build_remedy_clusters(findings, declarations_by_comparable=declarations)[0]
+    assert cluster["recommendation"] == (
+        "Upgrade direct parent npm/@electron/packager@20.3.0 or override npm/@scope/child "
+        "from 1.0.0 to 1.0.1 to resolve 1 finding."
+    )
+    assert "%40" not in cluster["directParents"][0]["path"]
+    # The purls stay encoded.
+    assert cluster["directParents"][0]["purl"] == parent
+
+
+@pytest.mark.parametrize(
+    "purl, shown",
+    [
+        ("pkg:npm/%40electron/get@2.0.0", "npm/@electron/get@2.0.0"),
+        ("pkg:npm/%3Cimg%20src=x%3E@1", "npm/%3Cimg%20src=x%3E@1"),
+        ("pkg:npm/a%5D(http:%2F%2Fevil)@1", "npm/a%5D(http:%2F%2Fevil)@1"),
+        ("pkg:npm/a%0Ab@1", "npm/a%0Ab@1"),
+    ],
+)
+def test_a_displayed_name_is_decoded_only_to_name_characters(purl, shown):
+    assert clusters_module._display_purl(purl) == shown

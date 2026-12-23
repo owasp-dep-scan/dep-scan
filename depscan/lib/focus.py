@@ -24,6 +24,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.dbcoverage import unchecked_component_count
 from analysis_lib.evidence import lookup
+from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
 from analysis_lib.findings import handles
 from analysis_lib.findings.clusters import (
     apply_cluster_recommendations,
@@ -227,11 +228,12 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
         aname = str(analyzer.get("name") or "")
         acap = str(analyzer.get("capability") or "") or fallback_cap
         ptype = str(analyzer["projectType"]) if analyzer.get("projectType") else None
-        details = [
-            str(caveat["detail"])
+        caveats = [
+            caveat
             for caveat in analyzer.get("caveats") or []
             if aname not in inventory_only and isinstance(caveat, Mapping) and caveat.get("detail")
         ]
+        details = [str(caveat["detail"]) for caveat in caveats]
         if status in ("not-assessed", "failed"):
             reason = str(analyzer.get("reason") or f"analyzer {status}")
             # A reason that is the entry's caveats joined is no gap of its
@@ -247,7 +249,23 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
                     capability=acap,
                     analyzer=aname or None,
                 )
-        for detail in details:
+        stated = list(details)
+        if aname == "memory-safety":
+            # The entry keeps one caveat per file atom did not fully read.
+            # Together they are one gap: the analysis ran, on less than all
+            # of the code.
+            gap_positions = [
+                i for i, caveat in enumerate(caveats) if caveat.get("kind") == "coverage-gap"
+            ]
+            summary, matched = memory_safety_adapter.summarize_parse_statements(
+                details[i] for i in gap_positions
+            )
+            if summary:
+                replaced = [gap_positions[i] for i in matched]
+                stated[replaced[0]] = summary
+                for i in replaced[1:]:
+                    stated[i] = ""
+        for detail in stated:
             record(
                 stage_name,
                 detail,
@@ -290,6 +308,25 @@ def coverage_gaps(manifest: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str,
             if isinstance(analyzer, Mapping):
                 record_analyzer(analyzer, "analyzers", None)
     return gaps, total
+
+
+def manifest_not_assessed(
+    manifest: Optional[Mapping[str, Any]], findings: Sequence[Mapping[str, Any]]
+) -> Dict[str, Any]:
+    """The verdict's not-assessed fields as the manifest and the findings
+    state them, for a reader with no focus document. They are counted by the
+    rules :func:`build_focus` applies."""
+    stages, total = coverage_gaps(manifest)
+    by_findings, by_reason = _not_assessed_finding_counts(findings)
+    return {
+        "notAssessedFindings": by_findings,
+        "notAssessedByReason": by_reason,
+        "notAssessedStages": stages,
+        "notAssessedStagesTotal": total,
+        "notAssessedComponents": unchecked_component_count(
+            ((manifest or {}).get("database") or {}).get("coverage")
+        ),
+    }
 
 
 def _gate_summary(expectations: Optional[Mapping[str, Any]]) -> Dict[str, Any]:

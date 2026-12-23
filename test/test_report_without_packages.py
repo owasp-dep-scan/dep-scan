@@ -60,7 +60,7 @@ def test_a_scan_with_a_skipped_inventory_and_completed_memory_safety_loads(tmp_p
     printed = " ".join(capsys.readouterr().out.split())
     # The report says the inventory could not run, and never reads as a
     # clean vulnerability result.
-    assert "1 analysis step could not run" in printed
+    assert "1 analysis step did not run or was incomplete" in printed
     assert "the type produced no BOM or packages to scan" in printed
     assert "the scan found none" not in printed
 

@@ -278,3 +278,59 @@ def test_the_longest_vendored_directory_wins():
     )
     assert memory_safety_adapter.vendored_purl("vendor/a/x.c", index) == "pkg:generic/a-sub@1"
     assert memory_safety_adapter.vendored_purl("vendor/b/x.c", index) == "pkg:generic/a@1"
+
+
+def test_a_path_is_relative_only_when_it_is_inside_the_tree(tmp_path):
+    tree = tmp_path / "tree"
+    (tree / "src").mkdir(parents=True)
+    (tmp_path / "other").mkdir()
+    try:
+        os.symlink(tmp_path / "other", tree / "away", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not available here")
+    root = str(tree)
+    resolved = os.path.realpath(root)
+    relative = memory_safety_adapter.relative_to_tree
+    assert relative(os.path.join(resolved, "src", "a.c"), root) == "src/a.c"
+    for outside in (
+        os.path.join(resolved + "-old", "a.c"),
+        os.path.join(resolved, "..", "other", "a.c"),
+        # Lexically this is <tree>/secret.h; through the link it is not.
+        os.path.join(resolved, "away", "..", "secret.h"),
+    ):
+        assert relative(outside, root) == outside
+    text = f"in `{resolved}`, {resolved}/src/a.h and /backup{resolved}/src/a.h"
+    assert memory_safety_adapter.relative_in_text(text, root) == (
+        f"in `.`, src/a.h and /backup{resolved}/src/a.h"
+    )
+
+
+def test_parse_statements_count_each_file_once():
+    gaps = (
+        ("a.cpp", "partial", "31 problem nodes: Syntax error (line 298)"),
+        ("a.cpp", "partial", "the c frontend read it instead"),
+        ("b.cpp", "unparsed", "crashed"),
+        ("b.cpp", "partial", ""),
+        ("c.cpp", "dropped", ""),
+        ("d.cpp", "unparsed", "crashed"),
+    )
+    statements = memory_safety_adapter.parse_gap_statements(gaps, 200, "pkg:npm/x@1 ")
+    assert len(statements) == len(gaps)
+    summary, positions = memory_safety_adapter.summarize_parse_statements(
+        ["rusi did not run", *statements]
+    )
+    assert positions == [1, 2, 3, 4, 5, 6]
+    assert summary.startswith(
+        "4 source files were not fully read (2 read in part, 1 left out, 1 not parsed)"
+    )
+
+
+def test_parse_statements_over_the_cap_keep_the_file_counts():
+    gaps = tuple((f"{n}.c", "partial", "") for n in range(5)) + (("0.c", "partial", "again"),)
+    statements = memory_safety_adapter.parse_gap_statements(gaps, 3)
+    assert statements[-1] == (
+        "and 2 more file(s) the parse report lists as not fully read: 2 read in part"
+    )
+    summary, positions = memory_safety_adapter.summarize_parse_statements(statements)
+    assert positions == [0, 1, 2, 3]
+    assert summary.startswith("5 source files were not fully read (5 read in part)")

@@ -968,3 +968,74 @@ def test_a_small_budget_is_passed_as_given(tmp_path, monkeypatch):
     _c_tree(tmp_path)
     pipeline.stage_memory_safety(ctx, scan)
     assert _json_calls(calls)[0][2] == 5
+
+
+def test_a_tree_behind_a_link_is_named_by_relative_paths(tmp_path, monkeypatch):
+    """atom resolves symbolic links, so it can name the tree's files by the
+    directory's resolved location while the scan names the link."""
+    real = tmp_path / "real" / "tree-root"
+    (real / "src").mkdir(parents=True)
+    (real / "src" / "ua.c").write_text("char *f(void) { return 0; }\n")
+    try:
+        os.symlink(real, tmp_path / "tree-root", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not available here")
+    resolved = os.path.realpath(real).replace(os.sep, "/")
+    outside = os.path.realpath(tmp_path).replace(os.sep, "/") + "/elsewhere/x.h"
+    report = _parse_report(
+        [f"{resolved}/include/a.h", "src/ua.c", outside],
+        units={"total": 1, "records": [{"frontend": "c", "file": f"{resolved}/src/ua.c"}]},
+    )
+    report["records"][1]["message"] = f'cannot open source file "{resolved}/include/a.h"'
+    findings = _findings_document()
+    findings[0]["file"] = f"{resolved}/src/ua.c"
+    findings[0]["flow"][0]["file"] = f"{resolved}/src/ua.c"
+    _stub_atom(monkeypatch, str(tmp_path), [], findings=findings, parse_report=report)
+    ctx = _context(tmp_path, monkeypatch, deps=False)
+    scan = _type_scan(ctx)
+    pipeline.stage_memory_safety(ctx, scan)
+    entry = scan.analyzer_entries["memory-safety"]
+    details = [caveat["detail"] for caveat in entry["caveats"]]
+    assert details == [
+        "include/a.h: partial (syntax)",
+        'src/ua.c: partial (cannot open source file "include/a.h")',
+        f"{outside}: partial (syntax)",
+    ]
+    assert entry["run"]["atomRuns"][0]["units"]["records"] == [
+        {"frontend": "c", "file": "src/ua.c"}
+    ]
+    record = scan.adapter_results["memory-safety"].records[0]
+    assert [location.file for location in record.locations] == ["src/ua.c"]
+    assert [node.file for node in record.path] == ["src/ua.c"]
+    assert not [caveat for caveat in record.caveats if caveat.kind == "location-outside-root"]
+
+
+def test_what_rusi_prints_about_the_tree_names_it_relatively(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from xbom_lib import rusi as rusi_lib
+
+    ctx = _context(tmp_path, monkeypatch, deps=False)
+    scan = _type_scan(ctx)
+    tree = str(tmp_path / "tree-root")
+    (tmp_path / "tree-root" / "lib.rs").write_text("fn main() {}\n")
+    printed = f"could not find `Cargo.toml` in `{os.path.realpath(tree)}` or any parent directory"
+    monkeypatch.setattr(
+        rusi_lib,
+        "run_rusi_memory_safety",
+        lambda *args, **kwargs: SimpleNamespace(
+            skipped=False, timed_out=False, success=False, command_output=printed
+        ),
+    )
+    not_assessed = []
+    _, run = pipeline._run_rusi_memsafe_pass(
+        ctx,
+        scan,
+        tree,
+        pipeline._memory_safety_options(ctx),
+        "root",
+        None,
+        not_assessed,
+    )
+    assert run["reason"] == "could not find `Cargo.toml` in `.` or any parent directory"
+    assert os.path.realpath(tree) not in not_assessed[0]

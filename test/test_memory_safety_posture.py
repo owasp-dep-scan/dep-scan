@@ -432,6 +432,20 @@ def test_parse_statements_collapse_in_the_view_and_stay_whole_in_the_document():
     assert 'cannot open source file "a.h"' in files["src/a.cpp"]
 
 
+def test_the_files_past_the_cap_are_counted_by_their_outcome(monkeypatch):
+    """The page reads the sentences the pipeline writes, counts included."""
+    from depscan.lib import memory_safety_review, pipeline
+
+    monkeypatch.setattr(pipeline, "MEMORY_SAFETY_FILE_CAVEAT_CAP", 1)
+    gaps = [("a.c", "partial", ""), ("b.c", "partial", ""), ("c.c", "unparsed", "")]
+    details = [c["detail"] for c in pipeline._parse_gap_caveats("", gaps)]
+    document = memory_safety_review.posture([], [], _parse_caveats(*details))
+    section = memory_safety_review.view(document)["notAssessed"]
+    assert section["rows"][0][3].startswith(
+        "3 files not fully read by the parser: 2 read in part, 1 not parsed; for example a.c"
+    )
+
+
 def test_identical_rule_rows_name_their_binaries():
     from depscan.lib import memory_safety_review
 

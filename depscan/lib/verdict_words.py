@@ -52,7 +52,8 @@ def coverage_sentence(verdict: Mapping[str, Any]) -> str:
         parts.append(f"{_count(na_findings, 'finding')} {verb} not assessed")
     if na_stages:
         noun = "analysis step" if na_stages == 1 else "analysis steps"
-        parts.append(f"{na_stages:,} {noun} could not run")
+        verb = "did not run or was" if na_stages == 1 else "did not run or were"
+        parts.append(f"{na_stages:,} {noun} {verb} incomplete")
     if not parts:
         return ""
     text = " and ".join(parts)

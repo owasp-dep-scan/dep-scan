@@ -17,7 +17,9 @@ The verdict summarizes a scan in deterministic template prose and structured cou
 - the gate result and exit code when decisions expectations ran;
 - new and existing counts when a baseline was used.
 
-The sentence always says how many findings need attention, even when none do ("No findings need your attention, out of 34 found."), and it names the findings that were not assessed, the components the vulnerability database could not check and the analysis steps that could not run whenever there are any (a scan with no findings and unchecked components reads "No findings need your attention among the components the database checked", then says how many were not checked), so an empty focus set is never read as a clean scan. Other counts of zero are left out.
+The sentence always says how many findings need attention, even when none do ("No findings need your attention, out of 34 found."), and it names the findings that were not assessed, the components the vulnerability database could not check and the analysis steps that did not run or were incomplete whenever there are any (a scan with no findings and unchecked components reads "No findings need your attention among the components the database checked", then says how many were not checked), so an empty focus set is never read as a clean scan. Other counts of zero are left out.
+
+The source files atom left out, did not parse or read only in part are one such gap for each memory-safety entry, whose line counts the distinct files of each kind. The entry in the manifest keeps one caveat per statement about a file.
 
 ## The focus rules
 

@@ -496,6 +496,7 @@ def _finding_view(
     view["triage_rank"] = _rank("triage", view["triage"]["state"] or "none")
     view["purl"] = view["components"][0] if view["components"] else ""
     view["package_label"] = markdown_report.package_label(view["purl"]) if view["purl"] else ""
+    view["place"] = None if view["components"] else action_plan.finding_place(doc)
     view["why_command"] = action_plan.why_command(view["id"])
     return view
 

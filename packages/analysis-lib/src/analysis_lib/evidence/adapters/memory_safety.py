@@ -36,9 +36,14 @@ caller hands the analysed directory in as ``source_root`` and the leading
 name is stripped; a finding whose file carries no such prefix (older atom,
 or a caller without the directory) keeps the path as given. Files outside
 the analysed directory are dropped by atom itself from 4.0.4 unless
-``--include-system-headers`` was passed, which dep-scan never passes; a
-kept absolute path is not made relative here, and the record says the file
-sits outside the analysed tree in a ``location-outside-root`` caveat.
+``--include-system-headers`` was passed, which dep-scan never passes. atom
+resolves symbolic links, so it can name a file inside the tree by an
+absolute path under the directory's resolved location;
+:func:`relative_to_tree` makes such a path relative, for the findings, their
+flows, the parse report's files and the paths a message quotes. A kept
+absolute path that is not under the directory stays as given, and the record
+says the file sits outside the analysed tree in a ``location-outside-root``
+caveat.
 
 The finding's ``purl`` is atom's own view of the component that owns the
 file, kept when present. Without one, the BOM's vendored components decide:
@@ -60,9 +65,10 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 from importlib import resources
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from jsonschema import Draft4Validator
 
@@ -251,14 +257,16 @@ def _strip_input_prefix(path: str, input_name: str) -> str:
     return normalised
 
 
-def _flow_path(flow: Iterable[Any]) -> Tuple[EvidencePathNode, ...]:
+def _flow_path(
+    flow: Iterable[Any], source_root: Optional[str] = None
+) -> Tuple[EvidencePathNode, ...]:
     """The finding's flow as the record's witness path, in atom's order."""
     nodes = []
     for step in flow:
         step = as_dict(step)
         nodes.append(
             EvidencePathNode(
-                file=as_str(step.get("file")) or None,
+                file=relative_to_tree(as_str(step.get("file")), source_root) or None,
                 line=as_line(step.get("line")),
                 symbol=as_str(step.get("code")) or None,
             )
@@ -279,14 +287,196 @@ def _api_names(flow: Iterable[Any]) -> List[str]:
     return names
 
 
-def parse_gaps(parse_report: Any) -> Tuple[Tuple[str, str, str], ...]:
+def tree_prefixes(source_root: Optional[str]) -> Tuple[str, ...]:
+    """The spellings of the analysed directory a producer may use: the path
+    as given and the path with its symbolic links resolved, both absolute,
+    with ``/`` separators, longest first."""
+    if not source_root:
+        return ()
+    spellings = {
+        path.replace("\\", "/").rstrip("/")
+        for path in (os.path.abspath(source_root), os.path.realpath(source_root))
+    }
+    return tuple(sorted((path for path in spellings if path), key=len, reverse=True))
+
+
+def relative_to_tree(path: str, source_root: Optional[str]) -> str:
+    """``path`` relative to the analysed directory when it is an absolute
+    path inside it, else ``path`` unchanged.
+
+    The path is compared with the directory as given and as resolved, first
+    as written and then with its own links resolved. A path with a ``..``
+    part is only compared resolved, so one that climbs out of the tree
+    through a link is never read as a file of the tree."""
+    prefixes = tree_prefixes(source_root)
+    if not prefixes or not _is_absolute(path):
+        return path
+    normalised = path.replace("\\", "/")
+    candidates = [] if ".." in normalised.split("/") else [posixpath.normpath(normalised)]
+    candidates.append(os.path.realpath(path).replace("\\", "/"))
+    for candidate in candidates:
+        for prefix in prefixes:
+            if candidate.startswith(prefix + "/"):
+                return candidate[len(prefix) + 1 :]
+    return path
+
+
+def relative_in_text(text: str, source_root: Optional[str]) -> str:
+    """``text`` with the analysed directory taken off the paths it quotes:
+    ``<tree>/src/a.h`` reads ``src/a.h`` and the directory itself reads
+    ``.``. A longer path that merely contains the directory's spelling is
+    left alone."""
+    for prefix in tree_prefixes(source_root):
+        start = r"(?<![\w.\-/\\])" + re.escape(prefix)
+        text = re.sub(start + r"/(?!\.\.(?:/|$))", "", text)
+        text = re.sub(start + r"(?![\w\-/\\]|\.\w)", ".", text)
+    return text
+
+
+#: What one outcome of the parse report says about a file, in the order a
+#: file several front ends read is counted: a file any of them read in part
+#: was read in part.
+_OUTCOME_WORDS = (("partial", "read in part"), ("dropped", "left out"), ("unparsed", "not parsed"))
+
+PARSE_OUTCOME_WORDS = dict(_OUTCOME_WORDS)
+
+_GAP_STATEMENT = re.compile(
+    r"(?P<scope>pkg:\S+ )?(?P<file>[^\n]+?): (?P<outcome>unparsed|dropped|partial)"
+    r"(?: \((?P<message>.*)\))?",
+    re.DOTALL,
+)
+
+#: A file the parse report names ends in a suffix; the subject of another
+#: analyzer's sentence ("the crate build: unparsed") does not.
+_FILE_SUFFIX = re.compile(r"\.\w[\w+]*\Z")
+
+_REST_STATEMENT = re.compile(
+    r"(?:pkg:\S+ )?and (?P<total>\d+) more file\(s\) the parse report lists as not fully read"
+    r"(?:: (?P<counts>.+))?"
+)
+
+_REST_COUNT = re.compile(r"(\d+) (read in part|left out|not parsed)")
+
+
+class ParseStatement(NamedTuple):
+    """One statement of :func:`parse_gap_statements`, read back."""
+
+    #: The file, after the purl of the dependency it belongs to, if any;
+    #: empty for the statement that counts the files not named.
+    file: str
+    outcome: str
+    message: str
+    #: How many files are counted without a name, and by outcome when the
+    #: statement says so.
+    unnamed: int
+    unnamed_by_outcome: Dict[str, int]
+
+
+def read_parse_statement(statement: str) -> Optional[ParseStatement]:
+    """The parse statement ``statement`` is, or None when it is another."""
+    rest = _REST_STATEMENT.fullmatch(statement)
+    if rest:
+        outcomes = {words: outcome for outcome, words in _OUTCOME_WORDS}
+        counts = {
+            outcomes[words]: int(count)
+            for count, words in _REST_COUNT.findall(rest["counts"] or "")
+        }
+        return ParseStatement("", "", "", int(rest["total"]), counts)
+    match = _GAP_STATEMENT.fullmatch(statement)
+    if not match or ": " in match["file"] or not _FILE_SUFFIX.search(match["file"]):
+        return None
+    file = f"{match['scope'] or ''}{match['file']}"
+    return ParseStatement(file, match["outcome"], match["message"] or "", 0, {})
+
+
+def count_parse_statements(statements: Iterable[ParseStatement]) -> Tuple[Dict[str, int], int]:
+    """How many distinct files the statements give each outcome, and how
+    many files they count without one."""
+    statements = list(statements)
+    named = _files_by_outcome((s.file, s.outcome) for s in statements if s.file)
+    counts = {outcome: 0 for outcome, _ in _OUTCOME_WORDS}
+    for outcome in named.values():
+        counts[outcome] += 1
+    unstated = 0
+    for statement in statements:
+        for outcome, count in statement.unnamed_by_outcome.items():
+            counts[outcome] += count
+        unstated += statement.unnamed - sum(statement.unnamed_by_outcome.values())
+    return counts, max(unstated, 0)
+
+
+def parse_gap_statements(
+    gaps: Tuple[Tuple[str, str, str], ...], cap: int, prefix: str = ""
+) -> List[str]:
+    """The statements one run's parse gaps make: one per record up to
+    ``cap``, then one that counts, by outcome, the files none of those
+    named. :func:`read_parse_statement` reads them back."""
+    statements = [
+        f"{prefix}{file}: {outcome} ({message})" if message else f"{prefix}{file}: {outcome}"
+        for file, outcome, message in gaps[:cap]
+    ]
+    listed = {file for file, _, _ in gaps[:cap]}
+    rest = _files_by_outcome(
+        (file, outcome) for file, outcome, _ in gaps[cap:] if file not in listed
+    )
+    if rest:
+        counts = ", ".join(
+            f"{sum(1 for value in rest.values() if value == outcome)} {words}"
+            for outcome, words in _OUTCOME_WORDS
+            if outcome in rest.values()
+        )
+        statements.append(
+            f"{prefix}and {len(rest)} more file(s) the parse report lists as not fully read: "
+            f"{counts}"
+        )
+    return statements
+
+
+def _files_by_outcome(pairs: Iterable[Tuple[Any, str]]) -> Dict[Any, str]:
+    """Each file once, with the outcome that says the most was read of it."""
+    rank = {outcome: position for position, (outcome, _) in enumerate(_OUTCOME_WORDS)}
+    files: Dict[Any, str] = {}
+    for file, outcome in pairs:
+        if file not in files or rank[outcome] < rank[files[file]]:
+            files[file] = outcome
+    return files
+
+
+def summarize_parse_statements(statements: Iterable[str]) -> Tuple[Optional[str], List[int]]:
+    """One sentence for the per-file statements among ``statements``, with
+    how many distinct files were read in part, left out or not parsed, and
+    the positions of the statements it stands for. The sentence is None
+    when none of them is a parse statement."""
+    read = [(i, read_parse_statement(text)) for i, text in enumerate(statements)]
+    found = [(i, statement) for i, statement in read if statement]
+    counts, unstated = count_parse_statements(statement for _, statement in found)
+    total = sum(counts.values()) + unstated
+    if not total:
+        return None, []
+    stated = [
+        f"{counts[outcome]:,} {words}" for outcome, words in _OUTCOME_WORDS if counts[outcome]
+    ]
+    if unstated:
+        stated.append(f"{unstated:,} not named")
+    detail = ", ".join(stated)
+    noun = "source file was" if total == 1 else "source files were"
+    return (
+        f"{total:,} {noun} not fully read ({detail}); the manifest's memory-safety entry "
+        "names them"
+    ), [i for i, _ in found]
+
+
+def parse_gaps(
+    parse_report: Any, source_root: Optional[str] = None
+) -> Tuple[Tuple[str, str, str], ...]:
     """The (file, outcome, message) triples of one parse report.
 
     The parse report names every file the frontends left out (``unparsed``),
     dropped (``dropped``) or partly read (``partial``), with the stage and
     the parser's reason. A value of the wrong shape yields nothing: the
     caller reports that the report could not be read rather than a clean
-    run.
+    run. With ``source_root``, the files and messages name the tree's files
+    relative to it.
     """
     report = parse_report if isinstance(parse_report, dict) else None
     if report is None:
@@ -298,11 +488,12 @@ def parse_gaps(parse_report: Any) -> Tuple[Tuple[str, str, str], ...]:
         outcome = as_str(record.get("outcome"))
         if not file or outcome not in _OUTCOMES:
             continue
+        message = as_str(record.get("message")) or as_str(record.get("stage")) or ""
         gaps.append(
             (
-                file,
+                relative_to_tree(file, source_root),
                 outcome,
-                as_str(record.get("message")) or as_str(record.get("stage")) or "",
+                relative_in_text(message, source_root),
             )
         )
     return tuple(gaps)
@@ -329,7 +520,9 @@ def _is_absolute(path: str) -> bool:
     )
 
 
-def parse_units(parse_report: Any, cap: int = UNIT_CAP) -> Optional[Dict[str, Any]]:
+def parse_units(
+    parse_report: Any, cap: int = UNIT_CAP, source_root: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
     """The ``units`` section of one parse report as the manifest keeps it,
     or None when the report has none.
 
@@ -340,8 +533,8 @@ def parse_units(parse_report: Any, cap: int = UNIT_CAP) -> Optional[Dict[str, An
     atom wrote it) and those settings, with the include directories, the
     forced includes and the owned headers counted rather than listed. The
     counts atom wrote are kept, and units past ``cap`` are counted in
-    ``omitted``. A unit whose file is an absolute path is counted, not
-    listed.
+    ``omitted``. A unit whose file is an absolute path outside
+    ``source_root`` is counted, not listed.
     """
     report = parse_report if isinstance(parse_report, dict) else None
     units = as_dict(report.get("units")) if report is not None else {}
@@ -351,7 +544,7 @@ def parse_units(parse_report: Any, cap: int = UNIT_CAP) -> Optional[Dict[str, An
     omitted = 0
     for record in as_list(units.get("records")):
         record = as_dict(record)
-        file = as_str(record.get("file")).replace("\\", "/")
+        file = relative_to_tree(as_str(record.get("file")), source_root).replace("\\", "/")
         if not file or _is_absolute(file) or len(kept) >= cap:
             omitted += 1
             continue
@@ -384,7 +577,7 @@ def _gap_caveats(gaps: Tuple[Tuple[str, str, str], ...]) -> List[EvidenceCaveat]
     """One coverage caveat per outcome, with the files it counted."""
     caveats = []
     for outcome in _OUTCOMES:
-        files = [file for file, gap_outcome, _ in gaps if gap_outcome == outcome]
+        files = list(dict.fromkeys(f for f, gap_outcome, _ in gaps if gap_outcome == outcome))
         if not files:
             continue
         shown = ", ".join(files[:5])
@@ -457,7 +650,7 @@ def extract(
     )
     input_name = os.path.basename(os.path.abspath(source_root)) if source_root else ""
     vendored = build_vendored_index(bom_components, extra_components=extra_components)
-    gaps = parse_gaps(parse_report)
+    gaps = parse_gaps(parse_report, source_root)
     caveats: List[EvidenceCaveat] = _gap_caveats(gaps)
 
     records = []
@@ -468,6 +661,7 @@ def extract(
             dropped.append(f"finding {index}: {problem}")
             continue
         file = _strip_input_prefix(as_str(item.get("file")), input_name)
+        file = relative_to_tree(file, source_root)
         outside = bool(file) and _is_absolute(file)
         function = as_str(item.get("function")) or None
         line = as_line(item.get("line"))
@@ -487,7 +681,7 @@ def extract(
             "kind": as_str(item.get("kind")),
             "severity": as_str(item.get("severity")),
             "confidence": as_str(item.get("confidence")),
-            "message": as_str(item.get("message")),
+            "message": relative_in_text(as_str(item.get("message")), source_root),
             "fingerprint": as_str(item.get("fingerprint")),
             "apiNames": _api_names(flow),
         }
@@ -516,7 +710,7 @@ def extract(
                 discriminator=as_str(item.get("fingerprint")) or "",
                 purls=purls,
                 locations=tuple(locations),
-                path=_flow_path(flow),
+                path=_flow_path(flow, source_root),
                 confidence=as_str(item.get("confidence")) or None,
                 attributes=attributes,
                 caveats=tuple(record_caveats),
@@ -544,6 +738,10 @@ def extract(
 
 
 __all__ = [
+    "PARSE_OUTCOME_WORDS",
+    "ParseStatement",
+    "count_parse_statements",
+    "read_parse_statement",
     "ATOM_FINDING_SCHEMA",
     "CORE_PROPERTIES",
     "PRODUCER_NAME",
@@ -551,8 +749,13 @@ __all__ = [
     "build_vendored_index",
     "extract",
     "finding_problem",
+    "parse_gap_statements",
     "parse_gaps",
     "parse_units",
+    "relative_in_text",
+    "relative_to_tree",
+    "summarize_parse_statements",
+    "tree_prefixes",
     "validate_findings_document",
     "vendored_purl",
 ]
