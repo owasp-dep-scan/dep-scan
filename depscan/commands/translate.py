@@ -244,7 +244,8 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         kind=FLAG,
         v7_flag="--private-ns",
         v7_display="depscan scan --private-ns",
-        note="Unchanged.",
+        note="Deprecated: use --internal-package-prefix. Its names are no longer sent to "
+        "public registries unless --probe-public-registries-for-internal is set.",
     ),
     OptionRow(
         v6_flags=("-t", "--type"),
@@ -554,6 +555,10 @@ V7_INTERNAL_DESTS: frozenset[str] = frozenset(
         "memory_api_profiles",
         "c_build_contexts",
         "memory_safety_configure",
+        # The internal package options are new in v7 too.
+        "internal_package_prefix",
+        "internal_package_prefix_file",
+        "probe_public_registries_for_internal",
     }
 )
 
@@ -672,6 +677,15 @@ def _target_words(explicit: dict[str, Any]) -> list[str]:
     ]
 
 
+#: Options whose values name internal packages, and what a translated command
+#: line shows in their place.
+_CONFIDENTIAL_PLACEHOLDERS = {
+    "private_ns": "<private-namespaces>",
+    "internal_package_prefix": "<pattern>",
+    "internal_package_prefix_file": "<file>",
+}
+
+
 def translate(argv: Sequence[str]) -> str | None:
     """Translate a v6 argv into the v7 command line.
 
@@ -696,6 +710,10 @@ def translate(argv: Sequence[str]) -> str | None:
         if row.kind not in (FLAG, CHECKS) or row.dest not in explicit:
             continue
         words.append(row.v7_flag)
+        if row.dest in _CONFIDENTIAL_PLACEHOLDERS:
+            # The line lands in terminals and CI logs, so it names no value.
+            words.append(_CONFIDENTIAL_PLACEHOLDERS[row.dest])
+            continue
         if row.v7_value:
             words.append(row.v7_value)
             continue
@@ -707,6 +725,13 @@ def translate(argv: Sequence[str]) -> str | None:
             words[-1] = f"{row.v7_flag}={value}"
         elif not isinstance(value, bool):
             words.append(str(value))
+    for dest, placeholder in _CONFIDENTIAL_PLACEHOLDERS.items():
+        if dest == "private_ns" or dest not in explicit:
+            continue
+        for _ in explicit[dest]:
+            words.extend(["--" + dest.replace("_", "-"), placeholder])
+    if "probe_public_registries_for_internal" in explicit and verb == "scan":
+        words.append("--probe-public-registries-for-internal")
     if verb == "scan" and len(words) == 2:
         return None
     return " ".join(_quote(word) for word in words)

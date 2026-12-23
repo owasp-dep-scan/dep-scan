@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from analysis_lib.config import SUPPORTED_BOM_PROFILES
+from xbom_lib.internal_packages import InternalPatternError
 
 from depscan import api
 from depscan.cli_options import build_parser
@@ -48,6 +49,7 @@ from depscan.commands.output import (
 from depscan.commands.targets import FORCE_TARGET_KINDS, detect_kind
 from depscan.lib import decisions as decisions_lib
 from depscan.lib import doctor as doctor_lib
+from depscan.lib import internal_settings, tomlparse
 from depscan.lib.logger import LOG
 
 #: The scan profiles, as the ``--profile`` help lists them.
@@ -494,6 +496,30 @@ def _add_analyzer_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_internal_package_options(parser: argparse.ArgumentParser) -> None:
+    """The options that name the organization's own packages."""
+    parser.add_argument(
+        "--internal-package-prefix",
+        action=tomlparse.RepeatableOption,
+        default=argparse.SUPPRESS,
+        dest="internal_package_prefix",
+        metavar="PATTERN",
+        help="Package names that are internal, such as @acme/, pkg:maven/com.acme "
+        "or acme-*. Repeat the option or separate patterns with commas. These add "
+        "to CDXGEN_INTERNAL_PACKAGE_PREFIX and to depscan.toml.",
+    )
+    parser.add_argument(
+        "--internal-package-prefix-file",
+        action=tomlparse.RepeatableOption,
+        default=argparse.SUPPRESS,
+        dest="internal_package_prefix_file",
+        metavar="FILE",
+        help="File with one internal package pattern per line. Repeat the option "
+        "for several files. These add to CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE and "
+        "to depscan.toml.",
+    )
+
+
 def _add_search_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--no-suggest",
@@ -547,9 +573,20 @@ def _add_search_options(parser: argparse.ArgumentParser) -> None:
         "--private-ns",
         default=argparse.SUPPRESS,
         dest="private_ns",
-        help="Private package namespaces or name prefixes, comma separated. The "
-        "supply-chain audit reports a package whose name starts with one of them "
-        "and that a public registry holds (dependency confusion).",
+        help="Deprecated: use --internal-package-prefix. Private package namespaces or "
+        "name prefixes, comma separated, treated as internal names. They are sent to "
+        "public registries only with --probe-public-registries-for-internal.",
+    )
+    add_internal_package_options(parser)
+    parser.add_argument(
+        "--probe-public-registries-for-internal",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        dest="probe_public_registries_for_internal",
+        help="Ask registry.npmjs.org, pypi.org and crates.io whether they hold the names "
+        "given with --private-ns or as internal patterns, and report the ones they do "
+        "(dependency confusion). Those names leave your network. Needs the supply-chain "
+        "check.",
     )
     parser.add_argument(
         "--fuzzy-search",
@@ -831,6 +868,12 @@ _OFFLINE_CONFLICTS = (
         "--bom-engine CdxgenImageBasedGenerator",
         "it runs cdxgen from a container image, which the container engine "
         "pulls when it is not present",
+    ),
+    (
+        "probe_public_registries_for_internal",
+        bool,
+        "--probe-public-registries-for-internal",
+        "it asks public registries about the listed names",
     ),
     (
         "install_deps",
@@ -1264,6 +1307,18 @@ def run(args: argparse.Namespace) -> int:
         else:
             print(crypto_message, file=sys.stderr)
         return EXIT_USAGE
+    # The internal package patterns are built here, once for every target,
+    # so invalid ones stop the run before any tool is probed.
+    try:
+        internal_packages, internal_message = _internal_packages(args)
+    except Exception as exc:
+        return _unexpected_failure(json_output, exc)
+    if internal_message is not None:
+        if json_output:
+            print_error_document(EXIT_USAGE, "scan", internal_message, None)
+        else:
+            print(internal_message, file=sys.stderr)
+        return EXIT_USAGE
     from xbom_lib import tool_settings
 
     for message in tool_settings.retired_env_messages():
@@ -1325,6 +1380,7 @@ def run(args: argparse.Namespace) -> int:
             args, doctor_report=report, skip_requirements=skip_requirements
         )
         internal = scan_namespace(args, resolution=resolution)
+        internal.internal_packages = internal_packages
         if json_output:
             internal.no_banner = True
         with stdout_on_stderr(json_output) as saved_stdout:
@@ -1412,6 +1468,22 @@ def _crypto_error(args) -> Optional[str]:
     """Validate the ``[crypto]`` table before scanning."""
     internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
     return crypto_error(internal)
+
+
+def internal_packages_of(internal, verb: str = "scan"):
+    """The internal package settings of ``internal`` and why they cannot be
+    used: ``(settings, None)`` or ``(None, message)``. The message holds no
+    pattern and no file path."""
+    try:
+        return internal_settings.settings_from_options(internal), None
+    except InternalPatternError as exc:
+        return None, f"depscan {verb}: {exc}"
+
+
+def _internal_packages(args):
+    """Build the internal package settings before scanning."""
+    internal, _sources = resolved_namespace(args, checks_table.resolve(args, expand=False))
+    return internal_packages_of(internal)
 
 
 def _focus_rules_error(args) -> Tuple[Optional[str], Optional[str]]:

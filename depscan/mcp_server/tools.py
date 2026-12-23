@@ -78,6 +78,7 @@ from depscan.commands.scan import (
     _json_target,
     _resolve_targets,
     add_scan_options,
+    internal_packages_of,
     offline_requested,
     resolved_namespace,
     scan_namespace,
@@ -85,6 +86,7 @@ from depscan.commands.scan import (
 from depscan.commands.targets import detect_kind
 from depscan.lib import resolve as resolve_lib
 from depscan.lib import scan_directory
+from depscan.lib.scan_directory import CONFIDENTIAL_OPTIONS, REDACTED, option_is_set
 from depscan.mcp_server import confinement, followups
 from depscan.mcp_server import server as server_mod
 
@@ -1570,7 +1572,12 @@ def _options_document(scan_args: argparse.Namespace) -> Dict[str, Any]:
     """The effective options, as ``depscan config show --format json`` writes them."""
     resolution = checks_table.resolve(scan_args)
     internal, set_by = resolved_namespace(scan_args, resolution)
-    return {"options": _option_sources(scan_args, internal, set_by)}
+    options = _option_sources(scan_args, internal, set_by)
+    # The answer goes to an assistant, so the names stay out of it.
+    for dest in CONFIDENTIAL_OPTIONS:
+        if dest in options and option_is_set(options[dest]["value"]):
+            options[dest] = {**options[dest], "value": REDACTED}
+    return {"options": options}
 
 
 @contextlib.contextmanager
@@ -1679,6 +1686,10 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
         _confined_target(target, roots)
         argv = _scan_argv(args)
         scan_args = _parsed_scan_args(argv)
+        if getattr(scan_args, "probe_public_registries_for_internal", False):
+            # Only the person decides that internal names leave the network,
+            # on their own command line or in their own configuration file.
+            raise ToolError("run_scan cannot turn on the public registry check of internal names.")
         # The offline input and depscan.toml decide together whether the run
         # is offline; an option that would reach the network refuses it
         # before anything runs, as the scan verb does.
@@ -1712,6 +1723,9 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
         # call. The dry run below stops before any of this.
         with _run_environment("license" in resolution.checks, offline=offline):
             internal = scan_namespace(scan_args, resolution=resolution)
+            internal.internal_packages, message = internal_packages_of(internal, "run_scan")
+            if message is not None:
+                raise ToolError(message)
             _apply_target_options(internal, given_target, kind, scan_args, resolution)
             # The scan directory the run will write must resolve inside the
             # roots, whether the caller named it or the default chose it

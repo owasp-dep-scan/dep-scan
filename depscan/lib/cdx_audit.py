@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from depscan.lib.logger import LOG
 from xbom_lib import events
@@ -224,6 +224,40 @@ def build_audit_args(
 #: How much of a failed run's output an error message carries.
 OUTPUT_TAIL_CHARS = 2000
 
+#: The options whose values name the organization's internal packages.
+_CONFIDENTIAL_ARGUMENTS = (
+    "--private-namespace",
+    "--internal-package-prefix",
+    "--internal-package-prefix-file",
+)
+
+
+def redacted_argv(argv: Union[str, List[str]]) -> List[str]:
+    """``argv`` for a log or an error message, without the values that name
+    internal packages."""
+    shown: List[str] = []
+    hide = False
+    for part in map(str, [argv] if isinstance(argv, str) else argv):
+        name, equals, _ = part.partition("=")
+        if hide:
+            part = "<redacted>"
+            hide = False
+        elif name in _CONFIDENTIAL_ARGUMENTS:
+            part = f"{name}=<redacted>" if equals else part
+            hide = not equals
+        else:
+            # A Windows npm shim is one command line string holding every
+            # argument.
+            part = re.sub(
+                r"(--(?:private-namespace|internal-package-prefix(?:-file)?)(?:=|\s+))"
+                r'("[^"]*"|\S+)',
+                r"\1<redacted>",
+                part,
+            )
+        shown.append(part)
+    return shown
+
+
 #: The exit codes of a run that completed: 0, and 3 when a finding met the
 #: fail severity.
 COMPLETED_EXIT_CODES = (0, 3)
@@ -358,7 +392,7 @@ def _run_cdx_audit_once(
     # command line cmd.exe needs, and leaves a plain argv list everywhere
     # else.
     argv = build_command([cmd, *args])
-    LOG.debug("Running cdx-audit: %s", " ".join(str(part) for part in argv))
+    LOG.debug("Running cdx-audit: %s", " ".join(redacted_argv(argv)))
     # cdx-audit's two streams are captured apart and joined below, so its
     # run is announced but its output is not streamed line by line.
     with events.tool_run("cdx-audit") as run:
@@ -372,9 +406,10 @@ def _run_cdx_audit_once(
                 shell=False,
                 env=tool_env({**os.environ, **env}) if env else tool_env(),
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as e:
             run.finish(None, timed_out=True)
-            raise
+            # The exception's text holds the whole command line.
+            raise subprocess.TimeoutExpired(redacted_argv(argv), e.timeout) from None
         run.finish(proc.returncode)
     output = (proc.stdout or "") + (proc.stderr or "")
     if proc.returncode not in COMPLETED_EXIT_CODES:

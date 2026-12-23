@@ -689,6 +689,9 @@ async def run_scan():
                 delete=False, suffix=".bom.json", dir=server_temp_dir
             ) as bfp:
                 temp_paths.append(bfp.name)
+                operator_settings = {}
+                if app.config.get("internal_packages") is not None:
+                    operator_settings["internal_packages"] = app.config["internal_packages"]
                 if create_bom:
                     bom_status = create_bom(
                         bfp.name,
@@ -701,6 +704,7 @@ async def run_scan():
                             "cdxgen_server": cdxgen_server,
                             "profile": profile,
                             "deep": deep,
+                            **operator_settings,
                         },
                     )
                     # Use the path the generator says it wrote. The temp file
@@ -843,6 +847,9 @@ def run_server(options: ServerOptions):
     if options.max_content_length:
         app.config["MAX_CONTENT_LENGTH"] = options.max_content_length
     # Dirty hack to get access to the create_bom function
+    # Always assigned: from_prefixed_env lets DEPSCAN_SERVER_* variables put
+    # strings into the configuration.
+    app.config["internal_packages"] = options.internal_packages
     if options.create_bom:
         app.config["create_bom"] = options.create_bom
     if options.scan_bom:

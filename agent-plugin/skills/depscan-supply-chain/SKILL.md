@@ -1,6 +1,6 @@
 ---
 name: depscan-supply-chain
-description: 'Audits how software is built and delivered rather than which CVEs it carries: dep-scan''s supply-chain check runs cdxgen''s cdx-audit (the package-integrity and dependency-source rule packs, cargo-security for Cargo crates, container-risk, rootfs-hardening and cbom-security added for container images, the dependency-confusion check through --private-ns, and the predictive upstream audit under the research profile when --checks names supply-chain), malicious-package matching from the vulnerability database, and cdx-audit run directly for the ci-permission, mcp-server and ai-* packs and AI and MCP inventory through cdxgen''s ai-bom skill. Use when asked about install scripts, CI workflow risk, dependency confusion, AI or MCP supply chain, or whether a package is known malicious.'
+description: 'Audits how software is built and delivered rather than which CVEs it carries: dep-scan''s supply-chain check runs cdxgen''s cdx-audit (the package-integrity and dependency-source rule packs, cargo-security for Cargo crates, container-risk, rootfs-hardening and cbom-security added for container images, the dependency-confusion check through --probe-public-registries-for-internal, and the predictive upstream audit under the research profile when --checks names supply-chain), malicious-package matching from the vulnerability database, and cdx-audit run directly for the ci-permission, mcp-server and ai-* packs and AI and MCP inventory through cdxgen''s ai-bom skill. Use when asked about install scripts, CI workflow risk, dependency confusion, AI or MCP supply chain, or whether a package is known malicious.'
 ---
 
 # Audit the supply chain
@@ -80,14 +80,16 @@ a risk stage that ran: report it as not assessed, not as clean. Malicious packag
 stage; `depscan vdb info --format json` shows the flavor and whether it
 carries them.
 
-Dependency confusion: pass `--private-ns` with the private namespace or
-name prefixes the organisation registers. Each matching package name is
-looked up on the public npm registry, the Python Package Index or crates.io.
-A name the public registry holds is reported by cdx-audit's INT-017 to
-INT-019 rules, for npm scopes and for PyPI and Cargo names; a private
-package that is not published publicly is the intended state and is not
-reported. Under the `offline` profile the public registry is not asked, so
-the check assesses none of the matching packages and the manifest says so.
+Dependency confusion: pass `--internal-package-prefix` with the private
+namespace or name prefixes the organisation registers (`--private-ns` is
+deprecated). The audit sends those names to no public registry and states how
+many packages it did not look up; do not report them as free of risk.
+`--probe-public-registries-for-internal` asks npm, PyPI and crates.io about
+them, and a name a public registry holds is reported by INT-017 to INT-019.
+That sends the names off the machine, so run it only when the user has asked
+for it, on the command line: the `run_scan` tool refuses the option. Under the
+`offline` profile it is refused too. IPK-001 to IPK-004 findings, from a
+cdx-audit that has them, come from the BOM alone.
 
 ## Step 2: narrower questions straight on a BOM
 

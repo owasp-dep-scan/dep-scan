@@ -87,11 +87,17 @@ from vdb.lib import config, search
 from vdb.lib.utils import parse_purl
 from xbom_lib import tool_settings
 from xbom_lib.cdxgen import remove_stale_slices
+from xbom_lib.internal_packages import (
+    INTERNAL_PROPERTY,
+    InternalPackageSettings,
+    InternalPatternError,
+)
 
 from depscan import get_version
 from depscan.lib import (
     binary_review,
     cdx_audit,
+    internal_audit,
     crypto_review,
     crypto_settings,
     crypto_view,
@@ -104,6 +110,7 @@ from depscan.lib import (
 from depscan.lib.exclusions import ExclusionSet
 from depscan.lib.projects import SKIPPED_DIRS
 from depscan.lib import doctor as doctor_lib
+from depscan.lib import internal_settings
 from depscan.lib import html_report
 from depscan.lib import reach_view
 from depscan.lib import logger as logger_lib
@@ -339,6 +346,10 @@ class ScanContext:
     source_root: Optional[str] = None
     reports_dir: str = ""
     depscan_options: Dict = field(default_factory=dict)
+    #: The internal package settings of this scan
+    #: (xbom_lib.internal_packages.InternalPackageSettings), also in
+    #: ``depscan_options["internal_packages"]`` for the BOM step.
+    internal_packages: Optional[Any] = None
     perform_risk_audit: bool = False
     #: Whether this scan already warned that the requested supply-chain
     #: audit cannot run, so a scan of several types warns once.
@@ -605,6 +616,8 @@ def build_server_bom_scanner(database_ctx=None):
             suggest=suggest_mode,
             fuzzy_search=fuzzy_search,
         )
+        # The server's own settings, built once when it started.
+        options.internal_packages = getattr(database_ctx, "internal_packages", None)
         recording = console.record
         try:
             result = api._run_stages(
@@ -755,6 +768,8 @@ def start_server_mode(ctx, started_hook: Optional[Callable[[], None]] = None):
     """
     args = ctx.args
     if SERVER_LIB:
+        if ctx.internal_packages is None:
+            load_internal_packages(ctx)
         stage_database(ctx)
         # Flask compares the request content length against this value,
         # so it must be an int (bytes); the raw env str would raise
@@ -781,6 +796,7 @@ def start_server_mode(ctx, started_hook: Optional[Callable[[], None]] = None):
             scan_bom=build_server_bom_scanner(ctx),
             max_content_length=max_content_length,
             custom_data_directory=args.custom_data,
+            internal_packages=ctx.internal_packages,
         )
         cancelled = None
         if started_hook is not None:
@@ -944,6 +960,20 @@ def _remote_input(target: Optional[str]) -> bool:
     return is_remote_source(target) or _image_reference_reason(target) is not None
 
 
+def load_internal_packages(ctx):
+    """Build the internal package settings of ``ctx`` from its options, before
+    any tool runs; invalid settings raise :class:`ScanStageError`."""
+    try:
+        ctx.internal_packages = internal_settings.settings_from_options(ctx.args)
+    except InternalPatternError as exc:
+        LOG.error("%s", exc)
+        raise ScanStageError(str(exc)) from None
+    internal_settings.log_warnings(ctx.internal_packages)
+    internal_settings.note_private_ns_deprecation(ctx.args)
+    if getattr(ctx.args, internal_audit.PROBE_DEST, False) and not _depscan_offline(ctx.args):
+        _warn_probe()
+
+
 def stage_setup(ctx):
     """Validate the inputs and resolve the scan's directories and options."""
     args = ctx.args
@@ -959,6 +989,7 @@ def stage_setup(ctx):
         for input_error in input_errors:
             LOG.error(input_error)
         raise ScanStageError("\n".join(input_errors))
+    load_internal_packages(ctx)
     # An input only the network can read cannot be scanned offline; stop
     # here, before any stage touches it.
     if _depscan_offline(args) and _remote_input(args.src_dir_image):
@@ -1035,6 +1066,7 @@ def stage_setup(ctx):
     # Are we running with a config file
     ctx.config_file_mode = args.config and os.path.exists(args.config)
     ctx.depscan_options = {**vars(args), "src_dir": src_dir, "reports_dir": reports_dir}
+    ctx.depscan_options["internal_packages"] = ctx.internal_packages
     # depscan owns the malware-exclusion filter (vdb also reads this env var,
     # but we translate it here so build_search_filters receives an explicit
     # option).
@@ -2296,8 +2328,9 @@ UNWRITTEN_OPTIONS = scan_directory.INTERNAL_OPTIONS
 
 def write_config_file(options: Dict[str, Any], run_config_file: str) -> bool:
     """Write an options dict as a TOML config file, without the internal
-    options in :data:`UNWRITTEN_OPTIONS` and the keys a config file cannot
-    set (:data:`depscan.lib.tomlparse.CLI_ONLY_KEYS`).
+    options in :data:`UNWRITTEN_OPTIONS`, the keys a config file cannot
+    set (:data:`depscan.lib.tomlparse.CLI_ONLY_KEYS`) and the confidential
+    values in :data:`depscan.lib.scan_directory.CONFIDENTIAL_OPTIONS`.
 
     The sample config a scan writes and the file ``depscan config init``
     writes are the same document: the effective options minus those,
@@ -2307,14 +2340,23 @@ def write_config_file(options: Dict[str, Any], run_config_file: str) -> bool:
     value is None are dropped by the TOML encoder.
     Returns False when the file could not be written.
     """
-    from depscan.lib.tomlparse import CLI_ONLY_KEYS, CONFIG_SECTIONS, SECTION_OF_DEST
+    from depscan.lib.tomlparse import (
+        CLI_ONLY_KEYS,
+        CONFIG_SECTIONS,
+        SECTION_OF_DEST,
+        USER_ONLY_KEYS,
+    )
 
     # The file's own path is never a key of the file: it is how this run
     # found it, and writing it back would name a file inside itself.
     run_config = {
         key: value
         for key, value in options.items()
-        if key not in UNWRITTEN_OPTIONS and key not in CLI_ONLY_KEYS and key != "config"
+        if key not in UNWRITTEN_OPTIONS
+        and key not in CLI_ONLY_KEYS
+        and key not in USER_ONLY_KEYS
+        and key not in scan_directory.CONFIDENTIAL_OPTIONS
+        and key != "config"
     }
     document: Dict[str, Any] = {}
     for key, value in run_config.items():
@@ -3065,6 +3107,7 @@ def _ai_pass_options(ctx, scan, ai_file: str, types: List[str]) -> Dict[str, Any
             "url",
             "fail_on_error",
             "reports_dir",
+            "internal_packages",
         )
         if options.get(key) is not None
     }
@@ -3731,6 +3774,8 @@ class _AuditBom:
     #: property prefixed with the engine's own namespace means the engine
     #: ran for this scan and wrote its answer into the BOM.
     engine_evidence: Set[str] = field(default_factory=set)
+    #: Whether a component carries an internal package mark.
+    internal_marks: bool = False
 
 
 #: The property namespaces that name the engine that wrote them.
@@ -3766,6 +3811,8 @@ def _read_audit_bom(scan, path: str) -> _AuditBom:
             info.purl_types.add(purl[4:].split("/", 1)[0].lower())
         for prop in component.get("properties") or []:
             name = str(prop.get("name") or "") if isinstance(prop, dict) else ""
+            if name in (INTERNAL_PROPERTY, "cdx:pkg:lookalikeOfInternal"):
+                info.internal_marks = True
             for prefix, engine in _ENGINE_PROPERTY_PREFIXES:
                 if name.startswith(prefix):
                     info.engine_evidence.add(engine)
@@ -3838,6 +3885,9 @@ def _audit_categories(ctx, scan, bom: _AuditBom) -> tuple:
                 categories += [
                     pack for pack in _AUDIT_PACKS.get(key, ()) if pack not in categories
                 ]
+    settings = _internal_settings_of(ctx)
+    if supply_chain and (bom.internal_marks or (settings is not None and settings.active)):
+        categories += list(_AUDIT_PACKS.get("internal", ()))
     if ai_on and _carries_history_packs(ctx, bom):
         categories += [
             pack for pack in _AUDIT_PACKS.get("ai-history", ()) if pack not in categories
@@ -4045,7 +4095,18 @@ def _warn_audit_unavailable(ctx, reason: str) -> None:
         LOG.warning("The supply-chain audit cannot run: %s.", reason)
 
 
-def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=None):
+def _run_audit(
+    cmd,
+    args,
+    run_report_file,
+    *,
+    name,
+    version,
+    ctx,
+    project_root=None,
+    rewrite=None,
+    probe=False,
+):
     """Run one cdx-audit and read its report through the adapter; the
     adapter result. Raises CdxAuditError for a run that failed or a report
     the adapter could not read. The report is read whatever version it
@@ -4056,13 +4117,23 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
     # The [tools.cdx-audit] arguments follow dep-scan's own, and its
     # environment merges over the process environment.
     options = ctx.depscan_options
-    run_args = [*args, *tool_settings.extra_args(options, "cdx-audit")]
-    env = tool_settings.extra_env(options, "cdx-audit")
+    tool_env_table = tool_settings.extra_env(options, "cdx-audit")
+    if probe:
+        # The [tools.cdx-audit] arguments could add internal settings, which
+        # would hold the listed names back.
+        run_args = list(args)
+        env = internal_audit.probe_env(tool_env_table)
+    else:
+        run_args = [*args, *tool_settings.extra_args(options, "cdx-audit")]
+        env = internal_audit.child_env(_internal_settings_of(ctx), tool_env_table)
     result = (
         cdx_audit.run_cdx_audit(cmd, run_args, env=env)
         if env
         else cdx_audit.run_cdx_audit(cmd, run_args)
     )
+    if rewrite is not None:
+        result.report = internal_audit.rewrite_report(run_report_file, result.report, rewrite)
+        result.results = result.report.get("results") or []
     # The record source names the report at its place in the layout, the
     # way every adapter's source names its artifact.
     try:
@@ -4084,7 +4155,20 @@ def _run_audit(cmd, args, run_report_file, *, name, version, ctx, project_root=N
     return adapter_result, result
 
 
-def _run_predictive_audit(ctx, scan, cmd, version, bom_files, private_ns, records, caveats):
+def _internal_settings_of(ctx):
+    """The scan's internal package settings; without any, settings that still
+    honour the ``cdx:pkg:internal`` mark."""
+    return getattr(ctx, "internal_packages", None) or InternalPackageSettings()
+
+
+def _write_bom_copy(directory: str, name: str, document: Dict[str, Any]) -> str:
+    path = os.path.join(directory, name)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(document, handle)
+    return path
+
+
+def _run_predictive_audit(ctx, scan, cmd, version, bom_files, records, caveats):
     """Run the predictive audit once per unit, over every BOM the unit holds.
 
     A lifecycle or BOM directory scan holds several BOMs that name the same
@@ -4110,15 +4194,14 @@ def _run_predictive_audit(ctx, scan, cmd, version, bom_files, private_ns, record
         tokens = tokens_by_unit[unit]
         token = next(iter(tokens)) if len(tokens) == 1 else None
         _run_predictive_audit_once(
-            ctx, scan, cmd, version, by_unit[unit], private_ns, records, caveats, (unit, token)
+            ctx, scan, cmd, version, by_unit[unit], records, caveats, (unit, token)
         )
 
 
-def _run_predictive_audit_once(
-    ctx, scan, cmd, version, bom_files, private_ns, records, caveats, place
-):
+def _run_predictive_audit_once(ctx, scan, cmd, version, bom_files, records, caveats, place):
     """One predictive audit run over ``bom_files``, its report at the
-    ``(unit, token)`` place."""
+    ``(unit, token)`` place. It is given no internal component: it looks its
+    targets up in public registries and clones their repositories."""
     import shutil
     import tempfile
 
@@ -4127,20 +4210,40 @@ def _run_predictive_audit_once(
     report_file = _audit_report_file(ctx, scan, None, kind="predictive-", place=place)
     input_dir = None
     try:
-        if len(bom_files) == 1:
-            bom_input, as_dir = bom_files[0], False
+        # Copies live in a directory of their own outside the scan directory,
+        # so no later BOM directory scan reads them back.
+        inputs: List[Tuple[str, Optional[Dict[str, Any]]]] = []
+        for bom_file in bom_files:
+            document = _bom_document(scan, bom_file)
+            split = internal_audit.split_bom(document, _internal_settings_of(ctx))
+            if split.external is document:
+                inputs.append((bom_file, None))
+                continue
+            if not _predictive_targets(split.external):
+                continue
+            inputs.append((bom_file, split.external))
+        if not inputs:
+            return
+        paths: Dict[str, str] = {}
+        if len(inputs) == 1 and inputs[0][1] is None:
+            bom_input, as_dir = inputs[0][0], False
         else:
-            # A directory of its own outside the scan directory, so no later
-            # BOM directory scan reads the copies back.
             input_dir = tempfile.mkdtemp(prefix="depscan-predictive-")
-            for index, bom_file in enumerate(bom_files):
-                shutil.copyfile(bom_file, os.path.join(input_dir, f"bom-{index}.json"))
-            bom_input, as_dir = input_dir, True
+            for index, (bom_file, document) in enumerate(inputs):
+                name = f"bom-{index}.json"
+                if document is None:
+                    copy = os.path.join(input_dir, name)
+                    shutil.copyfile(bom_file, copy)
+                else:
+                    copy = _write_bom_copy(input_dir, name, document)
+                for spelling in (os.path.realpath(copy), copy):
+                    paths[spelling] = bom_file
+            as_dir = len(inputs) > 1
+            bom_input = input_dir if as_dir else os.path.join(input_dir, "bom-0.json")
         args = cdx_audit.build_audit_args(
             bom_input,
             report_file,
             direct=False,
-            private_ns=private_ns,
             predictive=True,
             scope_required=True,
             max_targets=PREDICTIVE_MAX_TARGETS,
@@ -4148,7 +4251,15 @@ def _run_predictive_audit_once(
             bom_dir=as_dir,
         )
         adapter_result, _result = _run_audit(
-            cmd, args, report_file, name="predictive", version=version, ctx=ctx
+            cmd,
+            args,
+            report_file,
+            name="predictive",
+            version=version,
+            ctx=ctx,
+            rewrite=(lambda report: internal_audit.restore_paths(report, paths))
+            if paths
+            else None,
         )
     except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
         from analysis_lib.evidence.adapters import SourcePaths
@@ -4171,6 +4282,180 @@ def _run_predictive_audit_once(
     scan.audit_output_files.append(report_file)
     records.extend(adapter_result.records)
     caveats.extend(adapter_result.caveats)
+
+
+def _predictive_targets(document: Dict[str, Any]) -> bool:
+    """Whether a BOM holds anything the predictive audit selects from."""
+    from analysis_lib.packages import bom_components
+
+    return any(
+        str(component.get("purl") or "").startswith(
+            tuple(f"pkg:{kind}/" for kind in PREDICTIVE_PURL_TYPES)
+        )
+        for component in bom_components(document)
+    )
+
+
+def _run_direct_audits(ctx, scan, cmd, version, bom, categories, report_file, suffix, options):
+    """The direct audit of one BOM, as one or two cdx-audit runs.
+
+    Returns the list of ``(report file, adapter result, run result)`` of the
+    runs that completed, and the keys of the internal components the
+    networked run was not given. Offline, one run reads the whole BOM. With
+    network access, a BOM with internal components is split: the run that
+    looks packages up gets a copy without them, and an offline run over the
+    internal components alone assesses them with the rules that need no
+    registry."""
+    import shutil
+    import tempfile
+
+    offline, supply_chain = options["offline"], options["supply_chain"]
+    document = _bom_document(scan, bom.path)
+    project_root = _project_root_for(scan, bom.path, scan.bom_dir or ctx.reports_dir)
+
+    def run(bom_input, out_file, names, *, run_offline, rewrite=None):
+        args = cdx_audit.build_audit_args(
+            bom_input,
+            out_file,
+            direct=True,
+            categories=names,
+            fetch_registry_metadata=supply_chain,
+            offline=run_offline,
+        )
+        adapter_result, result = _run_audit(
+            cmd,
+            args,
+            out_file,
+            name="direct",
+            version=version,
+            ctx=ctx,
+            project_root=project_root,
+            rewrite=rewrite,
+        )
+        return out_file, adapter_result, result
+
+    if offline:
+        return [run(bom.path, report_file, categories, run_offline=True)], set()
+    if internal_audit.needs_offline_only(document):
+        LOG.warning(
+            "%s is a CycloneDX 2.0 document, which dep-scan cannot split, so cdx-audit "
+            "reads it without network access.",
+            os.path.basename(bom.path),
+        )
+        return [run(bom.path, report_file, categories, run_offline=True)], set()
+    split = internal_audit.split_bom(document, _internal_settings_of(ctx))
+    if split.external is document:
+        return [run(bom.path, report_file, categories, run_offline=False)], set()
+    workdir = tempfile.mkdtemp(prefix="depscan-audit-")
+    try:
+
+        def copy_run(name, content, out_file, names, *, run_offline, rewrite=None):
+            path = _write_bom_copy(workdir, name, content)
+            paths = {os.path.realpath(path): bom.path, path: bom.path}
+
+            def restore(report):
+                report = internal_audit.restore_paths(report, paths)
+                return rewrite(report) if rewrite else report
+
+            return run(path, out_file, names, run_offline=run_offline, rewrite=restore)
+
+        runs = [copy_run("bom.json", split.external, report_file, categories, run_offline=False)]
+        if split.internal is not None:
+            history = set(_AUDIT_PACKS.get("ai-history", ()))
+            runs.append(
+                copy_run(
+                    "internal-bom.json",
+                    split.internal,
+                    _audit_report_file(ctx, scan, suffix, kind="internal-", bom_path=bom.path),
+                    [name for name in categories if name not in history],
+                    run_offline=True,
+                    rewrite=internal_audit.as_internal_report,
+                )
+            )
+        return runs, split.names
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+def _warn_probe(count: Optional[int] = None) -> None:
+    """Say that names are about to leave the network."""
+    subject = (
+        "the names of the listed internal packages"
+        if count is None
+        else (f"the names of {count} listed internal package(s)")
+    )
+    LOG.warning(
+        "%s is set: %s are sent to the public registries (registry.npmjs.org, pypi.org "
+        "and crates.io), which can record them.",
+        internal_audit.PROBE_OPTION,
+        subject,
+    )
+
+
+def _run_probe_audit(ctx, scan, cmd, version, boms, records, caveats) -> Set[str]:
+    """Ask the public registries about the packages the user listed, in a run
+    of their own that holds those packages only. Returns their purls."""
+    import shutil
+    import tempfile
+
+    from analysis_lib.evidence import EvidenceCaveat
+
+    namespaces = internal_audit.probe_namespaces(ctx.args)
+    documents = [_bom_document(scan, bom.path) for bom in boms if not bom.ai]
+    document, purls = internal_audit.probe_bom(documents, namespaces)
+    if document is None:
+        LOG.info(
+            "%s: no package of the %s scan matches a listed name, so nothing was sent.",
+            internal_audit.PROBE_OPTION,
+            scan.project_type,
+        )
+        return set()
+    report_file = _audit_report_file(ctx, scan, None, kind="probe-")
+    workdir = tempfile.mkdtemp(prefix="depscan-probe-")
+    try:
+        path = _write_bom_copy(workdir, "bom.json", document)
+        paths = {os.path.realpath(path): boms[0].path, path: boms[0].path}
+        args = cdx_audit.build_audit_args(
+            path,
+            report_file,
+            direct=True,
+            categories=list(internal_audit.PROBE_CATEGORIES),
+            private_ns=",".join(dict.fromkeys(n.value for n in namespaces)),
+        )
+        _warn_probe(len(purls))
+        adapter_result, result = _run_audit(
+            cmd,
+            args,
+            report_file,
+            name="direct",
+            version=version,
+            ctx=ctx,
+            probe=True,
+            rewrite=lambda report: internal_audit.as_probe_report(
+                internal_audit.restore_paths(report, paths)
+            ),
+        )
+    except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
+        detail = (
+            f"the public registry check of the listed names did not complete: {type(e).__name__}"
+        )
+        caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
+        LOG.warning("%s.", detail[:1].upper() + detail[1:])
+        return set()
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    if not any("privateNamespace" in coverage for coverage in result.coverage):
+        caveats.append(
+            EvidenceCaveat(
+                kind="coverage-gap",
+                detail="this cdx-audit did not report a public registry check for the "
+                "listed names, so they were not assessed",
+            )
+        )
+    scan.audit_output_files.append(report_file)
+    records.extend(adapter_result.records)
+    caveats.extend(adapter_result.caveats)
+    return purls
 
 
 def _missing_packs_caveat(dropped):
@@ -4255,7 +4540,14 @@ def stage_analysis_risk(ctx, scan) -> bool:
     # and nothing else.
     supply_chain = bool(ctx.perform_risk_audit)
     predictive = supply_chain and scan_profile in PREDICTIVE_PROFILES and not offline
-    private_ns = getattr(args, "private_ns", None)
+    probe = bool(getattr(args, internal_audit.PROBE_DEST, False))
+    if probe and not (supply_chain and not offline):
+        LOG.warning(
+            "%s has no effect: it needs the supply-chain check and network access.",
+            internal_audit.PROBE_OPTION,
+        )
+        probe = False
+    left_out: Set[str] = set()
     suffixes = _audit_report_suffixes(bom_files) if len(bom_files) > 1 else {}
     boms = [_read_audit_bom(scan, bom_file) for bom_file in bom_files]
     records = []
@@ -4277,24 +4569,17 @@ def stage_analysis_risk(ctx, scan) -> bool:
             )
             continue
         report_file = _audit_report_file(ctx, scan, suffixes.get(bom.path), bom_path=bom.path)
-        run_args = cdx_audit.build_audit_args(
-            bom.path,
-            report_file,
-            direct=True,
-            categories=categories,
-            private_ns=private_ns,
-            fetch_registry_metadata=supply_chain,
-            offline=offline,
-        )
         try:
-            adapter_result, _result = _run_audit(
+            runs, names = _run_direct_audits(
+                ctx,
+                scan,
                 cmd,
-                run_args,
+                version,
+                bom,
+                categories,
                 report_file,
-                name="direct",
-                version=version,
-                ctx=ctx,
-                project_root=_project_root_for(scan, bom.path, scan.bom_dir or ctx.reports_dir),
+                suffixes.get(bom.path),
+                {"offline": offline, "supply_chain": supply_chain},
             )
         except cdx_audit.CdxAuditNoCategoriesError as e:
             caveats.append(_missing_packs_caveat(e.dropped))
@@ -4303,46 +4588,55 @@ def stage_analysis_risk(ctx, scan) -> bool:
         except (cdx_audit.CdxAuditError, subprocess.SubprocessError, OSError) as e:
             failures.append(f"{os.path.basename(bom.path)}: {e}" if suffixes else str(e))
             continue
+        left_out |= names
         # Only a cdx-audit run result reports dropped packs; a runner that
         # returns no result dropped none.
-        dropped = getattr(_result, "dropped_categories", None) or ()
+        dropped = list(
+            dict.fromkeys(
+                name
+                for _report_file, _adapter_result, run_result in runs
+                for name in getattr(run_result, "dropped_categories", None) or ()
+            )
+        )
         if dropped:
             caveats.append(_missing_packs_caveat(dropped))
             LOG.warning(
                 "The installed cdx-audit does not have the audit packs %s, so they did not run.",
                 ", ".join(dropped),
             )
-        # A rule cdxgen could not evaluate (the ai-performance pack's
-        # numeric casts over a missing property) produced no finding and
-        # no record: its failure is stated where the AI packs are
-        # reported, as not assessed, never hidden behind the pack's
-        # other findings.
-        for failed in re.findall(
-            r"Failed to evaluate rule ([A-Za-z0-9_-]+): ([^\n]+)",
-            getattr(_result, "output", "") or "",
-        ):
-            note = f"{failed[0]}: cdxgen failed to evaluate the rule ({failed[1].strip()})"
-            noted = getattr(scan, "ai_rules_not_assessed", None)
-            if not isinstance(noted, list):
-                noted = []
-                scan.ai_rules_not_assessed = noted
-            if note not in noted:
-                from analysis_lib.evidence import EvidenceCaveat
+        for _report_file, _adapter_result, _result in runs:
+            # A rule cdxgen could not evaluate (the ai-performance pack's
+            # numeric casts over a missing property) produced no finding and
+            # no record: its failure is stated where the AI packs are
+            # reported, as not assessed, never hidden behind the pack's
+            # other findings.
+            for failed in re.findall(
+                r"Failed to evaluate rule ([A-Za-z0-9_-]+): ([^\n]+)",
+                getattr(_result, "output", "") or "",
+            ):
+                note = f"{failed[0]}: cdxgen failed to evaluate the rule ({failed[1].strip()})"
+                noted = getattr(scan, "ai_rules_not_assessed", None)
+                if not isinstance(noted, list):
+                    noted = []
+                    scan.ai_rules_not_assessed = noted
+                if note not in noted:
+                    from analysis_lib.evidence import EvidenceCaveat
 
-                noted.append(note)
-                LOG.warning("Not assessed (%s): %s.", os.path.basename(bom.path), note)
-                caveats.append(
-                    EvidenceCaveat(
-                        kind="coverage-gap",
-                        detail=f"the {failed[0]} audit rule was not assessed: {note}",
+                    noted.append(note)
+                    LOG.warning("Not assessed (%s): %s.", os.path.basename(bom.path), note)
+                    caveats.append(
+                        EvidenceCaveat(
+                            kind="coverage-gap",
+                            detail=f"the {failed[0]} audit rule was not assessed: {note}",
+                        )
                     )
-                )
         ran += 1
         if set(_AUDIT_PACKS.get("ai-history", ())) & set(categories):
             ctx.ai_history_run = True
-        scan.audit_output_files.append(report_file)
-        records.extend(adapter_result.records)
-        caveats.extend(adapter_result.caveats)
+        for out_file, adapter_result, _result in runs:
+            scan.audit_output_files.append(out_file)
+            records.extend(adapter_result.records)
+            caveats.extend(adapter_result.caveats)
     if predictive_boms:
         _run_predictive_audit(
             ctx,
@@ -4350,10 +4644,27 @@ def stage_analysis_risk(ctx, scan) -> bool:
             cmd,
             version,
             [bom.path for bom in predictive_boms],
-            private_ns,
             records,
             caveats,
         )
+    probed: Set[str] = set()
+    if probe:
+        probed = _run_probe_audit(ctx, scan, cmd, version, boms, records, caveats)
+    if left_out and supply_chain:
+        from analysis_lib.evidence import EvidenceCaveat
+
+        asked = len(left_out & probed)
+        detail = (
+            f"{len(left_out)} internal package(s) were not looked up in public registries "
+            "or audited upstream, so the rules that need that did not assess them and they "
+            "are not reported as free of risk"
+        )
+        if asked:
+            detail += (
+                f"; {asked} of them were asked about by name only, for the public registry check"
+            )
+        LOG.warning("Supply-chain audit (%s): %s.", scan.project_type, detail)
+        caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
     if not supply_chain:
         # The registry rules and the upstream audit belong to the
         # supply-chain check; a run for the crypto packs alone never asked
@@ -4978,6 +5289,7 @@ def _run_rusi_memsafe_pass(
             findings_file,
             min_confidence=options.min_confidence or None,
             timeout=max(1, timeout_ms // 1000),
+            internal_packages=getattr(ctx, "internal_packages", None),
             logger=LOG,
         )
     run = {

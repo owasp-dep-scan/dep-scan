@@ -58,10 +58,16 @@ import json
 import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from logging import Logger
 from typing import Optional, Sequence
 
+from xbom_lib.internal_packages import (
+    InternalPackageSettings,
+    compile_patterns,
+    to_goprivate_globs,
+)
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
 
@@ -106,6 +112,14 @@ DEFAULT_MAX_PATHS_PER_SYMBOL = 3
 # Generous for large Go workspaces; override via ``DEPSCAN_GOLEM_TIMEOUT``
 # (seconds).
 DEFAULT_TIMEOUT = int(os.environ.get("DEPSCAN_GOLEM_TIMEOUT", "1800") or 1800)
+
+# The variables that keep a module path away from the module proxy and the
+# checksum database.
+GO_PRIVACY_VARIABLES = ("GOPRIVATE", "GONOPROXY", "GONOSUMDB")
+
+# The longest list of globs put in one of them: Windows allows 32,767
+# characters for the whole environment.
+_GO_GLOBS_LIMIT = 30000
 
 # The environment variables that re-enable #cgo flags Go refuses for safety.
 # A scanned package's ``#cgo`` directives, ``.syso`` files or
@@ -259,6 +273,106 @@ def golem_supports_roots(binary: str, logger: Optional[Logger] = None) -> bool:
     return supported
 
 
+_OFFLINE_FLAG_SUPPORT: dict = {}
+
+
+def golem_supports_offline(binary: str, logger: Optional[Logger] = None) -> bool:
+    """Return True if ``golem analyze`` documents ``--offline``. Older
+    releases reject the flag, so they rely on the environment alone. The answer
+    is remembered per binary path."""
+    if binary in _OFFLINE_FLAG_SUPPORT:
+        return _OFFLINE_FLAG_SUPPORT[binary]
+    supported = False
+    try:
+        cp = subprocess.run(
+            build_command([binary, "analyze", "-h"]),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=tool_env(),
+            shell=False,
+            encoding="utf-8",
+            check=False,
+            timeout=30,
+        )
+        supported = bool(re.search(r"^\s+-{1,2}offline\b", cp.stdout or "", re.M))
+    except (OSError, subprocess.SubprocessError) as e:
+        if logger:
+            logger.debug("golem analyze -h failed: %s", e)
+    _OFFLINE_FLAG_SUPPORT[binary] = supported
+    return supported
+
+
+# ---------------------------------------------------------------------------
+# Internal Go modules
+# ---------------------------------------------------------------------------
+
+
+def _persisted_go_env(env: dict, cwd: Optional[str] = None) -> dict:
+    """The values ``go env -w`` wrote, read from the file the go command run
+    in ``cwd`` under ``env`` would read. go itself is not run."""
+    path = env.get("GOENV")
+    if path == "off":
+        return {}
+    if not path:
+        home = env.get("USERPROFILE" if sys.platform == "win32" else "HOME") or os.path.expanduser(
+            "~"
+        )
+        if sys.platform == "win32":
+            base = env.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+        elif sys.platform == "darwin":
+            base = os.path.join(home, "Library", "Application Support")
+        else:
+            base = env.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+        path = os.path.join(base, "go", "env")
+    try:
+        full = os.path.join(cwd or os.getcwd(), path)
+        if not os.path.isfile(full):
+            return {}
+        with open(full, encoding="utf-8", errors="replace") as handle:
+            text = handle.read(1024 * 1024)
+    except OSError:
+        return {}
+    values: dict = {}
+    for line in text.splitlines():
+        name, equals, value = line.partition("=")
+        if equals and not name.startswith("#"):
+            values[name] = f"{values[name]},{value}" if name in values else value
+    return values
+
+
+def go_internal_globs(settings: Optional[InternalPackageSettings]) -> tuple:
+    """``(globs, complete)`` for the patterns that apply to Go modules,
+    patterns without a type included. ``complete`` is False when GOPRIVATE
+    cannot express them all, or not in one environment variable."""
+    if settings is None or not settings.active:
+        return [], True
+    globs = to_goprivate_globs(settings.patterns)
+    complete = len(",".join(globs)) <= _GO_GLOBS_LIMIT
+    # A pattern without a type that gives no glob is a name no Go module can
+    # have, such as an npm scope. A golang pattern that gives none was meant
+    # for Go.
+    for text in settings.patterns_for("golang"):
+        if text.lower().startswith("pkg:golang/"):
+            complete = complete and bool(to_goprivate_globs(compile_patterns([text])))
+    return globs, complete
+
+
+def _add_go_privacy(env: dict, globs: list, cwd: Optional[str] = None) -> None:
+    """Append ``globs`` to GOPRIVATE, GONOPROXY and GONOSUMDB, after the
+    values in force, those of the ``go env -w`` file included."""
+    persisted = _persisted_go_env(env, cwd)
+
+    def current(name):
+        return env.get(name) or persisted.get(name, "")
+
+    # Unset, the other two take the value of GOPRIVATE.
+    private = current("GOPRIVATE")
+    values = {name: current(name) or private for name in GO_PRIVACY_VARIABLES}
+    for name, value in values.items():
+        entries = [entry for entry in value.split(",") if entry] + globs
+        env[name] = ",".join(dict.fromkeys(entries))
+
+
 # ---------------------------------------------------------------------------
 # Go toolchain check (safety gate)
 # ---------------------------------------------------------------------------
@@ -368,15 +482,23 @@ def apply_cgo_env(env: dict, allow_cgo: bool) -> dict:
 
 
 def _build_hardened_go_env(
-    network_mode: str, allow_cgo: bool = False, extra_env: Optional[dict] = None
+    network_mode: str,
+    allow_cgo: bool = False,
+    extra_env: Optional[dict] = None,
+    internal_packages: Optional[InternalPackageSettings] = None,
+    cwd: Optional[str] = None,
 ) -> dict:
     """Build a hardened Go environment for golem's subprocess.
 
     - Default: ``GOFLAGS=-mod=readonly`` (prevents go from rewriting go.mod
       during package loading on untrusted repos).
-    - ``offline``: additionally sets ``GOPROXY=off`` to forbid module
-      downloads entirely. Requires a warm module cache (``GOMODCACHE``);
-      golem will error on missing modules instead of downloading them.
+    - ``offline``: additionally sets ``GOPROXY=off``, ``GOVCS=*:off``,
+      ``GOSUMDB=off`` and ``GOTOOLCHAIN=local`` to forbid downloads entirely.
+      Requires a warm module cache (``GOMODCACHE``); golem will error on
+      missing modules instead of downloading them.
+    - ``internal_packages``: the globs of the patterns that apply to Go
+      modules are appended to GOPRIVATE, GONOPROXY and GONOSUMDB in every
+      network mode, after ``extra_env``, so the table cannot remove them.
     - Respects the user's existing ``GOFLAGS``/``GOPROXY``/``GONOSUMCHECK``
       only when they are already set; our defaults do not override explicit
       user configuration.
@@ -407,6 +529,13 @@ def _build_hardened_go_env(
         env["GOPROXY"] = "off"
         env["GOVCS"] = "*:off"
         env["GOTOOLCHAIN"] = "local"
+        env["GOSUMDB"] = "off"
+    globs, _complete = go_internal_globs(internal_packages)
+    if globs:
+        # Offline, an over-long list adds nothing and could stop golem from
+        # starting.
+        if network_mode != "offline" or len(",".join(globs)) <= _GO_GLOBS_LIMIT:
+            _add_go_privacy(env, globs, cwd)
     return apply_cgo_env(env, allow_cgo)
 
 
@@ -433,6 +562,7 @@ def _build_golem_args(
     reachable_symbols_file: Optional[str] = None,
     max_paths_per_symbol: int = DEFAULT_MAX_PATHS_PER_SYMBOL,
     extra_args: Sequence[str] = (),
+    offline: bool = False,
 ) -> list:
     """Build the ``golem analyze`` argument list.
 
@@ -501,6 +631,9 @@ def _build_golem_args(
     # The user's arguments come last, so a repeated tuning flag takes their
     # value.
     args += list(extra_args)
+    # Last, so that no user argument switches it off again.
+    if offline:
+        args.append("--offline")
     return args
 
 
@@ -517,6 +650,7 @@ def run_golem(
     reachable_symbols: Optional[list] = None,
     extra_args: Sequence[str] = (),
     extra_env: Optional[dict] = None,
+    internal_packages: Optional[InternalPackageSettings] = None,
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
 ) -> GolemResult:
@@ -550,6 +684,10 @@ def run_golem(
     ``[tools.golem]``: the arguments follow dep-scan's own, and the
     environment is merged over the hardened one (the offline setting and the
     cgo rule still apply afterwards).
+
+    ``internal_packages``: the modules these patterns name are kept from the
+    module proxy and the checksum database. When GOPRIVATE cannot express the
+    patterns, golem runs offline.
     """
     binary = find_golem_binary(logger=logger)
     if not binary:
@@ -608,6 +746,14 @@ def run_golem(
                 "its default root set applies.",
                 version or binary,
             )
+    globs, complete = go_internal_globs(internal_packages)
+    if not complete and network_mode != "offline":
+        network_mode = "offline"
+        if logger:
+            logger.warning(
+                "The internal package patterns for Go modules cannot all be written as "
+                "GOPRIVATE globs, so golem runs offline and reads only the module cache."
+            )
     args = _build_golem_args(
         abs_src_dir,
         out_path,
@@ -617,13 +763,20 @@ def run_golem(
         roots=used_roots,
         reachable_symbols_file=symbols_file,
         extra_args=extra_args,
+        offline=network_mode == "offline" and golem_supports_offline(binary, logger=logger),
     )
     full_cmd = [binary] + args
 
     if logger:
         logger.debug("Executing '%s'", " ".join(full_cmd))
 
-    env = _build_hardened_go_env(network_mode, allow_cgo=allow_cgo, extra_env=extra_env)
+    env = _build_hardened_go_env(
+        network_mode,
+        allow_cgo=allow_cgo,
+        extra_env=extra_env,
+        internal_packages=internal_packages,
+        cwd=abs_src_dir if os.path.isdir(abs_src_dir) else None,
+    )
     try:
         cp = run_tool(
             full_cmd,

@@ -97,7 +97,7 @@ Three things in the reports directory tell the story. The `evidence.db` at the t
 
 ## Backend selection and safety
 
-The backend you select changes what rusi is allowed to do, and the safety posture follows from that. The default `stable` backend is syn-based parsing only: it reads and analyzes source without compiling or executing anything, so it is safe to run on untrusted repositories. It needs no setting; `--backend stable` in the `args` of `[tools.rusi]` selects it explicitly.
+The backend you select changes what rusi is allowed to do, and the safety posture follows from that. The default `stable` backend is syn-based parsing only: it reads and analyzes source without compiling or building anything, so it is safe to run on untrusted repositories. rusi still runs `cargo metadata` to read the dependency graph, and that can ask a registry about the dependencies. It needs no setting; `--backend stable` in the `args` of `[tools.rusi]` selects it explicitly.
 
 The `compiler` backend embeds a nightly rustc and builds the target, which means it runs `cargo` and `rustc` and can therefore execute build scripts. It is enabled only by the explicit opt-in `--backend compiler` in the `args` of the `[tools.rusi]` table of `depscan.toml`, and you should consult the rusi threat model before pointing it at untrusted code. The reachability quality is higher with the compiler backend because it has full type information, but the trust assumption is different, so the default remains the safe, parsing-only path.
 
@@ -108,6 +108,10 @@ args = ["--backend", "compiler"]
 ```
 
 Other arguments in `args` are appended to the rusi command line and `env` is merged over its environment; dep-scan keeps `--dir`, `--out` and `--tests`, and a `--backend` value other than `stable` or `compiler` is a usage error. When a compiler run produces no report, dep-scan retries once on the `stable` backend. The full rules are on the [configuration page](../reference/configuration#settings-for-the-tools-dep-scan-runs).
+
+## Internal crates
+
+With [internal package patterns](../reference/configuration#internal-package-names) that apply to Cargo, dep-scan reads the manifests, `Cargo.lock` files and Cargo configuration of the project before it runs rusi itself. It runs rusi offline when an internal crate has no `registry` key of its own, or is locked to crates.io, and also when a Cargo file cannot be read or a configuration file patches or includes others. Source replacement is not taken into account. The same applies to both backends and to the memory-safety run. Offline means `CARGO_NET_OFFLINE=true`, which the `env` of `[tools.rusi]` cannot change, and `--offline` for a rusi that has the flag. Crates that are not in the local cargo cache are then not analysed. To keep the run online, declare each internal dependency with `registry = "name"`.
 
 ## Troubleshooting
 

@@ -45,6 +45,8 @@ import sys
 import tomllib
 from typing import Dict, List, Optional, Tuple
 
+from xbom_lib.internal_packages import PREFIX_ENV, PREFIX_FILE_ENV
+
 from depscan.cli_options import build_parser
 from depscan.commands import checks as checks_table
 from depscan.commands.output import (
@@ -61,6 +63,7 @@ from depscan.commands.scan import (
     tools_error,
 )
 from depscan.lib import pipeline
+from depscan.lib.scan_directory import CONFIDENTIAL_OPTIONS
 
 from depscan.lib.tomlparse import (  # noqa: F401 - DEST_TO_ENV re-exported for ``config show``
     CRYPTO_TABLE,
@@ -70,9 +73,13 @@ from depscan.lib.tomlparse import (  # noqa: F401 - DEST_TO_ENV re-exported for 
     FILE_ONLY_KEYS,
     IGNORED_KEYS,
     MOVED_TABLES,
+    NOT_FROM_PROJECT_KEYS,
     SECTION_OF_DEST,
     SEVEN_ONLY_KEYS,
     TOOLS_TABLE,
+    UNITED_KEYS,
+    USER_ONLY_KEYS,
+    is_found_project_config,
     key_status,
     user_config_path,
 )
@@ -197,6 +204,29 @@ def _env_produced(argv: list, dest: str, env_var: str, internal) -> bool:
     return getattr(without, dest, None) != getattr(internal, dest, None)
 
 
+def _united_entry(args: argparse.Namespace, internal, dest: str, set_by: dict) -> dict:
+    """The values of an internal package option from every source, which add to
+    each other, with the highest ranking source that gave one."""
+    command_line = getattr(internal, dest, None) if set_by.get(dest) else None
+    env_var = {
+        "internal_package_prefix": PREFIX_ENV,
+        "internal_package_prefix_file": PREFIX_FILE_ENV,
+    }[dest]
+    environment = os.environ.get(env_var)
+    config = getattr(internal, "internal_packages_config", None)
+    from_files = config.get(dest) if config is not None else []
+    values = [*(command_line or []), *([environment] if environment else []), *from_files]
+    if command_line:
+        source = SOURCE_COMMAND_LINE
+    elif environment:
+        source = SOURCE_ENVIRONMENT
+    elif from_files:
+        source = SOURCE_CONFIG_FILE if dest in _toml_dests(internal) else SOURCE_USER_FILE
+    else:
+        source = SOURCE_DEFAULT
+    return {"value": values or None, "source": source}
+
+
 def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
     """Every internal option with its value and its source, named in the
     order the levels rank: the command line, the checks and profile, the
@@ -206,6 +236,9 @@ def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
     user_dests = _file_dests(user_config_path()) - project_dests
     entries = {}
     for dest in _internal_dests():
+        if dest in UNITED_KEYS:
+            entries[dest] = _united_entry(args, internal, dest, set_by)
+            continue
         if set_by.get(dest) == "command line":
             source = SOURCE_COMMAND_LINE
         elif dest in set_by:
@@ -216,7 +249,13 @@ def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
             and _env_produced(internal_argv(args), dest, DEST_TO_ENV[dest], internal)
         ):
             source = SOURCE_ENVIRONMENT
-        elif dest in project_dests:
+        elif dest in USER_ONLY_KEYS:
+            # A project's file cannot set it.
+            own = getattr(internal, dest) and dest in _file_dests(user_config_path())
+            source = SOURCE_USER_FILE if own else SOURCE_DEFAULT
+        elif dest in project_dests and not (
+            dest in NOT_FROM_PROJECT_KEYS and getattr(internal, dest) is None
+        ):
             source = SOURCE_CONFIG_FILE
         elif dest in user_dests:
             source = SOURCE_USER_FILE
@@ -288,6 +327,15 @@ def _run_show(args: argparse.Namespace) -> int:
             print_error_document(EXIT_USAGE, "config", crypto_message, None)
         else:
             print(crypto_message, file=sys.stderr)
+        return EXIT_USAGE
+    from depscan.commands.scan import internal_packages_of
+
+    _settings, internal_message = internal_packages_of(internal, "config show")
+    if internal_message:
+        if args.format == "json":
+            print_error_document(EXIT_USAGE, "config", internal_message, None)
+        else:
+            print(internal_message, file=sys.stderr)
         return EXIT_USAGE
     entries = _option_sources(args, internal, set_by)
     tools = getattr(internal, "tools", None) or {}
@@ -523,6 +571,21 @@ def _validate_document(data: dict, key_lines: dict, path: str) -> Tuple[List[str
     checks a scan makes of them before it starts."""
     errors: List[str] = []
     warnings: List[str] = []
+    if os.path.realpath(path) != os.path.realpath(user_config_path()):
+        for table in (data, data.get("scan")):
+            for key in table if isinstance(table, dict) else ():
+                reason = USER_ONLY_KEYS.get(str(key).replace("-", "_"))
+                if reason:
+                    warnings.append(f"the key '{key}' is ignored in this file: {reason}")
+    if is_found_project_config(path):
+        for table in (data, data.get("server")):
+            for key in table if isinstance(table, dict) else ():
+                reason = NOT_FROM_PROJECT_KEYS.get(str(key).replace("-", "_"))
+                if reason:
+                    warnings.append(
+                        f"the key '{key}' is ignored in this file when a scan has internal "
+                        f"package patterns: {reason}"
+                    )
     for key, value in data.items():
         where = _line_note(key_lines, (str(key),))
         if key in MOVED_TABLES:
@@ -583,7 +646,11 @@ def _validate_document(data: dict, key_lines: dict, path: str) -> Tuple[List[str
             continue
         flagged.add(location[:1])
         label = ".".join(location) if location else "the file"
-        errors.append(f"{label}{_line_note(key_lines, location)}: {error.message}")
+        message = error.message
+        if any(part.replace("-", "_") in CONFIDENTIAL_OPTIONS for part in location):
+            # The schema's own message quotes the value.
+            message = "the value has the wrong type"
+        errors.append(f"{label}{_line_note(key_lines, location)}: {message}")
     for table, check in ((TOOLS_TABLE, _tools_problem), (CRYPTO_TABLE, _crypto_problem)):
         if table in data and (table,) not in flagged:
             problem = check(data[table])

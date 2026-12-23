@@ -8,7 +8,7 @@
   "properties": {
     "scan": {
       "type": "object",
-      "description": "The [scan] section: src_dir_image, bom, bom_dir, search_purl, project_type, exclude_types, lifecycles, bom_engine, custom_data, cdxgen_args, private_ns, install_deps, include_fixtures, non_universal_scan, fail_on_error, no_banner, enable_debug, quiet, source_image, build_dir, offline, decisions. A key may be spelled with hyphens in place of underscores.",
+      "description": "The [scan] section: src_dir_image, bom, bom_dir, search_purl, project_type, exclude_types, lifecycles, bom_engine, custom_data, cdxgen_args, private_ns, internal_package_prefix, internal_package_prefix_file, probe_public_registries_for_internal, install_deps, include_fixtures, non_universal_scan, fail_on_error, no_banner, enable_debug, quiet, source_image, build_dir, offline, decisions. A key may be spelled with hyphens in place of underscores.",
       "additionalProperties": false,
       "properties": {
         "src_dir_image": {
@@ -62,7 +62,25 @@
         },
         "private_ns": {
           "type": "string",
-          "description": "Private package namespaces or name prefixes, comma separated. The supply-chain audit reports a package whose name starts with one of them and that a public registry holds (dependency confusion)."
+          "description": "Deprecated: use internal_package_prefix. Private package namespaces or name prefixes, comma separated, treated as internal names. They are sent to public registries only with probe_public_registries_for_internal."
+        },
+        "internal_package_prefix": {
+          "type": ["string", "array"],
+          "items": {
+            "type": "string"
+          },
+          "description": "Package names that are internal, such as @acme/, pkg:maven/com.acme or acme-*, as one string with patterns separated by commas or as a list. These add to the patterns of the command line, the environment and the other depscan.toml."
+        },
+        "internal_package_prefix_file": {
+          "type": ["string", "array"],
+          "items": {
+            "type": "string"
+          },
+          "description": "A file, or a list of files, with one internal package pattern per line. A relative path is read from the directory of this depscan.toml. These add to the files of the command line, the environment and the other depscan.toml."
+        },
+        "probe_public_registries_for_internal": {
+          "type": "boolean",
+          "description": "Ask the public registries whether they hold the listed internal names, which sends those names to them. Honoured only in your own configuration file; a project's depscan.toml cannot set it."
         },
         "install_deps": {
           "type": "boolean",
@@ -134,6 +152,15 @@
         },
         "private-ns": {
           "$ref": "#/properties/scan/properties/private_ns"
+        },
+        "internal-package-prefix": {
+          "$ref": "#/properties/scan/properties/internal_package_prefix"
+        },
+        "internal-package-prefix-file": {
+          "$ref": "#/properties/scan/properties/internal_package_prefix_file"
+        },
+        "probe-public-registries-for-internal": {
+          "$ref": "#/properties/scan/properties/probe_public_registries_for_internal"
         },
         "install-deps": {
           "$ref": "#/properties/scan/properties/install_deps"
@@ -843,6 +870,36 @@
       "$ref": "#/properties/scan/properties/cdxgen_args",
       "deprecated": true,
       "description": "Deprecated flat spelling; it still loads, with a warning. Set it in the [scan] section instead."
+    },
+    "internal_package_prefix": {
+      "$ref": "#/properties/scan/properties/internal_package_prefix",
+      "deprecated": true,
+      "description": "The flat form of the [scan] key; it loads with a warning. Set it in the [scan] section instead."
+    },
+    "internal-package-prefix": {
+      "$ref": "#/properties/scan/properties/internal_package_prefix",
+      "deprecated": true,
+      "description": "The flat form of the [scan] key; it loads with a warning. Set it in the [scan] section instead."
+    },
+    "internal_package_prefix_file": {
+      "$ref": "#/properties/scan/properties/internal_package_prefix_file",
+      "deprecated": true,
+      "description": "The flat form of the [scan] key; it loads with a warning. Set it in the [scan] section instead."
+    },
+    "internal-package-prefix-file": {
+      "$ref": "#/properties/scan/properties/internal_package_prefix_file",
+      "deprecated": true,
+      "description": "The flat form of the [scan] key; it loads with a warning. Set it in the [scan] section instead."
+    },
+    "probe_public_registries_for_internal": {
+      "$ref": "#/properties/scan/properties/probe_public_registries_for_internal",
+      "deprecated": true,
+      "description": "The flat form of the [scan] key; it loads with a warning. Set it in the [scan] section instead."
+    },
+    "probe-public-registries-for-internal": {
+      "$ref": "#/properties/scan/properties/probe_public_registries_for_internal",
+      "deprecated": true,
+      "description": "The flat form of the [scan] key; it loads with a warning. Set it in the [scan] section instead."
     },
     "private_ns": {
       "$ref": "#/properties/scan/properties/private_ns",

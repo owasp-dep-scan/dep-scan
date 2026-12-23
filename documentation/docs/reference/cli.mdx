@@ -82,7 +82,8 @@ usage: depscan scan [-h] [--target-kind {purl,git,container,bom,bom-dir,binary,a
                     [--exploitability-rules EXPLOITABILITY_RULES] [--focus-rules FOCUS_RULES] [--focus-limit FOCUS_LIMIT] [--level {0,1,2,3}] [--memory-safety-deps]
                     [--memory-safety-min-confidence {high,medium,low}] [--memory-external-paths MEMORY_EXTERNAL_PATHS] [--memory-api-config MEMORY_API_CONFIG]
                     [--memory-api-profiles MEMORY_API_PROFILES] [--c-build-contexts {first,all}] [--memory-safety-configure] [--no-suggest] [--fail-on-error] [--install-deps] [--include-fixtures]
-                    [-t PROJECT_TYPE [PROJECT_TYPE ...]] [--private-ns PRIVATE_NS] [--fuzzy-search] [--search-order {purl,pcu,cpe,cpu,url}] [--severity {low,medium,high,critical}] [--malware-only]
+                    [-t PROJECT_TYPE [PROJECT_TYPE ...]] [--private-ns PRIVATE_NS] [--internal-package-prefix PATTERN] [--internal-package-prefix-file FILE] [--probe-public-registries-for-internal]
+                    [--fuzzy-search] [--search-order {purl,pcu,cpe,cpu,url}] [--severity {low,medium,high,critical}] [--malware-only]
                     [--vdb-flavor {full,full-extended,full-2y,full-2y-extended,full-10y,full-10y-extended,app-only,app-extended,app-2y,app-2y-extended,app-10y,app-10y-extended}]
                     [--vdb-scope {app,app+os}] [--vdb-time {2y,default,10y}] [--vdb-extended] [--vdb-compression {xz,zst}] [--vdb-distro {alpine,debian,redhat,alma,rocky,ubuntu}]
                     [--vdb-image VDB_IMAGE] [--no-universal] [--no-vuln-table] [--export-evidence-jsonl] [--explanation-mode {Endpoints,EndpointsAndReachables,NonReachables,LLMPrompts}] [--annotate]
@@ -186,8 +187,16 @@ options:
   -t, --type PROJECT_TYPE [PROJECT_TYPE ...]
                         Override project types if auto-detection is incorrect. Multiple values supported.
   --private-ns PRIVATE_NS
-                        Private package namespaces or name prefixes, comma separated. The supply-chain audit reports a package whose name starts with one of them and that a public registry holds
-                        (dependency confusion).
+                        Deprecated: use --internal-package-prefix. Private package namespaces or name prefixes, comma separated, treated as internal names. They are sent to public registries only
+                        with --probe-public-registries-for-internal.
+  --internal-package-prefix PATTERN
+                        Package names that are internal, such as @acme/, pkg:maven/com.acme or acme-*. Repeat the option or separate patterns with commas. These add to CDXGEN_INTERNAL_PACKAGE_PREFIX
+                        and to depscan.toml.
+  --internal-package-prefix-file FILE
+                        File with one internal package pattern per line. Repeat the option for several files. These add to CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE and to depscan.toml.
+  --probe-public-registries-for-internal
+                        Ask registry.npmjs.org, pypi.org and crates.io whether they hold the names given with --private-ns or as internal patterns, and report the ones they do (dependency
+                        confusion). Those names leave your network. Needs the supply-chain check.
   --fuzzy-search        Perform fuzzy search by creating variations of package names. Use this when the input SBOM lacks a PURL.
   --search-order {purl,pcu,cpe,cpu,url}
                         Attributes to use while searching for vulnerabilities. Default: PURL, CPE, URL (pcu).
@@ -640,13 +649,13 @@ No profile implies the supply-chain check, so it runs only when `--checks` names
 
 Malicious-package matching (`MAL-` advisories) stays in the matching stage, from the vulnerability database.
 
-Dependency confusion: use `--private-ns` to name the private package namespaces or name prefixes your organisation registers. Every package whose name starts with one of them is looked up on the public npm registry, the Python Package Index or crates.io, whichever can hold it, with one request per name. A name the public registry holds is a finding from cdx-audit's INT-017 to INT-019 rules, for npm scopes and for PyPI and Cargo names. A private package that resolves from your own index and is not published publicly is the intended state and is not reported. Prefixes match by prefix, so `appthreat` matches both the npm scope `@appthreat` and a PyPI name that starts with `appthreat`. The check needs the network: under the `offline` profile the public registry is not asked, so the check assesses none of the matching packages, and the manifest's `risk` stage says so.
+Dependency confusion: name your organisation's own packages with `--internal-package-prefix`. Their names are not sent to public registries unless you ask for the check with `--probe-public-registries-for-internal`, which asks the public npm registry, the Python Package Index or crates.io, whichever can hold the name, once per name. A name the public registry holds is a finding from cdx-audit's INT-017 to INT-019 rules. A private package that resolves from your own index and is not published publicly is the intended state and is not reported. `--private-ns` is deprecated: its values count as internal packages and behave as described here. The check needs the network, so `--offline` refuses it. See [internal packages](../targets/supply-chain#internal-packages).
 
 ```bash
-depscan scan . --checks supply-chain --private-ns appthreat,shiftleft
+depscan scan . --checks supply-chain --internal-package-prefix @appthreat/ --probe-public-registries-for-internal
 ```
 
-The rules that replace the retired registry audit: install-time scripts (INT-001); a deprecated npm version in use (INT-005) or an npm package whose newest release is deprecated (INT-031); a yanked Cargo crate (INT-010) or PyPI release (INT-030); a version the registry does not list (INT-020 to INT-022); a package first published inside the one-year quarantine window (INT-023 to INT-025); a package whose newest release is more than six years old (INT-026 to INT-028); and an npm version that ships or builds native code, by an `os`, `cpu` or `libc` constraint, a node-gyp build, or the host it downloads a prebuilt binary from (INT-029). A `bin` entry does not count: it names a script the package runs. Each rule carries its own severity; the rule catalogue lives in cdxgen's `data/rules/` directory and is documented in cdxgen's BOM audit guide. The audit passes cdx-audit `--private-namespace`, `--fetch-registry-metadata`, `--offline` and `--time-budget-minutes`, which cdxgen 13.9.0 introduced. dep-scan does not check the version: it runs whatever cdx-audit it finds, and a run that rejects an option is recorded as a failed audit. `depscan doctor` reports the installed one as the `cdx-audit` tool, found through `CDX_AUDIT_CMD`, then on `PATH`, then beside the cdxgen install. To run against a development build of cdxgen, set `CDX_AUDIT_CMD` to its `cdx-audit`.
+The rules that replace the retired registry audit: install-time scripts (INT-001); a deprecated npm version in use (INT-005) or an npm package whose newest release is deprecated (INT-031); a yanked Cargo crate (INT-010) or PyPI release (INT-030); a version the registry does not list (INT-020 to INT-022); a package first published inside the one-year quarantine window (INT-023 to INT-025); a package whose newest release is more than six years old (INT-026 to INT-028); and an npm version that ships or builds native code, by an `os`, `cpu` or `libc` constraint, a node-gyp build, or the host it downloads a prebuilt binary from (INT-029). A `bin` entry does not count: it names a script the package runs. Each rule carries its own severity; the rule catalogue lives in cdxgen's `data/rules/` directory and is documented in cdxgen's BOM audit guide. The audit passes cdx-audit `--fetch-registry-metadata`, `--offline` and `--time-budget-minutes`, and `--private-namespace` for the public registry check, which cdxgen 13.9.0 introduced. dep-scan does not check the version: it runs whatever cdx-audit it finds, and a run that rejects an option is recorded as a failed audit. `depscan doctor` reports the installed one as the `cdx-audit` tool, found through `CDX_AUDIT_CMD`, then on `PATH`, then beside the cdxgen install. To run against a development build of cdxgen, set `CDX_AUDIT_CMD` to its `cdx-audit`.
 
 ## Live OS scan
 

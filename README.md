@@ -153,6 +153,14 @@ Visit https://github.com/owasp-dep-scan/dep-scan to learn more
 
 The scan verb's own options are on [the usage page](https://depscan.readthedocs.io/reference/cli/), kept generated from the code so they cannot drift from it.
 
+## Internal package names
+
+Name the organization's own packages with `--internal-package-prefix` (repeatable, or separated by commas) or `--internal-package-prefix-file` (one pattern per line), with `CDXGEN_INTERNAL_PACKAGE_PREFIX` and `CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE`, or with `internal_package_prefix` and `internal_package_prefix_file` in `.config/depscan.toml`. The patterns of all of these are used together. See [the configuration reference](https://depscan.readthedocs.io/reference/configuration/#internal-package-names) for the pattern grammar.
+
+```bash
+depscan scan --internal-package-prefix @acme/,pkg:pypi/acme- /path/to/project
+```
+
 ## License
 
 MIT License

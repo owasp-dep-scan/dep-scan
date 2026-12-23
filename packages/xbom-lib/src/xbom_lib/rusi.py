@@ -23,20 +23,23 @@ Safety gate (per rusi THREAT_MODEL): the default backend is ``stable``
 embeds nightly rustc and runs ``cargo``/``rustc`` on the target, so it is
 only enabled when the user opts in with an explicit
 ``--backend compiler`` in the ``args`` of ``[tools.rusi]``. On the ``stable`` backend, rusi does
-NOT execute cargo/rustc -- verified by direct measurement on the
-vulnerable-web-app fixture (``security-deps`` completes in ~0.1s with no
-build artifacts).
+not build the target, but it runs ``cargo metadata``, which can ask a
+registry about the dependencies (see :func:`cargo_needs_offline`).
 """
 
 from __future__ import annotations
 
+import glob
 import json
 import os
+import re
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from logging import Logger
 from typing import Optional, Sequence
 
+from xbom_lib.internal_packages import InternalPackageSettings
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
 from xbom_lib.tool_settings import split_option
@@ -65,6 +68,25 @@ DEFAULT_DATAFLOW_MODE = "security-deps"
 # Generous for large workspaces on the stable (parsing-only) backend; override
 # via ``DEPSCAN_RUSI_TIMEOUT`` (seconds).
 DEFAULT_TIMEOUT = int(os.environ.get("DEPSCAN_RUSI_TIMEOUT", "1800") or 1800)
+
+# The most manifests or directories read to decide whether cargo would ask
+# crates.io about an internal crate. A larger tree counts as if it would.
+_MAX_MANIFESTS = 2000
+_MAX_DIRECTORIES = 50000
+_DEPENDENCY_TABLES = (
+    "dependencies",
+    "dev-dependencies",
+    "dev_dependencies",
+    "build-dependencies",
+    "build_dependencies",
+)
+_CRATES_IO_SOURCE = re.compile(r"github\.com/rust-lang/crates\.io-index|index\.crates\.io")
+
+_OFFLINE_WARNING = (
+    "rusi runs cargo offline, because an internal crate would otherwise be looked up on "
+    "crates.io or the Cargo files could not be checked. Give each internal dependency a "
+    "registry key. Crates that are not in the local cargo cache are not analysed."
+)
 
 
 @dataclass
@@ -159,6 +181,196 @@ def get_rusi_version(binary: str, logger: Optional[Logger] = None) -> Optional[s
 
 
 # ---------------------------------------------------------------------------
+# Internal crates
+# ---------------------------------------------------------------------------
+
+_OFFLINE_FLAG_SUPPORT: dict = {}
+
+
+def rusi_supports_offline(binary: str, command: str, logger: Optional[Logger] = None) -> bool:
+    """Return True if ``rusi <command>`` documents ``--offline``. The answer
+    is remembered per binary path and command."""
+    key = (binary, command)
+    if key in _OFFLINE_FLAG_SUPPORT:
+        return _OFFLINE_FLAG_SUPPORT[key]
+    supported = False
+    try:
+        cp = subprocess.run(
+            build_command([binary, command, "--help"]),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=tool_env(),
+            shell=False,
+            encoding="utf-8",
+            check=False,
+            timeout=30,
+        )
+        supported = bool(re.search(r"(^|\s)--offline(\s|$)", cp.stdout or "", re.M))
+    except (OSError, subprocess.SubprocessError) as e:
+        if logger:
+            logger.debug("rusi %s --help failed: %s", command, e)
+    _OFFLINE_FLAG_SUPPORT[key] = supported
+    return supported
+
+
+def _read_toml(path: str) -> dict:
+    with open(path, "rb") as handle:
+        return tomllib.load(handle)
+
+
+def _ancestors(directory: str):
+    while True:
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return
+        directory = parent
+        yield directory
+
+
+def _cargo_roots(src_dir: str) -> list:
+    """``src_dir``, and the directories above it whose manifest cargo reads:
+    workspace roots, and the nearest manifest when ``src_dir`` has none."""
+    roots = [src_dir]
+    needs_manifest = not os.path.isfile(os.path.join(src_dir, "Cargo.toml"))
+    for directory in _ancestors(src_dir):
+        manifest = os.path.join(directory, "Cargo.toml")
+        if not os.path.isfile(manifest):
+            continue
+        if needs_manifest or "workspace" in _read_toml(manifest):
+            roots.append(directory)
+        needs_manifest = False
+    return roots
+
+
+def _cargo_files(src_dir: str) -> tuple:
+    """The ``(manifests, lock files)`` of the projects cargo would resolve."""
+    manifests, locks, visited = [], [], 0
+    for root in _cargo_roots(src_dir):
+        # A root above src_dir is walked for its members as well.
+        for directory, subdirectories, names in os.walk(root):
+            visited += 1
+            if visited > _MAX_DIRECTORIES or len(manifests) > _MAX_MANIFESTS:
+                raise ValueError("too many files to check")
+            subdirectories[:] = [
+                name for name in subdirectories if name not in ("target", "node_modules", ".git")
+            ]
+            if "Cargo.toml" in names:
+                manifests.append(os.path.join(directory, "Cargo.toml"))
+            if "Cargo.lock" in names:
+                locks.append(os.path.join(directory, "Cargo.lock"))
+    return manifests, locks
+
+
+def _dependency_tables(document: dict):
+    for scope in [document, *document.get("target", {}).values()]:
+        for name in _DEPENDENCY_TABLES:
+            yield scope.get(name, {})
+    yield document.get("workspace", {}).get("dependencies", {})
+    yield document.get("replace", {})
+    yield from document.get("patch", {}).values()
+
+
+def _config_adds_crates(src_dir: str, env: dict) -> bool:
+    """Whether a cargo configuration file patches or includes, which brings in
+    crates whose manifests are not read."""
+    home = env.get("CARGO_HOME") or os.path.join(
+        env.get("HOME") or env.get("USERPROFILE") or os.path.expanduser("~"), ".cargo"
+    )
+    directories = [os.path.join(d, ".cargo") for d in (src_dir, *_ancestors(src_dir))]
+    for directory in [*directories, os.path.join(src_dir, home)]:
+        for name in ("config", "config.toml"):
+            path = os.path.join(directory, name)
+            if os.path.isfile(path) and {"patch", "paths", "include"} & set(_read_toml(path)):
+                return True
+    return False
+
+
+def cargo_needs_offline(
+    src_dir: str, settings: Optional[InternalPackageSettings], env: dict
+) -> bool:
+    """Whether cargo, resolving the project in ``src_dir``, could ask crates.io
+    about an internal crate. Only files are read; cargo is not run.
+
+    A dependency with its own registry is asked of that registry. Source
+    replacement is not taken into account, and anything that cannot be read
+    counts as exposed.
+    """
+    if settings is None or not settings.active or not settings.patterns_for("cargo"):
+        return False
+
+    def internal(name):
+        return settings.is_internal({"type": "cargo", "name": str(name)})
+
+    try:
+        src_dir = os.path.abspath(src_dir)
+        manifests, locks = _cargo_files(src_dir)
+        if not manifests:
+            return False
+        if _config_adds_crates(src_dir, env):
+            return True
+        locked_git = set()
+        for lock in locks:
+            for entry in _read_toml(lock).get("package", []):
+                source = str(entry.get("source", ""))
+                if source.startswith("git+"):
+                    locked_git.add(entry.get("name"))
+                elif source.startswith(("registry+", "sparse+")):
+                    if _CRATES_IO_SOURCE.search(source) and internal(entry.get("name")):
+                        return True
+        seen = set()
+        queue = list(manifests)
+        while queue:
+            manifest = os.path.normpath(queue.pop())
+            if manifest in seen:
+                continue
+            seen.add(manifest)
+            if len(seen) > _MAX_MANIFESTS:
+                return True
+            document = _read_toml(manifest)
+            directory = os.path.dirname(manifest)
+            for member in document.get("workspace", {}).get("members", []):
+                pattern = os.path.join(glob.escape(directory), member, "Cargo.toml")
+                queue.extend(glob.glob(pattern))
+            for table in _dependency_tables(document):
+                for key, spec in table.items():
+                    detail = spec if isinstance(spec, dict) else {}
+                    if detail.get("workspace"):
+                        continue
+                    name = detail.get("package") or key.split(":")[0]
+                    if detail.get("path"):
+                        queue.append(os.path.join(directory, detail["path"], "Cargo.toml"))
+                    elif detail.get("git"):
+                        # What it depends on is only known from a lock file.
+                        if internal(name) and name not in locked_git:
+                            return True
+                    elif internal(name):
+                        registry = detail.get("registry")
+                        if not detail.get("registry-index") and registry in (None, "crates-io"):
+                            return True
+        return False
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+        return True
+
+
+def _offline_arguments(
+    binary: str,
+    command: str,
+    offline: bool,
+    env: dict,
+    extra_args: Sequence[str],
+    logger: Optional[Logger],
+) -> list:
+    """Make one rusi run offline: set the variable every release honours in
+    ``env`` and return the flag for releases that have it."""
+    if not offline:
+        return []
+    env["CARGO_NET_OFFLINE"] = "true"
+    if "--offline" not in extra_args and rusi_supports_offline(binary, command, logger=logger):
+        return ["--offline"]
+    return []
+
+
+# ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
 
@@ -173,6 +385,7 @@ def run_rusi(
     include_tests: bool = False,
     extra_args: Sequence[str] = (),
     extra_env: Optional[dict] = None,
+    internal_packages: Optional[InternalPackageSettings] = None,
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
 ) -> RusiResult:
@@ -194,6 +407,10 @@ def run_rusi(
     (the value of the last one wins over ``backend``) and is not passed twice,
     so the retry on ``stable`` is not undone by it; the other arguments follow
     dep-scan's own on every invocation.
+
+    ``internal_packages``: when cargo could ask crates.io about an internal
+    crate, every backend runs offline (see :func:`cargo_needs_offline`); the
+    ``stable`` backend runs ``cargo metadata`` too.
     """
     table_backend, extra_args = split_option(tuple(extra_args), "backend")
     if table_backend:
@@ -214,6 +431,11 @@ def run_rusi(
         logger.debug("rusi version: %s", version)
 
     abs_src_dir = os.path.abspath(src_dir)
+    offline = cargo_needs_offline(
+        abs_src_dir, internal_packages, {**os.environ, **(extra_env or {})}
+    )
+    if offline and logger:
+        logger.warning(_OFFLINE_WARNING)
 
     result = _run_rusi_once(
         binary,
@@ -225,6 +447,7 @@ def run_rusi(
         include_tests=include_tests,
         extra_args=extra_args,
         extra_env=extra_env,
+        offline=offline,
         logger=logger,
         timeout=timeout,
         version=version,
@@ -255,6 +478,7 @@ def run_rusi(
             include_tests=include_tests,
             extra_args=extra_args,
             extra_env=extra_env,
+            offline=offline,
             logger=logger,
             timeout=timeout,
             version=version,
@@ -287,6 +511,7 @@ def _run_rusi_once(
     include_tests: bool,
     extra_args: Sequence[str],
     extra_env: Optional[dict],
+    offline: bool,
     logger: Optional[Logger],
     timeout: Optional[int],
     version: Optional[str],
@@ -310,11 +535,12 @@ def _run_rusi_once(
         args.append("--tests")
     args += list(extra_args)
 
-    if logger:
-        logger.debug("Executing '%s'", " ".join(args))
-
     env = os.environ.copy()
     env.update(extra_env or {})
+    args += _offline_arguments(binary, "analyze", offline, env, extra_args, logger)
+
+    if logger:
+        logger.debug("Executing '%s'", " ".join(args))
     try:
         cp = run_tool(
             args,
@@ -377,6 +603,7 @@ def run_rusi_memory_safety(
     min_confidence: Optional[str] = None,
     extra_args: Sequence[str] = (),
     extra_env: Optional[dict] = None,
+    internal_packages: Optional[InternalPackageSettings] = None,
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
 ) -> RusiResult:
@@ -385,7 +612,7 @@ def run_rusi_memory_safety(
 
     The subcommand writes a bare JSON array of the shared memory-safety
     finding contract, not the full ``analyze`` report. The ``stable`` backend
-    is always passed: it is parsing-only and safe on untrusted input, while
+    is always passed: it parses the source without building it, while
     the default ``compiler`` backend builds the target and runs only for
     input the caller trust-checked. ``min_confidence`` forwards the
     ``--min-confidence`` flag when given.
@@ -414,7 +641,7 @@ def run_rusi_memory_safety(
         "--dir",
         abs_src_dir,
         # The compiler backend builds the untrusted project; the stable
-        # backend reads it and never invokes cargo or rustc.
+        # backend reads it and never builds it.
         "--backend",
         "stable",
         "--format",
@@ -426,11 +653,15 @@ def run_rusi_memory_safety(
         args += ["--min-confidence", min_confidence]
     args += list(extra_args)
 
-    if logger:
-        logger.debug("Executing '%s'", " ".join(args))
-
     env = os.environ.copy()
     env.update(extra_env or {})
+    offline = cargo_needs_offline(abs_src_dir, internal_packages, env)
+    if offline and logger:
+        logger.warning(_OFFLINE_WARNING)
+    args += _offline_arguments(binary, "memory-safety", offline, env, extra_args, logger)
+
+    if logger:
+        logger.debug("Executing '%s'", " ".join(args))
     try:
         cp = run_tool(
             args,

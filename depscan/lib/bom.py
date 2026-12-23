@@ -1542,6 +1542,7 @@ def _run_rusi_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             dataflow_mode=RUSI_DEFAULT_DATAFLOW_MODE,
             extra_args=tool_settings.extra_args(options, "rusi"),
             extra_env=tool_settings.extra_env(options, "rusi"),
+            internal_packages=options.get("internal_packages"),
             logger=LOG,
         )
     _warn_missing_tool("rusi", res, options)
@@ -1594,6 +1595,7 @@ def _run_golem_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             allow_cgo=allow_cgo,
             extra_args=extra_args,
             extra_env=tool_settings.extra_env(options, "golem"),
+            internal_packages=options.get("internal_packages"),
             logger=LOG,
         )
     _warn_missing_tool("golem", res, options)
