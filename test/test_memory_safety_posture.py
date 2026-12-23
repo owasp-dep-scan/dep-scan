@@ -384,7 +384,7 @@ def test_a_not_applicable_entry_never_hides_what_another_entry_states(other, wor
     assert words in memory_safety_review.view(document)["emptyState"]
 
 
-def _parse_caveats(*details):
+def _parse_caveats(*details) -> dict:
     entry = {
         "name": "memory-safety",
         "projectType": "universal",

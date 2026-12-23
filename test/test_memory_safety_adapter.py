@@ -320,7 +320,7 @@ def test_parse_statements_count_each_file_once():
         ["rusi did not run", *statements]
     )
     assert positions == [1, 2, 3, 4, 5, 6]
-    assert summary.startswith(
+    assert summary and summary.startswith(
         "4 source files were not fully read (2 read in part, 1 left out, 1 not parsed)"
     )
 
@@ -333,4 +333,4 @@ def test_parse_statements_over_the_cap_keep_the_file_counts():
     )
     summary, positions = memory_safety_adapter.summarize_parse_statements(statements)
     assert positions == [0, 1, 2, 3]
-    assert summary.startswith("5 source files were not fully read (5 read in part)")
+    assert summary and summary.startswith("5 source files were not fully read (5 read in part)")

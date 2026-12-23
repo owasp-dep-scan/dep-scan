@@ -1006,7 +1006,7 @@ def test_a_tree_behind_a_link_is_named_by_relative_paths(tmp_path, monkeypatch):
     ]
     record = scan.adapter_results["memory-safety"].records[0]
     assert [location.file for location in record.locations] == ["src/ua.c"]
-    assert [node.file for node in record.path] == ["src/ua.c"]
+    assert [node.file for node in record.path or ()] == ["src/ua.c"]
     assert not [caveat for caveat in record.caveats if caveat.kind == "location-outside-root"]
 
 
@@ -1037,5 +1037,5 @@ def test_what_rusi_prints_about_the_tree_names_it_relatively(tmp_path, monkeypat
         None,
         not_assessed,
     )
-    assert run["reason"] == "could not find `Cargo.toml` in `.` or any parent directory"
+    assert run and run["reason"] == "could not find `Cargo.toml` in `.` or any parent directory"
     assert os.path.realpath(tree) not in not_assessed[0]

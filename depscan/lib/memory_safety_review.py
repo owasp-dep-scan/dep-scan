@@ -308,7 +308,10 @@ def _defect_facts(
                         ),
                     )
             continue
-        _component, kind, producer, rule, cwes, confidence = fact_key(finding)
+        counted_in = fact_key(finding)
+        if counted_in is None:
+            continue
+        _component, kind, producer, rule, cwes, confidence = counted_in
         key = (kind, producer, rule, cwes, confidence)
         fact = groups.setdefault(component, {}).setdefault(
             key,
