@@ -1,0 +1,115 @@
+test/test_internal_packages_engines.py
+  s_0006fa0aacffc5::t_98374144377966 696-701
+  s_0006fa0aacffc5::t_f7bd50a1423cd1 1-695
+  s_0006fa0aacffc5::t_8544781e8d0f7c 702-707
+depscan/lib/scan_directory.py
+  s_0006fa0aacffc5::t_b59500fc03aedd 85-94,96-97,99,234-238
+test/conftest.py
+  s_0006fa0aacffc5::t_536795b162394b 162,164-168
+depscan/cli_options.py
+  s_0006fa0aacffc5::t_77c88fe354c90d 279-311
+depscan/lib/internal_settings.py
+  s_0006fa0aacffc5::t_bd94f43332c996 1-61
+test/test_unit_layout.py
+  s_0006fa0aacffc5::t_121a0e2399feb3 86,95
+depscan/commands/translate.py
+  s_0006fa0aacffc5::t_7bd4d74e2f6a2d 247-248,558-561,680-688,713-716,728-734
+documentation/docs/reference/configuration.mdx
+  s_0006fa0aacffc5::t_6a5d5f8d4c0453 44-68,171-173
+depscan/commands/serve.py
+  s_0006fa0aacffc5::t_76c477dd9fe62a 16-21,35,150-156,159-160
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_0006fa0aacffc5::t_60d310b4b1dd17 18,62-219,302-303,401,416-421,820-834,855-856,860-879,913-920,922-931,958,999-1028,1092,1094-1097,1147-1148,1183-1191,1251,1264-1275,1282,1287-1289,1293-1294
+depscan/commands/scan.py
+  s_0006fa0aacffc5::t_b470e032dbd9e9 36,52,499-522,576-589,872-877,1310-1321,1383,1473-1488
+depscan/mcp_server/tools.py
+  s_0006fa0aacffc5::t_7b1776499b6f5b 81,89,1575-1580,1689-1692,1726-1728
+.gitattributes
+  s_0006fa0aacffc5::t_3e8c3a6e38e75f 37-38
+packages/server-lib/src/server_lib/simple.py
+  s_0006fa0aacffc5::t_889c7c411765b3 692-694,707,850-852
+depscan/lib/markdown_report.py
+  s_0006fa0aacffc5::t_126d21be0080cc 557-568
+THREAT_MODEL.md
+  s_0006fa0aacffc5::t_dcec3a23b1f849 186,188
+depscan/lib/tomlparse.py
+  s_0006fa0aacffc5::t_6fa3beabdcb128 13-14,19-20,32-48,62-92,132-134,247-253,380-475,501,620-627,645,649-651,664,667,677,692-715,729-742
+agent-plugin/skills/depscan-supply-chain/SKILL.md
+  s_0006fa0aacffc5::t_b9142f2f14ad75 3,83-92
+packages/xbom-lib/src/xbom_lib/golem.py
+  s_0006fa0aacffc5::t_c9a63b77ccc596 61,66-70,116-123,276-375,485-489,495-501,532-538,565,634-636,653,687-690,749-756,766,773-779
+packages/xbom-lib/src/xbom_lib/internal_packages.py
+  s_0006fa0aacffc5::t_d8a14c4e077caf 1015-1032
+  s_0006fa0aacffc5::t_ebf380611ae376 1-1014
+packages/analysis-lib/src/analysis_lib/findings/cdx_audit_convert.py
+  s_0006fa0aacffc5::t_c9d4f27722f908 54,184-192,344
+agent-plugin/skills/depscan-scan/SKILL.md
+  s_0006fa0aacffc5::t_bdec2936004409 177-179
+packages/xbom-lib/src/xbom_lib/rusi.py
+  s_0006fa0aacffc5::t_e924898927c9bd 26-27,32,35,37,42,72-90,183-372,388,410-413,434-438,450,481,514,540-543,606,615,644,658-664
+depscan/lib/doctor.py
+  s_0006fa0aacffc5::t_dfc8d4455663ff 27,39,1674-1691,1696-1698
+depscan/lib/pipeline.py
+  s_0006fa0aacffc5::t_06139d57440564 90-94,100,113,349-352,619-620,771-772,799,963-976,992,1069,2331-2333,2343-2348,2355-2359,3110,3777-3778,3814-3815,3888-3890,4098-4109,4120-4128,4134-4136,4158-4171,4197,4201,4203-4204,4213-4229,4232-4242,4254-4262,4287-4460,4543-4550,4573-4575,4577-4579,4581-4582,4591,4594-4600,4607-4631,4636-4639,4650-4667,5292
+documentation/docs/targets/supply-chain.mdx
+  s_0006fa0aacffc5::t_51287127346386 25,44-61
+test/data/purl-patterns/purl-patterns.json
+  s_0006fa0aacffc5::t_ad54ef4d2af937 1-198
+test/test_pipeline.py
+  s_0006fa0aacffc5::t_edead4480b30d0 505-508,541-542
+test/test_internal_packages.py
+  s_0006fa0aacffc5::t_8d1f391b00decf 1-576
+documentation/docs/targets/rust.mdx
+  s_0006fa0aacffc5::t_1c07b589970813 100,112-115
+depscan/lib/bom.py
+  s_0006fa0aacffc5::t_f4fbf4a68f9950 1545,1598
+depscan/commands/config.py
+  s_0006fa0aacffc5::t_000ea02e09336c 48-49,66,76,80-82,207-229,239-241,252-258,331-339,574-588,649-653
+documentation/docs/integrate/server.mdx
+  s_0006fa0aacffc5::t_1580401517cd52 107-118
+test/test_internal_audit.py
+  s_0006fa0aacffc5::t_989a67a4229a3c 1-697
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_0006fa0aacffc5::t_ce9004e5bccbc3 745-748,777
+depscan/lib/supply_chain_review.py
+  s_0006fa0aacffc5::t_2b136c896f15ed 120-123
+depscan/lib/cdx_audit.py
+  s_0006fa0aacffc5::t_188be4e337286d 17,227-260,395,409,411-412
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_0006fa0aacffc5::t_331c916e91215e 47,52,82
+documentation/docs/reference/cli.mdx
+  s_0006fa0aacffc5::t_7a838642a20635 85-86,190-199,652,655,658
+test/data/purl-patterns/purl-patterns.schema.json
+  s_0006fa0aacffc5::t_076cc0ad6c7116 1-133
+packages/server-lib/src/server_lib/__init__.py
+  s_0006fa0aacffc5::t_db84ad8de4aff6 3,34-37
+test/data/purl-patterns/SOURCE.json
+  s_0006fa0aacffc5::t_1fd5fbc6507297 1-8
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-config.schema.json
+  s_0006fa0aacffc5::t_5f84168ef128cc 11,65-83,156-164,873-902
+README.md
+  s_0006fa0aacffc5::t_704fb09b7f799b 156-163
+depscan/lib/internal_audit.py
+  s_0006fa0aacffc5::t_c00a5f2ee10619 1-397
+  s_0006fa0aacffc5::t_adc64a505d7869 398-413
+documentation/docs/targets/go.mdx
+  s_0006fa0aacffc5::t_ee5fbec95aa760 114,118-123
+test/test_v7_verbs.py
+  s_0006fa0aacffc5::t_62ca03dc8627b8 333-335
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3605683d1c4dde425dfb729060756a4457802db3",
+  "prompts": {},
+  "sessions": {
+    "s_0006fa0aacffc5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c4075b-78ba-4fe0-9c8d-5a3ae8ca2085",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
