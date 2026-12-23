@@ -425,8 +425,11 @@ def component_records(
     if producers:
         where.append(f"e.producer IN ({_marks(producers)})")
         params += list(producers)
+    # CROSS JOIN keeps the component's subjects as the outer table. SQLite
+    # otherwise starts from the producer or kind index, which reads every
+    # record of an analyzer once for each component asked about.
     joins = (
-        "FROM evidence_subject es JOIN evidence e ON e.id = es.evidence_id "
+        "FROM evidence_subject es CROSS JOIN evidence e ON e.id = es.evidence_id "
         "LEFT JOIN evidence_location l ON l.evidence_id = e.id AND l.position = 0 "
         "LEFT JOIN artifact a ON a.path = e.artifact"
     )
