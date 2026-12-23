@@ -25,6 +25,8 @@ ARG EDGA_VERSION=0.4.1
 
 # atom-parsetools is installed beside cdxgen rather than inside it, so that its
 # commands are on PATH. GLOBAL_NODE_MODULES_PATH tells cdxgen to look there.
+# atom is installed the same way, at a later version than cdxgen pins. cdxgen
+# prefers a copy of its own, so the build removes that copy.
 ENV GOPATH=/opt/app-root/go \
     GO_VERSION=$GO_VERSION \
     JAVA_VERSION=$JAVA_VERSION \
@@ -88,7 +90,8 @@ RUN set -e; \
     && curl -LO "https://dl.google.com/go/go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz" \
     && tar -C /usr/local -xzf go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz \
     && rm go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz \
-    && npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0 @appthreat/atom@4.0.9 @appthreat/atom-parsetools@2.0.7 \
+    && npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0 @appthreat/atom@4.0.11 @appthreat/atom-parsetools@2.0.8 \
+    && rm -rf /usr/local/lib/node_modules/@cdxgen/cdxgen/node_modules/@appthreat/atom* \
     && curl -fsSLo /tmp/dosai-full "https://github.com/owasp-dep-scan/dosai/releases/download/v${DOSAI_VERSION}/Dosai-linux-${GOBIN_VERSION}-full" \
     && echo "${DOSAI_SHA256}  /tmp/dosai-full" | sha256sum -c - \
     && install -m 0755 /tmp/dosai-full /usr/local/bin/dosai-full \
@@ -120,9 +123,9 @@ RUN set -e; \
     && test -z "$(command -v dotnet)" \
     && dosai-full --version \
     && depscan doctor --format json > /tmp/doctor.json \
-    && python3 -c 'import json; t = {t["name"]: t for t in json.load(open("/tmp/doctor.json"))["tools"]}; bad = [n for n in ("atom", "edga") if not t[n]["path"] or t[n]["reason"]]; assert not bad, bad; assert t["atom"]["version"] == "4.0.9", t["atom"]; print("edga", t["edga"]["version"], "with atom", t["atom"]["version"])' \
+    && python3 -c 'import json; t = {t["name"]: t for t in json.load(open("/tmp/doctor.json"))["tools"]}; bad = [n for n in ("atom", "edga") if not t[n]["path"] or t[n]["reason"]]; assert not bad, bad; assert t["atom"]["version"] == "4.0.11", t["atom"]; print("edga", t["edga"]["version"], "with atom", t["atom"]["version"])' \
     && rm /tmp/doctor.json \
-    && node -e 'import(process.env.GLOBAL_NODE_MODULES_PATH + "/@cdxgen/cdxgen/lib/inventory/atomUtils.js").then((m) => { const found = { "php-parse": m.resolvePhpParseBin(), phpastgen: m.resolvePhpAstgenBin(), "scalasem.js": m.parsetoolsFile("scalasem.js") }; const missing = Object.keys(found).filter((name) => !found[name]); if (missing.length) { console.error("cdxgen cannot find " + missing.join(", ") + " from atom-parsetools"); process.exit(1); } }).catch((e) => { console.error(e); process.exit(1); })' \
+    && node -e 'import(process.env.GLOBAL_NODE_MODULES_PATH + "/@cdxgen/cdxgen/lib/inventory/atomUtils.js").then((m) => { const found = { "php-parse": m.resolvePhpParseBin(), phpastgen: m.resolvePhpAstgenBin(), "scalasem.js": m.parsetoolsFile("scalasem.js") }; const missing = Object.keys(found).filter((name) => !found[name]); if (m.getAtomCommand() !== "atom") { console.error("cdxgen would start " + m.getAtomCommand()); process.exit(1); } if (missing.length) { console.error("cdxgen cannot find " + missing.join(", ") + " from atom-parsetools"); process.exit(1); } }).catch((e) => { console.error(e); process.exit(1); })' \
     && rm ~/.local/bin/uv ~/.local/bin/uvx \
     && npm cache clean --force \
     && rm -rf /root/.npm /root/.cache /root/.curlrc \
