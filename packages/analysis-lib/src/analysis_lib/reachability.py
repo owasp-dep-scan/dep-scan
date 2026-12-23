@@ -28,6 +28,7 @@ from analysis_lib.endpoints import (
 from analysis_lib.evidence import Evidence, EvidenceCaveat, EvidenceLocation, EvidenceProducer
 from analysis_lib.evidence.adapters import SourcePaths, build_record
 from analysis_lib.evidence.store import iter_records as stream_evidence
+from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS, test_or_example_path
 from custom_json_diff.lib.utils import json_load
 from collections import defaultdict
 from typing import Any, Callable, Dict, Iterable, Optional, Set, Tuple
@@ -384,7 +385,7 @@ def attribute_atom_usages(
             and record.path
             and not record.subject.purls
             and record.locations
-        ):
+        ) or _php_file_scope_in_test(record):
             continue
         file_name = record.locations[0].file
         modules_used = {
@@ -460,7 +461,9 @@ def attribute_atom_usages_evinse(
     the join came from the BOM's evidence and at which lines. A record that
     already names purls, one with no location, and one the evidence covers
     at none of its joined lines give no new record; the last two kinds are
-    counted in the returned number. The original is not changed.
+    counted in the returned number. The original is not changed. The
+    file-level code of a PHP test or example file joins nothing and is not
+    counted (:func:`_php_file_scope_in_test`).
     """
     records = list(records)
     attributed = []
@@ -473,7 +476,7 @@ def attribute_atom_usages_evinse(
             and record.path
             and not record.subject.purls
             and record.locations
-        ):
+        ) or _php_file_scope_in_test(record):
             continue
         index = index_for(record)
         at_method: Tuple[str, ...] = ()
@@ -522,9 +525,28 @@ def attribute_atom_usages_evinse(
     return attributed, unmatched
 
 
-#: The file extension of the atom usage records that also join on the lines
-#: of their calls.
-PHP_SOURCE_EXTENSIONS = (".php",)
+def _is_php_record_file(file_name: Optional[str]) -> bool:
+    """Whether a usage record's file can be PHP: one of the PHP extensions,
+    or a name with no dot, which console scripts often have. atom wrote the
+    record, so it read the file as source, and a join still needs an
+    occurrence of the package in the same file at the same line."""
+    lowered = (file_name or "").lower()
+    name = lowered.rsplit("/", 1)[-1]
+    return bool(name) and (name.endswith(PHP_SOURCE_EXTENSIONS) or "." not in name)
+
+
+def _php_file_scope_in_test(record: Evidence) -> bool:
+    """Whether a usage record is the file-level code of a PHP test or example
+    file. atom names that code's method ``<file>:<global>``. It runs when the
+    file is requested or included, which such a file is not when the
+    application serves a page, so it is no reach. The functions of the same
+    file join like any other."""
+    anchor = record.locations[0]
+    return (
+        (anchor.method or "").endswith(":<global>")
+        and _is_php_record_file(anchor.file)
+        and test_or_example_path(anchor.file) is not None
+    )
 
 
 def _call_line_locations(record: Evidence) -> list:
@@ -537,7 +559,7 @@ def _call_line_locations(record: Evidence) -> list:
     record's file. The record's own line is left out, since the record
     already joins there."""
     anchor = record.locations[0]
-    if not (anchor.file or "").lower().endswith(PHP_SOURCE_EXTENSIONS):
+    if not _is_php_record_file(anchor.file):
         return []
     lines = {node.line for node in record.path or [] if node.method and node.line is not None}
     lines.discard(anchor.line)
@@ -792,7 +814,7 @@ def attribute_atom_usages_unique_module(
             and record.path
             and not record.subject.purls
             and record.locations
-        ):
+        ) or _php_file_scope_in_test(record):
             continue
         index = names_for(record)
         if not index:

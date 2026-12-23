@@ -31,12 +31,12 @@ on the record. It is never "unreachable": nothing that looked said no.
 
 import json
 import os
-import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import Evidence, EvidenceCaveat
 from analysis_lib.evidence.service_facts import authentication_from_words, is_outbound
 from analysis_lib.reachability import counts_as_reached
+from analysis_lib.source_files import test_or_example_path
 
 #: The axis values the crypto attributes carry; the exploitability module's
 #: vocabulary.
@@ -61,17 +61,6 @@ BARRIER_EVIDENCE_ATTR = "crypto:barrierEvidence"
 #: the atom joins answer for.
 CRYPTO_PRODUCERS = ("golem", "rusi", "kosi", "dosai", "cdxgen")
 
-#: The directory names and file-name shapes that put a use in test or
-#: example code. Kept conservative: a directory named ``test`` or
-#: ``tests``, the Maven and Gradle ``src/test`` tree, Python's ``test_``
-#: prefix, the ``_test`` suffix of Go, Rust and Kotlin, and the
-#: ``.test.``/``.spec.`` file names of JavaScript, all under the source
-#: root, with forward slashes.
-_TEST_DIRS = frozenset({"test", "tests", "__tests__", "spec", "specs", "e2e", "testdata"})
-_EXAMPLE_DIRS = frozenset({"example", "examples", "samples", "sample"})
-_TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.[^/]+$|(^|/)[^/]*\.(test|spec)\.[^.]+$")
-_TEST_TREE = re.compile(r"(^|/)src/test/")
-
 #: The property a TLS component carries when a trace saw the connection
 #: negotiate a post-quantum or hybrid group, and the values that count as
 #: an observed post-quantum group.
@@ -82,26 +71,6 @@ PQ_NEGOTIATED = ("negotiated", "hybrid", "post-quantum")
 #: security (the barrier the crypto plan names). No producer states one
 #: today, so no record carries it yet.
 NON_SECURITY_ATTR = "crypto:non-security-use"
-
-
-def test_or_example_path(relative_file: str) -> Optional[str]:
-    """``test path`` or ``example path`` when the source-root-relative file
-    sits in test or example code, else ``None``.
-
-    The forward-slash form is the only form a record location carries, so
-    the rule reads one spelling on every platform.
-    """
-    path = str(relative_file or "").replace(os.sep, "/")
-    if not path:
-        return None
-    if _TEST_TREE.search(path):
-        return "test path"
-    parts = path.lower().split("/")
-    if any(part in _TEST_DIRS for part in parts[:-1]) or _TEST_FILE.search(path):
-        return "test path"
-    if any(part in _EXAMPLE_DIRS for part in parts[:-1]):
-        return "example path"
-    return None
 
 
 def _fold_file(path: str) -> str:

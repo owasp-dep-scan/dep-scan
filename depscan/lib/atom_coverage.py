@@ -10,13 +10,14 @@ import os
 import re
 from typing import Iterable, Optional
 
+from analysis_lib.source_files import PHP_SHARED_EXTENSIONS, PHP_SOURCE_EXTENSIONS
 from depscan.lib.exclusions import ExclusionSet
 
 #: The languages atom analyses from source: the name a reason uses, the
 #: project types that select it, and the file suffixes of its sources. A type
 #: another analyzer covers (Go, Rust, Kotlin, .NET, Scala) is not listed.
 _ATOM_LANGUAGES = (
-    ("PHP", ("php", "composer", "wordpress"), (".php",)),
+    ("PHP", ("php", "composer", "wordpress"), PHP_SOURCE_EXTENSIONS),
     (
         "Python",
         ("py", "python", "pypi", "pip", "poetry", "uv", "pdm", "pixi", "rye", "hatch", "conda"),
@@ -60,6 +61,24 @@ _SKIPPED_DIRS = frozenset(
 #: The most files one check looks at.
 _MAX_FILES = 200_000
 
+#: How much of a file with a shared extension is read to find a PHP open tag,
+#: the same amount atom reads to decide it.
+_PHP_PREFIX_BYTES = 64 * 1024
+
+_PHP_OPEN_TAG = re.compile(rb"<\?(?:php|=)", re.IGNORECASE)
+
+
+def _has_php_open_tag(path: str) -> bool:
+    """Whether the start of a regular file holds a PHP open tag. A file that
+    cannot be read holds none."""
+    try:
+        if not os.path.isfile(path):
+            return False
+        with open(path, "rb") as fp:
+            return bool(_PHP_OPEN_TAG.search(fp.read(_PHP_PREFIX_BYTES)))
+    except OSError:
+        return False
+
 
 def _languages_of(project_type: str):
     """The atom languages a project type selects; every one for a universal
@@ -101,11 +120,16 @@ def source_languages(
             lowered = file_name.lower()
             for label, _types, suffixes in wanted:
                 if label not in found and lowered.endswith(suffixes):
-                    if not (
-                        exclusions
-                        and exclusions.excludes_path(src_dir, os.path.join(directory, file_name))
+                    path = os.path.join(directory, file_name)
+                    if exclusions and exclusions.excludes_path(src_dir, path):
+                        continue
+                    if (
+                        label == "PHP"
+                        and lowered.endswith(PHP_SHARED_EXTENSIONS)
+                        and not _has_php_open_tag(path)
                     ):
-                        found.add(label)
+                        continue
+                    found.add(label)
         if len(found) == len(wanted) or seen > _MAX_FILES:
             break
     return [label for label, _types, _suffixes in wanted if label in found]

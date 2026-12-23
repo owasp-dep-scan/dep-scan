@@ -12,6 +12,8 @@ import copy
 import json
 from pathlib import Path
 
+import pytest
+
 from analysis_lib.evidence import (
     EVIDENCE_SCHEMA_VERSION,
     Evidence,
@@ -23,6 +25,7 @@ from analysis_lib.evidence import (
 from analysis_lib.evidence.adapters import evinse
 from analysis_lib.evidence.adapters.atom import extract
 from analysis_lib.reachability import (
+    attribute_atom_usages,
     attribute_atom_usages_evinse,
     attribute_atom_usages_unique_module,
     declared_component_names,
@@ -240,6 +243,29 @@ PSR7 = "pkg:composer/guzzlehttp/psr7@2.13.8"
 CARBON = "pkg:composer/nesbot/carbon@3.8.0"
 
 
+def _script_slice(file):
+    """The usage slice of a script that constructs Dompdf on line 5."""
+    call = {
+        "name": "pdf",
+        "resolvedMethod": "Dompdf\\Dompdf->__construct",
+        "lineNumber": 5,
+        "label": "CALL",
+    }
+    return {
+        "fileName": file,
+        "fullName": f"{file}:<global>",
+        "signature": "",
+        "lineNumber": 1,
+        "usages": [{"targetObj": call, "definedBy": call, "invokedCalls": [], "argToCalls": []}],
+    }
+
+
+SCRIPT_SLICES = {
+    "objectSlices": [_script_slice("pdf.php"), _script_slice("tests/bootstrap.php")],
+    "userDefinedTypes": [],
+}
+
+
 def _php_index():
     with open(DATA_DIR / "php-bom.cdx.json", encoding="utf-8") as fp:
         return evinse.build_evinse_index(json.load(fp))
@@ -321,3 +347,109 @@ def test_call_lines_join_only_for_php_records():
     record = _usage("app.py", [{"symbol": "get", "line": 7, "method": "requests.get"}], line=5)
     attributed, unmatched = attribute_atom_usages_evinse([record], lambda _r: index)
     assert (attributed, unmatched) == ([], 1)
+
+
+# PHP file-level code. atom writes it as a usage record whose method is the
+# file's ``<global>`` method, and cdxgen records an occurrence on the line of
+# each call.
+
+
+def _dompdf_index(*occurrences):
+    return evinse.build_evinse_index(
+        {
+            "bomFormat": "CycloneDX",
+            "specVersion": "1.6",
+            "components": [
+                {
+                    "purl": DOMPDF,
+                    "evidence": {
+                        "occurrences": [
+                            {"location": file, "line": line} for file, line in occurrences
+                        ]
+                    },
+                }
+            ],
+        }
+    )
+
+
+def _script(file, nodes=None, method=None):
+    nodes = nodes or [{"method": "Dompdf\\Dompdf->render", "symbol": "render", "line": 6}]
+    record = _usage(file, nodes)
+    record.locations[0].method = method or f"{file}:<global>"
+    return record
+
+
+def _joined_files(records, *occurrences):
+    index = _dompdf_index(*occurrences)
+    joined, unmatched = attribute_atom_usages_evinse(records, lambda _r: index)
+    return [record.locations[0].file for record in joined], unmatched
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        "pdf.php",
+        "lib/pdf.inc",
+        "views/pdf.phtml",
+        "pdf.PHP8",
+        "modules/pdf/pdf.module",
+        "templates/pdf.ctp",
+        "bin/pdf",
+        "v2.0/bin/pdf",
+    ],
+)
+def test_php_file_level_calls_join_in_every_php_file(file):
+    assert _joined_files([_script(file)], (file, 6)) == ([file], 0)
+
+
+def test_call_lines_stay_out_of_a_file_that_is_not_php():
+    assert _joined_files([_script("src/pdf.txt")], ("src/pdf.txt", 6)) == ([], 1)
+
+
+def test_a_php_import_without_a_call_is_not_joined():
+    """The import gives a node no method, and no occurrence sits on the line
+    of a call, since the script makes none."""
+    record = _script("pdf.php", nodes=[{"symbol": "Dompdf", "line": 3}])
+    assert _joined_files([record], ("pdf.php", 3)) == ([], 1)
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        "tests/bootstrap.php",
+        "Tests/object-manager.php",
+        "examples/pdf.inc",
+        "test/bin/console",
+    ],
+)
+def test_php_file_level_code_of_tests_and_examples_is_no_reach(file):
+    """Neither joined nor counted as unmatched, by any of the three joins."""
+    record = _script(file)
+    assert _joined_files([record], (file, 6)) == ([], 0)
+    names = {"npm:unused": {"pkg:npm/unused@1"}}
+    assert attribute_atom_usages_unique_module([record], lambda _r: names) == ([], 0)
+    occurrence = _usage(file, [])
+    occurrence.producer = EvidenceProducer(name="cdxgen", version="13", report_schema_version="1")
+    occurrence.kind = "occurrence"
+    occurrence.subject = EvidenceSubject(purls=[DOMPDF])
+    named = _script(file, nodes=[{"method": "dompdf.render"}])
+    assert attribute_atom_usages([occurrence, named]) == []
+
+
+@pytest.mark.parametrize("method", ["Lab\\PdfTest->render", "pdf", "pdf-><lambda>0"])
+def test_php_functions_in_test_files_join_as_before(method):
+    record = _script("tests/PdfTest.php", method=method)
+    assert _joined_files([record], ("tests/PdfTest.php", 6)) == (["tests/PdfTest.php"], 0)
+
+
+def test_a_php_file_level_usage_slice_joins_through_the_adapter(tmp_path):
+    slices = tmp_path / "usages.slices.json"
+    slices.write_text(json.dumps(SCRIPT_SLICES), encoding="utf-8")
+    result = extract(None, usages_files=[str(slices)])
+    index = _dompdf_index(("pdf.php", 5), ("tests/bootstrap.php", 5))
+    joined, unmatched = attribute_atom_usages_evinse(result.records, lambda _r: index)
+    assert [(r.locations[0].method, r.subject.purls) for r in joined] == [
+        ("pdf.php:<global>", [DOMPDF])
+    ]
+    assert unmatched == 0

@@ -16,8 +16,12 @@ from pathlib import Path
 import pytest
 
 from analysis_lib.evidence import store as evidence_store
+from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
+from analysis_lib.reachability import ReachabilityAnalysisKV
 from depscan import api
+from depscan.cli_options import build_parser
 from depscan.lib import bom as bom_lib
+from depscan.lib import pipeline, scan_directory
 from depscan.lib.projects import ProjectRoot
 from test.test_evidence_wiring import FIXTURES, install_scan_stubs
 
@@ -517,3 +521,106 @@ def test_a_rebuild_spells_an_earlier_workspace_audit_report_from_the_tree(tmp_pa
         for location in record.get("locations") or []
     ]
     assert files == ["caxa/package-lock.json"]
+
+
+#: PHP files of one project and whether their file-level code is reach.
+PHP_SCRIPTS = {
+    "pdf.php": True,
+    "lib/pdf.inc": True,
+    "views/pdf.phtml": True,
+    "bin/pdf": True,
+    "tests/bootstrap.php": False,
+}
+
+
+def _write_php_scan(scan_dir):
+    """A recorded PHP scan: one BOM with a Dompdf occurrence on line 5 of
+    every script, and the usage slice of each script's file-level code."""
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [
+            {
+                "type": "library",
+                "name": "dompdf",
+                "purl": "pkg:composer/dompdf/dompdf@v3.1.4",
+                "evidence": {
+                    "occurrences": [{"location": file, "line": 5} for file in PHP_SCRIPTS]
+                },
+            }
+        ],
+    }
+    slices = []
+    for file in PHP_SCRIPTS:
+        call = {"name": "pdf", "resolvedMethod": "Dompdf\\Dompdf->__construct", "lineNumber": 5}
+        slices.append(
+            {
+                "fileName": file,
+                "fullName": f"{file}:<global>",
+                "lineNumber": 1,
+                "usages": [{"targetObj": call}],
+            }
+        )
+    documents = {
+        "boms/php/root/sbom-php.cdx.json": ("bom", bom),
+        "slices/php/root/usages.slices.json": (
+            "slices",
+            {"objectSlices": slices, "userDefinedTypes": []},
+        ),
+    }
+    files = []
+    for relative, (role, document) in documents.items():
+        path = scan_dir / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(document), encoding="utf-8")
+        files.append(
+            {"path": relative, "role": role, "projectType": "php", "projectToken": "root"}
+        )
+    (scan_dir / scan_directory.MANIFEST_FILE).write_text(
+        json.dumps({"files": files}), encoding="utf-8"
+    )
+    return bom
+
+
+def _atom_usages(records):
+    """The id and purls of every atom usage record, ordered by id."""
+    return sorted(
+        (record["id"], record["subject"].get("purls") or [], record["locations"][0]["file"])
+        for record in records
+        if record["producer"]["name"] == "atom" and record["kind"] == "usage"
+    )
+
+
+def test_a_rebuild_joins_php_file_level_usage_the_way_the_scan_does(tmp_path):
+    from depscan.lib.store_rebuild import rebuild_store
+
+    scan_dir = tmp_path / "scan"
+    src = tmp_path / "src"
+    src.mkdir()
+    args = build_parser().parse_args(
+        ["--src", str(src), "--reports-dir", str(scan_dir), "-t", "php", "--profile", "research"]
+    )
+    ctx = pipeline.build_context(args)
+    pipeline.stage_setup(ctx)
+    scan = pipeline.TypeScan(project_type="php")
+    scan.bom_dir = None
+    # Written after the stage setup, which clears an earlier scan's output.
+    bom = _write_php_scan(scan_dir)
+    scan.bom_files = [str(scan_dir / "boms/php/root/sbom-php.cdx.json")]
+    scan.adapter_results["cdxgen"] = cdxgen_adapter.extract(
+        bom, source="boms/php/root/sbom-php.cdx.json"
+    )
+    options = ReachabilityAnalysisKV(
+        project_types=["php"], src_dir=str(src), bom_dir=str(scan_dir), source_root=str(src)
+    )
+    scanned = pipeline._attribute_atom_result(
+        ctx, scan, pipeline._atom_adapter_result(ctx, scan, options)
+    )
+    rebuild_store(str(scan_dir))
+
+    from_scan = _atom_usages(record.to_dict() for record in scanned.records)
+    assert _atom_usages(_store_records(scan_dir)) == from_scan
+    assert {file for _id, purls, file in from_scan if purls} == {
+        file for file, reached in PHP_SCRIPTS.items() if reached
+    }
+    assert not any("record-skipped" == caveat.kind for caveat in scanned.caveats)
