@@ -1,0 +1,19 @@
+test/test_report_examples.py
+  s_b8464007d9da96::t_15f302aa7f81a0 17-26,29,36-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "caf03018980b86d0bca1c5c6939c942b8430551b",
+  "prompts": {},
+  "sessions": {
+    "s_b8464007d9da96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51cdd8d2-081b-428d-9eb8-0847dec291c0",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
