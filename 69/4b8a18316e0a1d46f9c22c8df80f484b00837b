@@ -1,0 +1,56 @@
+depscan/lib/html_report_templates/report.html.j2
+  s_948658681fcb92::t_979ef6e1e965ed 799-804,807-817,819-838,840-893,930,936,940,944
+  s_948658681fcb92::t_2ec6865419f3cd 818
+  s_948658681fcb92::t_3cc7358b8c2e2e 839
+  s_a0aa230ca33576::t_d050e4ae7bc1b1 788,794
+test/test_html_report.py
+  s_948658681fcb92::t_ca0e98cc141eab 1461-1498,1500-1504
+  s_948658681fcb92::t_bfc25f297335df 1499
+  s_948658681fcb92::t_39129a16788353 1505-1507
+depscan/lib/html_report_templates/styles.css.j2
+  s_948658681fcb92::t_979ef6e1e965ed 222-236,343-351,365
+test/test_memory_safety_posture.py
+  s_948658681fcb92::t_ca0e98cc141eab 361-426,428-470,920-921
+  s_948658681fcb92::t_a087527387728e 954,957
+depscan/lib/html_report_templates/script.js.j2
+  s_948658681fcb92::t_979ef6e1e965ed 45-54,219,223-233
+  s_948658681fcb92::t_bc903feb29df68 222
+documentation/docs/targets/memory-safety.mdx
+  s_948658681fcb92::t_ca0e98cc141eab 102-104,110
+depscan/lib/html_report.py
+  s_948658681fcb92::t_979ef6e1e965ed 813-815,818-819,824-833,1140
+test/test_blint_main_reading.py
+  s_948658681fcb92::t_a087527387728e 259
+depscan/lib/memory_safety_review.py
+  s_948658681fcb92::t_bfc25f297335df 1270-1275,1278,1421-1422,1779-1780
+  s_948658681fcb92::t_979ef6e1e965ed 34-38,42,51-52,64-101,170-196,330-331,335,812,817-821,823-828,1281-1282,1387-1420,1423-1428,1483-1488,1500,1516-1520,1524-1663,1666-1672,1675,1686,1715,1728,1752-1753,1759,1764-1778,1781-1790
+  s_948658681fcb92::t_93327eaaa57e65 1279-1280
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-report-output.schema.json
+  s_948658681fcb92::t_979ef6e1e965ed 369-370
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_memory_safety-output.schema.json
+  s_948658681fcb92::t_42d1b377726319 398-406
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "694b8a18316e0a1d46f9c22c8df80f484b00837b",
+  "prompts": {},
+  "sessions": {
+    "s_948658681fcb92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ddbbb49-ac0f-4ed8-abef-7a84ca5a0a1b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_a0aa230ca33576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a797a6d8bb0c1c8e9",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
