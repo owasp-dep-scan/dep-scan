@@ -59,6 +59,22 @@ def test_pull_requests_use_the_small_database_and_the_full_job_has_dotnet():
 CORPUS = os.path.join(REPO_ROOT, "contrib", "corpus")
 
 
+def test_java_items_install_their_dependencies_and_the_full_job_has_a_jdk():
+    # cdxgen links no Maven package to source without an install, which
+    # scores every Java item's direct uses at zero.
+    items = [
+        item
+        for item in _json("depscan.corpus.json")["items"]
+        if item["kind"] == "repository" and item["scan"].get("types") == ["java"]
+    ]
+    assert items and all("--install-deps" in item["scan"]["args"] for item in items)
+    # Only the scheduled job, which never runs for a pull request, builds them.
+    assert not any(item.get("subset") for item in items)
+    jobs = _workflow()["jobs"]
+    assert any("setup-java" in s.get("uses", "") for s in jobs["full"]["steps"])
+    assert not any("setup-java" in s.get("uses", "") for s in jobs["subset"]["steps"])
+
+
 def _json(*parts):
     import json
 

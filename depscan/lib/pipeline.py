@@ -7954,6 +7954,9 @@ def _collect_evidence_records(ctx, scan) -> None:
         result = collect(ctx, scan)
         if result is not None:
             scan.adapter_results[spec.name] = result
+            if spec.name == "cdxgen" and result.status == "completed":
+                _add_unlinked_java_caveat(ctx, scan, result)
+                _add_build_fix_caveat(ctx, scan, result)
 
 
 def _record_source(path: str, base: str) -> str:
@@ -8098,6 +8101,86 @@ def _cdxgen_adapter_result(ctx, scan):
             len(reads),
         )
     return result
+
+
+def _add_unlinked_java_caveat(ctx, scan, result) -> None:
+    """Say so when cdxgen tied no Maven package to a line of the project's
+    Java source although the scan asked for atom's slices.
+
+    cdxgen makes that link from the packages' jar files, which it reads only
+    after an install, and its introspection still rates such a BOM complete."""
+    from analysis_lib.evidence import EvidenceCaveat
+    from depscan.lib.atom_coverage import source_languages
+
+    if (
+        not _atom_gap_applies(ctx.args)
+        or not _is_source_scan(ctx.args)
+        or not ctx.source_root
+        or not os.path.isdir(ctx.source_root)
+        or not any(
+            str(component.get("purl") or "").startswith("pkg:maven/")
+            for bom_file in scan.bom_files or []
+            for component in _bom_components(_bom_document(scan, bom_file))
+        )
+        or any(
+            record.kind == "occurrence"
+            and any(purl.startswith("pkg:maven/") for purl in record.subject.purls)
+            for record in result.records
+        )
+        or "Java"
+        not in source_languages(
+            scan.project_type,
+            ctx.source_root,
+            exclusions=ExclusionSet.from_options(ctx.depscan_options),
+            skipped_paths=[str(ctx.reports_dir)],
+        )
+    ):
+        return
+    detail = "cdxgen linked no Maven package to the project's Java source, so reach is incomplete"
+    if getattr(ctx.args, "install_deps", False):
+        detail += (
+            "; the build may have failed, for instance because the project needs another JDK. "
+            "depscan doctor --project <directory> -t java --install-deps shows why"
+        )
+    else:
+        detail += "; scan with --install-deps to let cdxgen fetch the packages it needs for that"
+    result.caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
+    LOG.warning("%s.", detail)
+
+
+def _bom_components(document: Any) -> List[Dict[str, Any]]:
+    components = document.get("components") if isinstance(document, dict) else None
+    return [c for c in components if isinstance(c, dict)] if isinstance(components, list) else []
+
+
+def _add_build_fix_caveat(ctx, scan, result) -> None:
+    """Say so once when cdxgen's introspection proposes a fix for this type's
+    build, with the first cause and the command that shows them all."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    if not _is_source_scan(ctx.args):
+        return
+    causes = []
+    for record in result.records:
+        if record.kind != "introspection":
+            continue
+        fixes = (record.attributes or {}).get("remediation") or []
+        summary = next(
+            (fix["summary"] for fix in fixes if isinstance(fix, dict) and fix.get("summary")), None
+        )
+        if summary and str(summary) not in causes:
+            causes.append(str(summary))
+    if not causes:
+        return
+    more = f" (and {len(causes) - 1} more)" if len(causes) > 1 else ""
+    install = " --install-deps" if getattr(ctx.args, "install_deps", False) else ""
+    detail = (
+        f"cdxgen could not read the {scan.project_type} build completely: {causes[0]}{more}; "
+        f"depscan doctor --project <directory> -t {scan.project_type}{install} shows the cause "
+        "and what to try"
+    )
+    result.caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
+    LOG.warning("%s.", detail)
 
 
 def _log_unassessed_sources(what: str, reads: List[Tuple[str, Any]]) -> None:

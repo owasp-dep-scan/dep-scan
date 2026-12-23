@@ -25,9 +25,11 @@ repository items are cloned at the pinned commit of the corpus root and
 checked by the digest of ``git archive``; BOM items read the repo-test data
 pulled by digest under ``--testdata-root``; fixture items are the committed
 directories beside this manifest, checked by a digest over their contents.
-contrib/corpus/inputs.py resolves them. The scorer never runs a scanned
-repository's build tooling (a fixture's own build script runs in the
-fixture's copy), never parses console output (it reads the scan directory
+contrib/corpus/inputs.py resolves them. The scorer runs a scanned
+repository's build tooling only for the items whose arguments say
+``--install-deps``, the Java repositories, because cdxgen links Maven packages
+to source from their jar files (a fixture's own build script runs in the
+fixture's copy). It never parses console output (it reads the scan directory
 through :func:`depscan.api.load_scan`), and compares every purl through
 ``comparable_purl``.
 """
