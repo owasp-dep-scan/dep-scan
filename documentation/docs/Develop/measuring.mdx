@@ -25,6 +25,9 @@ file beside it. Three kinds of item make up the corpus:
   commit and checked against the digest of `git archive --format=tar
   <commit>`. Their usage labels are derived from the callsites oracle
   output, reduced to package level.
+  The Java ones are scanned with `--install-deps`, because cdxgen links Maven
+  packages to source only after an install, so scoring them runs their Maven
+  or Gradle builds at the pinned commits. The workflow uses JDK 25.
 - **Fixture items** are small projects committed under
   `contrib/corpus/fixtures/`: supply-chain controls, a malicious-version
   manifest, one C source that `build.sh` builds twice (with and without

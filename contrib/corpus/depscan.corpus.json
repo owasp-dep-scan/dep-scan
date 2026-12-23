@@ -29,7 +29,8 @@
         ],
         "args": [
           "--reachability-analyzer",
-          "SemanticReachability"
+          "SemanticReachability",
+          "--install-deps"
         ]
       },
       "labels": "labels/java-mall.json"
@@ -51,7 +52,8 @@
         ],
         "args": [
           "--reachability-analyzer",
-          "SemanticReachability"
+          "SemanticReachability",
+          "--install-deps"
         ]
       },
       "labels": "labels/java-petclinic.json"
@@ -73,7 +75,8 @@
         ],
         "args": [
           "--reachability-analyzer",
-          "SemanticReachability"
+          "SemanticReachability",
+          "--install-deps"
         ]
       },
       "labels": "labels/java-sec-code.json"
@@ -95,7 +98,8 @@
         ],
         "args": [
           "--reachability-analyzer",
-          "SemanticReachability"
+          "SemanticReachability",
+          "--install-deps"
         ]
       },
       "labels": "labels/java-shiro.json",
@@ -118,7 +122,8 @@
         ],
         "args": [
           "--reachability-analyzer",
-          "SemanticReachability"
+          "SemanticReachability",
+          "--install-deps"
         ]
       },
       "labels": "labels/java-webgoat.json"
