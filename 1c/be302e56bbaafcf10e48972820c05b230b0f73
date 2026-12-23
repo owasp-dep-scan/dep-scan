@@ -1,0 +1,19 @@
+depscan/lib/html_report.py
+  s_b8464007d9da96::t_c574714848efc0 494,501-504
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1cbe302e56bbaafcf10e48972820c05b230b0f73",
+  "prompts": {},
+  "sessions": {
+    "s_b8464007d9da96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51cdd8d2-081b-428d-9eb8-0847dec291c0",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
