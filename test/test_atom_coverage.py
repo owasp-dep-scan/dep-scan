@@ -169,3 +169,58 @@ def test_excluded_and_report_paths_are_not_source(tmp_path):
         )
         == []
     )
+
+
+@pytest.mark.parametrize(
+    "file_name",
+    ["a.phtml", "a.pht", "a.php3", "a.php4", "a.php5", "a.php7", "a.php8", "a.phps", "A.PHP"],
+)
+def test_php_only_extensions_are_php_source(tmp_path, file_name):
+    src = _tree(tmp_path, ())
+    (src / file_name).write_bytes(b"")
+    assert atom_coverage.source_languages("php", str(src)) == ["PHP"]
+
+
+@pytest.mark.parametrize(
+    "extension", ["inc", "ctp", "module", "install", "theme", "profile", "engine"]
+)
+@pytest.mark.parametrize(
+    "content, expected",
+    [
+        (b"<?php\necho 1;\n", ["PHP"]),
+        (b"<h1>x</h1>\n<?= $title ?>\n", ["PHP"]),
+        (b"#define SIZE 4\n", []),
+        (b"x" * 60_000 + b"<?php\n", ["PHP"]),
+        (b"x" * 65_536 + b"<?php\n", []),
+    ],
+    ids=["open-tag", "echo-tag", "c-header", "late-tag", "tag-past-the-prefix"],
+)
+def test_shared_extensions_are_php_only_with_an_open_tag(tmp_path, extension, content, expected):
+    src = _tree(tmp_path, ())
+    (src / f"table.{extension}").write_bytes(content)
+    assert atom_coverage.source_languages("php", str(src)) == expected
+
+
+def test_a_c_project_with_inc_files_reads_as_c_only(tmp_path):
+    src = _tree(tmp_path, ())
+    (src / "main.c").write_text('#include "table.inc"\n', encoding="utf-8")
+    (src / "table.inc").write_text("{1, 2},\n", encoding="utf-8")
+    assert atom_coverage.source_languages("universal", str(src)) == ["C or C++"]
+
+
+def test_an_unreadable_shared_extension_file_does_not_count(tmp_path, monkeypatch):
+    src = _tree(tmp_path, ())
+    (src / "a.inc").write_text("<?php\n", encoding="utf-8")
+    (src / "dangling.inc").symlink_to(tmp_path / "missing")
+
+    def refuse(*_args, **_kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr("builtins.open", refuse)
+    assert atom_coverage.source_languages("php", str(src)) == []
+
+
+def test_no_file_is_read_once_php_is_found(tmp_path, monkeypatch):
+    src = _tree(tmp_path, ("index.php", "lib/a.inc"))
+    monkeypatch.setattr(atom_coverage, "_has_php_open_tag", pytest.fail)
+    assert atom_coverage.source_languages("php", str(src)) == ["PHP"]
