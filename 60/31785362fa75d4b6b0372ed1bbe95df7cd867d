@@ -1,0 +1,59 @@
+depscan/lib/action_plan.py
+  s_948658681fcb92::t_cfd3ac5f242d1a 22,112-144,203,228,443,499-503,538-549,654-658
+depscan/lib/focus.py
+  s_948658681fcb92::t_5bcaf2d2375108 27,231-232,236,252-268,313-331
+depscan/lib/html_report.py
+  s_948658681fcb92::t_5b10efffe2a7ac 499
+depscan/lib/html_report_templates/report.html.j2
+  s_948658681fcb92::t_00eeaf2aeb1ced 63,93,121,289,308,631-638
+depscan/lib/markdown_report.py
+  s_948658681fcb92::t_924379b42c56f5 750
+depscan/lib/pipeline.py
+  s_948658681fcb92::t_486f80cc1ee621 4941,4947-4948,4953,4963-4969,4971,5289-5292,5302,5304,5316,5318,5689,5693
+depscan/lib/verdict_words.py
+  s_948658681fcb92::t_30c946ffbccf78 55-56
+documentation/docs/results/html-report.mdx
+  s_948658681fcb92::t_729a3f44ee5a96 23,43-44,55-56
+documentation/docs/results/prioritization.mdx
+  s_948658681fcb92::t_ab33cab453714c 20-22
+documentation/docs/targets/memory-safety.mdx
+  s_948658681fcb92::t_e05773874484cf 26
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memory_safety.py
+  s_948658681fcb92::t_25f8d46b407f84 39-46,68,260-262,269,290-430,437-438,450,453,455,482-484,495-496,506,539,612,623,643,672,707,710-713
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_948658681fcb92::t_ffdaecf5b45a23 288-296,318,666,869
+packages/analysis-lib/tests/test_clusters.py
+  s_948658681fcb92::t_cd9eb646c6239a 627-650
+test/data/report-html/depscan.focus.json
+  s_948658681fcb92::t_f7d97665076968 59
+test/test_action_plan.py
+  s_948658681fcb92::t_e5a9dca960b79c 543-640
+test/test_focus_document.py
+  s_948658681fcb92::t_2391db4d72303d 663-687
+test/test_markdown_report.py
+  s_948658681fcb92::t_1b7dbfd8d5ae40 308-310,352
+test/test_memory_safety_adapter.py
+  s_948658681fcb92::t_b557a6b52f9eee 281-336
+test/test_memory_safety_stage.py
+  s_948658681fcb92::t_95725303c09c57 971-1041
+test/test_report_without_packages.py
+  s_948658681fcb92::t_13777ecc97c636 63
+test/test_verdict_words.py
+  s_948658681fcb92::t_a7186e738f30fe 47,57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6031785362fa75d4b6b0372ed1bbe95df7cd867d",
+  "prompts": {},
+  "sessions": {
+    "s_948658681fcb92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ddbbb49-ac0f-4ed8-abef-7a84ca5a0a1b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
