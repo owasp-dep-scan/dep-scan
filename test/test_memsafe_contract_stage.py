@@ -367,3 +367,245 @@ def test_a_failed_rusi_pass_is_a_caveat_of_an_entry_that_read_other_records(tmp_
     assert entry["recordCount"] > 0
     details = [c["detail"] for c in entry["caveats"] if c["kind"] == "coverage-gap"]
     assert any("the pass failed (boom)" in detail for detail in details), details
+
+
+def _crate(name, extra=""):
+    return f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n{extra}'
+
+
+def _write(root, files):
+    for name, text in files.items():
+        path = root.joinpath(*name.split("/"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+def test_every_crate_is_found_once(tmp_path):
+    """A workspace reads its members, so only the crates no run covers get
+    one of their own; dependencies and excluded directories get none."""
+    from depscan.lib.exclusions import ExclusionSet
+    from depscan.lib.memory_safety import find_rust_crates
+
+    _write(
+        tmp_path,
+        {
+            "ws/Cargo.toml": '[workspace]\nmembers = ["a"]\nexclude = ["left-out"]\n',
+            "ws/a/Cargo.toml": _crate("a"),
+            "ws/left-out/Cargo.toml": _crate("left-out"),
+            "ws/fuzz/Cargo.toml": _crate("fuzz", "[workspace]\n"),
+            "plain/Cargo.toml": _crate("plain"),
+            "plain/tools/Cargo.toml": _crate("tools"),
+            "plain/third_party/dep/Cargo.toml": _crate("dep"),
+            "plain/third_party/dep/.cargo-checksum.json": "{}",
+            "plain/target/package/x/Cargo.toml": _crate("x"),
+            "broken/Cargo.toml": "not toml [",
+        },
+    )
+
+    def names(exclusions=None):
+        found = find_rust_crates(str(tmp_path), exclusions)
+        return [os.path.relpath(path, tmp_path).replace(os.sep, "/") for path in found]
+
+    expected = ["broken", "plain", "plain/tools", "ws", "ws/fuzz", "ws/left-out"]
+    assert names() == expected
+    assert names(ExclusionSet.from_patterns(["plain/**"])) == [
+        n for n in expected if "plain" not in n
+    ]
+
+
+def _nested_crates(tmp_path, monkeypatch, outcomes):
+    """The stage over a tree with the crates ``bindings/rust`` and ``tui``
+    and no manifest at its root. ``outcomes`` gives a crate's findings, or
+    the text its failed run printed."""
+    from depscan.lib import pipeline
+    from xbom_lib import rusi as rusi_mod
+
+    calls = []
+
+    def fake_pass(src_dir, out_path, **kwargs):
+        relative = os.path.relpath(src_dir, ctx.src_dir).replace(os.sep, "/")
+        calls.append(relative)
+        with open(os.path.join(src_dir, "Cargo.lock"), "a", encoding="utf-8") as fp:
+            fp.write("# cargo was here\n")
+        outcome = outcomes[relative]
+        if isinstance(outcome, str):
+            return rusi_mod.RusiResult(success=False, command_output=outcome)
+        with open(out_path, "w", encoding="utf-8") as fp:
+            json.dump(outcome, fp)
+        return rusi_mod.RusiResult(success=True, report_path=out_path)
+
+    monkeypatch.setattr(rusi_mod, "run_rusi_memory_safety", fake_pass)
+    ctx, scan = _stage_context(tmp_path, "universal", _bom())
+    root = tmp_path / "tree-root"
+    _write(
+        root,
+        {
+            "bindings/rust/Cargo.toml": _crate("one"),
+            "bindings/rust/src/lib.rs": "",
+            "tui/Cargo.toml": _crate("two"),
+            "tui/Cargo.lock": "",
+            "tui/src/lib.rs": "",
+        },
+    )
+    assert pipeline.stage_memory_safety(ctx, scan)
+    assert calls == ["bindings/rust", "tui"]
+    return ctx, scan, root
+
+
+def test_nested_crates_each_get_a_pass_and_name_their_files_from_the_tree(tmp_path, monkeypatch):
+    findings = _load("rusi-findings.json")
+    ctx, scan, root = _nested_crates(
+        tmp_path, monkeypatch, {"bindings/rust": findings, "tui": findings}
+    )
+    entry = scan.analyzer_entries["memory-safety"]
+    assert entry["status"] == "completed"
+    assert [(run["directory"], run["status"]) for run in entry["run"]["pluginRuns"]] == [
+        ("bindings/rust", "completed"),
+        ("tui", "completed"),
+    ]
+    # The same defect in both crates is two findings, each at its own file.
+    located = {
+        (place.file, place.line)
+        for f in _findings(ctx.evidence_records)
+        for place in f.locations or []
+    }
+    assert located == {
+        (f"{crate}/src/lib.rs", line) for crate in ("bindings/rust", "tui") for line in (24, 49)
+    }
+    # The document a later reader finds is the merged one.
+    stored = root.parent / "reports" / entry["run"]["pluginRuns"][0]["findings"]
+    documents = json.loads(stored.read_text())
+    assert len(documents) == 4
+    assert documents[0]["flow"][0]["file"] == "bindings/rust/src/lib.rs"
+    # The lock file cargo wrote is gone, and the one the tree had stays.
+    assert not (root / "bindings/rust/Cargo.lock").exists()
+    assert (root / "tui/Cargo.lock").exists()
+    assert any("2 crates are not assessed" in reason for reason in scan.not_assessed)
+
+
+def test_a_crate_that_fails_is_named_beside_the_findings_of_the_others(tmp_path, monkeypatch):
+    _ctx, scan, _root = _nested_crates(
+        tmp_path,
+        monkeypatch,
+        {"bindings/rust": "no network", "tui": _load("rusi-findings.json")},
+    )
+    entry = scan.analyzer_entries["memory-safety"]
+    assert entry["status"] == "completed" and entry["findingCount"] == 2
+    assert [run["status"] for run in entry["run"]["pluginRuns"]] == ["failed", "completed"]
+    statement = (
+        "rusi memory-safety: the pass on bindings/rust failed (no network); "
+        "its findings are not assessed"
+    )
+    assert statement in scan.not_assessed
+    assert statement in [caveat["detail"] for caveat in entry["caveats"]]
+
+
+def test_a_path_dependency_two_runs_read_is_reported_once(tmp_path, monkeypatch):
+    """rusi names a file outside the crate it ran on by its full path."""
+    finding = _load("rusi-findings.json")[0]
+    outside = os.path.realpath(tmp_path / "tree-root" / "tui" / "src" / "lib.rs")
+    ctx, _scan, _root = _nested_crates(
+        tmp_path,
+        monkeypatch,
+        {"bindings/rust": [{**finding, "file": outside}], "tui": [finding]},
+    )
+    findings = _findings(ctx.evidence_records)
+    assert [place.file for f in findings for place in f.locations or []] == ["tui/src/lib.rs"]
+
+
+def test_rust_sources_without_a_manifest_say_so(tmp_path):
+    from depscan.lib import pipeline
+
+    ctx, scan = _stage_context(tmp_path, "universal", _bom(), src_files=["docs/sample.rs"])
+    assert pipeline.stage_memory_safety(ctx, scan)
+    entry = scan.analyzer_entries["memory-safety"]
+    assert entry["status"] == "not-assessed"
+    assert "no Cargo.toml" in entry["reason"]
+
+
+def _kotlin_scan(tmp_path, monkeypatch, outcome, project_type="universal", source="src/Native.kt"):
+    """A whole scan of a Kotlin tree whose BOM lists no component, with a
+    kosi that writes ``outcome``, or fails and prints it."""
+    from depscan import api
+    from depscan.lib import pipeline
+    from xbom_lib import kosi as kosi_mod
+
+    calls = []
+
+    def fake_kosi(src_dir, out_path, *, backend, **kwargs):
+        calls.append(backend)
+        if isinstance(outcome, str):
+            return kosi_mod.KosiResult(command_output=outcome, backend=backend)
+        with open(out_path, "w", encoding="utf-8") as fp:
+            json.dump(outcome, fp)
+        return kosi_mod.KosiResult(success=True, report_path=out_path, backend=backend)
+
+    def fake_boms(ctx, scan):
+        bom_file = os.path.join(ctx.reports_dir, f"sbom-{scan.project_type}.cdx.json")
+        with open(bom_file, "w", encoding="utf-8") as fp:
+            json.dump(_bom(), fp)
+        scan.bom_files = [bom_file]
+        scan.bom_file = bom_file
+        return True
+
+    monkeypatch.setattr(kosi_mod, "run_kosi", fake_kosi)
+    monkeypatch.setattr(pipeline, "_produce_boms", fake_boms)
+    monkeypatch.setattr(pipeline, "stage_database", lambda ctx: None)
+    src = tmp_path / "app"
+    _write(src, {source: "external fun hash(): Int\n", "build.gradle.kts": ""})
+    reports = tmp_path / "reports"
+    options = api.scan_options(
+        src_dir_image=str(src),
+        reports_dir=str(reports),
+        project_type=[project_type],
+        reachability_analyzer="off",
+        no_banner=True,
+    )
+    options.memory_safety = True
+    result = api.scan(options, render=False)
+    manifest = result.manifest or {}
+    (entry,) = [e for e in manifest["analyzers"] if e["name"] == "memory-safety"]
+    findings_file = reports / "depscan.findings.json"
+    findings = (
+        json.loads(findings_file.read_text())["findings"] if findings_file.exists() else None
+    )
+    return calls, entry, findings
+
+
+def test_a_kotlin_tree_without_packages_gets_kosi_s_check(tmp_path, monkeypatch):
+    calls, entry, findings = _kotlin_scan(tmp_path, monkeypatch, _load("kosi-report.json"))
+    assert calls == ["resolved"]
+    assert entry["status"] == "completed"
+    (run,) = entry["run"]["pluginRuns"]
+    assert (run["producer"], run["status"]) == ("kosi", "completed")
+    assert run["findings"] == "analysis/kosi/universal/root/kosi.json"
+    assert {"KOSI-MS-JNI-001", "KOSI-MS-JNI-002"} <= {f["rule"] for f in findings or []}
+
+
+def test_a_clean_kosi_run_is_a_completed_check(tmp_path, monkeypatch):
+    report = _load("kosi-report.json")
+    report["memorySafetyFindings"] = []
+    for section in ("nativeInterop", "securitySignals", "usages", "imports"):
+        if section in report:
+            report[section] = []
+    _calls, entry, findings = _kotlin_scan(tmp_path, monkeypatch, report)
+    assert entry["status"] == "completed"
+    assert findings == []
+
+
+def test_a_kosi_run_that_fails_states_its_reason(tmp_path, monkeypatch):
+    output = "WARNING: jvm internals\nkosi: the analysis session could not be created\n"
+    _calls, entry, findings = _kotlin_scan(tmp_path, monkeypatch, output)
+    assert entry["status"] == "not-assessed"
+    assert "the pass failed (kosi: the analysis session could not be created)" in entry["reason"]
+    assert "jvm internals" not in entry["reason"]
+    assert findings is None
+
+
+def test_kosi_stays_out_of_a_tree_or_type_that_is_not_kotlin(tmp_path, monkeypatch):
+    for case, options in enumerate(({"source": "src/Main.java"}, {"project_type": "python"})):
+        calls, entry, _findings_list = _kotlin_scan(
+            tmp_path / str(case), monkeypatch, _load("kosi-report.json"), **options
+        )
+        assert calls == []
+        assert entry["status"] == "not-applicable"

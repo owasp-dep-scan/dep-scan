@@ -464,8 +464,15 @@ def _read_kosi(
 
     A signal kosi gives no purl (a cinterop ``.def`` file, which is not
     module source) is a file of the analysed project, so it belongs to the
-    project's own component."""
+    project's own component. A BOM that names no project of its own (cdxgen
+    writes one when Gradle could not resolve the build) leaves that to the
+    modules kosi lists, or every boundary of the project would be dropped."""
     roots = [c for c in components if as_str(c.get("purl")) in root_purls]
+    if not root_purls:
+        modules = [as_dict(module) for module in as_list(report.get("modules"))]
+        roots = [m for m in modules if as_str(m.get("purl")).startswith("pkg:")]
+        roots.sort(key=lambda module: as_str(module.get("modulePath")) != ".")
+        root_purls = [as_str(module.get("purl")) for module in roots]
     bom_index = kosi_adapter.build_bom_purl_index(components, roots)
     runtime = as_dict(report.get("runtime"))
     paths = SourcePaths(

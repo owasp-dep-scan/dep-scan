@@ -1018,8 +1018,8 @@ def test_what_rusi_prints_about_the_tree_names_it_relatively(tmp_path, monkeypat
     ctx = _context(tmp_path, monkeypatch, deps=False)
     scan = _type_scan(ctx)
     tree = str(tmp_path / "tree-root")
-    (tmp_path / "tree-root" / "lib.rs").write_text("fn main() {}\n")
-    printed = f"could not find `Cargo.toml` in `{os.path.realpath(tree)}` or any parent directory"
+    (tmp_path / "tree-root" / "Cargo.toml").write_text("[package]\n")
+    printed = f"failed to parse manifest at `{os.path.realpath(tree)}/Cargo.toml`"
     monkeypatch.setattr(
         rusi_lib,
         "run_rusi_memory_safety",
@@ -1028,7 +1028,7 @@ def test_what_rusi_prints_about_the_tree_names_it_relatively(tmp_path, monkeypat
         ),
     )
     not_assessed = []
-    _, run = pipeline._run_rusi_memsafe_pass(
+    _, (run,) = pipeline._run_rusi_memsafe_pass(
         ctx,
         scan,
         tree,
@@ -1037,5 +1037,5 @@ def test_what_rusi_prints_about_the_tree_names_it_relatively(tmp_path, monkeypat
         None,
         not_assessed,
     )
-    assert run and run["reason"] == "could not find `Cargo.toml` in `.` or any parent directory"
+    assert run["reason"] == "failed to parse manifest at `Cargo.toml`"
     assert os.path.realpath(tree) not in not_assessed[0]

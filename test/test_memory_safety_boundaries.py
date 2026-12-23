@@ -319,6 +319,21 @@ def test_kosi_report_gives_the_project_its_boundaries():
     assert not any(file == "stray.def" or line in (26, 28) for file, line in sites)
 
 
+def test_kosi_names_the_project_a_bom_without_packages_leaves_out():
+    """cdxgen writes a BOM with no component at all when Gradle cannot
+    resolve the build; kosi's own modules then name the project."""
+    records = _by_purl(
+        _extract(
+            [{"metadata": {}, "components": []}], kosi_reports=[_load("kotlin-kosi-report.json")]
+        ),
+        "kosi",
+    )
+    (record,) = records.values()
+    assert list(records) == [KOTLIN_ROOT.split("?")[0]]
+    assert record.attributes["kinds"] == ["native-interop", "unsafe-interop"]
+    assert "src/main/kotlin/Native.kt" in {location.file for location in record.locations}
+
+
 def test_kosi_properties_alone_name_the_codes():
     records = _by_purl(_extract([_load("kotlin-boundary-bom.json")]), "kosi")
     assert records[KOTLIN_ROOT].attributes["kinds"] == ["native-interop", "unsafe-interop"]
