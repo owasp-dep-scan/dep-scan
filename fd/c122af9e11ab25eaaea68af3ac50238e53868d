@@ -1,0 +1,49 @@
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_72d6fe86201b55::t_dd2a69eaf170c2 30
+  s_72d6fe86201b55::t_62f882a867f4fe 26-29,31-32
+depscan/lib/atom_coverage.py
+  s_72d6fe86201b55::t_dd2a69eaf170c2 64-66
+  s_72d6fe86201b55::t_60b0213ad67ac6 13,20,67-81,123-129,131-132
+documentation/docs/results/coverage.mdx
+  s_72d6fe86201b55::t_00d2d6c9069218 29
+documentation/docs/results/evidence.mdx
+  s_72d6fe86201b55::t_735ccb58a98c68 67
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_72d6fe86201b55::t_9bb44f24479457 154
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_72d6fe86201b55::t_fb3e037a6b85e5 39
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_72d6fe86201b55::t_c1c72b9e9cd77d 31,388,464-466,479,528-549,562,817
+packages/analysis-lib/src/analysis_lib/source_files.py
+  s_72d6fe86201b55::t_c6d072319d2e37 1-69
+packages/analysis-lib/tests/test_atom_usage_joins.py
+  s_72d6fe86201b55::t_a98f6b249f0f6b 15-16,28,246-268,350-455
+test/test_atom_coverage.py
+  s_0006fa0aacffc5::t_15d525c03ba003 172-226
+test/test_store_commands.py
+  s_72d6fe86201b55::t_898dae3fbba6b5 19-20,22,24,524-626
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fdc122af9e11ab25eaaea68af3ac50238e53868d",
+  "prompts": {},
+  "sessions": {
+    "s_0006fa0aacffc5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c4075b-78ba-4fe0-9c8d-5a3ae8ca2085",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_72d6fe86201b55": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ef0eeb9-a8b8-4bff-8dc3-1d3438140596",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
