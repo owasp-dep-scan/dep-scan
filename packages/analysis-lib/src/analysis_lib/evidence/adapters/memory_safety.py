@@ -321,14 +321,22 @@ def relative_to_tree(path: str, source_root: Optional[str]) -> str:
     return path
 
 
+#: A drive or a network share, as :func:`tree_prefixes` spells them.
+_WINDOWS_ROOT = re.compile(r"[A-Za-z]:/|//")
+
+
 def relative_in_text(text: str, source_root: Optional[str]) -> str:
     """``text`` with the analysed directory taken off the paths it quotes:
     ``<tree>/src/a.h`` reads ``src/a.h`` and the directory itself reads
     ``.``. A longer path that merely contains the directory's spelling is
-    left alone."""
+    left alone. A Windows directory is found with either separator, since
+    tools print ``C:\\tree/a.h`` as well as ``C:\\tree\\a.h``."""
     for prefix in tree_prefixes(source_root):
-        start = r"(?<![\w.\-/\\])" + re.escape(prefix)
-        text = re.sub(start + r"/(?!\.\.(?:/|$))", "", text)
+        # A backslash is part of a file name on other systems.
+        separator = r"[/\\]" if _WINDOWS_ROOT.match(prefix) else "/"
+        spelling = separator.join(re.escape(part) for part in prefix.split("/"))
+        start = r"(?<![\w.\-/\\])" + spelling
+        text = re.sub(start + separator + rf"(?!\.\.(?:{separator}|$))", "", text)
         text = re.sub(start + r"(?![\w\-/\\]|\.\w)", ".", text)
     return text
 

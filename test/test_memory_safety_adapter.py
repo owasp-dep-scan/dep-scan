@@ -295,14 +295,36 @@ def test_a_path_is_relative_only_when_it_is_inside_the_tree(tmp_path):
     for outside in (
         os.path.join(resolved + "-old", "a.c"),
         os.path.join(resolved, "..", "other", "a.c"),
-        # Lexically this is <tree>/secret.h; through the link it is not.
-        os.path.join(resolved, "away", "..", "secret.h"),
     ):
         assert relative(outside, root) == outside
+    # Lexically this is <tree>/secret.h; through the link it is not. Windows
+    # takes ".." off before it follows a link, so there it is that file.
+    through_link = os.path.join(resolved, "away", "..", "secret.h")
+    expected = "secret.h" if os.name == "nt" else through_link
+    assert relative(through_link, root) == expected
     text = f"in `{resolved}`, {resolved}/src/a.h and /backup{resolved}/src/a.h"
     assert memory_safety_adapter.relative_in_text(text, root) == (
         f"in `.`, src/a.h and /backup{resolved}/src/a.h"
     )
+
+
+@pytest.mark.parametrize(
+    ("prefix", "text", "expected"),
+    [
+        ("C:/w/tree", r"at `C:\w\tree/Cargo.toml`", "at `Cargo.toml`"),
+        ("C:/w/tree", r"at C:\w\tree\src\a.h", r"at src\a.h"),
+        ("C:/w/tree", "at C:/w/tree/src/a.h", "at src/a.h"),
+        ("C:/w/tree", r"in `C:\w\tree`", "in `.`"),
+        ("//host/share/tree", r"at \\host\share\tree\a.h", "at a.h"),
+        ("C:/w/tree", r"at C:\w\tree-old\a.h", r"at C:\w\tree-old\a.h"),
+        ("C:/w/tree", r"at C:\w\tree\..\a.h", r"at C:\w\tree\..\a.h"),
+        # Elsewhere a backslash is part of a file name.
+        ("/w/tree", r"at /w\tree/a.h", r"at /w\tree/a.h"),
+    ],
+)
+def test_a_windows_tree_is_found_with_either_separator(monkeypatch, prefix, text, expected):
+    monkeypatch.setattr(memory_safety_adapter, "tree_prefixes", lambda root: (prefix,))
+    assert memory_safety_adapter.relative_in_text(text, prefix) == expected
 
 
 def test_parse_statements_count_each_file_once():
