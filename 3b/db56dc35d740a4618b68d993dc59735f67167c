@@ -1,0 +1,30 @@
+packages/analysis-lib/tests/test_clusters.py
+  s_948658681fcb92::t_c34f2b82cf391c 653-665
+  s_99149a04ea4a5d::t_3d1ea8ae816abb 8-9
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_948658681fcb92::t_c34f2b82cf391c 288-290,294-295,298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3bdb56dc35d740a4618b68d993dc59735f67167c",
+  "prompts": {},
+  "sessions": {
+    "s_948658681fcb92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ddbbb49-ac0f-4ed8-abef-7a84ca5a0a1b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_99149a04ea4a5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bfd92bf7-6870-4f5d-9af3-4a95fa8b58c7",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
