@@ -37,9 +37,10 @@ import hashlib
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from depscan.lib.composer_dirs import cdxgen_patterns, relative_libraries
 from depscan.lib.exclusions import ExclusionSet, project_roots
 from depscan.lib.workspace import (
     Repository,
@@ -344,6 +345,32 @@ class ProjectRoot:
     fixture: bool = False
     recursive: bool = False
     excludes: Tuple[str, ...] = ()
+    #: The Composer libraries below the root that are kept out of the code
+    #: analysis (see :mod:`depscan.lib.composer_dirs`), relative to it.
+    libraries: Tuple[str, ...] = ()
+
+
+def leave_out_libraries(
+    pair: ProjectRoot, scan_root: str, exclusions: ExclusionSet, paths: Iterable[str]
+) -> ProjectRoot:
+    """``pair`` with the Composer library ``paths`` below its root excluded
+    from its run. The excludes go on cdxgen's command line, so a root that
+    had none gets the user's patterns repeated with them."""
+    libraries = relative_libraries(pair.root, paths)
+    if not libraries:
+        return pair
+    excludes = pair.excludes or unit_walk_excludes(pair.root, scan_root, exclusions)
+    return replace(
+        pair,
+        excludes=(*excludes, *cdxgen_patterns(libraries)),
+        libraries=tuple(libraries),
+    )
+
+
+def _outside(roots: Iterable[str], libraries: Iterable[str]) -> List[str]:
+    """The roots that are not a Composer library or a part of one."""
+    libraries = set(libraries)
+    return [root for root in roots if root not in libraries and not _below_any(root, libraries)]
 
 
 def _unit_bases(src_dir: str, workspace) -> List[Tuple[Optional[Repository], str]]:
@@ -412,6 +439,7 @@ def per_project_roots(
     project_type: str,
     exclusions: ExclusionSet,
     workspace=None,
+    libraries: Sequence[str] = (),
 ) -> List[ProjectRoot]:
     """The project roots of one type, in scan order, with fixture roots
     marked.
@@ -430,7 +458,9 @@ def per_project_roots(
     """
     pairs: List[Tuple[str, str, Optional[str], bool]] = []
     for repository, base in _unit_bases(src_dir, workspace):
-        found = _type_roots_of_unit(base, project_type, exclusions, repository, src_dir)
+        found = _outside(
+            _type_roots_of_unit(base, project_type, exclusions, repository, src_dir), libraries
+        )
         test_paths = fixture_test_paths(base)
         for root in found:
             rel_below_base = relative_path(base, root) or ""
@@ -442,7 +472,7 @@ def per_project_roots(
 
 
 def fixture_roots_of_any_type(
-    src_dir: str, exclusions: ExclusionSet, workspace=None
+    src_dir: str, exclusions: ExclusionSet, workspace=None, libraries: Sequence[str] = ()
 ) -> List[ProjectRoot]:
     """The fixture project roots of every type dep-scan has a marker table
     for, each directory once: the projects a scan of a type with no marker
@@ -469,7 +499,7 @@ def fixture_roots_of_any_type(
         test_paths = fixture_test_paths(base)
         fixtures = [
             root
-            for root in sorted(found)
+            for root in _outside(sorted(found), libraries)
             if is_fixture_path(base, relative_path(base, root) or "", test_paths)
         ]
         # A fixture project below another fixture project is part of it.
@@ -541,6 +571,7 @@ def per_unit_roots(
     workspace,
     exclusions: ExclusionSet,
     include_fixtures: bool = False,
+    libraries: Sequence[str] = (),
 ) -> Tuple[List[ProjectRoot], List[ProjectRoot]]:
     """The roots a workspace scan of a type with no marker table runs: one
     per unit, from the unit's root, walked whole, with the excludes of
@@ -548,7 +579,7 @@ def per_unit_roots(
     the walks leave out unless ``include_fixtures`` asks for them.
 
     A unit the ``--exclude`` patterns exclude whole runs nothing."""
-    fixtures = fixture_roots_of_any_type(src_dir, exclusions, workspace)
+    fixtures = fixture_roots_of_any_type(src_dir, exclusions, workspace, libraries)
     roots: List[ProjectRoot] = []
     taken: Set[str] = set()
     for repository in workspace.repositories:

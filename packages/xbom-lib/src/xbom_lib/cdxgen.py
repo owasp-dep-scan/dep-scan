@@ -306,6 +306,19 @@ def cdxgen_user_args(options: Dict) -> List[str]:
     return args
 
 
+#: atom reads the directory paths its PHP frontend leaves out from here.
+_PHP_IGNORE_ENV = "CHEN_PHP_IGNORE_DIRS"
+
+
+def _php_ignore_dirs(options: Dict, env: Dict[str, str]) -> str:
+    """The value of :data:`_PHP_IGNORE_ENV` for a run: what ``env`` sets
+    already and the Composer libraries of this run, comma separated."""
+    libraries = options.get("composer_libraries") or []
+    if not libraries:
+        return ""
+    return ",".join([*filter(None, [env.get(_PHP_IGNORE_ENV)]), *libraries])
+
+
 def get_image_for_type(options: Dict, project_type: str | list | None) -> str:
     image_name = default_image_name()
     if not project_type:
@@ -810,6 +823,8 @@ class CdxgenGenerator(XBOMGenerator):
         # cdxgen's secure mode.
         env.update(tool_settings.extra_env(options, "cdxgen"))
         apply_cgo_env(env, allow_cgo)
+        if ignored := _php_ignore_dirs(options, env):
+            env[_PHP_IGNORE_ENV] = ignored
         if is_remote_source(self.source_dir, options) or is_server_scan(options):
             env["CDXGEN_SECURE_MODE"] = "true"
         # An offline scan turns off every fetch cdxgen and its toolchains
@@ -1135,6 +1150,9 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             run_command_args += ["-e", f"ATOM_TOOLS_WORK_DIR={image_slices_dir}"]
             run_command_args += ["-e", "ATOM_TOOLS_OPENAPI_FILENAME=openapi.json"]
         run_command_args += ["-e", "CDXGEN_IN_CONTAINER=true"]
+        configured = {**os.environ, **tool_settings.extra_env(self.options, "cdxgen")}
+        if ignored := _php_ignore_dirs(self.options, configured):
+            run_command_args += ["-e", f"{_PHP_IGNORE_ENV}={ignored}"]
         # The environment of [tools.cdxgen]: the names go on the command line
         # and the values stay in the environment of the container command
         # (see _container_env), so no value shows in a process listing. The

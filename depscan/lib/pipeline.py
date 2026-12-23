@@ -107,6 +107,7 @@ from depscan.lib import (
     supply_chain_review,
     utils,
 )
+from depscan.lib import composer_dirs
 from depscan.lib.exclusions import ExclusionSet
 from depscan.lib.projects import SKIPPED_DIRS
 from depscan.lib import doctor as doctor_lib
@@ -320,6 +321,9 @@ class TypeScan:
     #: The cdxgen ``--exclude`` patterns the type's single run from the scan
     #: root passes, so the fixture projects stay out of its walk.
     cdxgen_excludes: List[str] = field(default_factory=list)
+    #: The Composer libraries that single run keeps out of the code analysis,
+    #: relative to the scan root.
+    composer_libraries: List[str] = field(default_factory=list)
     #: One outcome per project root of a per-project run, in scan order, as
     #: the BOM step reported them. Empty when the type did not run per
     #: project.
@@ -454,6 +458,8 @@ class ScanContext:
     #: units a multi-repository scan runs, the duplicates it skipped and
     #: the directories it did not walk.
     workspace: Optional[Any] = None
+    #: The Composer libraries outside a ``vendor`` folder, read once per scan.
+    composer_library_paths: Optional[List[str]] = None
     #: The atom AST cache directories (``.chen``) that existed under the
     #: scanned tree before the scan ran, so the finisher removes exactly the
     #: ones this run's tools created and never a cache that was already
@@ -2506,6 +2512,7 @@ def _generate_boms(ctx, scan):
                 # The fixture projects the discovery found below the scan
                 # root stay out of the single run's walk.
                 "cdxgen_excludes": list(getattr(scan, "cdxgen_excludes", None) or []),
+                "composer_libraries": list(getattr(scan, "composer_libraries", None) or []),
                 "side_files_dir": analysis_producer_dir(
                     str(ctx.reports_dir), "atom", scan.project_type
                 ),
@@ -2713,6 +2720,20 @@ _TREELESS_TYPES = frozenset(
 )
 
 
+def _composer_library_paths(ctx) -> List[str]:
+    """The Composer libraries of the scanned tree that sit in a folder no
+    walk skips by name (see :mod:`depscan.lib.composer_dirs`). The tree is
+    read once per scan."""
+    tree = str(getattr(ctx, "src_dir", None) or getattr(ctx, "source_root", None) or "")
+    if not tree or not os.path.isdir(tree):
+        return []
+    if getattr(ctx, "composer_library_paths", None) is None:
+        ctx.composer_library_paths = composer_dirs.library_paths(
+            tree, ExclusionSet.from_options(ctx.depscan_options), SKIPPED_DIRS
+        )
+    return ctx.composer_library_paths
+
+
 def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     """The project roots this type runs per project, when the per-project
     rule applies.
@@ -2734,6 +2755,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     """
     args = ctx.args
     scan.cdxgen_excludes = []
+    scan.composer_libraries = []
     if not _is_source_scan(args) or scan.project_type in _TREELESS_TYPES:
         return []
     if not ctx.src_dir or not os.path.isdir(ctx.src_dir):
@@ -2741,6 +2763,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     from depscan.lib.exclusions import ExclusionSet
     from depscan.lib.projects import (
         fixture_roots_of_any_type,
+        leave_out_libraries,
         per_project_roots,
         per_unit_roots,
         unit_walk_excludes,
@@ -2749,30 +2772,40 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     exclusions = ExclusionSet.from_options(ctx.depscan_options)
     include_fixtures = bool(getattr(args, "include_fixtures", False))
     workspace = getattr(ctx, "workspace", None)
+    libraries = _composer_library_paths(ctx)
 
-    def exclude_fixtures_from_the_single_run() -> None:
-        if scan.fixture_roots:
-            scan.cdxgen_excludes = list(
-                unit_walk_excludes(
+    def exclude_from_the_single_run() -> None:
+        scan.composer_libraries = composer_dirs.relative_libraries(ctx.src_dir, libraries)
+        if scan.fixture_roots or scan.composer_libraries:
+            scan.cdxgen_excludes = [
+                *unit_walk_excludes(
                     ctx.src_dir,
                     ctx.src_dir,
                     exclusions,
                     [fixture.root for fixture in scan.fixture_roots],
-                )
-            )
+                ),
+                *composer_dirs.cdxgen_patterns(scan.composer_libraries),
+            ]
 
     if not _type_has_markers(scan.project_type):
         if workspace is not None:
             roots, fixtures = per_unit_roots(
-                ctx.src_dir, workspace, exclusions, include_fixtures=include_fixtures
+                ctx.src_dir,
+                workspace,
+                exclusions,
+                include_fixtures=include_fixtures,
+                libraries=libraries,
             )
+            roots = [
+                leave_out_libraries(root, ctx.src_dir, exclusions, libraries) for root in roots
+            ]
         else:
             roots = []
-            fixtures = fixture_roots_of_any_type(ctx.src_dir, exclusions, None)
+            fixtures = fixture_roots_of_any_type(ctx.src_dir, exclusions, None, libraries)
         scan.fixture_roots = [] if include_fixtures else fixtures
         _record_fixture_roots(ctx, scan)
         if workspace is None:
-            exclude_fixtures_from_the_single_run()
+            exclude_from_the_single_run()
         elif roots:
             LOG.info(
                 "The %s scan runs once per repository: %d units below %s.",
@@ -2786,6 +2819,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
         scan.project_type,
         exclusions,
         workspace=workspace,
+        libraries=libraries,
     )
     fixtures = [root for root in discovered if root.fixture]
     scanned = discovered if include_fixtures else [root for root in discovered if not root.fixture]
@@ -2800,7 +2834,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     if workspace is None and (
         len(scanned) < 2 or ctx.depscan_options.get("reachability_analyzer") in (None, "off")
     ):
-        exclude_fixtures_from_the_single_run()
+        exclude_from_the_single_run()
         return []
     LOG.info(
         "The %s scan runs per project: %d projects below %s.",
@@ -2814,7 +2848,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
             "post-build documents for them.",
             scan.project_type,
         )
-    return scanned
+    return [leave_out_libraries(root, ctx.src_dir, exclusions, libraries) for root in scanned]
 
 
 def _record_fixture_roots(ctx, scan) -> None:
@@ -3014,6 +3048,7 @@ def _ai_tree_markers(ctx) -> List[str]:
     src_dir = str(getattr(ctx, "src_dir", "") or "")
     if src_dir and os.path.isdir(src_dir):
         exclusions = ExclusionSet.from_options(ctx.depscan_options)
+        libraries = set(_composer_library_paths(ctx))
 
         def note(marker: str) -> None:
             if marker not in markers and len(markers) < 20:
@@ -3027,7 +3062,11 @@ def _ai_tree_markers(ctx) -> List[str]:
                 return not exclusions.excludes(relative)
 
             dirs[:] = sorted(
-                name for name in dirs if name not in _AI_WALK_SKIP_DIRS and kept(name)
+                name
+                for name in dirs
+                if name not in _AI_WALK_SKIP_DIRS
+                and kept(name)
+                and os.path.abspath(os.path.join(root, name)) not in libraries
             )
             for dirname in dirs:
                 if dirname in AI_MARKER_DIRS:
@@ -7092,7 +7131,7 @@ def _unread_source_result(ctx, scan, result):
         scan.project_type,
         ctx.source_root,
         exclusions=ExclusionSet.from_options(ctx.depscan_options),
-        skipped_paths=[str(ctx.reports_dir)],
+        skipped_paths=[str(ctx.reports_dir), *_composer_library_paths(ctx)],
     )
     if not languages:
         return result
