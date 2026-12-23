@@ -14,13 +14,8 @@ name: Build Linux Musl SEA Binaries
 # - The project venv (/src/.venv) keeps clear of Alpine's externally managed
 #   system Python.
 #
-# nyxstone note: depscan's `--all-extras` pulls blint but NOT blint's
-# `extended` extra, so nyxstone never resolves. All of blint's musl nyxstone
-# machinery (LLVM 18 apk packages, NYXSTONE_LLVM_PREFIX, the PAGE_SIZE
-# source patch, --collect-all nyxstone / --hidden-import nyxstone_cpp) is
-# IRRELEVANT here and intentionally omitted. We assert nyxstone absence
-# explicitly. blint disassembly features that need nyxstone are unavailable
-# in this binary (expected; same as Windows).
+# blint's disassembler, nyxstone, comes from the appthreat-nyxstone musllinux
+# wheel, which carries LLVM, so no LLVM packages are installed here.
 
 on:
   push:
@@ -93,9 +88,6 @@ jobs:
               set -e
 
               echo "::group::apk add build toolchain"
-              # NOTE: blint additionally installs llvm18-dev llvm18-static
-              # clang18 here, but those exist ONLY to compile nyxstone, which
-              # depscan does not ship. They are intentionally omitted.
               apk add --no-cache \
                 python3 python3-dev py3-pip \
                 build-base cmake make git \
@@ -118,25 +110,18 @@ jobs:
               cd /src
               echo "::group::uv sync --all-extras --all-packages"
               # Sync the entire uv workspace (depscan + ds-*-lib members)
-              # with all extras. depscan has no nyxstone extra, so this is
-              # safe even though blint is pulled in via the `ext`/`all` extras.
+              # with all extras. The ext and all extras bring
+              # blint and its disassembler.
               uv sync --all-extras --all-packages
               # Install PyInstaller INTO /src/.venv so its module discovery
               # sees every workspace member and native dep.
               uv pip install "pyinstaller>=6.20.0"
               echo "::endgroup::"
 
-              echo "::group::assert nyxstone absent"
-              # nyxstone has no musl wheels and must never ship here.
-              if uv pip list 2>/dev/null | grep -i "^nyxstone"; then
-                echo "::error::nyxstone was pulled into the venv. It must not ship in the musl SEA binary."
-                exit 1
-              fi
-              if uv run python -c "import nyxstone" 2>/dev/null; then
-                echo "::error::import nyxstone unexpectedly succeeded."
-                exit 1
-              fi
-              echo "Confirmed: nyxstone absent from the venv. blint disassembly features that require it will be unavailable in the musl binary (expected)."
+              echo "::group::check the disassembler loads"
+              # blint disassembles nothing without nyxstone, and the build
+              # would succeed all the same.
+              uv run --no-sync python -c "import nyxstone"
               echo "::endgroup::"
 
               echo "::group::stage and verify cdxgen SEA binary"
@@ -172,6 +157,9 @@ jobs:
                 --collect-submodules server_lib \
                 --collect-all apsw \
                 --collect-all lief \
+                --collect-all nyxstone \
+                --hidden-import=nyxstone_cpp \
+                --collect-data blint \
                 --collect-submodules oras \
                 --hidden-import=apsw \
                 --hidden-import=pydantic_core \

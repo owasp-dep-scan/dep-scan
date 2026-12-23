@@ -17,6 +17,7 @@ stays the single source.
 """
 
 import argparse
+import importlib
 import json
 import os
 import platform as platform_module
@@ -491,6 +492,35 @@ def _blint_status() -> ToolStatus:
         spec = None
     if spec and spec.origin:
         status.path = os.path.dirname(os.path.abspath(spec.origin))
+    status.source = "library"
+    return status
+
+
+def _nyxstone_status() -> ToolStatus:
+    """nyxstone, the disassembler library blint loads; blint's ``extended``
+    extra installs it from the appthreat-nyxstone distribution.
+
+    It is imported rather than only looked up, because a module that is
+    installed but cannot be loaded disassembles nothing either. The version
+    stays null when no distribution metadata names one.
+    """
+    status = ToolStatus(name="nyxstone")
+    try:
+        module = importlib.import_module("nyxstone")
+    except (ImportError, OSError) as exc:
+        status.reason = (
+            f"the disassembler cannot be imported ({exc}); install it with "
+            "`pip install 'blint[extended]'`"
+        )
+        return status
+    for distribution in ("appthreat-nyxstone", "nyxstone"):
+        try:
+            status.version = _python_package_version(distribution)
+            break
+        except metadata.PackageNotFoundError:
+            continue
+    if getattr(module, "__file__", None):
+        status.path = os.path.dirname(os.path.abspath(module.__file__))
     status.source = "library"
     return status
 
@@ -1317,6 +1347,26 @@ def requirement_missing(
     return requirement
 
 
+#: The capabilities whose blint analysis reads disassembled functions, and the
+#: note each carries when blint is installed without its disassembler.
+_DISASSEMBLY_CAPABILITIES = ("binary", "memory-safety")
+_NO_DISASSEMBLER_NOTE = (
+    "blint cannot load its disassembler, so it disassembles no binary and runs "
+    "no binary memory-safety rule; install `blint[extended]`"
+)
+
+
+def _disassembler_caveats(name: str, tools: Dict[str, ToolStatus]) -> Tuple[str, ...]:
+    """The note a capability row carries when blint has no disassembler."""
+    blint = tools.get("blint")
+    nyxstone = tools.get("nyxstone")
+    if name not in _DISASSEMBLY_CAPABILITIES or not blint or not blint.usable:
+        return ()
+    if nyxstone and nyxstone.usable:
+        return ()
+    return (_NO_DISASSEMBLER_NOTE,)
+
+
 def _evaluate_capabilities(
     tools: Dict[str, ToolStatus],
     data: Dict[str, Any],
@@ -1351,7 +1401,7 @@ def _evaluate_capabilities(
                 description=spec.description,
                 missing=missing,
                 optional=spec.optional,
-                caveats=spec.caveats,
+                caveats=spec.caveats + _disassembler_caveats(spec.name, tools),
             )
         )
     return statuses
@@ -1473,6 +1523,7 @@ def build_tools() -> Tuple[List[ToolStatus], Dict[str, ToolStatus]]:
             kosi.result(),
             cdx_audit_probe.result(),
             _blint_status(),
+            _nyxstone_status(),
             _blintdb_status(),
         ]
     # The osquery copy the plugins directory ships states its version only

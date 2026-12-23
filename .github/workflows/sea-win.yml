@@ -5,12 +5,8 @@ name: Build Windows SEA Binary
 # bundled under `local_bin/`. The frozen binary therefore produces a CycloneDX
 # BOM + VDR out of the box without requiring Node.js or an `npm install cdxgen`.
 #
-# nyxstone note: nyxstone (a blint `extended`-group dependency, sdist-only,
-# needs LLVM 18) has no Windows support and must never be in this build.
-# depscan's `--all-extras` pulls blint but NOT blint's `extended` extra, so
-# nyxstone should not resolve. We assert that explicitly below. blint's
-# disassembly features that need nyxstone are simply unavailable on the
-# Windows binary.
+# blint's disassembler, nyxstone, comes from the appthreat-nyxstone wheel,
+# which carries LLVM, so the build needs no compiler for it.
 
 on:
   push:
@@ -69,37 +65,20 @@ jobs:
           uv python install ${{ env.PYTHON_VERSION }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Sync the entire uv workspace (depscan + ds-*-lib members) with
-          # all extras. depscan's extras are dev/server/ext/all; NONE of
-          # them pulls nyxstone (that's only in blint's `extended` extra).
+          # all extras. The ext and all extras bring blint and its
+          # disassembler, appthreat-nyxstone.
           uv sync --all-extras --all-packages
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv pip install "pyinstaller>=6.20.0"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Assert nyxstone is NOT installed (Windows unsupported)
+      - name: Check the disassembler loads
+        # blint disassembles nothing without nyxstone, and the build would
+        # succeed all the same.
         shell: pwsh
         run: |
-          # Fail fast if anything pulled nyxstone into the venv. We must
-          # never bundle it on Windows: it is sdist-only, needs LLVM 18 at
-          # build time, and has no Windows support.
-          $packages = uv pip list
+          uv run --no-sync python -c "import nyxstone"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $nyxstone = $packages | Select-String -Pattern '^nyxstone'
-          if ($nyxstone) {
-            Write-Error "::error::nyxstone was pulled into the venv ($nyxstone). It must not ship in the Windows SEA binary."
-            exit 1
-          }
-          # Also exercise the import path that blint would use. We EXPECT
-          # this to fail (nonzero exit) because nyxstone is absent; that
-          # nonzero must NOT leak into the step's exit code.
-          uv run python -c "import nyxstone" 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Error "::error::'import nyxstone' unexpectedly succeeded."
-            exit 1
-          }
-          # Reset so the step exits cleanly.
-          $LASTEXITCODE = 0
-          Write-Host "Confirmed: nyxstone is absent from the venv. blint disassembly features that require it will be unavailable in the Windows binary (expected)."
 
       - name: Download, verify and stage the cdxgen SEA binary
         shell: pwsh
@@ -152,6 +131,9 @@ jobs:
             --collect-submodules server_lib `
             --collect-all apsw `
             --collect-all lief `
+            --collect-all nyxstone `
+            --hidden-import=nyxstone_cpp `
+            --collect-data blint `
             --collect-submodules oras `
             --hidden-import=apsw `
             --hidden-import=pydantic_core `

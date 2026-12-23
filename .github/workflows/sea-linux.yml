@@ -77,9 +77,15 @@ jobs:
         run: |
           uv python install ${{ env.PYTHON_VERSION }}
           # Sync the entire uv workspace (depscan + ds-*-lib members) with
-          # all extras. depscan has no nyxstone extra, so this is safe.
+          # all extras. The ext and all extras bring blint and its
+          # disassembler, appthreat-nyxstone.
           uv sync --all-extras --all-packages
           uv pip install "pyinstaller>=6.20.0"
+
+      - name: Check the disassembler loads
+        # blint disassembles nothing without nyxstone, and the build would
+        # succeed all the same.
+        run: uv run --no-sync python -c "import nyxstone"
 
       - name: Download, verify and stage the cdxgen SEA binary
         run: |
@@ -119,6 +125,9 @@ jobs:
             --collect-submodules server_lib \
             --collect-all apsw \
             --collect-all lief \
+            --collect-all nyxstone \
+            --hidden-import=nyxstone_cpp \
+            --collect-data blint \
             --collect-submodules oras \
             --hidden-import=apsw \
             --hidden-import=pydantic_core \

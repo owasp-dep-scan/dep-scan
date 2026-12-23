@@ -52,11 +52,20 @@ dev = [
     "mcp[cli]>=2.0.0,<3.0.0",
 ]
 server = ["ds-server-lib~=7.0.0rc2"]
-ext = ["atom-tools~=1.1.0", "blint~=4.2.0"]
+ext = [
+    "atom-tools~=1.1.0",
+    "blint~=4.2.0",
+    # blint's disassembler, which its extended extra would bring. It ships as
+    # wheels for these machines only, and blint installs without it elsewhere.
+    "appthreat-nyxstone~=0.3.5; platform_machine == 'x86_64' or platform_machine == 'AMD64' or platform_machine == 'arm64' or platform_machine == 'aarch64'",
+]
 mcp = ["mcp[cli]>=2.0.0,<3.0.0"]
 all = [
     "atom-tools~=1.1.0",
     "blint~=4.2.0",
+    # blint's disassembler, which its extended extra would bring. It ships as
+    # wheels for these machines only, and blint installs without it elsewhere.
+    "appthreat-nyxstone~=0.3.5; platform_machine == 'x86_64' or platform_machine == 'AMD64' or platform_machine == 'arm64' or platform_machine == 'aarch64'",
     "ds-server-lib~=7.0.0rc2",
     "PyGithub~=2.11.0",
     "mcp[cli]>=2.0.0,<3.0.0",

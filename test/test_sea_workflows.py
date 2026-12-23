@@ -220,6 +220,19 @@ def test_every_platform_writes_and_uploads_the_sbom(name):
     assert (sha256, sbom) == (f"{binary}.sha256", f"{binary}.cdx.json")
 
 
+@pytest.mark.parametrize("name", SEA)
+def test_every_platform_bundles_blint_data_and_its_disassembler(name):
+    """PyInstaller collects neither on its own account: without blint's data
+    the frozen binary writes no binary BOM."""
+    script = scripts(sea_jobs(name)[0])
+    for flag in (
+        "--collect-data blint",
+        "--collect-all nyxstone",
+        "--hidden-import=nyxstone_cpp",
+    ):
+        assert flag in script, flag
+
+
 def test_the_doctor_gate_names_capabilities_dep_scan_implements():
     source = (REPO_ROOT / "build" / "sea-hooks" / "smoke_test.py").read_text(encoding="utf-8")
     found = re.search(r'DOCTOR_CAPABILITIES = "([^"]+)"', source)

@@ -124,7 +124,8 @@ blint diff /absolute/path/to/old-binary /absolute/path/to/new-binary --json \
 The document carries `summary`, `hardening`, `findings`, `reviews`,
 `dependencies`, `imports`, `symbols` and `identity` deltas. Add
 `--disassemble` for the function-level delta (added, removed or changed
-by content hash), which needs `blint[extended]`. With only blint 3.2.x
+by content hash), which needs the disassembler that dep-scan's `ext`
+extra installs (`depscan doctor` lists it as `nyxstone`). With only blint 3.2.x
 available, say the binary hardening delta is not assessable here rather
 than substituting a weaker check.
 

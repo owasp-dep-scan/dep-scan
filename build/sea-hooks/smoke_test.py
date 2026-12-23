@@ -50,7 +50,8 @@ def read_json(path: Path) -> dict:
 
 
 def check_doctor(document: dict, cdxgen_version: str) -> None:
-    """The doctor must report the bundled cdxgen, at the version that was bundled."""
+    """The doctor must report the bundled cdxgen, at the version that was bundled,
+    and must have loaded the disassembler blint uses."""
     tools = {tool["name"]: tool for tool in document.get("tools", [])}
     cdxgen = tools.get("cdxgen") or {}
     expected = cdxgen_version.removeprefix("v")
@@ -61,6 +62,11 @@ def check_doctor(document: dict, cdxgen_version: str) -> None:
     require(
         cdxgen.get("version") == expected,
         f"the bundled cdxgen reports version {cdxgen.get('version')!r}, expected {expected!r}",
+    )
+    nyxstone = tools.get("nyxstone") or {}
+    require(
+        nyxstone.get("path") and not nyxstone.get("reason"),
+        f"the binary cannot load the disassembler: {nyxstone.get('reason')!r}",
     )
 
 
