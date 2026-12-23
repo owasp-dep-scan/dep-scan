@@ -491,22 +491,23 @@ def _cluster_view(cluster: Any) -> Dict[str, Any]:
     targets = []
     for target in _l(doc.get("targets")):
         t = _d(target)
+        upgrade_command = _s(t.get("upgradeCommand"))
         targets.append(
             {
                 "from_versions": [_s(v) for v in _l(t.get("fromVersions")) if _s(v)],
                 "target_version": _s(t.get("targetVersion")),
                 "crosses_major": _s(t.get("crossesMajor")),
                 "target_check": _s(t.get("targetCheck")),
-                "upgrade_command": _s(t.get("upgradeCommand")),
+                "upgrade_command": upgrade_command,
+                "copyable": action_plan.is_copyable(
+                    upgrade_command or _s(doc.get("upgradeCommand"))
+                ),
                 "upgrade_note": _s(t.get("upgradeNote")),
                 "resolves_count": t.get("resolvesCount")
                 if isinstance(t.get("resolvesCount"), int)
                 else None,
             }
         )
-    for shown in targets:
-        command = shown["upgrade_command"] or _s(doc.get("upgradeCommand"))
-        shown["copyable"] = action_plan.is_copyable(command)
     return {
         "id": _s(doc.get("id")) or "-",
         "name": action_plan.package_name(doc.get("package"))["full"] or "-",
