@@ -1,0 +1,149 @@
+depscan/lib/html_report_templates/report.html.j2
+  s_948658681fcb92::t_979ef6e1e965ed 808-813,816-826,828-847,849-902,939,945,949,953
+  s_948658681fcb92::t_2ec6865419f3cd 827
+  s_948658681fcb92::t_3cc7358b8c2e2e 848
+  s_a0aa230ca33576::t_d050e4ae7bc1b1 797,803
+  s_948658681fcb92::t_00eeaf2aeb1ced 63,93,121,289,308,631-638
+test/test_html_report.py
+  s_948658681fcb92::t_ca0e98cc141eab 1461-1498,1501-1502,1507
+  s_948658681fcb92::t_bfc25f297335df 1499
+  s_948658681fcb92::t_39129a16788353 1508-1510
+  s_948658681fcb92::t_a04afa0edfca15 1503,1505-1506
+  s_948658681fcb92::t_b57dc183035a88 1500,1504
+depscan/lib/html_report_templates/styles.css.j2
+  s_948658681fcb92::t_979ef6e1e965ed 222-236,343-351,365
+test/test_memory_safety_posture.py
+  s_948658681fcb92::t_ca0e98cc141eab 361-426,428-434,449-484,934-935
+  s_948658681fcb92::t_a087527387728e 968,971
+  s_948658681fcb92::t_a04afa0edfca15 435-448
+depscan/lib/html_report_templates/script.js.j2
+  s_948658681fcb92::t_979ef6e1e965ed 45-54,220,224-234
+  s_948658681fcb92::t_bc903feb29df68 223
+  s_948658681fcb92::t_b57dc183035a88 80,82-83
+documentation/docs/targets/memory-safety.mdx
+  s_948658681fcb92::t_ca0e98cc141eab 102-103,110
+  s_948658681fcb92::t_e05773874484cf 26
+  s_948658681fcb92::t_939c2aebdee782 104
+depscan/lib/html_report.py
+  s_948658681fcb92::t_979ef6e1e965ed 814-816,819-820,825-834,1141
+  s_948658681fcb92::t_5b10efffe2a7ac 499
+test/test_blint_main_reading.py
+  s_948658681fcb92::t_a087527387728e 259
+depscan/lib/memory_safety_review.py
+  s_948658681fcb92::t_bfc25f297335df 1251-1256,1259,1402-1403,1739
+  s_948658681fcb92::t_979ef6e1e965ed 34-38,51,63-83,151-177,311-312,316,793,798-802,804-809,1262-1263,1368-1401,1404-1409,1464-1469,1481,1497-1501,1505-1539,1542-1543,1545-1570,1573,1575-1583,1599-1609,1612-1622,1625-1631,1634,1645,1674,1687,1711-1712,1718,1723-1737,1740-1749
+  s_948658681fcb92::t_93327eaaa57e65 1260-1261
+  s_948658681fcb92::t_a04afa0edfca15 44
+  s_948658681fcb92::t_52bf9dab3fb641 1540-1541,1544,1571-1572,1574,1584-1598,1610-1611
+  s_948658681fcb92::t_b57dc183035a88 1738
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-report-output.schema.json
+  s_948658681fcb92::t_979ef6e1e965ed 369-370
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-mcp-list_memory_safety-output.schema.json
+  s_948658681fcb92::t_42d1b377726319 398-406
+depscan/lib/action_plan.py
+  s_948658681fcb92::t_cfd3ac5f242d1a 22,112-144,203,228,443,499-503,538-549,654-658
+depscan/lib/focus.py
+  s_948658681fcb92::t_5bcaf2d2375108 27,231-232,236,252-268,313-331
+depscan/lib/markdown_report.py
+  s_948658681fcb92::t_924379b42c56f5 750
+depscan/lib/pipeline.py
+  s_948658681fcb92::t_486f80cc1ee621 4941,4947-4948,4953,4963-4969,4971,5289-5292,5302,5304,5316,5318,5689,5693
+depscan/lib/verdict_words.py
+  s_948658681fcb92::t_30c946ffbccf78 55-56
+documentation/docs/results/html-report.mdx
+  s_948658681fcb92::t_729a3f44ee5a96 23,43-44,55-56
+  s_948658681fcb92::t_939c2aebdee782 132
+documentation/docs/results/prioritization.mdx
+  s_948658681fcb92::t_ab33cab453714c 20-22
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memory_safety.py
+  s_948658681fcb92::t_25f8d46b407f84 39-46,68,260-262,269,290-340,343,346-348,353,356-360,408-412,414-449,454-455,462-465,467-471,478-479,491,494,496,523-525,536-537,547,580,653,664,684,713,752,755-758
+  s_948658681fcb92::t_52bf9dab3fb641 71,341-342,344-345,349-352,354-355,361-407,413,450-453,459-461,466,741-744
+  s_948658681fcb92::t_a04afa0edfca15 456-458
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_948658681fcb92::t_ffdaecf5b45a23 291-293,296-297,299-300,322,670,873
+  s_948658681fcb92::t_c34f2b82cf391c 288-290,294-295,298
+packages/analysis-lib/tests/test_clusters.py
+  s_948658681fcb92::t_cd9eb646c6239a 629-652
+  s_948658681fcb92::t_c34f2b82cf391c 653-665
+  s_99149a04ea4a5d::t_3d1ea8ae816abb 8-9
+test/data/report-html/depscan.focus.json
+  s_948658681fcb92::t_f7d97665076968 59
+test/test_action_plan.py
+  s_948658681fcb92::t_e5a9dca960b79c 543-640
+test/test_focus_document.py
+  s_948658681fcb92::t_2391db4d72303d 663-687
+test/test_markdown_report.py
+  s_948658681fcb92::t_1b7dbfd8d5ae40 308-310,352
+test/test_memory_safety_adapter.py
+  s_948658681fcb92::t_b557a6b52f9eee 281-336
+test/test_memory_safety_stage.py
+  s_948658681fcb92::t_95725303c09c57 971-1041
+test/test_report_without_packages.py
+  s_948658681fcb92::t_13777ecc97c636 63
+test/test_verdict_words.py
+  s_948658681fcb92::t_a7186e738f30fe 47,57
+documentation/docs/start/installation.mdx
+  s_948658681fcb92::t_5f4d0c1bd755ac 19
+  s_948658681fcb92::t_14e66229b52aae 86
+pyproject.toml
+  s_948658681fcb92::t_a2a9d91a28099d 58-60,66-68
+  s_948658681fcb92::t_5f4d0c1bd755ac 55-57,61
+.github/workflows/sea-alpine.yml
+  s_948658681fcb92::t_4794ef7b8c3560 17-18,113-114,121-124,160-162
+.github/workflows/sea-linux.yml
+  s_948658681fcb92::t_7dca3688e6f32a 80-81,85-89,128-130
+.github/workflows/sea-mac.yml
+  s_948658681fcb92::t_1337586c210833 80-81,85-88,176-178
+.github/workflows/sea-win.yml
+  s_948658681fcb92::t_4dcac0101eaa21 8-9,68-69,75-77,80,134-136
+agent-plugin/skills/depscan-binary/SKILL.md
+  s_948658681fcb92::t_f62a0796b951c1 68-69
+agent-plugin/skills/depscan-change-risk/SKILL.md
+  s_948658681fcb92::t_8eea4db565438b 127-128
+build/sea-hooks/smoke_test.py
+  s_948658681fcb92::t_6941b58f69116b 53-54,66-70
+depscan/lib/doctor.py
+  s_948658681fcb92::t_55168c0b09d996 20,499-527,1350-1369,1404,1526
+documentation/docs/reference/doctor.mdx
+  s_948658681fcb92::t_ebbb971b5aea65 29-31
+test/test_doctor.py
+  s_948658681fcb92::t_53524a8356eff5 681-708
+test/test_sea_helpers.py
+  s_948658681fcb92::t_ea112afc1c28f8 226-233,243-248
+test/test_sea_workflows.py
+  s_948658681fcb92::t_01fb46da6554b0 223-235
+uv.lock
+  s_948658681fcb92::t_9df2e6c420ec50 88-108,1579,1593,1612-1613
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "77c42df61482f05b020fffaa52b2d6ec623b6fbd",
+  "prompts": {},
+  "sessions": {
+    "s_948658681fcb92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ddbbb49-ac0f-4ed8-abef-7a84ca5a0a1b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_99149a04ea4a5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bfd92bf7-6870-4f5d-9af3-4a95fa8b58c7",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_a0aa230ca33576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a797a6d8bb0c1c8e9",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
