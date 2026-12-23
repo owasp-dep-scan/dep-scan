@@ -1,0 +1,25 @@
+depscan/lib/memory_safety_review.py
+  s_948658681fcb92::t_a04afa0edfca15 44
+  s_948658681fcb92::t_52bf9dab3fb641 1540-1541,1544,1571-1572,1574,1584-1598,1610-1611
+test/test_memory_safety_posture.py
+  s_948658681fcb92::t_a04afa0edfca15 435-448
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memory_safety.py
+  s_948658681fcb92::t_52bf9dab3fb641 71,341-342,344-345,349-352,354-355,361-407,413,450-453,459-461,466,741-744
+  s_948658681fcb92::t_a04afa0edfca15 456-458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a3d694026283a20e6b1e27333e61e08eef9e3d0d",
+  "prompts": {},
+  "sessions": {
+    "s_948658681fcb92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ddbbb49-ac0f-4ed8-abef-7a84ca5a0a1b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
