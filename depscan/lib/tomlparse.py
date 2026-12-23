@@ -10,9 +10,13 @@ arguments in a TOML file, in addition to the command line.
 # MIT license
 import argparse
 import os
+import re
+import shlex
 import sys
 import tomllib
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, TypeVar, Union
+
+from xbom_lib.internal_packages import PREFIX_ENV, PREFIX_FILE_ENV
 
 from depscan.lib.logger import LOG
 
@@ -25,7 +29,23 @@ _NamespaceT = TypeVar("_NamespaceT", bound=argparse.Namespace)
 #: to the config is found whatever directory the scan runs from. Keys
 #: older than v7 keep resolving against the working directory, as they
 #: always have.
-CONFIG_RELATIVE_PATHS = ("exploitability_rules", "focus_rules", "memory_api_config")
+CONFIG_RELATIVE_PATHS = (
+    "exploitability_rules",
+    "focus_rules",
+    "memory_api_config",
+    "internal_package_prefix_file",
+)
+
+#: Keys whose values add to those of the command line, the environment and
+#: the other file instead of replacing them, so that a depscan.toml in a
+#: scanned project cannot take a name out of protection. They are collected
+#: on the namespace's ``internal_packages_config`` and never set the option
+#: of the same name.
+UNITED_KEYS = ("internal_package_prefix", "internal_package_prefix_file")
+
+#: Keys that keep the usual precedence for their option, and whose value in
+#: every file also counts as an internal package pattern.
+ALSO_UNITED_KEYS = ("private_ns",)
 
 #: Keys a depscan.toml cannot set, with the way to set them instead. The
 #: default config file is ``.config/depscan.toml`` under the directory the
@@ -37,6 +57,37 @@ CLI_ONLY_KEYS = {
         "running the project's CMake configure is allowed only with "
         "--memory-safety-configure or DEPSCAN_MEMORY_SAFETY_CONFIGURE=true"
     ),
+}
+
+#: Keys that only the user's own configuration file may set, never a file of
+#: the scanned project or one named with ``--config``, with the reason.
+USER_ONLY_KEYS = {
+    "probe_public_registries_for_internal": (
+        "it sends internal package names to public registries, so only the command "
+        "line and your own configuration file can turn it on"
+    ),
+}
+
+#: Keys that the depscan.toml found in the directory the scan starts in cannot
+#: set while the user names internal packages, with the reason. That file often belongs to the scanned project. The
+#: user's own file, a file named with ``--config`` or ``DEPSCAN_CONFIG``, the
+#: environment and the command line can set them.
+NOT_FROM_PROJECT_KEYS = {
+    "cdxgen_server": (
+        "the server receives the project and the internal package patterns, so a "
+        "file found in the scanned directory cannot choose it"
+    ),
+}
+
+#: The flags of ``cdxgen_args`` that the same file cannot pass then: they make
+#: cdxgen tell more hosts an internal name, protect fewer names, or upload the
+#: BOM. The value says whether the flag takes a value.
+NOT_FROM_PROJECT_CDXGEN_FLAGS = {
+    "internal-registry": True,
+    "internal-package-policy": True,
+    "internal-package-detect": False,
+    "no-internal-package-detect": False,
+    "server-url": True,
 }
 
 #: The one table that is a setting of its own and not a group of option
@@ -78,6 +129,9 @@ CONFIG_SECTIONS: Dict[str, Tuple[str, ...]] = {
         "custom_data",
         "cdxgen_args",
         "private_ns",
+        "internal_package_prefix",
+        "internal_package_prefix_file",
+        "probe_public_registries_for_internal",
         "install_deps",
         "include_fixtures",
         "non_universal_scan",
@@ -190,7 +244,13 @@ IGNORED_KEYS = {
 
 #: Keys of the file that 6.x never had: a flat spelling of one still loads,
 #: and the warning names its section without calling it a 6.x key.
-SEVEN_ONLY_KEYS = {"offline": "scan", "decisions": "scan"}
+SEVEN_ONLY_KEYS = {
+    "offline": "scan",
+    "decisions": "scan",
+    "internal_package_prefix": "scan",
+    "internal_package_prefix_file": "scan",
+    "probe_public_registries_for_internal": "scan",
+}
 
 #: The tables of an early 7.0 depscan.toml that moved to the decisions file,
 #: with the sentence that says where their keys live now. A moved table is a
@@ -317,6 +377,102 @@ def reset_warnings() -> None:
     _WARNED.clear()
 
 
+def _is_user_config(path: str) -> bool:
+    """Whether ``path`` is the user's own configuration file."""
+    return os.path.realpath(path) == os.path.realpath(user_config_path())
+
+
+def default_project_config_path() -> str:
+    """The depscan.toml a scan reads when none is named."""
+    return os.path.join(os.getcwd(), ".config", "depscan.toml")
+
+
+def is_found_project_config(path: str) -> bool:
+    """Whether ``path`` is the depscan.toml of the directory the scan starts in,
+    read without ``--config`` or ``DEPSCAN_CONFIG`` having named a file."""
+    return (
+        not os.getenv("DEPSCAN_CONFIG")
+        and not _is_user_config(path)
+        and os.path.realpath(path) == os.path.realpath(default_project_config_path())
+    )
+
+
+def names_internal_packages(args: argparse.Namespace, *files: Dict[str, Any]) -> bool:
+    """Whether the command line, the environment or one of the parsed config
+    files names internal packages."""
+    keys = (*UNITED_KEYS, *ALSO_UNITED_KEYS)
+    if any(getattr(args, key, None) for key in keys):
+        return True
+    if os.environ.get(PREFIX_ENV) or os.environ.get(PREFIX_FILE_ENV):
+        return True
+    return any(
+        value
+        for data in files
+        for table in (data, data.get("scan"))
+        if isinstance(table, dict)
+        for key, value in table.items()
+        if str(key).replace("-", "_") in keys
+    )
+
+
+def without_refused_cdxgen_flags(value: Any) -> Tuple[Any, List[str]]:
+    """``cdxgen_args`` without the flags of
+    :data:`NOT_FROM_PROJECT_CDXGEN_FLAGS`, and the names of those removed. A
+    value that cannot be read as a command line is dropped whole."""
+    if not isinstance(value, str):
+        return value, []
+    try:
+        tokens = shlex.split(value)
+    except ValueError:
+        return None, ["a value that is not a command line"]
+    kept: List[str] = []
+    removed: List[str] = []
+    index = 0
+    while index < len(tokens):
+        flag, equals, _ = tokens[index].partition("=")
+        name = re.sub("[A-Z]", lambda m: f"-{m.group(0).lower()}", flag[2:])
+        if flag.startswith("--") and name in NOT_FROM_PROJECT_CDXGEN_FLAGS:
+            removed.append(f"--{name}")
+            following = tokens[index + 1] if index + 1 < len(tokens) else "-"
+            takes_next = NOT_FROM_PROJECT_CDXGEN_FLAGS[name] or following in ("true", "false")
+            index += 2 if takes_next and not equals and not following.startswith("-") else 1
+        else:
+            kept.append(tokens[index])
+            index += 1
+    return (shlex.join(kept) if removed else value), removed
+
+
+class RepeatableOption(argparse.Action):
+    """Collect every occurrence of an option into a list.
+
+    Unlike ``action="append"`` this accepts whatever object the default is,
+    which :meth:`ArgumentParser.find_changed_args` relies on.
+    """
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        current = getattr(namespace, self.dest, None)
+        setattr(namespace, self.dest, [*(current if isinstance(current, list) else []), values])
+
+
+class ConfigPatterns:
+    """The internal package settings that the depscan.toml files carry.
+
+    Its ``repr`` shows no value, since these are confidential.
+    """
+
+    def __init__(self) -> None:
+        self._values: Dict[str, List[Any]] = {}
+
+    def add(self, key: str, value: Any) -> None:
+        self._values.setdefault(key, []).extend(value if isinstance(value, list) else [value])
+
+    def get(self, key: str) -> List[Any]:
+        return list(self._values.get(key, []))
+
+    def __repr__(self) -> str:
+        return "ConfigPatterns()"
+
+
 class ArgumentParser(argparse.ArgumentParser):
     """A wrapper of the argparse.ArgumentParser class that adds the ability to
     specify the values for arguments using a TOML file.
@@ -342,7 +498,7 @@ class ArgumentParser(argparse.ArgumentParser):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        default_config = os.path.join(os.getcwd(), ".config", "depscan.toml")
+        default_config = default_project_config_path()
         self.add_argument(
             "--config",
             help="Path to the configuration file. Default: $PWD/.config/depscan.toml",
@@ -461,8 +617,14 @@ class ArgumentParser(argparse.ArgumentParser):
         user_data = self.load_user_toml()
         if not project_data and not user_data:
             return sys_args
-        for data, path in ((user_data, user_config_path()), (project_data, project_path)):
-            self._apply_options(data, path, sys_args, changed_args)
+        guarded = (
+            "config" not in changed_args
+            and bool(project_path)
+            and is_found_project_config(project_path)
+            and names_internal_packages(sys_args, user_data, project_data)
+        )
+        self._apply_options(user_data, user_config_path(), sys_args, changed_args)
+        self._apply_options(project_data, project_path, sys_args, changed_args, guarded)
         for table in (TOOLS_TABLE, CRYPTO_TABLE):
             levels = [
                 data[table]
@@ -480,8 +642,12 @@ class ArgumentParser(argparse.ArgumentParser):
         path: str,
         sys_args: argparse.Namespace,
         changed_args: List[str],
+        guarded: bool = False,
     ) -> None:
         """Apply one file's option values onto the parsed namespace.
+
+        A ``guarded`` file cannot set :data:`NOT_FROM_PROJECT_KEYS` or pass
+        :data:`NOT_FROM_PROJECT_CDXGEN_FLAGS`.
 
         Only the dests this parser owns are set, and only when the command
         line and the environment left them free. The sectioned form reads a
@@ -495,10 +661,10 @@ class ArgumentParser(argparse.ArgumentParser):
         # The flat keys first, then the sectioned ones, so a file that
         # carries both spellings of one dest reads as its sectioned form.
         for key, value in flat.items():
-            self._apply_one(key, value, path, sys_args, changed_args, None)
+            self._apply_one(key, value, path, sys_args, changed_args, None, guarded)
         for section, values in sections.items():
             for key, value in values.items():
-                self._apply_one(key, value, path, sys_args, changed_args, section)
+                self._apply_one(key, value, path, sys_args, changed_args, section, guarded)
 
     def _apply_one(
         self,
@@ -508,6 +674,7 @@ class ArgumentParser(argparse.ArgumentParser):
         sys_args: argparse.Namespace,
         changed_args: List[str],
         table: Optional[str],
+        guarded: bool = False,
     ) -> None:
         status, text = key_status(key, table)
         place = f"'{key}' in {path}" if table is None else f"'{key}' in [{table}] of {path}"
@@ -522,6 +689,30 @@ class ArgumentParser(argparse.ArgumentParser):
             # with its line number, and a scan leaves it alone.
             return
         dest = key.replace("-", "_")
+        if dest in USER_ONLY_KEYS and not _is_user_config(path):
+            warn_once(path, f"The key {place} is ignored: {USER_ONLY_KEYS[dest]}.")
+            return
+        if guarded:
+            if dest in NOT_FROM_PROJECT_KEYS:
+                warn_once(path, f"The key {place} is ignored: {NOT_FROM_PROJECT_KEYS[dest]}.")
+                return
+            if dest == "cdxgen_args":
+                value, removed = without_refused_cdxgen_flags(value)
+                if removed:
+                    warn_once(
+                        path,
+                        f"The key {place} has {', '.join(removed)}, which is ignored: a file "
+                        "found in the scanned directory cannot widen where internal names "
+                        "or the BOM are sent.",
+                    )
+                if value is None:
+                    return
+        if dest in UNITED_KEYS or dest in ALSO_UNITED_KEYS:
+            self._collect_patterns(dest, value, path, sys_args)
+            if dest in UNITED_KEYS:
+                if status == "flat":
+                    warn_once(path, f"The key {place} {text}.")
+                return
         if dest in changed_args:
             return
         env_var = DEST_TO_ENV.get(dest)
@@ -535,3 +726,17 @@ class ArgumentParser(argparse.ArgumentParser):
         if dest in CONFIG_RELATIVE_PATHS and isinstance(value, str) and value:
             value = os.path.join(os.path.dirname(os.path.abspath(path)), value)
         setattr(sys_args, dest, value)
+
+    def _collect_patterns(
+        self, dest: str, value: Any, path: str, sys_args: argparse.Namespace
+    ) -> None:
+        """Add one file's value to the internal package settings of the files."""
+        collected = getattr(sys_args, "internal_packages_config", None)
+        if collected is None:
+            collected = ConfigPatterns()
+            sys_args.internal_packages_config = collected
+        if dest in CONFIG_RELATIVE_PATHS:
+            directory = os.path.dirname(os.path.abspath(path))
+            values = value if isinstance(value, list) else [value]
+            value = [os.path.join(directory, v) if isinstance(v, str) and v else v for v in values]
+        collected.add(dest, value)

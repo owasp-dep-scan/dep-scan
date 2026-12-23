@@ -41,6 +41,31 @@ The [memory-safety check](../targets/memory-safety) reads these keys, each named
 
 `memory_safety_configure` is not read from a configuration file: it lets the scan run the scanned project's CMake configure, and the default configuration file is `.config/depscan.toml` in the directory the scan starts in, which is often the project itself. Pass `--memory-safety-configure` or set `DEPSCAN_MEMORY_SAFETY_CONFIGURE=true`; a file that sets the key is warned about and the key is ignored, and `depscan config init` and `depscan.toml.sample` never write it. The other keys are honoured from the configuration file the scan reads, so a scan that starts in a project directory it does not trust should name its own file with `--config` or `DEPSCAN_CONFIG`: a project's file can raise `memory_safety_min_confidence` or mark its own paths external with `memory_external_paths`, which leaves findings out.
 
+## Internal package names
+
+Internal package patterns name the organization's own packages. A pattern is a prefix of a package name, such as `acme-` or `@acme/`, or has to match the whole name when it contains `*`. `pkg:npm/@acme/` or `pkg:maven/com.acme` applies to one package type and a pattern without `pkg:` to every type. Case is ignored, as are the differences a registry ignores, such as `-`, `_` and `.` in PyPI names. The grammar is the one cdxgen reads.
+
+| Where | Patterns | Pattern files |
+| --- | --- | --- |
+| Command line | `--internal-package-prefix`, repeated or separated by commas | `--internal-package-prefix-file`, repeated for several files |
+| Environment | `CDXGEN_INTERNAL_PACKAGE_PREFIX`, separated by commas or newlines | `CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE`, separated by commas or newlines |
+| `depscan.toml`, `[scan]` | `internal_package_prefix`, a string or a list | `internal_package_prefix_file`, a path or a list of paths |
+
+Unlike other options, these do not override each other: the patterns of the command line, the environment, the project's `depscan.toml` and the user's are all used, so a file in a scanned project can add patterns and cannot remove any. The `private_ns` values of both files count as patterns in the same way. A pattern file is UTF-8 with one pattern per line; empty lines and lines that start with `#` are skipped. A relative path in `depscan.toml` resolves against the directory holding `depscan.toml`, and a file named there has to be a regular file. A pattern file may be at most 4 MiB.
+
+```toml
+# .config/depscan.toml
+[scan]
+internal_package_prefix = ["pkg:npm/@acme/", "pkg:pypi/acme-"]
+internal_package_prefix_file = "internal-packages.txt"
+```
+
+Internal packages are not sent to public registries by the supply-chain audit; see [internal packages](../targets/supply-chain#internal-packages). The `[scan]` key `probe_public_registries_for_internal`, which sends them, is read only from your own `depscan.toml`: in any other file it is ignored with a warning, and it has no environment variable.
+
+When a scan has internal package patterns, the `depscan.toml` found in the directory the scan starts in, which often belongs to the scanned project, cannot set `cdxgen_server`, and the flags `--internal-registry`, `--internal-package-policy`, `--internal-package-detect`, `--no-internal-package-detect` and `--server-url` are removed from its `cdxgen_args`, each with a warning. Your own file, a file named with `--config` or `DEPSCAN_CONFIG`, the environment and the command line can set them.
+
+An invalid pattern, or a pattern file that cannot be read, stops the scan with exit code 2 before any tool runs. The message gives the position of the entry and a code, not its text. The patterns are confidential: `depscan.manifest.json` records their number, and it and `depscan.toml.sample` leave out the patterns, the file paths and the `private_ns` value. `depscan config show` prints them, and `depscan config init` does not write them into the new file.
+
 ## Settings for the tools dep-scan runs
 
 The configuration file can give each external tool dep-scan runs its own command line arguments and environment variables. There is one table per tool, `[tools.<name>]`, with two keys: `args`, a list of strings, and `env`, a table of strings to strings. The tool-specific command line options of earlier alphas (`--go-analyzer-network`, `--go-analyzer-cgo` and `--rust-analyzer-backend`) are gone; this is where their settings live now.
@@ -143,7 +168,9 @@ The database selection lives on the `depscan vdb` command for downloads and on `
 | `DEPSCAN_DECISIONS` | Alternative to `--decisions`: the decisions file a scan or report applies. |
 | `DEPSCAN_SEVERITY` | Alternative to `--severity`: `low`, `medium`, `high` or `critical`. With no pinned image or chosen flavor it also selects the metadata flavor. |
 | `DEPSCAN_PROJECT_TYPE` | Alternative to `-t`, `--type`: the project types to scan, comma-separated. |
-| `PKG_PRIVATE_NAMESPACE` | Alternative to `--private-ns`: private package namespaces or name prefixes, comma-separated. |
+| `PKG_PRIVATE_NAMESPACE` | Alternative to the deprecated `--private-ns`: internal package namespaces or name prefixes, comma-separated. |
+| `CDXGEN_INTERNAL_PACKAGE_PREFIX` | Internal package patterns, added to `--internal-package-prefix`. See [internal package names](#internal-package-names). |
+| `CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE` | Pattern files, added to `--internal-package-prefix-file`. |
 | `CDXGEN_SERVER_URL` | Alternative to `--cdxgen-server`: the base URL of a cdxgen server the scan uses for BOM generation. |
 | `ENABLE_OSS_RISK` | Turns the supply-chain audit on, as `--checks supply-chain` does; a scan that names its checks explicitly ignores it. |
 | `DEPSCAN_FAIL_ON_ERROR` | Alternative to `--fail-on-error`. `true` or `1` aborts on failed tools, unreadable reports, empty slices or empty package lists instead of silently degrading. |

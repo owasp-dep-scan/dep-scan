@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Test vectors for purl patterns",
+  "type": "object",
+  "required": ["version", "matches", "invalid", "warnings", "goPrivateGlobs"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "matches": {
+      "description": "Whether any of the patterns matches the identifier.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["description", "patterns", "identifier", "matches"],
+        "additionalProperties": false,
+        "properties": {
+          "description": { "$ref": "#/$defs/description" },
+          "patterns": { "$ref": "#/$defs/patterns" },
+          "identifier": { "$ref": "#/$defs/identifier" },
+          "matches": { "type": "boolean" }
+        }
+      }
+    },
+    "invalid": {
+      "description": "Every problem that compiling the patterns reports, in order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["description", "patterns", "problems"],
+        "additionalProperties": false,
+        "properties": {
+          "description": { "$ref": "#/$defs/description" },
+          "patterns": { "type": "array", "minItems": 1 },
+          "problems": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["index", "code"],
+              "additionalProperties": false,
+              "properties": {
+                "index": { "$ref": "#/$defs/index" },
+                "code": {
+                  "enum": [
+                    "E_PATTERN_NOT_STRING",
+                    "E_PATTERN_EMPTY",
+                    "E_PATTERN_WHITESPACE",
+                    "E_PATTERN_UNKNOWN_TYPE",
+                    "E_PATTERN_MISSING_NAME",
+                    "E_PATTERN_EXTRA_PARTS",
+                    "E_PATTERN_DOUBLE_SLASH",
+                    "E_PATTERN_BAD_ESCAPE"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "warnings": {
+      "description": "Every warning that compiling the valid patterns gives, in order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["description", "patterns", "warnings"],
+        "additionalProperties": false,
+        "properties": {
+          "description": { "$ref": "#/$defs/description" },
+          "patterns": { "$ref": "#/$defs/patterns" },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["index", "code"],
+              "additionalProperties": false,
+              "properties": {
+                "index": { "$ref": "#/$defs/index" },
+                "code": { "enum": ["W_PATTERN_SHORT", "W_PATTERN_ALL_GO_MODULES"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "goPrivateGlobs": {
+      "description": "The GOPRIVATE globs, those of typed golang patterns first and then those of untyped patterns, each in the order of the patterns and each glob once.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["description", "patterns", "globs"],
+        "additionalProperties": false,
+        "properties": {
+          "description": { "$ref": "#/$defs/description" },
+          "patterns": { "$ref": "#/$defs/patterns" },
+          "globs": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "description": { "type": "string", "minLength": 1 },
+    "index": { "type": "integer", "minimum": 0 },
+    "patterns": { "type": "array", "items": { "type": "string" } },
+    "identifier": {
+      "type": "object",
+      "required": ["type", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "minLength": 1 },
+        "namespace": { "type": "string" },
+        "name": { "type": "string", "minLength": 1 },
+        "registry": {
+          "description": "The registry, or the whole repository as in an oci purl's repository_url.",
+          "type": "string"
+        },
+        "qualifiers": {
+          "description": "Only repository_url is read. It is used for docker and oci when registry is empty or left out.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository_url": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

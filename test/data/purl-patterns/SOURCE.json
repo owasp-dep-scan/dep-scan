@@ -1,0 +1,8 @@
+{
+  "package": "@cdxgen/cdx-purl",
+  "version": "0.0.7",
+  "files": {
+    "purl-patterns.json": "9f58e3cf08d729011ba13f9bfd0e9ff610dc4be0f5393ed76fffcf775d00496b",
+    "purl-patterns.schema.json": "8202e2baa8291cb87c8f9dc8c83e2c3801fb42a754d15c0926aa34499cd864d5"
+  }
+}

@@ -82,10 +82,21 @@ PROJECTS_SCHEMA_VERSION = "2"
 #: The value recorded for an option that was set and can hold a secret.
 REDACTED = "<redacted>"
 
+#: Options that name the organization's internal packages. The manifest
+#: records that they were set, a written config file leaves them out, and
+#: ``internal_packages`` is recorded as the number of patterns.
+_INTERNAL_NAME_OPTIONS = (
+    "private_ns",
+    "internal_package_prefix",
+    "internal_package_prefix_file",
+)
+CONFIDENTIAL_OPTIONS = (*_INTERNAL_NAME_OPTIONS, "internal_packages", "internal_packages_config")
+
 #: Option names whose value is treated as a secret: the name rule below plus
-#: the free-form arguments and the two URLs, which a user may credentialed.
+#: the free-form arguments, the two URLs, which a user may credentialed, and
+#: the internal package names.
 _SECRET_NAME_PARTS = ("key", "token", "password", "secret", "credential")
-_SECRET_OPTIONS = ("cdxgen_args", "vdb_image", "cdxgen_server")
+_SECRET_OPTIONS = ("cdxgen_args", "vdb_image", "cdxgen_server", *_INTERNAL_NAME_OPTIONS)
 
 #: Path-valued options. They are recorded in ``inputs`` (as the user gave
 #: them) instead of ``options``, so no absolute path appears outside inputs.
@@ -220,7 +231,11 @@ def redact_options(options: Dict[str, Any]) -> Dict[str, Any]:
     for name, value in sorted(options.items()):
         if name in _PATH_OPTIONS or (name in INTERNAL_OPTIONS and name != "no_banner"):
             continue
-        if name == "tools":
+        if name == "internal_packages_config":
+            continue
+        if name == "internal_packages":
+            out[name] = value.counts()["patterns"] if value is not None else None
+        elif name == "tools":
             out[name] = redact_tools(value)
         elif option_holds_secret(name):
             out[name] = REDACTED if option_is_set(value) else None

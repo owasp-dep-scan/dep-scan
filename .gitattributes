@@ -34,3 +34,5 @@ test/data/memsafe-reach-scan/** -text
 test/data/blint4-go-scan/** -text
 test/data/blint4-apk-scan/** -text
 test/data/blint4-dotnet-sbom/** -text
+# The pattern vectors are copies of cdx-purl's, checked against their digests.
+test/data/purl-patterns/*.json -text

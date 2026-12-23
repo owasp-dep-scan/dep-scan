@@ -554,6 +554,18 @@ def _upgrade_cell(
         )
     )
     if not versions:
+        # An internal-packages finding has no version to move to; its advice
+        # is what to do.
+        advice = list(
+            dict.fromkeys(
+                str(text).strip().rstrip(".")
+                for item in items
+                if str(item.get("rule") or "").startswith("IPK-")
+                and (text := ((item.get("reasons") or {}).get("fix") or {}).get("recommendation"))
+            )
+        )
+        if advice:
+            return "; ".join(escape_md(a, cell) for a in advice)
         return "No fixed version yet"
     return "Upgrade to " + _and_join([escape_md(v, cell) for v in versions])
 

@@ -13,8 +13,12 @@ from depscan.commands.output import (
     print_error_document,
     print_json_document,
 )
-from depscan.commands.scan import add_vdb_options
-from depscan.lib import pipeline
+from depscan.commands.scan import (
+    add_internal_package_options,
+    add_vdb_options,
+    internal_packages_of,
+)
+from depscan.lib import internal_settings, pipeline
 from depscan.lib.logger import LOG
 
 #: The dests of this verb's own options that never reach scan_options.
@@ -28,6 +32,7 @@ def register(subparsers) -> None:
     )
     _add_server_options(parser)
     _add_database_options(parser)
+    add_internal_package_options(parser)
 
 
 def _add_server_options(parser: argparse.ArgumentParser) -> None:
@@ -142,8 +147,17 @@ def run(args: argparse.Namespace) -> int:
         else:
             LOG.error("%s", port_problem)
         return EXIT_USAGE
+    internal_packages, internal_message = internal_packages_of(options, "serve")
+    if internal_packages is None or internal_message is not None:
+        if json_output:
+            print_error_document(EXIT_USAGE, "serve", str(internal_message))
+        else:
+            LOG.error("%s", internal_message)
+        return EXIT_USAGE
     ctx = pipeline.build_context(options)
     pipeline.configure_output(ctx)
+    ctx.internal_packages = internal_packages
+    internal_settings.log_warnings(internal_packages)
     saved_stdout = sys.stdout
     started_hook = None
     if json_output:

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from logging import Logger
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
 from rich.console import Console
 
@@ -31,3 +31,7 @@ class ServerOptions:
     # this package cannot import it.
     scan_bom: Optional[Callable] = None
     custom_data_directory: Optional[str] = None
+    # The operator's internal package settings
+    # (xbom_lib.internal_packages.InternalPackageSettings). Every request's BOM
+    # is generated with them; no request can change them.
+    internal_packages: Optional[Any] = None

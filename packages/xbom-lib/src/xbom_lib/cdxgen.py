@@ -15,6 +15,7 @@ import httpx
 
 from xbom_lib import BOMResult, XBOMGenerator
 from xbom_lib.golem import CGO_ALLOW_ENV_VARS, apply_cgo_env
+from xbom_lib.internal_packages import PREFIX_ENV, PREFIX_FILE_ENV, InternalPackageSettings
 from xbom_lib.offline import (
     OFFLINE_REMOVED_ENV,
     apply_offline_env,
@@ -57,6 +58,164 @@ OFFICIAL_IMAGE_NAMESPACES = (
     "ghcr.io/appthreat/",
     "ghcr.io/owasp-dep-scan/",
 )
+
+# The variables that hand internal package patterns to cdxgen.
+_PATTERN_ENV_NAMES = (PREFIX_ENV, PREFIX_FILE_ENV)
+# Where the container engine mounts the pattern file.
+CONTAINER_PATTERN_FILE = "/depscan-internal/patterns"
+# The variables that decide which hosts cdxgen may tell an internal name, and
+# how strict it is. While patterns are active the ``env`` of [tools.cdxgen],
+# which a scanned project can supply, does not set them. The registry URLs are
+# here because cdxgen trusts a host that is not public when one of them names it.
+_TRUST_ENV_NAMES = (
+    "CDXGEN_INTERNAL_REGISTRY",
+    "CDXGEN_INTERNAL_PACKAGE_DETECT",
+    "CDXGEN_INTERNAL_PACKAGE_POLICY",
+    "NPM_URL",
+    "PYPI_URL",
+    "MAVEN_CENTRAL_URL",
+    "MAVEN_CENTRAL_MIRROR",
+    "NUGET_URL",
+    "RUST_CRATES_URL",
+    "RUBYGEMS_V1_URL",
+    "RUBYGEMS_V1_VERSIONS_URL",
+    "RUBYGEMS_V2_URL",
+    "PUB_DEV_URL",
+    "GO_PKG_URL",
+    "PACKAGIST_URL",
+    "JSR_API_URL",
+    "ELM_PACKAGE_URL",
+    "CDXGEN_TF_REGISTRY_URL",
+    "CDXGEN_TOFU_DOCS_URL",
+    "GITHUB_API_URL",
+)
+# Options that hold internal names or the paths of files with them. The cdxgen
+# server gets the patterns as internalPackagePrefix and none of these.
+_INTERNAL_OPTION_KEYS = (
+    "internal_packages",
+    "internal_packages_config",
+    "internal_package_prefix",
+    "internal_package_prefix_file",
+    "private_ns",
+)
+# What cdxgen's server accepts from a request (lib/core/packagePolicy.js).
+SERVER_PATTERN_LIMIT = 200
+SERVER_PATTERN_LENGTH_LIMIT = 256
+# The BOM metadata property cdxgen writes when a run had internal patterns.
+_POLICY_PROPERTY = b"cdx:pkg:internalPackagePolicy"
+# Flags whose values are not logged.
+_CONFIDENTIAL_FLAGS = frozenset(
+    (
+        "--internal-package-prefix",
+        "--internalPackagePrefix",
+        "--internal-package-prefix-file",
+        "--internalPackagePrefixFile",
+        "--internal-registry",
+        "--internalRegistry",
+    )
+)
+
+
+def redact_command(args: List[str]) -> List[str]:
+    """``args`` with the values of internal package flags and variables hidden,
+    for logs."""
+    redacted: List[str] = []
+    hide_next = False
+    for arg in args:
+        text = str(arg)
+        name, equals, _ = text.partition("=")
+        if hide_next:
+            redacted.append("<redacted>")
+        elif equals and (name in _CONFIDENTIAL_FLAGS or name.startswith("CDXGEN_INTERNAL_")):
+            redacted.append(f"{name}=<redacted>")
+        else:
+            redacted.append(text)
+        hide_next = not hide_next and text in _CONFIDENTIAL_FLAGS
+    return redacted
+
+
+def _active_patterns(options: Optional[Dict]) -> Optional[InternalPackageSettings]:
+    settings = (options or {}).get("internal_packages")
+    return settings if settings is not None and settings.active else None
+
+
+def _without_widening_args(args: List[str]) -> List[str]:
+    """The ``args`` of [tools.cdxgen] without the flags that make cdxgen tell
+    more hosts an internal name or protect fewer names."""
+    valued = {"internal-registry", "internal-package-policy"}
+    kept: List[str] = []
+    index = 0
+    while index < len(args):
+        flag, equals, value = args[index].partition("=")
+        name = re.sub("[A-Z]", lambda m: f"-{m.group(0).lower()}", flag.removeprefix("--"))
+        following = args[index + 1] if index + 1 < len(args) else ""
+        if flag.startswith("--") and name in valued:
+            index += 1 if equals or following.startswith("-") else 2
+        elif flag.startswith("--") and name == "no-internal-package-detect":
+            index += 1
+        elif flag.startswith("--") and name == "internal-package-detect":
+            index += 2 if not equals and following in ("false", "true") else 1
+        else:
+            kept.append(args[index])
+            index += 1
+    return kept
+
+
+def _keep_operator_settings(
+    env: Dict[str, str], options: Dict, logger: Optional[Logger] = None
+) -> Dict[str, str]:
+    """Undo, in place, what the ``env`` of [tools.cdxgen] took away from the
+    internal package settings of this process."""
+    table = tool_settings.extra_env(options, "cdxgen")
+    for name in _PATTERN_ENV_NAMES:
+        inherited = os.environ.get(name)
+        if inherited and name in table and table[name] != inherited:
+            env[name] = ",".join(value for value in (inherited, table[name]) if value)
+    if not _active_patterns(options):
+        return env
+    ignored = []
+    for name in _TRUST_ENV_NAMES:
+        if name not in table or (
+            name == "CDXGEN_INTERNAL_PACKAGE_POLICY" and table[name] == "strict"
+        ):
+            continue
+        ignored.append(name)
+        if name in os.environ:
+            env[name] = os.environ[name]
+        else:
+            env.pop(name, None)
+    if ignored and logger:
+        logger.warning(
+            "Internal package patterns are active, so %s from [tools.cdxgen] env is "
+            "ignored. Set it in the environment of dep-scan instead.",
+            ", ".join(ignored),
+        )
+    return env
+
+
+def _warn_if_unprotected(
+    bom_file: str, settings: Optional[InternalPackageSettings], logger: Optional[Logger]
+) -> None:
+    """Warn when patterns are active and the BOM does not show that cdxgen
+    applied them. A cdxgen or a cdxgen server without internal package support
+    ignores the patterns."""
+    if not settings or not logger:
+        return
+    tail = b""
+    try:
+        with open(bom_file, "rb") as handle:
+            while chunk := handle.read(1024 * 1024):
+                if _POLICY_PROPERTY in tail + chunk:
+                    return
+                tail = chunk[-len(_POLICY_PROPERTY) :]
+    except OSError:
+        return
+    logger.warning(
+        "Internal package patterns are active, but the BOM does not show that cdxgen "
+        "applied them. This cdxgen is probably too old to support them, so it may have "
+        "sent internal package names to public registries. Upgrade cdxgen."
+    )
+
 
 # cdxgen default image to use; read at call time so CDXGEN_SECURE_MODE set
 # for one scan changes the image choice of the same process.
@@ -140,6 +299,8 @@ def cdxgen_user_args(options: Dict) -> List[str]:
     one-off value wins.
     """
     args = tool_settings.extra_args(options, "cdxgen")
+    if _active_patterns(options):
+        args = _without_widening_args(args)
     if options.get("cdxgen_args"):
         args += shlex.split(options.get("cdxgen_args", ""))
     return args
@@ -237,7 +398,7 @@ def exec_tool(
     result = BOMResult(success=True)
     try:
         if logger and stdout != subprocess.DEVNULL:
-            logger.debug("Executing '%s'", " ".join(args))
+            logger.debug("Executing '%s'", " ".join(redact_command(args)))
         cp = run_tool(
             args,
             tool="cdxgen",
@@ -252,7 +413,12 @@ def exec_tool(
             logger.debug(cp.stdout)
     except Exception as e:
         result.success = False
-        result.command_output = f"Exception while running cdxgen: {e}"
+        # The message of a timeout holds the whole command line.
+        message = f"Exception while running cdxgen: {e}"
+        for arg, shown in zip(args, redact_command(args)):
+            if str(arg) != shown:
+                message = message.replace(str(arg), shown)
+        result.command_output = message
     return result
 
 
@@ -651,6 +817,21 @@ class CdxgenGenerator(XBOMGenerator):
         # so neither the caller's shell nor the table can turn one back on.
         if offline_requested(options):
             apply_offline_env(env)
+        # The internal package patterns go in last, so that the [tools.cdxgen]
+        # table cannot replace them.
+        _keep_operator_settings(env, options, self.logger)
+        settings = _active_patterns(options)
+        if settings:
+            try:
+                env = settings.child_env(env)
+            except OSError:
+                if cdxgen_temp_dir:
+                    shutil.rmtree(cdxgen_temp_dir, ignore_errors=True)
+                return BOMResult(
+                    success=False,
+                    command_output="The internal package patterns could not be written "
+                    "for cdxgen, so cdxgen was not run.",
+                )
         try:
             if cdxgen_cmd:
                 bom_result = exec_tool(
@@ -671,7 +852,29 @@ class CdxgenGenerator(XBOMGenerator):
             collect_side_files(self.bom_file, options.get("side_files_dir"))
         if cdxgen_temp_dir:
             shutil.rmtree(cdxgen_temp_dir, ignore_errors=True)
+        if bom_result.success:
+            _warn_if_unprotected(self.bom_file, settings, self.logger)
         return bom_result
+
+
+def _server_pattern_problem(patterns: List[str]) -> Optional[str]:
+    """Why a cdxgen server cannot take these patterns, or None. The message
+    holds no pattern."""
+    if len(patterns) > SERVER_PATTERN_LIMIT:
+        reason = f"accepts at most {SERVER_PATTERN_LIMIT} internal package patterns"
+    elif any(len(p.encode("utf-16-le")) // 2 > SERVER_PATTERN_LENGTH_LIMIT for p in patterns):
+        reason = (
+            "accepts internal package patterns of at most "
+            f"{SERVER_PATTERN_LENGTH_LIMIT} characters"
+        )
+    elif any("," in p or "\n" in p for p in patterns):
+        reason = "splits internal package patterns at commas, and a pattern holds one"
+    else:
+        return None
+    return (
+        f"The cdxgen server {reason}, so nothing was sent to it. Set the patterns on "
+        "the server itself, or generate the BOM with a local cdxgen."
+    )
 
 
 class CdxgenServerGenerator(CdxgenGenerator):
@@ -707,8 +910,25 @@ class CdxgenServerGenerator(CdxgenGenerator):
             payload = {
                 key: value
                 for key, value in options.items()
-                if key not in ("install_deps", "include_crypto", "include_formulation", "tools")
+                if key
+                not in (
+                    "install_deps",
+                    "include_crypto",
+                    "include_formulation",
+                    "tools",
+                    *_INTERNAL_OPTION_KEYS,
+                )
             }
+            settings = _active_patterns(options)
+            if settings:
+                # The patterns travel in the request body, never in the URL.
+                patterns = list(settings.all_patterns)
+                problem = _server_pattern_problem(patterns)
+                if problem:
+                    if self.logger:
+                        self.logger.error(problem)
+                    return BOMResult(success=False, command_output=problem)
+                payload["internalPackagePrefix"] = patterns
             payload["installDeps"] = bool(options.get("install_deps"))
             # The crypto collection is asked for under its own name, and
             # only when the scan runs the crypto check.
@@ -735,6 +955,7 @@ class CdxgenServerGenerator(CdxgenGenerator):
                         if json_response:
                             with open(self.bom_file, "w", encoding="utf-8") as fp:
                                 json.dump(json_response, fp)
+                            _warn_if_unprotected(self.bom_file, settings, self.logger)
                             return BOMResult(success=os.path.exists(self.bom_file))
                     except Exception as je:
                         return BOMResult(
@@ -775,6 +996,36 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             )
             os.environ["CDXGEN_TEMP_DIR"] = cdxgen_temp_dir
         self.cdxgen_temp_dir = cdxgen_temp_dir
+        # The private directory of the pattern file of one run.
+        self._pattern_dir: Optional[str] = None
+
+    def _write_container_patterns(self, settings: InternalPackageSettings) -> str:
+        """Write every pattern of this run to one file for the container and
+        return its path.
+
+        Any user in the container can read the file, whatever user the image
+        runs as. On the host only the current user can reach it, because its
+        directory is private.
+        """
+        env = settings.child_env(self._container_env())
+        patterns = list(settings.all_patterns)
+        patterns += env.get(PREFIX_ENV, "").split(",")
+        # What [tools.cdxgen] added: the files of the settings are read already.
+        for path in env.get(PREFIX_FILE_ENV, "").split(","):
+            path = path.strip()
+            if path and path not in settings.pattern_files:
+                with open(path, encoding="utf-8-sig", errors="replace") as handle:
+                    patterns += handle.read().split("\n")
+        lines = dict.fromkeys(p.strip() for p in patterns)
+        self._pattern_dir = tempfile.mkdtemp(
+            prefix="depscan-internal-", dir=os.getenv("DEPSCAN_TEMP_DIR")
+        )
+        pattern_file = os.path.join(self._pattern_dir, "patterns")
+        with open(pattern_file, "x", encoding="utf-8", newline="\n") as handle:
+            handle.writelines(f"{p}\n" for p in lines if p and not p.startswith("#"))
+        if sys.platform != "win32":
+            os.chmod(pattern_file, 0o444)
+        return pattern_file
 
     def _container_run_cmd(self, work_dir: Optional[str] = None) -> Tuple[str, List[str]]:
         """
@@ -838,7 +1089,12 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             self.options
         )
         offline = offline_requested(self.options)
+        settings = _active_patterns(self.options)
         for k, _ in os.environ.items():
+            # The pattern variables hold the patterns or host paths. The
+            # container gets them from the mounted file instead.
+            if settings and k in _PATTERN_ENV_NAMES:
+                continue
             if force_secure and k == "CDXGEN_SECURE_MODE":
                 continue
             if offline and k in OFFLINE_REMOVED_ENV:
@@ -888,6 +1144,8 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
                 continue
             if force_secure and name == "CDXGEN_SECURE_MODE":
                 continue
+            if settings and name in _PATTERN_ENV_NAMES:
+                continue
             run_command_args += ["-e", name]
         # The offline settings travel by name, as the variables above do,
         # and _container_env supplies their values; MVN_ARGS and the other
@@ -922,6 +1180,15 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             "-v",
             f"{output_dir}:{image_output_dir}:rw",
         ]
+        if settings:
+            # The label lets a confined container read the file under SELinux.
+            relabel = ",z" if os.path.exists("/sys/fs/selinux/enforce") else ""
+            run_command_args += [
+                "-v",
+                f"{self._write_container_patterns(settings)}:{CONTAINER_PATTERN_FILE}:ro{relabel}",
+                "-e",
+                f"{PREFIX_FILE_ENV}={CONTAINER_PATTERN_FILE}",
+            ]
         # Mount the home directory as /root. Can be used for performance reasons.
         if self.options.get("insecure_mount_home"):
             run_command_args += ["-v", f"""{os.path.expanduser("~")}:/root:r"""]
@@ -981,7 +1248,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         env = {**os.environ, **tool_settings.extra_env(self.options, "cdxgen")}
         if offline_requested(self.options):
             apply_offline_env(env)
-        return env
+        return _keep_operator_settings(env, self.options)
 
     def generate(self) -> BOMResult:
         """
@@ -994,19 +1261,35 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
                 command_output=f"{container_command} command not found. Pass `--bom-engine CdxgenGenerator` to force depscan to use the local cdxgen CLI.",
             )
         try:
-            image_name, run_command_args = self._container_run_cmd()
+            try:
+                image_name, run_command_args = self._container_run_cmd()
+            except OSError:
+                if not _active_patterns(self.options):
+                    raise
+                return BOMResult(
+                    success=False,
+                    command_output="The internal package patterns could not be written "
+                    "for the container, so cdxgen was not run.",
+                )
+            # Warn about a setting of [tools.cdxgen] that is ignored.
+            _keep_operator_settings(dict(os.environ), self.options, self.logger)
             # Should we pull the most recent image
             if needs_latest_image(image_name):
                 if self.logger:
                     self.logger.debug(f"Pulling the image {image_name} using {container_command}.")
                 exec_tool([container_command, "pull", "--quiet", image_name], logger=self.logger)
             if self.logger:
-                self.logger.debug(f"Executing {' '.join(run_command_args)}")
+                self.logger.debug(f"Executing {' '.join(redact_command(run_command_args))}")
             bom_result = exec_tool(
                 run_command_args, cwd=None, env=self._container_env(), logger=self.logger
             )
         finally:
+            if self._pattern_dir:
+                shutil.rmtree(self._pattern_dir, ignore_errors=True)
+                self._pattern_dir = None
             collect_side_files(self.bom_file, self.options.get("side_files_dir"))
         if self.cdxgen_temp_dir:
             shutil.rmtree(self.cdxgen_temp_dir, ignore_errors=True)
+        if bom_result.success:
+            _warn_if_unprotected(self.bom_file, _active_patterns(self.options), self.logger)
         return bom_result

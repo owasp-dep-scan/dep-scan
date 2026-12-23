@@ -742,6 +742,10 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
             "source": ("package-integrity", "dependency-source", "ci-permission"),
             "container": ("container-risk", "rootfs-hardening", "cbom-security"),
             "cargo": ("cargo-security",),
+            # Dependency confusion exposure of internal names, read from the
+            # BOM alone: for a scan with internal package settings or a BOM
+            # that marks components as internal.
+            "internal": ("internal-packages",),
             "crypto": ("cbom-security", "cbom-compliance", "cbom-pqc"),
             "source-golem": ("golem-security",),
             "source-kosi": ("kosi-security",),
@@ -770,6 +774,7 @@ _CDX_AUDIT_SPEC = AnalyzerSpec(
             "cbom-compliance": "crypto",
             "cbom-pqc": "crypto",
             "cargo-security": "supply-chain",
+            "internal-packages": "supply-chain",
             "golem-security": "code",
             "kosi-security": "code",
             "rusi-security": "code",

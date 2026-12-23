@@ -276,9 +276,39 @@ def build_parser():
         "--private-ns",
         dest="private_ns",
         default=os.getenv("PKG_PRIVATE_NAMESPACE"),
-        help="Private package namespaces or name prefixes, comma separated. The "
-        "supply-chain audit reports a package whose name starts with one of them "
-        "and that a public registry holds (dependency confusion).",
+        help="Deprecated: use --internal-package-prefix. Private package namespaces or "
+        "name prefixes, comma separated, treated as internal names. They are sent to "
+        "public registries only with --probe-public-registries-for-internal.",
+    )
+    parser.add_argument(
+        "--probe-public-registries-for-internal",
+        action="store_true",
+        default=False,
+        dest="probe_public_registries_for_internal",
+        help="Ask registry.npmjs.org, pypi.org and crates.io whether they hold the names "
+        "given with --private-ns or as internal patterns, and report the ones they do "
+        "(dependency confusion). Those names leave your network. Needs the supply-chain "
+        "check.",
+    )
+    parser.add_argument(
+        "--internal-package-prefix",
+        action=tomlparse.RepeatableOption,
+        default=None,
+        dest="internal_package_prefix",
+        metavar="PATTERN",
+        help="Package names that are internal, such as @acme/, pkg:maven/com.acme or acme-*. "
+        "Repeat the option or separate patterns with commas. These add to "
+        "CDXGEN_INTERNAL_PACKAGE_PREFIX and to depscan.toml.",
+    )
+    parser.add_argument(
+        "--internal-package-prefix-file",
+        action=tomlparse.RepeatableOption,
+        default=None,
+        dest="internal_package_prefix_file",
+        metavar="FILE",
+        help="File with one internal package pattern per line. Repeat the option for "
+        "several files. These add to CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE and to "
+        "depscan.toml.",
     )
     parser.add_argument(
         "-t",

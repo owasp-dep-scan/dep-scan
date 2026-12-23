@@ -104,6 +104,18 @@ curl -X POST \
 The dep-scan server is designed for trusted environments. It executes build tools and analysis logic based on the provided source code or SBOM. Deploying it in an untrusted network without additional security boundaries (e.g., network segmentation, containerization, WAF) is strongly discouraged.
 :::
 
+## Internal package names
+
+Start the server with `--internal-package-prefix` or `--internal-package-prefix-file`, or set them in the environment or in `depscan.toml`, and every BOM the server generates is generated with those [patterns](../reference/configuration#internal-package-names). No request can add to, change or remove them, and responses and error messages do not repeat them.
+
+## How the patterns reach cdxgen
+
+The local cdxgen gets the patterns in `CDXGEN_INTERNAL_PACKAGE_PREFIX` and `CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE`. The container engine writes all of them to one file, mounts it read-only at `/depscan-internal/patterns` and names it in `CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE`; any user of the container can read the file, and on the host its directory is private. A cdxgen server (`--cdxgen-server`) gets them as `internalPackagePrefix` in the request body. It accepts at most 200 patterns of 256 characters, so a longer list fails the BOM step before anything is sent. Use HTTPS for a server on another machine.
+
+The engine must be a cdxgen with internal package support. An older one ignores the patterns and may send internal names to public registries, and dep-scan can only warn afterwards, when the BOM shows no sign of them.
+
+While patterns are active, the `[tools.cdxgen]` table cannot widen what cdxgen may tell: its `--internal-registry`, `--internal-package-policy` and `--no-internal-package-detect` arguments are dropped, and so are the `CDXGEN_INTERNAL_REGISTRY`, `CDXGEN_INTERNAL_PACKAGE_DETECT` and registry URL variables such as `NPM_URL` in its `env` (and a `CDXGEN_INTERNAL_PACKAGE_POLICY` other than `strict`). Set those in the environment of dep-scan.
+
 ## Security Configuration
 
 The server incorporates several built-in security mechanisms to mitigate common attack vectors. These are configurable via command-line arguments and environment variables.

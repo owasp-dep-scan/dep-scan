@@ -159,8 +159,13 @@ def _hermetic_user_config(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+    internal_variables = ("CDXGEN_INTERNAL_PACKAGE_PREFIX", "CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE")
     for name in [*os.environ, *tomlparse.DEST_TO_ENV.values()]:
-        if name.startswith("DEPSCAN_") or name in tomlparse.DEST_TO_ENV.values():
+        if (
+            name.startswith("DEPSCAN_")
+            or name in tomlparse.DEST_TO_ENV.values()
+            or name in internal_variables
+        ):
             monkeypatch.delenv(name, raising=False)
     tomlparse.reset_warnings()
     return home

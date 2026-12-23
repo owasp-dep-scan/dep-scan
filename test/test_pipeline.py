@@ -502,9 +502,10 @@ def _audit_stub(monkeypatch, reports=None, fail=None):
 
 def test_stage_analysis_risk_runs_cdx_audit_on_the_type_bom(tmp_path, monkeypatch):
     """The direct audit runs on the BOM the type scan nominated, with the
-    categories that fit the scan and the namespaces the user passed, and
-    the records it produced land in the scan's adapter results for the
-    evidence store."""
+    categories that fit the scan, and the records it produced land in the
+    scan's adapter results for the evidence store. The namespaces of
+    --private-ns are not passed to it, since cdx-audit would ask public
+    registries about every matching name."""
     captured = {}
     real_report = json.loads((DATA_DIR / "cdx-audit" / "direct-report.json").read_text())
 
@@ -537,7 +538,8 @@ def test_stage_analysis_risk_runs_cdx_audit_on_the_type_bom(tmp_path, monkeypatc
     assert (
         args[args.index("--categories") + 1] == "package-integrity,dependency-source,ci-permission"
     )
-    assert args[args.index("--private-namespace") + 1] == "@mycorp"
+    assert "--private-namespace" not in args
+    assert "@mycorp" not in " ".join(args)
     # Online, the direct audit looks the packages up in their registries
     # first, so its registry rules have something to read.
     assert "--fetch-registry-metadata" in args

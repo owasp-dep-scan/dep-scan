@@ -24,6 +24,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -35,7 +36,7 @@ from vdb.lib import config as vdb_config
 from vdb.lib import db as vdb_db
 
 from analysis_lib import analyzers as analyzers_lib
-from depscan.lib import cdx_audit
+from depscan.lib import cdx_audit, tomlparse
 from depscan.lib.config import VDB_AGE_HOURS, read_vdb_image_marker
 from xbom_lib import dosai as dosai_mod
 from xbom_lib import golem as golem_mod
@@ -1670,10 +1671,31 @@ def output_line() -> str:
     return f"  live output: {'interactive' if decision.live else 'plain'} ({decision.reason})"
 
 
+def internal_probe_line() -> Optional[str]:
+    """The doctor line that says the user's own configuration sends internal
+    package names to public registries, or None."""
+    try:
+        with open(tomlparse.user_config_path(), "rb") as handle:
+            data = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    scan = data.get("scan") if isinstance(data.get("scan"), dict) else {}
+    keys = ("probe_public_registries_for_internal", "probe-public-registries-for-internal")
+    if not any(table.get(key) is True for table in (data, scan) for key in keys):
+        return None
+    return (
+        "  internal packages: names are sent to public registries "
+        "(probe_public_registries_for_internal in your depscan.toml)"
+    )
+
+
 def _text_with_output_line(report) -> str:
     """The report text with the live output line under the platform line."""
     lines = report.to_text().split("\n")
     lines.insert(2, output_line())
+    probe = internal_probe_line()
+    if probe:
+        lines.insert(3, probe)
     return "\n".join(lines)
 
 

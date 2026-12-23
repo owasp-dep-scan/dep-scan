@@ -83,7 +83,7 @@ def test_the_predictive_audit_runs_once_per_unit(tmp_path, monkeypatch):
     monkeypatch.setattr(
         pipeline,
         "_run_predictive_audit_once",
-        lambda ctx, scan, cmd, version, boms, ns, records, caveats, place: places.append(
+        lambda ctx, scan, cmd, version, boms, records, caveats, place: places.append(
             (place, len(boms))
         ),
     )
@@ -92,7 +92,7 @@ def test_the_predictive_audit_runs_once_per_unit(tmp_path, monkeypatch):
         str(reports / "boms" / "b" / "js" / "b" / "sbom-js-b.cdx.json"),
         str(reports / "boms" / "b" / "js" / "b_web" / "sbom-js-b_web.cdx.json"),
     ]
-    pipeline._run_predictive_audit(ctx, scan, "cdx-audit", "1", boms, None, [], [])
+    pipeline._run_predictive_audit(ctx, scan, "cdx-audit", "1", boms, [], [])
     assert places == [(("a", "a"), 1), (("b", None), 2)]
 
 

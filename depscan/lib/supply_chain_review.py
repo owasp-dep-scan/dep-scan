@@ -117,6 +117,10 @@ def supply_chain_table(rows: List[Dict[str, Any]]) -> Table:
     for finding in rows:
         # The cells are text from the audit report, never markup.
         message = _property(finding, "cdx-audit:message") or str(finding.get("title") or "")
+        fix = finding.get("fix")
+        advice = fix.get("recommendation") if isinstance(fix, dict) else None
+        if advice:
+            message += f"\nAdvice: {advice}"
         upstream = _property(finding, "cdx-audit:upstreamFile")
         if upstream:
             # A predictive finding: the file is in the package's upstream

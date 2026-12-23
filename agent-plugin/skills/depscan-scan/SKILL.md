@@ -174,9 +174,9 @@ gates; checks that cannot run become not-assessed entries in the manifest.
 
 Other options worth knowing: `--exclude-type <type>` drops a detected
 project type, `--severity <level>` limits the reported findings,
-`--private-ns <prefix>` names the private package namespaces the dependency-confusion check watches, `--malware-only`
-looks for known malicious packages only, and several targets can be passed
-in one run.
+`--internal-package-prefix <pattern>`
+names the organization's own packages, which are not sent to public registries, `--malware-only` looks for known
+malicious packages only, and several targets can be passed in one run.
 
 Profiles: `quick` (vulnerabilities only), `ci` (no explanations, and a default gate
 that exits 3 on a malware finding unless a `--fail-on` expression or a decisions file with a gate

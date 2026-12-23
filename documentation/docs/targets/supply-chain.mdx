@@ -22,7 +22,7 @@ jq '.findings[] | select(.producer.name == "cdx-audit") | {category, rule, sever
   reports/depscan.findings.json
 ```
 
-Two things the check always does, whatever else runs: malicious-package advisories (`MAL-*`) are matched and reported at every version, and they are the top of the prioritization ladder when they are also reachable ([prioritization](../results/prioritization)). Private namespaces are checked for dependency-confusion exposure with `--private-ns`, naming the namespaces that must not exist in public; there is no default list, the flag names yours.
+Two things the check always does, whatever else runs: malicious-package advisories (`MAL-*`) are matched and reported at every version, and they are the top of the prioritization ladder when they are also reachable ([prioritization](../results/prioritization)). Your organisation's own packages are named with `--internal-package-prefix` and are not sent to public registries; see [internal packages](#internal-packages).
 
 ## Where the check stops
 
@@ -41,3 +41,21 @@ The `crypto` check has its own stage and its own page: it inventories the crypto
 ## Licence policy
 
 Licence checking is its own check, on [the licences page](licences).
+
+## Internal packages
+
+A package is internal when its name matches an [internal package pattern](../reference/configuration#internal-package-patterns), when it matches a value of the deprecated `--private-ns`, or when the BOM marks its component with `cdx:pkg:internal`. By default the supply-chain audit sends no such name to a public registry, whether the package came from the scanned tree, from `--purl` or from a BOM you passed. cdx-audit reads a copy of the BOM without the internal components for its registry lookups and predictive audit, and audits the internal components in a second run with `--offline`. Your BOM file is not changed. This works with any cdx-audit version, including one that knows nothing about internal packages.
+
+The rules that need a registry or an upstream repository do not assess the internal packages. The console and the manifest's `risk` stage state how many were left out, and they are not reported as free of risk. A CycloneDX 2.0 document with internal packages cannot be split this way, so it is audited offline as a whole.
+
+A cdx-audit with the `internal-packages` rule pack reports IPK-001 to IPK-004 from what the BOM records, such as an internal package that was resolved from a public registry. These findings appear with the other supply-chain findings, each with its advice. With an older cdx-audit the manifest says that the pack did not run.
+
+### Checking whether a public registry holds your names
+
+Dependency confusion needs someone else to publish one of your names. To find out whether that has happened, turn the check on:
+
+```bash
+depscan scan . --checks supply-chain --internal-package-prefix @acme/ --probe-public-registries-for-internal
+```
+
+The names given with `--private-ns` or as internal patterns then leave your network: registry.npmjs.org, pypi.org or crates.io is asked once about each matching npm, PyPI and Cargo component, and dep-scan warns before it asks. A name the public registry holds is reported by INT-017 to INT-019. The lookup is a separate cdx-audit run over those components only, so no other internal name goes with them. Names that come from a pattern file, or from a pattern with a `*` in the middle, are not asked about. Only your own `depscan.toml` and the command line can turn the check on, and `--offline` refuses it.

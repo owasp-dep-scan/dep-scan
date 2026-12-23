@@ -51,6 +51,7 @@ from analysis_lib.findings.model import (
     CoverageReason,
     Finding,
     FindingProperty,
+    Fix,
     Location,
     Producer,
 )
@@ -178,6 +179,15 @@ def _evidence(value: Any) -> Optional[List[str]]:
     if isinstance(value, str):
         return [value]
     return [json.dumps(value, sort_keys=True, default=str)]
+
+
+def _advice(rule: str, attributes: dict) -> Optional[Fix]:
+    """The advice of an internal-packages finding, as its recommendation, so
+    every report shows what to do about it."""
+    mitigation = str(attributes.get("mitigation") or "").strip()
+    if rule.startswith("IPK-") and mitigation:
+        return Fix(recommendation=mitigation)
+    return None
 
 
 def findings_from_cdx_audit_records(
@@ -331,6 +341,7 @@ def findings_from_cdx_audit_records(
             locations=[Location(file=file, line=line)] if file else None,
             evidence=_evidence(attributes.get("evidence")),
             properties=properties or None,
+            fix=_advice(rule, attributes),
         )
         earlier = by_id.get(finding.id)
         if earlier is None:
