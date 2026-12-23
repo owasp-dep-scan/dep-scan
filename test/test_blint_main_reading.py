@@ -448,7 +448,7 @@ def test_src_dir_boms_is_passed_only_to_an_sbom_that_takes_it(tmp_path, monkeypa
 
 
 def test_the_installed_blint_sbom_takes_src_dir_boms():
-    """The positive control for the shape check: blint main's own
+    """The positive control for the shape check: the installed blint's
     ``sbom`` is the one the generator is written against."""
     from xbom_lib import blint as xbom_blint
 

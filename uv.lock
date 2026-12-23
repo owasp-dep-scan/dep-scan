@@ -274,8 +274,8 @@ wheels = [
 
 [[package]]
 name = "blint"
-version = "4.2.0"
-source = { git = "https://github.com/owasp-dep-scan/blint?branch=main#db7dd9a78afee701d151e6684714026a78325e6b" }
+version = "4.2.1"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apkinspector" },
     { name = "appdirs" },
@@ -293,6 +293,10 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rich" },
     { name = "wasm-tools" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1c/f6/b9af866b70efcd3f3889b9eaff5b99abccbc5745f6d4c612a13da6a156df/blint-4.2.1.tar.gz", hash = "sha256:ecdcc1996a8752a61892cf66cf8e4c1be795f0cb42dbe2841041fb0d1d348dc1", size = 2114141, upload-time = "2026-12-23T21:11:25.051Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/96/7a/464b19b98bae719765058f0b5c71757cdae6be9535e238c13510e9a554ff/blint-4.2.1-py3-none-any.whl", hash = "sha256:a33134b4c3b06cbf169242ea7970680afb6729e88b7366d33b2f8125f2882467", size = 2256442, upload-time = "2026-12-23T21:11:23.109Z" },
 ]
 
 [[package]]
@@ -1610,8 +1614,8 @@ requires-dist = [
     { name = "appthreat-vulnerability-db", specifier = ">=7.0.11,<8" },
     { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.1.0" },
     { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.1.0" },
-    { name = "blint", marker = "extra == 'all'", git = "https://github.com/owasp-dep-scan/blint?branch=main" },
-    { name = "blint", marker = "extra == 'ext'", git = "https://github.com/owasp-dep-scan/blint?branch=main" },
+    { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.1" },
+    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.1" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "defusedxml", specifier = "~=0.7.1" },
