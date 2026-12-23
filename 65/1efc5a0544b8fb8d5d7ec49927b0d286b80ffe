@@ -1,0 +1,39 @@
+test/test_composer_dirs.py
+  s_3e1709ebd3e8c3::t_f86926e218aa17 1-120,125-197,203-206,218-283,285-327,329-348
+  s_3e1709ebd3e8c3::t_7d270c6b7a8608 198-202,207-217,284,328
+  s_3e1709ebd3e8c3::t_4b86e596da4269 121-124
+documentation/docs/targets/source-repositories.mdx
+  s_3e1709ebd3e8c3::t_9fa32742f9486f 105
+depscan/lib/bom.py
+  s_3e1709ebd3e8c3::t_591e890a146d2a 1028,1056,1085
+depscan/lib/pipeline.py
+  s_3e1709ebd3e8c3::t_b7c517736d859c 324-326,461-462
+  s_3e1709ebd3e8c3::t_591e890a146d2a 110,2515,2723-2736,2758,2766,2775,2777-2781,2786-2788,2793-2797,2799-2801,2804,2808,2822,2837,2851,7134
+  s_3e1709ebd3e8c3::t_7c98424d0e366c 3051,3065-3069
+depscan/lib/composer_dirs.py
+  s_3e1709ebd3e8c3::t_009f069d73e01b 1-76,82-242
+  s_3e1709ebd3e8c3::t_7d270c6b7a8608 77-81
+depscan/lib/projects.py
+  s_3e1709ebd3e8c3::t_7c98424d0e366c 373
+  s_3e1709ebd3e8c3::t_591e890a146d2a 40,43,348-372,442,461-463,475,502,574,582
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_3e1709ebd3e8c3::t_591e890a146d2a 309-321,826-827,1153-1155
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_3e1709ebd3e8c3::t_e50df330bc7c12 30-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "651efc5a0544b8fb8d5d7ec49927b0d286b80ffe",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
