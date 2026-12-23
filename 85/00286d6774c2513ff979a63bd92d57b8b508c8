@@ -1,0 +1,27 @@
+depscan/lib/html_report_templates/script.js.j2
+  s_948658681fcb92::t_b57dc183035a88 80,82-83
+documentation/docs/targets/memory-safety.mdx
+  s_948658681fcb92::t_939c2aebdee782 104
+depscan/lib/memory_safety_review.py
+  s_948658681fcb92::t_b57dc183035a88 1738
+test/test_html_report.py
+  s_948658681fcb92::t_b57dc183035a88 1500,1504
+documentation/docs/results/html-report.mdx
+  s_948658681fcb92::t_939c2aebdee782 132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8500286d6774c2513ff979a63bd92d57b8b508c8",
+  "prompts": {},
+  "sessions": {
+    "s_948658681fcb92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ddbbb49-ac0f-4ed8-abef-7a84ca5a0a1b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
