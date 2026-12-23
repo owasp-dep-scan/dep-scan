@@ -2,8 +2,10 @@
 
 import hashlib
 import importlib.util
+import io
 import json
 import urllib.error
+from contextlib import redirect_stderr, redirect_stdout
 from email.message import Message
 from importlib import metadata
 from pathlib import Path
@@ -26,6 +28,18 @@ def _load(name: str):
 
 binary_sbom = _load("binary_sbom")
 smoke_test = _load("smoke_test")
+
+
+@pytest.fixture(autouse=True)
+def quiet():
+    """Keep what the scripts print out of the CI log.
+
+    pytest runs with ``-s``, and GitHub turns an ``::error::`` or
+    ``::warning::`` line that a test provokes into an annotation on the run.
+    ``capsys`` would not do: it passes on what a test leaves unread.
+    """
+    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        yield
 
 
 def _write(path: Path, text: str = "") -> Path:

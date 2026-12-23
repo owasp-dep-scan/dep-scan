@@ -9,10 +9,12 @@ upload to PyPI, the permissions of the jobs that attest, and the decisions
 
 import hashlib
 import importlib.util
+import io
 import json
 import re
 import subprocess
 import sys
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import pytest
@@ -528,6 +530,18 @@ def test_a_checksum_file_of_either_shell_is_read(tmp_path):
     checksum.write_text(f"{'0' * 64}  depscan\n", encoding="utf-8")
     with pytest.raises(release.Failure):
         release.check_sha256_file(binary, checksum)
+
+
+@pytest.fixture(autouse=True)
+def quiet():
+    """Keep what the scripts print out of the CI log.
+
+    pytest runs with ``-s``, and GitHub turns an ``::error::`` or
+    ``::warning::`` line that a test provokes into an annotation on the run.
+    ``capsys`` would not do: it passes on what a test leaves unread.
+    """
+    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        yield
 
 
 @pytest.fixture(autouse=True)
