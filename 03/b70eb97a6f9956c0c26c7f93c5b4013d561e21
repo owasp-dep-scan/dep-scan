@@ -1,0 +1,49 @@
+depscan/lib/pipeline.py
+  s_4159c46a6ab2e7::t_4ea03fdf88fcc0 6806,6809,6975-6979,6984
+depscan/lib/store_rebuild.py
+  s_3e1709ebd3e8c3::t_6d628245a77411 1010-1011,1330-1335
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_9788a004718a02::t_61cf7b19e22c35 32-33
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_3e1709ebd3e8c3::t_e4c5ee6fbf3fd8 45-50,674-678,682,757
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_9788a004718a02::t_314c7cd77ffe65 31,725-783
+packages/analysis-lib/tests/test_exploitability.py
+  s_9788a004718a02::t_a96da01d11601d 682-699
+packages/analysis-lib/tests/test_php_namespace_join.py
+  s_4159c46a6ab2e7::t_8d95fb233b66a8 12,133-142
+test/test_store_commands.py
+  s_4159c46a6ab2e7::t_2883004c8cc986 751-752
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "03b70eb97a6f9956c0c26c7f93c5b4013d561e21",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_4159c46a6ab2e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0558424f-01a5-467a-bbd8-bdb428f371ee",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_9788a004718a02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a783e512-a94e-4f41-96ab-da973cd5eb79",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
