@@ -23,6 +23,8 @@ line to extend.
 import os
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from xbom_lib.events import clean_line
+
 #: The tools dep-scan launches, and so the names a ``[tools.<name>]`` table
 #: may use.
 KNOWN_TOOLS: Tuple[str, ...] = ("cdxgen", "cdx-audit", "dosai", "golem", "kosi", "rusi")
@@ -222,7 +224,7 @@ def validate(tools: Any) -> Dict[str, Dict[str, Any]]:
     for tool, table in tools.items():
         if tool not in KNOWN_TOOLS:
             raise ToolSettingsError(
-                f"[tools.{tool}] is not a tool dep-scan runs; the known tools are "
+                f"[tools.{clean_line(str(tool))}] is not a tool dep-scan runs; the known tools are "
                 f"{known_tools_text()}. atom is reached through the cdxgen arguments."
             )
         if not isinstance(table, Mapping):

@@ -38,6 +38,7 @@ from analysis_lib.findings.decisions import (
     selector_fact,
 )
 from analysis_lib.findings.placement import Placement, selectors_need_placement
+from xbom_lib.events import clean_line
 
 from depscan.lib import focus as focus_lib
 from depscan.lib import placement as placement_lib
@@ -601,7 +602,10 @@ def _cell(row: Dict[str, Any], column: str) -> str:
 
 
 def render_table(document: Dict[str, Any]) -> str:
-    rows = [[_cell(row, c) for c in COLUMNS] for row in document["findings"]]
+    rows = [
+        [" ".join(clean_line(_cell(row, c)).split()) for c in COLUMNS]
+        for row in document["findings"]
+    ]
     out: List[str] = []
     if rows:
         widths = [max(len(c), *(len(r[i]) for r in rows)) for i, c in enumerate(COLUMNS)]

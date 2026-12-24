@@ -413,6 +413,9 @@ def _declaring_files(finding: dict) -> List[str]:
 #: reference the rule matched, as cdxgen writes it into the BOM.
 _WORKFLOW_USES_PROPERTY = "cdx:github:action:uses"
 
+#: How much of a workflow file is read to find a line in it.
+_MAX_WORKFLOW_CHARS = 1024 * 1024
+
 
 def _workflow_line(source_root, relative_file: Optional[str], finding: dict) -> Optional[int]:
     """The 1-based line of the workflow step a ci-permission finding names.
@@ -426,10 +429,14 @@ def _workflow_line(source_root, relative_file: Optional[str], finding: dict) -> 
     """
     if not source_root or not relative_file:
         return None
-    path = os.path.join(str(source_root), *relative_file.split("/"))
+    path = os.path.realpath(os.path.join(str(source_root), *relative_file.split("/")))
+    root = os.path.realpath(str(source_root))
     try:
+        # The scanned project owns the path, which can be a link to a device.
+        if not path.startswith(root.rstrip(os.sep) + os.sep) or not os.path.isfile(path):
+            return None
         with open(path, encoding="utf-8", errors="replace") as fp:
-            lines = fp.read().splitlines()
+            lines = fp.read(_MAX_WORKFLOW_CHARS).splitlines()
     except OSError:
         return None
     evidence = as_dict(finding.get("evidence"))

@@ -137,6 +137,7 @@ def test_malformed_manifests(tmp_path, content):
 def test_malformed_and_hostile_package_lists(tmp_path):
     composer_app(tmp_path, "lib")
     write(tmp_path / "src" / "App.php", "<?php")
+    write(tmp_path / "lib" / "ok" / "one" / "One.php", "<?php")
     write(
         tmp_path / "lib" / "composer" / "installed.json",
         {
@@ -153,7 +154,7 @@ def test_malformed_and_hostile_package_lists(tmp_path):
             ]
         },
     )
-    assert left_out(tmp_path) == ["lib/autoload.php", "lib/composer", "lib/ok/one"]
+    assert left_out(tmp_path) == ["lib/autoload.php", "lib/composer", "lib/ok"]
     write(tmp_path / "lib" / "composer" / "installed.json", "{not json")
     write(tmp_path / "composer.lock", {"packages": "psr/log", "packages-dev": [None, {}]})
     assert left_out(tmp_path) == []

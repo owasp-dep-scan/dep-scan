@@ -15,13 +15,24 @@ that is unreadable, malformed or points outside the tree names nothing.
 import json
 import os
 import re
-from typing import Any, Iterable, List, Sequence, Set
+from typing import Any, Iterable, List, Optional, Sequence, Set
 
 from depscan.lib.exclusions import ExclusionSet, walk_kept
 from depscan.lib.logger import LOG
+from xbom_lib.events import clean_line
 
 _MAX_MANIFEST_BYTES = 5 * 1024 * 1024
 _MAX_PACKAGE_LIST_BYTES = 50 * 1024 * 1024
+
+#: The most libraries one project may name, and how much of the command line
+#: and of one environment variable all of them may take. Linux refuses to
+#: start a program with a variable over 128 KiB, and Windows one with a command
+#: line over 32 KiB. Projects stay far below both.
+_MAX_LIBRARIES = 5000
+_MAX_ARGUMENT_BYTES = 24 * 1024 if os.name == "nt" else 96 * 1024
+#: What ``--exclude`` and the brackets of a pattern add to a path.
+_ARGUMENT_OVERHEAD = 20
+
 _PACKAGE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 
@@ -33,28 +44,41 @@ def library_paths(
 
     ``skip_dirs`` are the directory names every walk already skips; a
     library folder with such a name in its path needs nothing more. Each
-    such folder is named on the log once per call.
+    such folder is named on the log once per call. Libraries that would not
+    fit on cdxgen's command line are not left out, and the log says so.
     """
     root = os.path.abspath(src_dir)
     skip = set(skip_dirs)
     found: Set[str] = set()
+    room = _MAX_ARGUMENT_BYTES
     for directory, _dirs, files, _pruned in walk_kept(root, exclusions, skip):
-        if "composer.json" not in files or any(_within(directory, path) for path in found):
+        if "composer.json" not in files or _under_any(directory, found):
             continue
         manifest = _read_json(os.path.join(directory, "composer.json"), _MAX_MANIFEST_BYTES)
         folder = _library_folder(manifest, directory, root, skip)
         if not folder:
             continue
         paths = _left_out(manifest, directory, folder, root)
-        if paths:
+        size = sum(
+            len(os.fsencode(_posix(path, root))) + _ARGUMENT_OVERHEAD for path in paths or []
+        )
+        if paths is None or size > room:
+            LOG.warning(
+                "%s names too many libraries in %s to leave out: they are analysed as "
+                "application code, so reach can be overstated.",
+                _shown(os.path.join(directory, "composer.json"), root),
+                _shown(folder, root),
+            )
+        elif paths:
+            room -= size
             found.update(paths)
             LOG.info(
                 "Composer's library folder for %s is %s: its libraries are left out of the "
                 "code analysis and stay in the BOM.",
-                _posix(os.path.join(directory, "composer.json"), root),
-                _posix(folder, root),
+                _shown(os.path.join(directory, "composer.json"), root),
+                _shown(folder, root),
             )
-    return sorted(path for path in found if not any(_below(path, other) for other in found))
+    return sorted(path for path in found if not _under_any(os.path.dirname(path), found))
 
 
 def is_installed(project: str, root: str, name: str) -> bool:
@@ -130,6 +154,11 @@ def _inside(base: str, value: Any) -> str:
         return ""
     if re.match(r"[A-Za-z]:", text):
         return ""
+    try:
+        os.fsencode(text)
+    except UnicodeEncodeError:
+        # JSON can spell half a surrogate pair, which no file name holds.
+        return ""
     return os.path.normpath(os.path.join(base, text))
 
 
@@ -140,6 +169,21 @@ def _within(path: str, parent: str) -> bool:
 
 def _below(path: str, parent: str) -> bool:
     return path.startswith(parent.rstrip(os.sep) + os.sep)
+
+
+def _under_any(path: str, parents: Set[str]) -> bool:
+    """Whether ``path`` is one of ``parents`` or sits below one."""
+    while path not in parents:
+        above = os.path.dirname(path)
+        if above == path:
+            return False
+        path = above
+    return True
+
+
+def _shown(path: str, root: str) -> str:
+    """``path`` relative to ``root``, safe to print on a terminal."""
+    return clean_line(_posix(path, root))
 
 
 def _posix(path: str, root: str) -> str:
@@ -194,8 +238,11 @@ def _installed_paths(folder: str) -> List[str]:
             path = _named_path(folder, package.get("name"))
         # An installer plugin can put a package elsewhere in the project,
         # where the default layout analyses it as application code too.
-        if path and _below(path, folder):
+        # Only what is there needs leaving out, and the list can name anything.
+        if path and _below(path, folder) and os.path.exists(path):
             paths.append(path)
+            if len(paths) > _MAX_LIBRARIES:
+                break
     return paths
 
 
@@ -234,8 +281,9 @@ def _collapsed(packages: Sequence[str], folder: str) -> List[str]:
     return sorted(kept)
 
 
-def _left_out(manifest: dict, project: str, folder: str, root: str) -> List[str]:
-    """What to leave out for one project whose libraries are in ``folder``."""
+def _left_out(manifest: dict, project: str, folder: str, root: str) -> Optional[List[str]]:
+    """What to leave out for one project whose libraries are in ``folder``, or
+    None when the project names more than :data:`_MAX_LIBRARIES`."""
     packages = _installed_paths(folder) or _locked_paths(project, folder)
     own = [os.path.join(folder, "composer"), os.path.join(folder, "autoload.php")]
     if packages:
@@ -246,6 +294,8 @@ def _left_out(manifest: dict, project: str, folder: str, root: str) -> List[str]
     else:
         return []
     protected = [root, project, *_autoload_roots(manifest, project)]
+    if max(len(packages), len(protected)) > _MAX_LIBRARIES:
+        return None
     # atom matches a path at any depth, so a short one must not also name a
     # folder of the project's own autoload paths.
     owned = [f"/{_posix(path, project)}/" for path in protected[2:]]

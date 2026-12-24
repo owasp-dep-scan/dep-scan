@@ -45,6 +45,7 @@ import sys
 import tomllib
 from typing import Dict, List, Optional, Tuple
 
+from xbom_lib.events import clean_line
 from xbom_lib.internal_packages import PREFIX_ENV, PREFIX_FILE_ENV
 
 from depscan.cli_options import build_parser
@@ -733,16 +734,16 @@ def _run_validate(args: argparse.Namespace) -> int:
         else:
             print(message, file=sys.stderr)
             for warning in warnings:
-                print(f"{shown}: warning: {warning}", file=sys.stderr)
+                print(f"{shown}: warning: {clean_line(warning)}", file=sys.stderr)
             for error in errors:
-                print(f"{shown}: {error}", file=sys.stderr)
+                print(f"{shown}: {clean_line(error)}", file=sys.stderr)
         return EXIT_USAGE
     if args.format == "json":
         print_json_document({"path": json_path(path), "valid": True, "warnings": warnings})
     else:
         print(f"{shown} is a valid depscan.toml.")
         for warning in warnings:
-            print(f"{shown}: warning: {warning}")
+            print(f"{shown}: warning: {clean_line(warning)}")
     return 0
 
 

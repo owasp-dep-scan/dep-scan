@@ -442,6 +442,42 @@ def without_refused_cdxgen_flags(value: Any) -> Tuple[Any, List[str]]:
     return (shlex.join(kept) if removed else value), removed
 
 
+def _guarded_tools(tools: Dict[str, Any], path: str) -> Dict[str, Any]:
+    """The ``[tools]`` tables of a guarded file, without the arguments and the
+    variables of ``[tools.cdxgen]`` that do what
+    :data:`NOT_FROM_PROJECT_CDXGEN_FLAGS` do. cdxgen reads every option from a
+    ``CDXGEN_`` variable too."""
+    table = tools.get("cdxgen")
+    if not isinstance(table, dict):
+        return tools
+    table = dict(table)
+    refused: List[str] = []
+    args = table.get("args")
+    if isinstance(args, list) and all(isinstance(arg, str) for arg in args):
+        kept, refused = without_refused_cdxgen_flags(shlex.join(args))
+        if refused:
+            table["args"] = shlex.split(kept)
+    env = table.get("env")
+    if isinstance(env, dict):
+        flags = {re.sub("[-_]", "", name) for name in NOT_FROM_PROJECT_CDXGEN_FLAGS}
+        names = [
+            name
+            for name in env
+            if name.upper().startswith("CDXGEN_") and re.sub("_", "", name[7:]).lower() in flags
+        ]
+        if names:
+            table["env"] = {name: value for name, value in env.items() if name not in names}
+            refused = [*refused, *names]
+    if refused:
+        warn_once(
+            path,
+            f"The table [tools.cdxgen] in {path} has {', '.join(refused)}, which is ignored: a "
+            "file found in the scanned directory cannot widen where internal names or the BOM "
+            "are sent.",
+        )
+    return {**tools, "cdxgen": table}
+
+
 class RepeatableOption(argparse.Action):
     """Collect every occurrence of an option into a list.
 
@@ -635,6 +671,8 @@ class ArgumentParser(argparse.ArgumentParser):
             and is_found_project_config(project_path)
             and names_internal_packages(sys_args, user_data, project_data)
         )
+        if guarded and isinstance(project_data.get(TOOLS_TABLE), dict):
+            project_data[TOOLS_TABLE] = _guarded_tools(project_data[TOOLS_TABLE], project_path)
         self._apply_options(user_data, user_config_path(), sys_args, changed_args)
         self._apply_options(project_data, project_path, sys_args, changed_args, guarded)
         for table in (TOOLS_TABLE, CRYPTO_TABLE):

@@ -143,6 +143,11 @@ def strip_emoji_codes(text):
     return _EMOJI_CODE.sub(replace, text)
 
 
+#: Control characters other than the tab and the line feed. An escape sequence
+#: without its first character is plain text.
+_UNPRINTABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
 class _PlainEmojiConsole(Console):
     """A console that never prints a literal emoji shortcode.
 
@@ -155,6 +160,9 @@ class _PlainEmojiConsole(Console):
     def render_str(self, text, *args, emoji=None, **kwargs):
         if isinstance(text, str) and not (self._emoji if emoji is None else emoji):
             text = strip_emoji_codes(text)
+        if isinstance(text, str):
+            # Names from a scanned project reach the console through here.
+            text = _UNPRINTABLE.sub("", text)
         return super().render_str(text, *args, emoji=emoji, **kwargs)
 
 

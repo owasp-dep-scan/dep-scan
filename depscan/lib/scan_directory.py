@@ -18,6 +18,7 @@ hold a secret are recorded as ``<redacted>``.
 """
 
 import contextlib
+import fnmatch
 import hashlib
 import json
 import os
@@ -1282,6 +1283,43 @@ def write_findings(
     document = {"findings": findings or []}
     atomic_write_json(os.path.join(reports_dir, FINDINGS_FILE), document)
     return document
+
+
+#: What a scan writes at the top of its reports directory.
+_WRITTEN_NAMES = (
+    "depscan*",
+    "scan.log",
+    "evidence.*",
+    "csaf*",
+    "*.vdr.json",
+    ANALYSIS_DIR,
+    BOMS_DIR,
+    SLICES_DIR,
+)
+
+
+def linked_outputs(reports_dir: str, holds_input: bool) -> List[str]:
+    """The names in ``reports_dir`` that a scan writes and that are links to a
+    place outside it.
+
+    The default reports directory sits in the scanned project, which could
+    bring such links along and have the scan overwrite any file its user can.
+    ``holds_input`` says that the directory is the scanned BOM directory, whose
+    BOM files are only read.
+    """
+    patterns = _WRITTEN_NAMES if holds_input else (*_WRITTEN_NAMES, "*.cdx.json")
+    try:
+        names = sorted(os.listdir(reports_dir))
+    except OSError:
+        return []
+    root = os.path.realpath(reports_dir).rstrip(os.sep) + os.sep
+    return [
+        name
+        for name in names
+        if any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
+        and os.path.islink(os.path.join(reports_dir, name))
+        and not os.path.realpath(os.path.join(reports_dir, name)).startswith(root)
+    ]
 
 
 def output_path(reports_dir: str, relative: str) -> str:

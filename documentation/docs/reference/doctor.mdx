@@ -62,7 +62,7 @@ What to fix, best first
        ./mvnw -q package -DskipTests
 ```
 
-Without `--install-deps` the check matches a default scan and does not see a problem that only an install meets. With it, cdxgen runs the project's package managers and build tools, which execute the project's build scripts and can write into the directory, so use it only on code you trust. Even without it, cdxgen asks build tools such as Maven and Gradle for the dependency tree, as every scan does.
+Without `--install-deps` the check matches a default scan and does not see a problem that only an install meets. With it, cdxgen runs the project's package managers and build tools, which execute the project's build scripts and can write into the directory, so use it only on code you trust. Even without it, cdxgen asks build tools such as Maven and Gradle for the dependency tree, as every scan does. It uses the project's own `mvnw` or `gradlew` when there is one, so a check or a scan of a Java project can run a program the project brings along. Run both in a container or a virtual machine for a project you do not trust.
 
 `--format json` prints one document with `project`, `projectTypes`, `installDeps`, `java` and cdxgen's own report under `introspection`. The command exits 0 when cdxgen wrote a report, whatever it says, and 4 when it wrote none; `reason` then says why.
 

@@ -32,11 +32,13 @@ _MAX_BUILD_FILE_BYTES = 1024 * 1024
 _VERSION = r"(?:1\.)?(\d{1,2})\b"
 
 #: Where a project states its Java version, the most deliberate place first:
-#: the file name and the patterns that read the major version from it.
+#: the file name and the patterns that read the major version from it. The
+#: files belong to the scanned project, so no pattern may try the same run of
+#: characters twice.
 _JAVA_VERSION_FILES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
-    (".sdkmanrc", (rf"(?m)^\s*java\s*=\s*{_VERSION}",)),
-    (".java-version", (rf"(?m)^\s*(?:[a-z][a-z-]*-)?{_VERSION}",)),
-    (".tool-versions", (rf"(?m)^\s*java\s+(?:[a-z][a-z-]*-)?{_VERSION}",)),
+    (".sdkmanrc", (rf"(?m)^[ \t]*java[ \t]*=[ \t]*{_VERSION}",)),
+    (".java-version", (rf"(?m)^[ \t]*(?:[a-z][a-z-]*-)?{_VERSION}",)),
+    (".tool-versions", (rf"(?m)^[ \t]*java[ \t]+(?:[a-z][a-z-]*-)?{_VERSION}",)),
     (
         "pom.xml",
         (
@@ -53,15 +55,27 @@ _JAVA_VERSION_FILES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
             (
                 rf"JavaLanguageVersion\.of\(\s*{_VERSION}",
                 rf"jvmToolchain\(\s*{_VERSION}",
-                r"sourceCompatibility\s*=?\s*[\"']?(?:JavaVersion\.VERSION_)?(?:1[._])?(\d{1,2})\b",
+                r"sourceCompatibility[ \t]*(?:=[ \t]*)?[\"']?(?:JavaVersion\.VERSION_)?(?:1[._])?(\d{1,2})\b",
             ),
         )
         for name in ("build.gradle", "build.gradle.kts")
     ),
 )
 
-_XML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _JAVA_OUTPUT_VERSION = re.compile(rf'version "{_VERSION}')
+
+
+def _without_xml_comments(text: str) -> str:
+    """``text`` without its XML comments. One that never ends hides the rest."""
+    kept: List[str] = []
+    position = 0
+    while (start := text.find("<!--", position)) >= 0:
+        kept.append(text[position:start])
+        end = text.find("-->", start + 4)
+        if end < 0:
+            return "".join(kept)
+        position = end + 3
+    return "".join([*kept, text[position:]])
 
 
 def declared_java(project: str) -> Optional[Dict[str, str]]:
@@ -77,7 +91,7 @@ def declared_java(project: str) -> Optional[Dict[str, str]]:
         except OSError:
             continue
         if name == "pom.xml":
-            text = _XML_COMMENT.sub("", text)
+            text = _without_xml_comments(text)
         for pattern in patterns:
             found = re.search(pattern, text)
             if found:
@@ -275,8 +289,8 @@ def render_text(document: Dict[str, Any]) -> str:
             "",
             "Dependencies were not installed, as in a default scan, so a problem that only an "
             "install meets does not show here.",
-            "Add --install-deps to check that too. It runs the project's package managers and "
-            "build tools, which can write into the project.",
+            "Add --install-deps to check that too. It installs what the project declares, which "
+            "can write into the project.",
         ]
         if document.get("java"):
             lines.append(

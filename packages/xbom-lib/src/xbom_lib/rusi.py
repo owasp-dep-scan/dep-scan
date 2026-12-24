@@ -29,7 +29,7 @@ registry about the dependencies (see :func:`cargo_needs_offline`).
 
 from __future__ import annotations
 
-import glob
+import fnmatch
 import json
 import os
 import re
@@ -73,6 +73,7 @@ DEFAULT_TIMEOUT = int(os.environ.get("DEPSCAN_RUSI_TIMEOUT", "1800") or 1800)
 # crates.io about an internal crate. A larger tree counts as if it would.
 _MAX_MANIFESTS = 2000
 _MAX_DIRECTORIES = 50000
+_MAX_TOML_BYTES = 16 * 1024 * 1024
 _DEPENDENCY_TABLES = (
     "dependencies",
     "dev-dependencies",
@@ -214,8 +215,44 @@ def rusi_supports_offline(binary: str, command: str, logger: Optional[Logger] = 
 
 
 def _read_toml(path: str) -> dict:
+    if not os.path.isfile(path):
+        raise ValueError("not a regular file")
     with open(path, "rb") as handle:
-        return tomllib.load(handle)
+        content = handle.read(_MAX_TOML_BYTES + 1)
+    if len(content) > _MAX_TOML_BYTES:
+        raise ValueError("too large to check")
+    return tomllib.loads(content.decode("utf-8"))
+
+
+def _member_manifests(directory: str, member: str) -> list:
+    """The manifests a ``members`` entry of a workspace names.
+
+    Directories that are the same place, which links can make, are looked at
+    once, so the work stays within ``_MAX_DIRECTORIES`` for every level of the
+    pattern.
+    """
+    found = {os.path.realpath(directory): directory}
+    for part in member.replace("\\", "/").split("/"):
+        if part in ("", "."):
+            continue
+        matched: dict = {}
+        looked_at = 0
+        for parent in found.values():
+            if not any(character in part for character in "*?["):
+                names = [part]
+            elif os.path.isdir(parent):
+                names = [name for name in os.listdir(parent) if fnmatch.fnmatch(name, part)]
+            else:
+                names = []
+            for name in names:
+                looked_at += 1
+                if looked_at > _MAX_DIRECTORIES:
+                    raise ValueError("too many files to check")
+                path = os.path.join(parent, name)
+                matched.setdefault(os.path.realpath(path), path)
+        found = matched
+    manifests = (os.path.join(path, "Cargo.toml") for path in found.values())
+    return [path for path in manifests if os.path.exists(path)]
 
 
 def _ancestors(directory: str):
@@ -329,8 +366,7 @@ def cargo_needs_offline(
             document = _read_toml(manifest)
             directory = os.path.dirname(manifest)
             for member in document.get("workspace", {}).get("members", []):
-                pattern = os.path.join(glob.escape(directory), member, "Cargo.toml")
-                queue.extend(glob.glob(pattern))
+                queue.extend(_member_manifests(directory, member))
             for table in _dependency_tables(document):
                 for key, spec in table.items():
                     detail = spec if isinstance(spec, dict) else {}
