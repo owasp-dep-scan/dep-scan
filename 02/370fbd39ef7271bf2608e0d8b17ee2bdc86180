@@ -1,0 +1,29 @@
+.github/workflows/agent-plugin.yml
+  s_3e1709ebd3e8c3::t_38c63119c9ac12 97
+.github/workflows/join-eval.yml
+  s_3e1709ebd3e8c3::t_f6dd59371de9fb 129
+.github/workflows/pythonapp.yml
+  s_3e1709ebd3e8c3::t_39ca07071cadfd 70
+.github/workflows/repotests-data.yml
+  s_3e1709ebd3e8c3::t_4ede1cf69c0200 53
+.github/workflows/repotests-lifecycle-java.yml
+  s_3e1709ebd3e8c3::t_a7bdeca7cc72d2 34
+.github/workflows/repotests.yml
+  s_3e1709ebd3e8c3::t_2e93a35a944607 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "02370fbd39ef7271bf2608e0d8b17ee2bdc86180",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
