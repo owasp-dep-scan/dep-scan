@@ -78,10 +78,8 @@ jobs:
           uv python install ${{ env.PYTHON_VERSION }}
           # Sync the entire uv workspace (depscan + ds-*-lib members) with
           # all extras. The ext and all extras bring blint and its
-          # disassembler, appthreat-nyxstone. blint is fetched with git, and
-          # GitHub sometimes refuses an anonymous fetch from these runners.
-          python3 contrib/release/publish_release.py retry -- \
-            uv sync --all-extras --all-packages
+          # disassembler, appthreat-nyxstone.
+          uv sync --all-extras --all-packages
           uv pip install "pyinstaller>=6.20.0"
 
       - name: Check the disassembler loads

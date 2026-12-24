@@ -267,7 +267,7 @@ def test_published_tool_commands_match_the_tool_help(tool):
             and subcommand[0] in ("diff", "capabilities")
             and subcommand[0] not in root_help
         ):
-            # Published for blint 4 and marked so; dep-scan's extra pins 3.2.x.
+            # Published for blint 4 and marked so; an older blint lacks it.
             continue
         if subcommand:
             if not re.search(

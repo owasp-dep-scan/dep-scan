@@ -653,7 +653,7 @@ def test_a_document_with_no_coverage_record_is_not_a_clean_run():
 
 # --- the recorded documents of real runs over labelled builds ----------------
 #
-# Every document in ``blint-memsafe-v7`` is output the pinned blint wrote
+# Every document in ``blint-memsafe-v7`` is output a run of blint wrote
 # (see its README for the commands); the labels the assertions check come
 # from the fixture sources there, never from dep-scan's own output.
 

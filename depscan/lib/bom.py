@@ -1025,6 +1025,7 @@ def create_boms_per_root(
                 pair.fixture,
                 recursive=bool(getattr(pair, "recursive", False)),
                 excludes=tuple(getattr(pair, "excludes", ()) or ()),
+                libraries=tuple(getattr(pair, "libraries", ()) or ()),
             )
         except ScanFailureError:
             raise
@@ -1052,6 +1053,7 @@ def create_boms_per_root(
         fixture: bool,
         recursive: bool = False,
         excludes: Tuple[str, ...] = (),
+        libraries: Tuple[str, ...] = (),
     ):
         from depscan.lib.scan_directory import BOMS_DIR
 
@@ -1080,6 +1082,7 @@ def create_boms_per_root(
             # units out of the walk.
             "no_recurse": not recursive,
             "cdxgen_excludes": list(excludes),
+            "composer_libraries": list(libraries),
             # The records' paths are spelled from the scanned tree, not from
             # the project directory the tools ran in.
             "scan_root": os.path.abspath(src_dir),

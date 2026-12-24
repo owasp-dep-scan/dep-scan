@@ -6,6 +6,7 @@ line that installs cdxgen puts it outside the first, so the images need the
 second, and a build step that fails when the lookup finds nothing.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -24,3 +25,18 @@ def test_image_points_cdxgen_at_the_global_parsetools(name):
         'parsetoolsFile("scalasem.js")',
     ):
         assert lookup in text
+
+
+@pytest.mark.parametrize("name", ["Dockerfile", "Dockerfile.al9"])
+def test_image_has_no_second_atom_for_cdxgen_to_prefer(name):
+    """cdxgen starts the atom in its own ``node_modules`` when there is one,
+    and npm puts one there when the image names another version."""
+    text = (ROOT / name).read_text(encoding="utf-8")
+    match = re.search(r"@appthreat/atom@(\S+)", text)
+    assert match is not None
+    version = match.group(1)
+    assert (
+        "rm -rf /usr/local/lib/node_modules/@cdxgen/cdxgen/node_modules/@appthreat/atom*" in text
+    )
+    assert 'm.getAtomCommand() !== "atom"' in text
+    assert f'["version"] == "{version}"' in text

@@ -263,7 +263,7 @@ def test_find_vulns_states_what_it_skips(monkeypatch, caplog):
 
 def test_blints_own_functions_mark_the_overlay_hit_as_a_package_version():
     """blint's `default_parent` and `upgrade_parent_to_original_filename`
-    (the installed blint main) build the native-file parent. Real: those
+    (the installed blint) build the native-file parent. Real: those
     functions and the resulting component. Hand-built: the metadata dict,
     which has blint's `version_info` shape (a PE with a VERSIONINFO
     resource is not available here), and the source-BOM overlay map.
