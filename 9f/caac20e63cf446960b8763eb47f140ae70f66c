@@ -1,0 +1,32 @@
+depscan/lib/pipeline.py
+  s_3e1709ebd3e8c3::t_878d6ad1d4f18f 7429-7441,7450-7491
+  s_3e1709ebd3e8c3::t_94cc94e70593b0 4981,7442-7449
+  s_3e1709ebd3e8c3::t_47a47cd05e4598 7492-7493
+depscan/lib/atom_coverage.py
+  s_3e1709ebd3e8c3::t_878d6ad1d4f18f 78-80,175,202-216
+  s_3e1709ebd3e8c3::t_7ce9ca9908b536 217-218
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_3e1709ebd3e8c3::t_878d6ad1d4f18f 606,673-675,677
+test/test_php_outside_projects.py
+  s_3e1709ebd3e8c3::t_4d1d52ea4149c0 9,336,339
+  s_3e1709ebd3e8c3::t_94cc94e70593b0 89,316-335,337-338,340-346
+  s_3e1709ebd3e8c3::t_3e3fc938de0b5a 88,90-97
+depscan/lib/projects.py
+  s_3e1709ebd3e8c3::t_1d0af063ddc5a4 377,379
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fcaac20e63cf446960b8763eb47f140ae70f66c",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
