@@ -295,9 +295,10 @@ class TypeScan:
     #: purl. Set through :func:`_mark_reach_gap`; a package something reached
     #: keeps its reach.
     reach_gaps: Dict[str, str] = field(default_factory=dict)
-    #: The Composer packages whose use cdxgen could not have seen, by the
-    #: advice that goes with them (see :func:`_mark_classmap_gaps`).
-    classmap_gaps: Dict[str, List[str]] = field(default_factory=dict)
+    #: The Composer packages whose use cdxgen could not have seen, by what
+    #: they lack and the advice that goes with it (see
+    #: :func:`_mark_classmap_gaps`).
+    classmap_gaps: Dict[Tuple[str, str], List[str]] = field(default_factory=dict)
     #: How many cdxgen usage records of this type matched no loaded component
     #: and therefore graded nothing; the matching stage's manifest entry
     #: carries the count as a not-assessed line.
@@ -3006,37 +3007,88 @@ def _composer_name(purl: str) -> str:
 def _mark_classmap_gaps(ctx, scan) -> None:
     """Mark the Composer packages whose use cdxgen could not have seen.
 
-    A package without a namespace (classmap or files autoload) is recognised
-    by its class names only when it is installed. With no recorded use it is a
-    reach gap when it is not installed in a project that declares it, or when
-    the scan ran per project, where a call from another project cannot be tied
-    to it."""
+    A package with an autoload namespace is recognised by it and is no gap,
+    also when it loads a few more files by path: that is how most libraries
+    ship a helper or a polyfill, and a grade must not rise for it.
+
+    For a package without one (classmap or files autoload), cdxgen's
+    ``cdx:composer:namesFrom`` says where its names come from. Guessed or
+    unknown names mean the package was not installed, and a partial list that
+    not all of its names could be read: either way it is a reach gap when
+    nothing reached it. Names read from the installed files are complete.
+
+    Without that property, such a package is recognised by its class names
+    only when it is installed. With
+    no recorded use it is a reach gap when it is not installed in a project
+    that declares it, or when the scan ran per project, where a call from
+    another project cannot be tied to it."""
     if not _atom_gap_applies(ctx.args) or not scan.bom_files:
         return
     from analysis_lib.purls import comparable_purl
+    from analysis_lib.reachability import (
+        COMPOSER_NAMES_FROM_PROPERTY,
+        COMPOSER_NAMESPACES_PROPERTY,
+        NAMES_FROM_INSTALLED_FILES,
+        NAMES_FROM_INSTALLED_FILES_PARTIAL,
+        component_property,
+    )
 
     tree = ctx.source_root if ctx.source_root and os.path.isdir(ctx.source_root) else None
     single_roots: Optional[List[str]] = None
     declared: Dict[str, List[str]] = {}
     used: Set[str] = set()
+    with_use: Set[str] = set()
+    sources: Dict[str, Set[str]] = {}
     for bom_file in scan.bom_files:
         for component in _bom_components(_bom_document(scan, bom_file)):
             purl = str(component.get("purl") or "")
             if not _composer_name(purl):
                 continue
             key = comparable_purl(purl)
-            properties = component.get("properties")
-            if any(
-                isinstance(prop, dict) and prop.get("name") == "internal:Namespaces"
-                for prop in (properties if isinstance(properties, list) else [])
-            ) or not _declared_without_use(component):
+            has_namespace = bool(component_property(component, COMPOSER_NAMESPACES_PROPERTY))
+            names_from = (
+                []
+                if has_namespace
+                else component_property(component, COMPOSER_NAMES_FROM_PROPERTY)
+            )
+            sources.setdefault(key, set()).update(names_from)
+            if not _declared_without_use(component):
+                with_use.add(key)
+                used.add(key)
+                continue
+            if has_namespace or NAMES_FROM_INSTALLED_FILES in names_from:
                 used.add(key)
                 continue
             project = _project_root_for(scan, bom_file, scan.bom_dir or ctx.reports_dir)
             declared.setdefault(key, []).append(project or "")
+    incomplete = {
+        key for key, names_from in sources.items() if names_from - {NAMES_FROM_INSTALLED_FILES}
+    }
+    for key in sorted(incomplete):
+        name = _composer_name(key)
+        if sources[key] - {NAMES_FROM_INSTALLED_FILES, NAMES_FROM_INSTALLED_FILES_PARTIAL}:
+            lacking = "no installed libraries to read class names from"
+            advice = (
+                "so a use may be missed; install the libraries (composer install) and scan again"
+            )
+            reason = (
+                f"the libraries of {name} were not installed when its BOM was written, so its "
+                "class names are not known; install them (composer install) and scan again"
+            )
+        else:
+            lacking = "names that could not all be read"
+            advice = "so a use may be missed"
+            reason = f"the names {name} declares could not all be read, so a use may be missed"
+        if key in with_use:
+            # Only a finding that nothing reached reads the gap. A recorded
+            # use keeps the package's usage evidence as assessed.
+            scan.reach_gaps.setdefault(key, reason)
+            continue
+        scan.classmap_gaps.setdefault((lacking, advice), []).append(name)
+        _mark_reach_gap(ctx, scan, [key], reason)
     per_project = len(getattr(scan, "root_results", None) or []) > 1
     for key, projects in sorted(declared.items()):
-        if key in used:
+        if key in used or key in incomplete:
             continue
         name = _composer_name(key)
         if tree and any(not project for project in projects) and single_roots is None:
@@ -3060,22 +3112,22 @@ def _mark_classmap_gaps(ctx, scan) -> None:
             advice = "so a call from another project of the scan cannot be tied to it"
         else:
             continue
-        scan.classmap_gaps.setdefault(advice, []).append(name)
+        scan.classmap_gaps.setdefault(("no namespace", advice), []).append(name)
         _mark_reach_gap(ctx, scan, [key], f"{name} has no namespace, {advice}")
 
 
 def _classmap_caveats(scan) -> List[Any]:
-    """One coverage caveat for each advice of :func:`_mark_classmap_gaps`,
+    """One coverage caveat for each kind of gap of :func:`_mark_classmap_gaps`,
     naming up to three of its packages."""
     from analysis_lib.evidence import EvidenceCaveat
 
     caveats = []
-    for advice, names in sorted(scan.classmap_gaps.items()):
+    for (lacking, advice), names in sorted(scan.classmap_gaps.items()):
         named = ", ".join(names[:3]) + (", ..." if len(names) > 3 else "")
         counted = "1 package has" if len(names) == 1 else f"{len(names)} packages have"
         each = advice if len(names) == 1 else f"and for each of them {advice}"
         caveats.append(
-            EvidenceCaveat(kind="coverage-gap", detail=f"{counted} no namespace ({named}), {each}")
+            EvidenceCaveat(kind="coverage-gap", detail=f"{counted} {lacking} ({named}), {each}")
         )
     return caveats
 
@@ -6948,6 +7000,7 @@ def _attribute_atom_result(ctx, scan, result):
         attribute_atom_usages_evinse,
         attribute_atom_usages_namespace,
         attribute_atom_usages_unique_module,
+        attribute_php_registrations,
         composer_dev_only_purls,
         declared_component_names,
         declared_modules,
@@ -7123,6 +7176,14 @@ def _attribute_atom_result(ctx, scan, result):
         [*result.records, *attributed, *module_joined, *across],
         composer_dev_only_purls(documents, aliases),
     )
+    # The registrations with a framework of packages nothing else reached.
+    documents_of = scan_directory.composer_documents_of(
+        scan_dir, getattr(scan, "bom_files", None) or []
+    )
+    joined = [
+        *joined,
+        *attribute_php_registrations(joined, cdxgen.records, documents_of, aliases),
+    ]
     if joined == result.records:
         return result
     return AdapterResult(

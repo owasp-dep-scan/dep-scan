@@ -183,3 +183,75 @@ def test_test_code_gives_a_dev_dependency_no_reach(tmp_path):
 def test_a_malformed_bom_declares_no_namespaces(document):
     assert composer_namespaces(document) == {}
     assert composer_dev_only_purls([document]) == set()
+
+
+def _declaring(purl, names, *sources, namespaces=None):
+    """A BOM with one component whose declared names come from ``sources``."""
+    values = [("internal:DeclaredNames", names)] if names else []
+    values += [("cdx:composer:namesFrom", source) for source in sources]
+    values += [("internal:Namespaces", namespaces)] if namespaces else []
+    properties = [{"name": name, "value": value} for name, value in values]
+    return {"components": [{"purl": purl, "properties": properties}]}
+
+
+DECLARED = "Acme\\Pdf\\Writer, ADONewConnection(), PHPUnit\\Framework\\, TCPDF"
+
+
+@pytest.mark.parametrize(
+    "call, joins",
+    [
+        ("TCPDF->Output", True),
+        ("tcpdf::make", True),
+        ("acme\\pdf\\writer->save", True),
+        ("ADONewConnection", True),
+        ("adonewconnection", True),
+        ("PHPUnit\\Framework\\Assert::assertTrue", True),
+        # A class name is not a function, nor a function a class.
+        ("ADONewConnection->Execute", False),
+        ("TCPDF", False),
+        # A name is that whole name only.
+        ("TCPDF_Fonts::add", False),
+        ("Acme\\Pdf\\Writer\\Sub->save", False),
+    ],
+)
+def test_a_declared_name_joins_across_projects(tmp_path, call, joins):
+    inc = _declaring(DOMPDF, DECLARED, "installed-files")
+
+    joined, _ = _join(_records(tmp_path, [call]), inc=inc)
+
+    assert [r.subject.purls for r in joined] == ([[DOMPDF]] if joins else [])
+
+
+@pytest.mark.parametrize(
+    "sources, joins",
+    [
+        (["installed-files"], True),
+        (["installed-files-partial"], True),
+        (["file-names", "installed-files"], True),
+        (["file-names"], False),
+        (["unknown"], False),
+        ([], False),
+    ],
+)
+def test_only_names_read_from_installed_code_join(tmp_path, sources, joins):
+    inc = _declaring(DOMPDF, "TCPDF", *sources)
+
+    joined, _ = _join(_records(tmp_path, ["TCPDF->Output"]), inc=inc)
+
+    assert bool(joined) is joins
+
+
+def test_every_copy_of_a_repeated_property_is_read():
+    bom = _declaring(DOMPDF, "A", "installed-files")
+    bom["components"][0]["properties"].append(
+        {"name": "internal:DeclaredNames", "value": "B, C()"}
+    )
+
+    assert sorted(composer_namespaces(bom)) == ["=a", "=b", "=c()"]
+
+
+def test_a_declared_name_of_the_own_project_comes_first(tmp_path):
+    records = _records(tmp_path, ["TCPDF->Output"])
+    own = _declaring(WIDGETS, "TCPDF", "installed-files")
+
+    assert _join(records, own=own, inc=_declaring(DOMPDF, "TCPDF", "installed-files")) == ([], [])

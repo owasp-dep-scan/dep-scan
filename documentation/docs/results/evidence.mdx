@@ -47,7 +47,7 @@ Each record's `kind` says what the producer claimed:
 | --- | --- |
 | `reached-flow` | A flow the producer traced from an entry point to the package. These count toward the reached set. |
 | `usage` | A use of the package in source. Counts as a direct use. |
-| `callsite` | A use site recorded without a traced path. Adds evidence, never reach. |
+| `callsite` | A use site recorded without a traced path. Adds evidence, never reach. A PHP class [registered with Symfony or Laravel](../targets/java-javascript-python-php#classes-a-php-framework-loads) gets a `usage` record of its own beside it. |
 | `entry-point` | A route or handler the analyzer recognized, with its exposure tier. |
 | `exploit-chain` | A path from an entry point to a dangerous call, with hop count and confidence. |
 | `sanitizer` | A flow the producer saw sanitized. Negative evidence: it never subtracts from the reached set, because a sanitized flow writes no reached record of its own. |
