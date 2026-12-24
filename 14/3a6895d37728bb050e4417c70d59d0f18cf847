@@ -1,0 +1,23 @@
+test/test_container_images.py
+  s_3e1709ebd3e8c3::t_68d7d1733fd9f5 43-52
+Dockerfile
+  s_3e1709ebd3e8c3::t_68d7d1733fd9f5 30-33,135
+Dockerfile.al9
+  s_3e1709ebd3e8c3::t_68d7d1733fd9f5 30-33,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "143a6895d37728bb050e4417c70d59d0f18cf847",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
