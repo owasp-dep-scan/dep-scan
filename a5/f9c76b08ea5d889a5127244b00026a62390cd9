@@ -1,0 +1,27 @@
+depscan/lib/pipeline.py
+  s_3e1709ebd3e8c3::t_6b089d3cbdaa6b 294-297,2932-2942,7025-7027,8993
+depscan/lib/store_rebuild.py
+  s_3e1709ebd3e8c3::t_decbd5aa91e685 1241-1242,1244,1246
+packages/analysis-lib/src/analysis_lib/evidence/adapters/atom.py
+  s_3e1709ebd3e8c3::t_1c2ccd31c82373 89-90,746-756
+packages/analysis-lib/src/analysis_lib/findings/reach_scope.py
+  s_3e1709ebd3e8c3::t_e655d279df24b9 94-98,106,149-150,163-164
+packages/analysis-lib/tests/test_reach_scope_gaps.py
+  s_3e1709ebd3e8c3::t_a0e3be7ef9476d 1-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a5f9c76b08ea5d889a5127244b00026a62390cd9",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
