@@ -1,0 +1,25 @@
+depscan/lib/composer_dirs.py
+  s_3e1709ebd3e8c3::t_3fbba4b98397b1 60-75
+test/test_php_outside_projects.py
+  s_3e1709ebd3e8c3::t_b4dcebdfd84b9a 23,250-267,276,287
+  s_3e1709ebd3e8c3::t_d302d8b3226deb 3-5,268-275,277-286,288-289
+depscan/lib/pipeline.py
+  s_3e1709ebd3e8c3::t_0cd932ae945da0 112,298-300,2988-3085,3786-3787,7279
+  s_3e1709ebd3e8c3::t_d828697485b3ec 7273-7278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b18b0847b02c8c88edd9407752300bc9f957bb1f",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
