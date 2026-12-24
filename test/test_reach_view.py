@@ -378,6 +378,16 @@ def test_a_finding_without_a_package_gets_no_package_reason(tmp_path):
         assert reasons[name].endswith("this finding names no package to look up")
 
 
+def test_a_long_reason_does_not_break_the_axis_headings(tmp_path):
+    """The details break words anywhere, and a long reason takes the width of
+    the other columns, so the headings and "not read" must not wrap."""
+    page = _page(tmp_path, [_finding(reach="not_assessed", components=[])], None)
+    rule = re.search(r"([^{}]*)\{ white-space: nowrap; \}\s*table\.axes td\.meaning", page)
+    assert rule is not None
+    assert "table.axes thead th" in rule.group(1)
+    assert "table.axes td:last-child > .muted" in rule.group(1)
+
+
 def test_every_fixed_rule_has_a_description():
     """``depscan why`` and the page describe a grade a fixed rule set, so a
     rule without a description would stop both."""
