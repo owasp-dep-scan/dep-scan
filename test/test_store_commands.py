@@ -533,7 +533,7 @@ PHP_SCRIPTS = {
 }
 
 
-def _write_php_scan(scan_dir):
+def _write_php_scan(scan_dir, bom_path):
     """A recorded PHP scan: one BOM with a Dompdf occurrence on line 5 of
     every script, and the usage slice of each script's file-level code."""
     bom = {
@@ -562,7 +562,7 @@ def _write_php_scan(scan_dir):
             }
         )
     documents = {
-        "boms/php/root/sbom-php.cdx.json": ("bom", bom),
+        bom_path: ("bom", bom),
         "slices/php/root/usages.slices.json": (
             "slices",
             {"objectSlices": slices, "userDefinedTypes": []},
@@ -573,9 +573,8 @@ def _write_php_scan(scan_dir):
         path = scan_dir / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(document), encoding="utf-8")
-        files.append(
-            {"path": relative, "role": role, "projectType": "php", "projectToken": "root"}
-        )
+        files.append(scan_directory.classify_file(relative))
+        assert files[-1]["role"] == role
     (scan_dir / scan_directory.MANIFEST_FILE).write_text(
         json.dumps({"files": files}), encoding="utf-8"
     )
@@ -591,7 +590,12 @@ def _atom_usages(records):
     )
 
 
-def test_a_rebuild_joins_php_file_level_usage_the_way_the_scan_does(tmp_path):
+@pytest.mark.parametrize(
+    "bom_path",
+    ["boms/php/root/sbom-php.cdx.json", "sbom-php.cdx.json"],
+    ids=["project-folder", "top-level"],
+)
+def test_a_rebuild_joins_php_file_level_usage_the_way_the_scan_does(tmp_path, bom_path):
     from depscan.lib.store_rebuild import rebuild_store
 
     scan_dir = tmp_path / "scan"
@@ -605,11 +609,9 @@ def test_a_rebuild_joins_php_file_level_usage_the_way_the_scan_does(tmp_path):
     scan = pipeline.TypeScan(project_type="php")
     scan.bom_dir = None
     # Written after the stage setup, which clears an earlier scan's output.
-    bom = _write_php_scan(scan_dir)
-    scan.bom_files = [str(scan_dir / "boms/php/root/sbom-php.cdx.json")]
-    scan.adapter_results["cdxgen"] = cdxgen_adapter.extract(
-        bom, source="boms/php/root/sbom-php.cdx.json"
-    )
+    bom = _write_php_scan(scan_dir, bom_path)
+    scan.bom_files = [str(scan_dir / bom_path)]
+    scan.adapter_results["cdxgen"] = cdxgen_adapter.extract(bom, source=bom_path)
     options = ReachabilityAnalysisKV(
         project_types=["php"], src_dir=str(src), bom_dir=str(scan_dir), source_root=str(src)
     )

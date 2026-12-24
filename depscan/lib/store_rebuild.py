@@ -225,6 +225,18 @@ def _bom_entries_of(
     ]
 
 
+def _bom_group_of(
+    entry: Dict[str, Any],
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """The project group of a BOM entry (see :func:`_group_of`), or no group
+    for a BOM that no project owns: one outside the projects' folders whose
+    entry names a type and no project, as a scan writes at the top of the
+    scan directory when it ran no type per project."""
+    if not entry.get("projectToken") and _token_of(str(entry.get("path") or ""))[1] is None:
+        return None, None, None
+    return _group_of(entry)
+
+
 def _evinse_index_for(
     scan_dir: str,
     files: List[Dict[str, Any]],
@@ -265,7 +277,7 @@ def _evinse_indexes(
     for entry in files:
         if entry.get("role") != "bom":
             continue
-        group = _group_of(entry)
+        group = _bom_group_of(entry)
         if group[1] is None:
             path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
             document = _read_json(path)
@@ -313,7 +325,7 @@ def _name_indexes(
     for entry in files:
         if entry.get("role") != "bom":
             continue
-        group = _group_of(entry)
+        group = _bom_group_of(entry)
         if group[1] is None:
             key = ""
         else:
