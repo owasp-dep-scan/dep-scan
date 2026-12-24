@@ -1,0 +1,68 @@
+depscan/lib/scan_directory.py
+  s_3e1709ebd3e8c3::t_82503fb7b01c79 847,851-852,857-858,898-917
+depscan/lib/atom_coverage.py
+  s_3e1709ebd3e8c3::t_e09bb95cffd5b6 261-263,266-270
+  s_3e1709ebd3e8c3::t_65de6858278847 11,73-74,76-89,94-106,228-234,237,239-260,264-265,271-300,302,306,309-312,314-318
+test/test_php_outside_projects.py
+  s_3e1709ebd3e8c3::t_9c36cc12a072aa 423
+  s_3e1709ebd3e8c3::t_faeb08f829964b 447-452,455,463-464
+  s_3e1709ebd3e8c3::t_9d227fb81ceb8f 191,204-206,212-222,273,339-354,373-422,424-446
+  s_3e1709ebd3e8c3::t_bec6ee7a334547 9,18,453-454,456-462
+depscan/lib/bom.py
+  s_3e1709ebd3e8c3::t_65de6858278847 1033-1037,1046-1053,1062-1067,1079-1080,1256-1258
+packages/analysis-lib/tests/test_php_namespace_join.py
+  s_3e1709ebd3e8c3::t_017448922ab071 75,121-146
+  s_3e1709ebd3e8c3::t_9d227fb81ceb8f 173-185
+  s_3e1709ebd3e8c3::t_84fbde9f814de8 11
+  s_3e1709ebd3e8c3::t_acc3cb2477bf76 147-148
+test/test_repeated_options.py
+  s_3e1709ebd3e8c3::t_d33cd91e65f644 56
+  s_3e1709ebd3e8c3::t_9d227fb81ceb8f 54-55,57-63
+  s_3e1709ebd3e8c3::t_84fbde9f814de8 5-6
+depscan/lib/why_scope.py
+  s_3e1709ebd3e8c3::t_e09bb95cffd5b6 24
+  s_3e1709ebd3e8c3::t_65de6858278847 127-129
+depscan/lib/store_rebuild.py
+  s_3e1709ebd3e8c3::t_82503fb7b01c79 220-225,319-322,331-332,335-336,343,346,1298,1301-1303,1333-1334
+depscan/lib/projects.py
+  s_3e1709ebd3e8c3::t_65de6858278847 361-363
+packages/analysis-lib/src/analysis_lib/evidence/adapters/atom.py
+  s_3e1709ebd3e8c3::t_65de6858278847 164
+depscan/lib/crypto_inventory.py
+  s_3e1709ebd3e8c3::t_e09bb95cffd5b6 38
+  s_3e1709ebd3e8c3::t_65de6858278847 832
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_3e1709ebd3e8c3::t_e09bb95cffd5b6 29,211,337,567,571,770,924
+  s_3e1709ebd3e8c3::t_65de6858278847 71
+  s_3e1709ebd3e8c3::t_82503fb7b01c79 35,596-597,603,607-609,618,626,639-644,650,652,660-671,688,693-703,706-715,717,721
+  s_3e1709ebd3e8c3::t_9d227fb81ceb8f 341,939
+test/test_store_commands.py
+  s_3e1709ebd3e8c3::t_017448922ab071 322,348-352
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_3e1709ebd3e8c3::t_65de6858278847 307
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_3e1709ebd3e8c3::t_9c36cc12a072aa 40,42
+depscan/lib/pipeline.py
+  s_3e1709ebd3e8c3::t_82503fb7b01c79 7014,7017-7019,7456,7494-7495
+  s_3e1709ebd3e8c3::t_65de6858278847 2230-2232,2234-2235,2237,2247,2249,2866,2964,2969,5095-5097,7026,7136-7141,7145,7367-7369,7375,7395,7420,7467-7473,7477-7479,7496-7512,7524-7525,9063,9084
+  s_3e1709ebd3e8c3::t_d33cd91e65f644 2233,2236
+test/test_reports_dir_link.py
+  s_3e1709ebd3e8c3::t_bec6ee7a334547 50-52
+  s_3e1709ebd3e8c3::t_84fbde9f814de8 15,53-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bf53cb8a1e8cdddd3c3fd16f7b7dedc3115dd35f",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
