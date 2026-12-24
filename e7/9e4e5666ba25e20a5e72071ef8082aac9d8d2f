@@ -1,0 +1,81 @@
+.github/workflows/sea-mac.yml
+  s_3e1709ebd3e8c3::t_d187e1b9517192 58
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_3e1709ebd3e8c3::t_fed366f9293a8d 65
+  s_a473f3fa4e8177::t_9036c6a32d6f17 49
+.github/workflows/agent-plugin.yml
+  s_3e1709ebd3e8c3::t_d187e1b9517192 116
+.github/workflows/pythonpublish.yml
+  s_3e1709ebd3e8c3::t_d187e1b9517192 101,270
+.github/workflows/lessons.yml
+  s_3e1709ebd3e8c3::t_d187e1b9517192 83
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_3e1709ebd3e8c3::t_fed366f9293a8d 139
+  s_a473f3fa4e8177::t_3bf16dda62fda4 8
+agent-plugin/plugin.json
+  s_3e1709ebd3e8c3::t_d187e1b9517192 5
+Dockerfile.al9
+  s_3e1709ebd3e8c3::t_d187e1b9517192 88
+test/test_publish_workflow.py
+  s_3e1709ebd3e8c3::t_fed366f9293a8d 326
+.github/workflows/sea-linux.yml
+  s_3e1709ebd3e8c3::t_d187e1b9517192 48
+agent-plugin/.zcode-plugin/plugin.json
+  s_3e1709ebd3e8c3::t_d187e1b9517192 3
+packages/analysis-lib/pyproject.toml
+  s_3e1709ebd3e8c3::t_d187e1b9517192 3
+agent-plugin/gemini-extension.json
+  s_3e1709ebd3e8c3::t_d187e1b9517192 3
+agent-plugin/.claude-plugin/plugin.json
+  s_3e1709ebd3e8c3::t_d187e1b9517192 4
+build/sea-hooks/binary_sbom.py
+  s_3e1709ebd3e8c3::t_d187e1b9517192 30
+.github/workflows/sea-alpine.yml
+  s_3e1709ebd3e8c3::t_d187e1b9517192 55
+build/sea-hooks/smoke_test.py
+  s_3e1709ebd3e8c3::t_d187e1b9517192 13
+.cursor-plugin/marketplace.json
+  s_3e1709ebd3e8c3::t_d187e1b9517192 9,16
+build/assets/Info.plist
+  s_3e1709ebd3e8c3::t_d187e1b9517192 12
+Dockerfile
+  s_3e1709ebd3e8c3::t_d187e1b9517192 93
+.github/workflows/sea-win.yml
+  s_3e1709ebd3e8c3::t_d187e1b9517192 38
+packages/server-lib/pyproject.toml
+  s_3e1709ebd3e8c3::t_81ad422f44709d 3,13
+packages/xbom-lib/pyproject.toml
+  s_3e1709ebd3e8c3::t_b4188909fb1469 3
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_3e1709ebd3e8c3::t_28fb90de45d70e 42
+pyproject.toml
+  s_3e1709ebd3e8c3::t_4cad91253437e7 3,19-20,54,69
+server.json
+  s_3e1709ebd3e8c3::t_8746b2ccdddd9d 6,18,27
+uv.lock
+  s_3e1709ebd3e8c3::t_f4e30420840b1f 839,868,901,1560
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e79e4e5666ba25e20a5e72071ef8082aac9d8d2f",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_a473f3fa4e8177": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a855ae9b-7763-4e23-b52c-85544dd8dd8e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
