@@ -26,7 +26,7 @@ from analysis_lib.endpoints import (
     is_endpoint_filterable,
 )
 from analysis_lib.evidence import Evidence, EvidenceCaveat, EvidenceLocation, EvidenceProducer
-from analysis_lib.evidence.adapters import SourcePaths, build_record
+from analysis_lib.evidence.adapters import SourcePaths, build_record, path_below
 from analysis_lib.evidence.store import iter_records as stream_evidence
 from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS, test_or_example_path
 from custom_json_diff.lib.utils import json_load
@@ -67,13 +67,7 @@ def report_source(path: str, base: str) -> str:
     source is ever absolute or climbs out. The adapters' callers name each
     record's source this way, and the engine finds a document's records by
     the same spelling."""
-    try:
-        relative = os.path.relpath(os.path.abspath(path), os.path.abspath(base))
-    except ValueError:
-        relative = ""
-    if relative and relative != "." and not relative.startswith(".."):
-        return relative.replace(os.sep, "/").replace("\\", "/")
-    return os.path.basename(path)
+    return path_below(path, base) or os.path.basename(path)
 
 
 def _document_sources(bom_files: Optional[Iterable[str]], base: Optional[str]) -> Set[str]:

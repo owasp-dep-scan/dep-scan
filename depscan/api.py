@@ -25,6 +25,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional
 
 from analysis_lib.findings import handles
+from analysis_lib.evidence.adapters import path_below
 from custom_json_diff.lib.utils import json_load
 from vdb.lib.utils import parse_purl
 from xbom_lib import events
@@ -1110,10 +1111,9 @@ def _relative_output(ctx, path):
     keep their place and the manifest's inputs record them."""
     if not (path and ctx.reports_dir and os.path.isfile(path)):
         return []
-    absolute_reports = os.path.abspath(ctx.reports_dir)
-    if not os.path.abspath(path).startswith(absolute_reports + os.sep):
+    relative = path_below(path, ctx.reports_dir)
+    if not relative:
         return []
-    relative = os.path.relpath(path, ctx.reports_dir).replace(os.sep, "/")
     return [{"file": relative, "status": "completed"}]
 
 

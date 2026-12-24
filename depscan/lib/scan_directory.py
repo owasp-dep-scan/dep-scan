@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
+from analysis_lib.evidence.adapters import path_below
 from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 
@@ -784,7 +785,11 @@ def recorded_path(path: str, scan_dir: str) -> str:
     directory with ``/`` separators whenever a relative path exists,
     otherwise (another drive on Windows) absolute. A project moved together
     with its scan directory, or a report run from any working directory,
-    then finds the same file."""
+    then finds the same file. A file in the scan directory is recorded
+    below it even when one of the two is named through a symbolic link."""
+    below = path_below(path, scan_dir)
+    if below:
+        return below
     absolute = os.path.abspath(path)
     try:
         relative = os.path.relpath(absolute, os.path.abspath(scan_dir))
@@ -876,13 +881,28 @@ def layout_place(path: str, scan_dir: Optional[str] = None, workspace: Optional[
 def source_root_entry(options: Dict[str, Any], scan_dir: str) -> Optional[str]:
     """The scanned source directory as the manifest's ``sourceRoot``
     records it (see :func:`recorded_path`), or None when the scan read a
-    BOM, a BOM directory, a purl or an image instead of a directory."""
+    BOM, a BOM directory, a purl or an image instead of a directory.
+
+    A scan directory named through a symbolic link gets a spelling that
+    leads to the source from the link and from the directory it points at,
+    when one does."""
     if any(options.get(key) for key in ("bom", "bom_dir", "search_purl")):
         return None
     source = options.get("src_dir") or "."
     if not os.path.isdir(str(source)):
         return None
-    return recorded_path(str(source), scan_dir)
+    source, scan_dir = str(source), str(scan_dir)
+    real_source, real_scan = os.path.realpath(source), os.path.realpath(scan_dir)
+    typed = recorded_path(source, scan_dir)
+
+    def leads_there(recorded: str, start: str) -> bool:
+        joined = os.path.normpath(os.path.join(os.path.abspath(start), recorded))
+        return os.path.realpath(joined) == real_source
+
+    if leads_there(typed, real_scan):
+        return typed
+    real = recorded_path(real_source, real_scan)
+    return real if leads_there(real, scan_dir) else typed
 
 
 class ScanDirectory:
