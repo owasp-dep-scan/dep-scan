@@ -109,7 +109,7 @@ from depscan.lib import (
 )
 from depscan.lib import composer_dirs
 from depscan.lib.exclusions import ExclusionSet
-from depscan.lib.projects import SKIPPED_DIRS
+from depscan.lib.projects import SKIPPED_DIRS, type_project_roots
 from depscan.lib import doctor as doctor_lib
 from depscan.lib import internal_settings
 from depscan.lib import html_report
@@ -295,6 +295,9 @@ class TypeScan:
     #: purl. Set through :func:`_mark_reach_gap`; a package something reached
     #: keeps its reach.
     reach_gaps: Dict[str, str] = field(default_factory=dict)
+    #: The Composer packages whose use cdxgen could not have seen, by the
+    #: advice that goes with them (see :func:`_mark_classmap_gaps`).
+    classmap_gaps: Dict[str, List[str]] = field(default_factory=dict)
     #: How many cdxgen usage records of this type matched no loaded component
     #: and therefore graded nothing; the matching stage's manifest entry
     #: carries the count as a not-assessed line.
@@ -2982,6 +2985,104 @@ def _mark_reach_gap(ctx, scan, purls: Iterable[str], reason: str) -> None:
         ctx.usage_not_assessed.setdefault(purl, reason)
 
 
+def _declared_without_use(component) -> bool:
+    """Whether cdxgen recorded no use of the component: no occurrence, or only
+    ones that name the Composer file declaring it."""
+    evidence = component.get("evidence")
+    occurrences = evidence.get("occurrences") if isinstance(evidence, dict) else None
+    for occurrence in occurrences if isinstance(occurrences, list) else []:
+        location = occurrence.get("location") if isinstance(occurrence, dict) else None
+        if isinstance(location, str):
+            name = location.split("#", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
+            if name not in ("composer.lock", "composer.json"):
+                return False
+    return True
+
+
+def _composer_name(purl: str) -> str:
+    """The ``vendor/package`` name of a Composer purl, or the empty string."""
+    if not purl.startswith("pkg:composer/"):
+        return ""
+    return unquote(purl[len("pkg:composer/") :].split("?", 1)[0].split("#", 1)[0].split("@", 1)[0])
+
+
+def _mark_classmap_gaps(ctx, scan) -> None:
+    """Mark the Composer packages whose use cdxgen could not have seen.
+
+    A package without a namespace (classmap or files autoload) is recognised
+    by its class names only when it is installed. With no recorded use it is a
+    reach gap when it is not installed in a project that declares it, or when
+    the scan ran per project, where a call from another project cannot be tied
+    to it."""
+    if not _atom_gap_applies(ctx.args) or not scan.bom_files:
+        return
+    from analysis_lib.purls import comparable_purl
+
+    tree = ctx.source_root if ctx.source_root and os.path.isdir(ctx.source_root) else None
+    single_roots: Optional[List[str]] = None
+    declared: Dict[str, List[str]] = {}
+    used: Set[str] = set()
+    for bom_file in scan.bom_files:
+        for component in _bom_components(_bom_document(scan, bom_file)):
+            purl = str(component.get("purl") or "")
+            if not _composer_name(purl):
+                continue
+            key = comparable_purl(purl)
+            properties = component.get("properties")
+            if any(
+                isinstance(prop, dict) and prop.get("name") == "internal:Namespaces"
+                for prop in (properties if isinstance(properties, list) else [])
+            ) or not _declared_without_use(component):
+                used.add(key)
+                continue
+            project = _project_root_for(scan, bom_file, scan.bom_dir or ctx.reports_dir)
+            declared.setdefault(key, []).append(project or "")
+    per_project = len(getattr(scan, "root_results", None) or []) > 1
+    for key, projects in sorted(declared.items()):
+        if key in used:
+            continue
+        name = _composer_name(key)
+        if tree and any(not project for project in projects) and single_roots is None:
+            single_roots = [
+                tree,
+                *type_project_roots(tree, "php", ExclusionSet.from_options(ctx.depscan_options)),
+            ]
+        installed = bool(tree) and all(
+            any(
+                composer_dirs.is_installed(root, tree, name)
+                for root in ([project] if project else single_roots or [])
+            )
+            for project in projects
+        )
+        if not installed:
+            advice = (
+                "so its use is recognised only when it is installed, and it is not installed "
+                "in the scanned tree; install the libraries (composer install) and scan again"
+            )
+        elif per_project:
+            advice = "so a call from another project of the scan cannot be tied to it"
+        else:
+            continue
+        scan.classmap_gaps.setdefault(advice, []).append(name)
+        _mark_reach_gap(ctx, scan, [key], f"{name} has no namespace, {advice}")
+
+
+def _classmap_caveats(scan) -> List[Any]:
+    """One coverage caveat for each advice of :func:`_mark_classmap_gaps`,
+    naming up to three of its packages."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    caveats = []
+    for advice, names in sorted(scan.classmap_gaps.items()):
+        named = ", ".join(names[:3]) + (", ..." if len(names) > 3 else "")
+        counted = "1 package has" if len(names) == 1 else f"{len(names)} packages have"
+        each = advice if len(names) == 1 else f"and for each of them {advice}"
+        caveats.append(
+            EvidenceCaveat(kind="coverage-gap", detail=f"{counted} no namespace ({named}), {each}")
+        )
+    return caveats
+
+
 def _type_has_markers(project_type: str) -> bool:
     """Whether the type is one dep-scan discovers per project (it has a
     marker table). Universal and BOM types have none, and a workspace scan
@@ -3682,6 +3783,8 @@ def stage_inventory(ctx, scan):
         if not _produce_boms(ctx, scan):
             return False
         loaded = _load_packages(ctx, scan)
+        if loaded:
+            _mark_classmap_gaps(ctx, scan)
         return loaded
     finally:
         ctx.build_state_candidates.extend(getattr(scan, "build_state_candidates", None) or [])
@@ -7167,6 +7270,13 @@ def _unread_source_result(ctx, scan, result):
     from depscan.lib.bom import _slices_owner_type
 
     args = ctx.args
+    if _atom_gap_applies(args) and scan.classmap_gaps:
+        result = AdapterResult(
+            status=result.status,
+            reason=result.reason,
+            records=result.records,
+            caveats=[*result.caveats, *_classmap_caveats(scan)],
+        )
     if (
         not _atom_gap_applies(args)
         or getattr(args, "bom_dir", None)

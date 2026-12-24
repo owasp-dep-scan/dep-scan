@@ -1,7 +1,8 @@
 """A per-project PHP scan says what it did not read.
 
-Files outside every project folder get a run of their own, and a project whose
-source atom did not read owes its packages a reach gap.
+Files outside every project folder get a run of their own, a project whose
+source atom did not read owes its packages a reach gap, and so does a package
+without a namespace whose use cdxgen could not see.
 """
 
 import json
@@ -19,6 +20,7 @@ from depscan.lib.projects import outside_project_runs, per_project_roots
 
 DOMPDF = "pkg:composer/dompdf/dompdf@v3.1.4"
 PHPMAILER = "pkg:composer/phpmailer/phpmailer@v6.4.0"
+SMARTY = "pkg:composer/smarty/smarty@v4.3.0"
 CALL = {"objectSlices": [{"fileName": "a.php", "fullName": "A->x", "lineNumber": 1, "usages": []}]}
 EMPTY = {"objectSlices": [], "userDefinedTypes": []}
 
@@ -243,6 +245,46 @@ def test_a_stopped_atom_run_is_a_reach_gap_for_its_own_packages(tmp_path):
     pipeline._mark_root_usage_gaps(ctx, scan)
 
     assert list(scan.reach_gaps) == [DOMPDF]
+
+
+@pytest.mark.parametrize(
+    "installed, occurrences, projects, gap",
+    [
+        (False, ["composer.lock"], 1, "install the libraries"),
+        (True, ["composer.lock"], 1, None),
+        (True, [], 2, "from another project"),
+        (True, ["S.php#1"], 2, None),
+        (False, ["S.php#1"], 1, None),
+    ],
+    ids=["not-installed", "installed-unused", "other-project", "used", "used-uninstalled"],
+)
+def test_a_package_without_a_namespace(tmp_path, installed, occurrences, projects, gap):
+    src = _two_projects(tmp_path)
+    _write(src, "inc/composer.json", '{"config": {"vendor-dir": "../libs"}}')
+    if installed:
+        (src / "libs" / "smarty" / "smarty").mkdir(parents=True)
+    runs = [("inc", [_component(SMARTY, False, occurrences)], CALL), ("tools", [], CALL)]
+    ctx, scan, _reports = _scan(tmp_path, src, runs[:projects])
+
+    pipeline._mark_classmap_gaps(ctx, scan)
+
+    caveats = [caveat.detail for caveat in _atom(ctx, scan, src, _reports).caveats]
+    if gap:
+        assert gap in scan.reach_gaps[SMARTY]
+        assert any("smarty/smarty" in detail and gap in detail for detail in caveats)
+    else:
+        assert scan.reach_gaps == {}
+
+
+def test_a_package_of_a_stored_bom_counts_as_not_installed(tmp_path):
+    src = _two_projects(tmp_path)
+    (src / "inc" / "vendor" / "smarty" / "smarty").mkdir(parents=True)
+    ctx, scan, _reports = _scan(tmp_path, src, [("inc", [_component(SMARTY, False)], CALL)])
+    ctx.source_root = None
+
+    pipeline._mark_classmap_gaps(ctx, scan)
+
+    assert list(scan.reach_gaps) == [SMARTY]
 
 
 def test_the_projects_file_marks_the_extra_run_and_reads_it_back(tmp_path):

@@ -57,6 +57,22 @@ def library_paths(
     return sorted(path for path in found if not any(_below(path, other) for other in found))
 
 
+def is_installed(project: str, root: str, name: str) -> bool:
+    """Whether the package ``name`` of the ``composer.json`` in ``project`` is
+    installed inside the scanned tree ``root``, in ``vendor`` or in the
+    configured ``vendor-dir``."""
+    manifest = _read_json(os.path.join(project, "composer.json"), _MAX_MANIFEST_BYTES)
+    config = manifest.get("config") if isinstance(manifest, dict) else None
+    configured = config.get("vendor-dir") if isinstance(config, dict) else None
+    folder = _inside(project, configured) or os.path.join(project, "vendor")
+    path = _named_path(folder, name)
+    return (
+        bool(path)
+        and _within(os.path.realpath(path), os.path.realpath(root))
+        and (os.path.isdir(path))
+    )
+
+
 def relative_libraries(run_root: str, paths: Iterable[str]) -> List[str]:
     """The ``paths`` below ``run_root``, as forward-slash paths relative to it."""
     run_root = os.path.abspath(run_root)
