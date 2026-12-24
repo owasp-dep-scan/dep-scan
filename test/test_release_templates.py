@@ -4,8 +4,7 @@
 GitHub Action, the CI snippets and the CI page pin. The tests here run its
 rewrite over the real template files in memory, so a template whose shape
 the tool no longer recognises fails the test instead of silently keeping
-the old digest at the next release. The Homebrew formula template and its
-renderer are covered here too.
+the old digest at the next release.
 """
 
 import importlib.util
@@ -30,7 +29,6 @@ def _load(name: str, path: Path):
 update_image_digest = _load(
     "update_image_digest", REPO_ROOT / "contrib" / "release" / "update_image_digest.py"
 )
-render_formula = _load("render_formula", REPO_ROOT / "contrib" / "homebrew" / "render_formula.py")
 
 NEW_DIGEST = "sha256:" + "f" * 64
 OLD_DIGEST = "sha256:" + "0" * 64
@@ -210,56 +208,3 @@ def test_resolve_digest_reads_the_manifest_head(monkeypatch, digest):
     assert head.get_method() == "HEAD"
     assert head.full_url == "https://ghcr.io/v2/owasp-dep-scan/dep-scan/manifests/v7.0.0"
     assert head.get_header("Authorization") == "Bearer anonymous"
-
-
-def _sha_files(directory: Path) -> dict[str, str]:
-    hashes = {}
-    for number, asset in enumerate(render_formula.ASSETS, start=1):
-        hashes[asset] = str(number) * 64
-        (directory / f"{asset}.sha256").write_text(f"{hashes[asset]}  {asset}\n", encoding="utf-8")
-    return hashes
-
-
-def test_the_formula_names_each_binary_with_its_own_sha256(tmp_path):
-    hashes = _sha_files(tmp_path)
-    output = tmp_path / "dep-scan.rb"
-    arguments = ["--tag", "v7.1.2", "--assets-dir", str(tmp_path), "--output", str(output)]
-    assert render_formula.main(arguments) == 0
-    formula = output.read_text(encoding="utf-8")
-    assert 'version "7.1.2"' in formula
-    assert "depends_on arch: :arm64" in formula
-    pairs = re.findall(r'url "[^"]*/(depscan-[a-z0-9-]+)"\n\s*sha256 "([0-9a-f]{64})"', formula)
-    assert dict(pairs) == hashes
-    assert "__" not in formula
-
-
-@pytest.mark.parametrize("tag", ["v7.0.0rc1", "v7.0", "7.0.0", "master"])
-def test_the_formula_is_only_rendered_for_a_final_tag(tmp_path, tag):
-    _sha_files(tmp_path)
-    with pytest.raises(SystemExit):
-        render_formula.render(tag, tmp_path, render_formula.TEMPLATE.read_text(encoding="utf-8"))
-
-
-@pytest.mark.parametrize(
-    "line", ["f" * 64 + "  depscan-windows-amd64.exe", "short  depscan-darwin-arm64", ""]
-)
-def test_a_sha256_file_must_name_its_binary(tmp_path, line):
-    _sha_files(tmp_path)
-    (tmp_path / "depscan-darwin-arm64.sha256").write_text(line, encoding="utf-8")
-    with pytest.raises(SystemExit):
-        render_formula.render(
-            "v7.0.0", tmp_path, render_formula.TEMPLATE.read_text(encoding="utf-8")
-        )
-
-
-@pytest.mark.parametrize(
-    "current, expected", [("6.3.2", 0), ("7.0.1", 0), ("7.0.2", 3), ("7.1.0", 3), ("10.0.0", 3)]
-)
-def test_the_tap_is_never_moved_to_an_older_version(tmp_path, current, expected):
-    _sha_files(tmp_path)
-    tap = tmp_path / "current.rb"
-    tap.write_text(f'class DepScan < Formula\n  version "{current}"\nend\n', encoding="utf-8")
-    output = tmp_path / "new.rb"
-    arguments = ["--tag", "v7.0.1", "--assets-dir", str(tmp_path), "--current", str(tap)]
-    assert render_formula.main([*arguments, "--output", str(output)]) == expected
-    assert output.exists() == (expected == 0)

@@ -18,7 +18,8 @@
 # and a rerun of the failed jobs keeps the images that passed.
 #
 # A fork runs all of it against its own registry namespace and releases,
-# except the upload to PyPI and the Homebrew tap.
+# except the upload to PyPI. The Homebrew tap is updated from its own
+# repository, not from here.
 
 name: Upload depscan Package and Container image
 
@@ -69,8 +70,8 @@ jobs:
         run: python3 contrib/release/publish_release.py check-version "${GITHUB_REF_NAME}"
       - name: Check that the release is not the latest one yet
         # A final release published by hand and left marked as latest is
-        # served to users, and followed by the Homebrew tap, before anything
-        # is checked. A full rerun of a run that already promoted its release
+        # served to users, and followed by the Homebrew tap's updater, before
+        # anything is checked. A full rerun of a run that already promoted its release
         # stops here too; its images and files cannot be replaced, so only
         # its failed jobs are ever rerun.
         if: steps.release.outputs.final == 'true'
@@ -579,15 +580,3 @@ jobs:
         run: |
           python3 contrib/release/publish_release.py move-latest \
             "${GITHUB_REPOSITORY}" "${GITHUB_REF_NAME}"
-
-  homebrew:
-    needs: [build, promote-release]
-    if: needs.build.outputs.final == 'true'
-    permissions:
-      contents: read
-      attestations: read
-    uses: ./.github/workflows/homebrew.yml
-    with:
-      tag: ${{ github.ref_name }}
-    secrets:
-      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

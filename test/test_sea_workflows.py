@@ -1,4 +1,4 @@
-"""Properties of the standalone binary and Homebrew workflows.
+"""Properties of the standalone binary workflows.
 
 Each test guards a property whose loss would not show up on a pull request:
 the tag-only jobs never run there. The shell steps of those jobs are also run,
@@ -23,7 +23,6 @@ from depscan.lib.doctor import capabilities
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 SEA = ["sea-linux.yml", "sea-alpine.yml", "sea-mac.yml", "sea-win.yml"]
-ALL = [*SEA, "homebrew.yml"]
 
 #: Commands that run code from the repository or its dependencies.
 PROJECT_CODE = re.compile(r"\b(uv|pip|npm|pyinstaller|docker|python3?)\b|build/|contrib/|\./")
@@ -69,7 +68,7 @@ def step_named(job: dict, name: str) -> dict:
     return found[0]
 
 
-@pytest.mark.parametrize("name", ALL)
+@pytest.mark.parametrize("name", SEA)
 def test_actions_are_pinned_to_commit_shas(name):
     used = [
         step["uses"]
@@ -82,13 +81,13 @@ def test_actions_are_pinned_to_commit_shas(name):
         assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", action), action
 
 
-@pytest.mark.parametrize("name", ALL)
+@pytest.mark.parametrize("name", SEA)
 def test_workflows_grant_nothing_by_default_and_name_no_local_path(name):
     assert load(name)["permissions"] == {}
     assert "/Users/" not in (WORKFLOWS / name).read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("name", ALL)
+@pytest.mark.parametrize("name", SEA)
 def test_no_expression_is_expanded_from_an_input_inside_a_script(name):
     for job in load(name)["jobs"].values():
         for step in job["steps"]:
@@ -143,10 +142,9 @@ def test_the_project_code_pattern_matches_what_the_build_jobs_run():
         assert PROJECT_CODE.search(scripts(sea_jobs(name)[0]))
 
 
-@pytest.mark.parametrize("name", ALL)
+@pytest.mark.parametrize("name", SEA)
 def test_no_step_can_fail_quietly_or_be_switched_off(name):
     """Every condition is listed here, so a new one has to be looked at."""
-    allowed = {ON_TAGS, "steps.token.outputs.enabled == 'true'"}
     for job_id, job in load(name)["jobs"].items():
         assert "continue-on-error" not in job, job_id
         expected = ON_TAGS
@@ -155,10 +153,7 @@ def test_no_step_can_fail_quietly_or_be_switched_off(name):
         assert job.get("if", expected) == expected, job_id
         for step in steps_of(job):
             assert "continue-on-error" not in step, step.get("name")
-            condition = step.get("if")
-            assert condition is None or condition in allowed, step.get("name")
-            if condition:
-                assert step["name"] == "Push the formula to the tap"
+            assert "if" not in step, step.get("name")
             assert "set +e" not in step.get("run", ""), step.get("name")
 
 
@@ -292,26 +287,6 @@ def test_windows_checks_the_exit_code_of_every_native_command():
                 checked += 1
                 assert "$LASTEXITCODE" in lines[index + 1], f"{step['name']}: {line}"
     assert checked >= 6
-
-
-def test_the_tap_is_updated_only_when_asked_with_a_tag():
-    workflow = load("homebrew.yml")
-    assert set(workflow["on"]) == {"workflow_call", "workflow_dispatch"}
-    call = workflow["on"]["workflow_call"]
-    assert call["inputs"]["tag"]["required"] is True
-    assert call["secrets"]["HOMEBREW_TAP_TOKEN"]["required"] is False
-    assert workflow["on"]["workflow_dispatch"]["inputs"]["tag"]["required"] is True
-
-    job = workflow["jobs"]["update-tap"]
-    assert job["permissions"] == {"contents": "read", "attestations": "read"}
-    steps = steps_of(job)
-    assert "^v[0-9]+\\.[0-9]+\\.[0-9]+$" in steps[0]["run"]
-    assert steps[1]["with"]["ref"] == "refs/tags/${{ inputs.tag }}"
-    script = scripts(job)
-    assert script.index("gh attestation verify") < script.index("git -C tap push")
-    assert "--signer-workflow" in script and "--source-ref" in script
-    # The token never becomes part of a URL.
-    assert "@github.com" not in script
 
 
 # The shell steps, run.
@@ -452,132 +427,3 @@ def test_only_a_final_tag_is_a_full_release(name, shell, ref, prerelease):
     step = step_named(sea_jobs(name)[3], "Name the release kind")
     assert shell.run(step["run"], GITHUB_REF=ref).returncode == 0
     assert shell.output() == f"prerelease={prerelease}\n"
-
-
-# The Homebrew steps.
-
-ASSETS = ["depscan-darwin-arm64", "depscan-linux-arm64", "depscan-linux-amd64"]
-
-
-def tap_step(name: str) -> str:
-    return step_named(load("homebrew.yml")["jobs"]["update-tap"], name)["run"]
-
-
-@needs_runner_shell
-@pytest.mark.parametrize(
-    "tag, succeeds", [("v7.0.0", True), ("v7.0.0rc1", False), ("main", False), ("v7.0", False)]
-)
-def test_the_tap_step_refuses_a_tag_that_is_not_final(shell, tag, succeeds):
-    assert (shell.run(tap_step("Check the tag"), TAG=tag).returncode == 0) is succeeds
-
-
-@needs_runner_shell
-@pytest.mark.parametrize(
-    "token, repository, code, output",
-    [
-        ("secret", "owasp-dep-scan/dep-scan", 0, "enabled=true\n"),
-        ("", "owasp-dep-scan/dep-scan", 1, ""),
-        ("", "someone/dep-scan", 0, "enabled=false\n"),
-    ],
-    ids=["token", "upstream-without", "fork-without"],
-)
-def test_a_missing_tap_token_fails_upstream_only(shell, token, repository, code, output):
-    (shell.path / "output").write_text("", encoding="utf-8")
-    result = shell.run(
-        tap_step("Check the tap token"),
-        TAG="v7.0.0",
-        HOMEBREW_TAP_TOKEN=token,
-        GITHUB_REPOSITORY=repository,
-    )
-    assert result.returncode == code
-    assert shell.output() == output
-
-
-@needs_runner_shell
-@pytest.mark.parametrize("uploading", [None, "depscan-linux-arm64.sha256"])
-def test_the_tap_waits_for_uploaded_assets_and_gives_up(shell, uploading):
-    assets = [
-        {"name": name, "state": "starter" if name == uploading else "uploaded"}
-        for binary in ASSETS
-        for name in (binary, f"{binary}.sha256")
-    ]
-    (shell.path / "release.json").write_text(json.dumps({"assets": assets}), encoding="utf-8")
-    # gh applies the -q filter to the JSON it fetched, as jq does.
-    shell.stub("gh", 'jq -r "${@: -1}" release.json')
-    result = shell.run(tap_step("Wait for the binaries"), TAG="v7.0.0", GITHUB_REPOSITORY="o/r")
-    assert (result.returncode == 0) is (uploading is None), result.stdout
-    assert len(shell.calls("gh release view")) == (1 if uploading is None else 40)
-
-
-@needs_runner_shell
-@pytest.mark.parametrize(
-    "recorded, verify, succeeds",
-    [(None, 0, True), ("0" * 64, 0, False), (None, 1, False)],
-    ids=["good", "sha256", "attestation"],
-)
-def test_the_tap_takes_only_binaries_that_verify(shell, recorded, verify, succeeds):
-    for binary in ASSETS:
-        _asset(shell.path / "release", binary, recorded)
-    shell.stub(
-        "gh",
-        f'[ "$1" = attestation ] && exit {verify}\ncp "{shell.path}/release/$7" "{shell.path}/release/$9" .',
-    )
-    result = shell.run(
-        tap_step("Download and verify the binaries"), TAG="v7.0.0", GITHUB_REPOSITORY="o/r"
-    )
-    assert (result.returncode == 0) is succeeds, result.stderr
-    verifications = shell.calls("gh attestation verify")
-    if succeeds:
-        workflows = {"depscan-darwin-arm64": "sea-mac.yml"}
-        for binary, call in zip(ASSETS, verifications, strict=True):
-            workflow = workflows.get(binary, "sea-linux.yml")
-            assert call.startswith(f"gh attestation verify {binary} ")
-            assert "--source-ref refs/tags/v7.0.0" in call
-            assert call.endswith(f"--signer-workflow o/r/.github/workflows/{workflow}")
-    elif verify:
-        assert len(verifications) == 6
-    else:
-        assert not verifications
-
-
-def _tap(shell: Shell, tap_version: str) -> None:
-    """The rendered step's surroundings: the template, the sha256 files and a tap."""
-    shutil.copytree(REPO_ROOT / "contrib" / "homebrew", shell.path / "contrib" / "homebrew")
-    for binary in ASSETS:
-        _asset(shell.path / "assets", binary)
-    shell.stub(
-        "git",
-        'if [ "$1" = clone ]; then mkdir -p tap/Formula\n'
-        f"  printf '  version \"{tap_version}\"\\n' > tap/Formula/dep-scan.rb; fi\n"
-        'case "$*" in *"diff --cached"*) exit 1 ;; esac',
-    )
-
-
-@needs_runner_shell
-@pytest.mark.parametrize(
-    "tap_version, broken, succeeds, pushed",
-    [("6.3.2", False, True, True), ("7.1.0", False, True, False), ("6.3.2", True, False, False)],
-    ids=["moves", "tap-is-newer", "renderer-fails"],
-)
-def test_the_push_happens_only_for_a_rendered_newer_formula(
-    shell, tap_version, broken, succeeds, pushed
-):
-    _tap(shell, tap_version)
-    if broken:
-        (shell.path / "assets" / f"{ASSETS[0]}.sha256").unlink()
-    result = shell.run(
-        tap_step("Push the formula to the tap"), TAG="v7.0.0", HOMEBREW_TAP_TOKEN="s3cret"
-    )
-    assert (result.returncode == 0) is succeeds, result.stderr
-    assert bool(shell.calls("git -C tap push")) is pushed
-    assert shell.calls("git clone")
-    assert not any("s3cret" in call for call in shell.calls("git"))
-
-
-@needs_runner_shell
-def test_the_render_step_fails_when_the_renderer_does(shell):
-    _tap(shell, "6.3.2")
-    script = tap_step("Render the formula")
-    assert shell.run(script, TAG="v7.0.0").returncode == 0
-    (shell.path / "assets" / f"{ASSETS[0]}.sha256").unlink()
-    assert shell.run(script, TAG="v7.0.0").returncode != 0

@@ -37,11 +37,16 @@ MIGRATION_GUIDE = "https://depscan.readthedocs.io/upgrade/migrate-v6-to-v7/"
 _V6_PREFIX = "depscan: this is a dep-scan 6 command line, which dep-scan 7 no longer runs."
 
 
-def _print_v6_rejection(translated):
+def _print_v6_rejection(translated, left_out=()):
     """Explain a rejected v6 invocation on stderr."""
     print(_V6_PREFIX, file=sys.stderr)
     if translated:
         print(f"The equivalent v7 command is: {translated}", file=sys.stderr)
+        if left_out:
+            print(
+                f"It leaves out: {', '.join(left_out)}",
+                file=sys.stderr,
+            )
     else:
         print(
             "Re-run the command with a verb, for example: depscan scan --help",
@@ -67,7 +72,7 @@ def main():
                     EXIT_USAGE, argv_verb(argv), _V6_PREFIX[len("depscan: ") :], details
                 )
             )
-        _print_v6_rejection(translated)
+        _print_v6_rejection(translated, translate.untranslated_options(argv))
         sys.exit(EXIT_USAGE)
     args = build_parser().parse_args(argv)
     sys.exit(run(args) or 0)

@@ -355,7 +355,7 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         kind=FLAG,
         v7_flag="--vdb-flavor",
         v7_display="depscan scan --vdb-flavor",
-        note="Unchanged; also accepted by depscan serve.",
+        note="New in 7; also accepted by depscan serve.",
     ),
     OptionRow(
         v6_flags=("--vdb-scope",),
@@ -608,8 +608,9 @@ def _install_recorders(parser: argparse.ArgumentParser) -> None:
 
 def _parse_explicit(
     argv: Sequence[str],
-) -> tuple[argparse.Namespace, dict[str, Any]] | None:
-    """Parse ``argv`` and return the namespace and the explicitly set dests.
+) -> tuple[argparse.Namespace, dict[str, Any], list[str]] | None:
+    """Parse ``argv`` and return the namespace, the explicitly set dests and
+    the tokens no option takes.
 
     Every default is replaced by a unique sentinel for the parse, so a dest
     whose value is not its sentinel was given on the command line even when
@@ -624,6 +625,8 @@ def _parse_explicit(
     and error text is discarded rather than printed.
     """
     parser = build_parser()
+    # As in v6, an option is only read under its full name.
+    parser.allow_abbrev = False
     _install_recorders(parser)
     sentinels: dict[str, Any] = {}
     originals: dict[int, Any] = {}
@@ -636,7 +639,7 @@ def _parse_explicit(
         action.default = sentinel
     try:
         with contextlib.redirect_stderr(io.StringIO()):
-            parsed, _unknown = parser.parse_known_args(argv)
+            parsed, unknown = parser.parse_known_args(argv)
     except SystemExit:
         return None
     finally:
@@ -648,7 +651,7 @@ def _parse_explicit(
         for dest, sentinel in sentinels.items()
         if getattr(parsed, dest, sentinel) is not sentinel
     }
-    return parsed, explicit
+    return parsed, explicit, unknown
 
 
 #: The v6 target options that replaced the source directory as the input,
@@ -696,7 +699,7 @@ def translate(argv: Sequence[str]) -> str | None:
     parsed_explicit = _parse_explicit(argv)
     if parsed_explicit is None:
         return None
-    parsed, explicit = parsed_explicit
+    parsed, explicit, _ = parsed_explicit
     if getattr(parsed, "recorded_help", False):
         return None
     if getattr(parsed, "recorded_version", False):
@@ -705,7 +708,8 @@ def translate(argv: Sequence[str]) -> str | None:
         verb = "serve"
     else:
         verb = "scan"
-    words: list[str] = ["depscan", verb, *_target_words(explicit)]
+    # The server scans what a request names, so it takes no target.
+    words: list[str] = ["depscan", verb, *(_target_words(explicit) if verb == "scan" else [])]
     for row in OPTION_TABLE:
         if row.kind not in (FLAG, CHECKS) or row.dest not in explicit:
             continue
@@ -735,6 +739,16 @@ def translate(argv: Sequence[str]) -> str | None:
     if verb == "scan" and len(words) == 2:
         return None
     return " ".join(_quote(word) for word in words)
+
+
+def untranslated_options(argv: Sequence[str]) -> list[str]:
+    """The options of a v6 argv that :func:`translate` leaves out: the ones v7
+    removed, and the ones v6 never had. Only the names are returned."""
+    parsed_explicit = _parse_explicit(argv)
+    if parsed_explicit is None:
+        return []
+    names = (word.partition("=")[0] for word in parsed_explicit[2])
+    return list(dict.fromkeys(name for name in names if re.fullmatch(r"--?[A-Za-z][\w-]*", name)))
 
 
 #: Words made only of these characters print unquoted. ``$``, ``{`` and ``}``

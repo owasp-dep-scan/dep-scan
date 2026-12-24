@@ -9,6 +9,7 @@ from depscan.commands.translate import (
     V7_INTERNAL_DESTS,
     option_table_markdown,
     translate,
+    untranslated_options,
 )
 
 
@@ -175,6 +176,17 @@ def test_vdb_selection_flags_are_emitted_on_serve():
 def test_unknown_tokens_are_dropped_not_fatal():
     assert translate(["--src", ".", "downloads", "ghcr.io/x"]) == "depscan scan ."
     assert translate(["--src", ".", "--frobnicate", "value"]) == "depscan scan ."
+
+
+def test_an_option_is_not_read_under_a_shorter_name():
+    argv = ["--src", ".", "--fail-on", "severity=high", "--deep", "--fail-on=x"]
+    assert translate(argv) == "depscan scan ."
+    assert untranslated_options(argv) == ["--fail-on", "--deep"]
+    assert untranslated_options(["--src", ".", "-o", "reports"]) == []
+
+
+def test_the_server_takes_no_target():
+    assert translate(["--src", ".", "--server"]) == "depscan serve"
 
 
 def test_help_is_not_translated():
