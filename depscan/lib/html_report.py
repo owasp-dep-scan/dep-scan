@@ -869,8 +869,8 @@ def _finding_facts(view: Dict[str, Any], facts: Dict[str, Any], read: bool) -> N
     rows = {_s(_d(axis).get("name")): _d(axis) for axis in _l(facts.get("axes"))}
     for axis in view["axes"]:
         row = rows.get(axis["name"], {})
-        axis["meaning"] = _s(row.get("meaning")) or reach_view.MEANINGS[axis["name"]].get(
-            axis["value"], "The page has no explanation for this value."
+        axis["meaning"] = _s(row.get("meaning")) or reach_view.meaning(
+            view["category"], axis["name"], axis["value"]
         )
         axis["count"] = row.get("count") if isinstance(row.get("count"), int) else None
         axis["places"] = [_s(place) for place in _l(row.get("places")) if _s(place)]

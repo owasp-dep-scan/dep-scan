@@ -41,7 +41,7 @@ def _steps(count):
     return [(f"src/step{number}.js", number + 1, f"call{number}") for number in range(count)]
 
 
-def _finding(witness="", number=1, reach="likely", **extra):
+def _finding(witness="", number=1, reach="likely", presence="proven", **extra):
     finding = {
         "id": "dsf1:" + f"{number:064d}",
         "category": "vulnerability",
@@ -53,7 +53,7 @@ def _finding(witness="", number=1, reach="likely", **extra):
         "components": [PURL],
         "exploitability": {
             "axes": {
-                "presence": "proven",
+                "presence": presence,
                 "reach": reach,
                 "exposure": "not_assessed",
                 "barrier": "not_assessed",
@@ -349,6 +349,22 @@ def test_a_finding_without_a_package_states_no_record_count(tmp_path):
     facts = reach_view.evidence_facts(str(reports), findings)["findings"][0]
     assert [axis["count"] for axis in facts["axes"]] == [None] * len(AXES)
     assert "no record" not in _details(_page(tmp_path, findings, {"findings": {0: facts}}))[0]
+
+
+@pytest.mark.parametrize("category", ["memory-safety", "crypto"])
+@pytest.mark.parametrize("read", [True, False])
+def test_only_a_database_finding_says_the_database_matched(tmp_path, category, read):
+    """A defect an analyzer found in the source is no database match."""
+    reports = _scan(tmp_path, [_record(_steps(2))])
+    findings = [
+        _finding(number=1, presence="likely"),
+        _finding(number=2, presence="likely", category=category, components=[]),
+    ]
+    evidence = reach_view.evidence_facts(str(reports), findings) if read else None
+    database, analyzer = _details(_page(tmp_path, findings, evidence))
+    assert "The database matched a package" in database
+    assert "The database matched a package" not in analyzer
+    assert "An analyzer reported this in what was scanned" in analyzer
 
 
 def test_every_fixed_rule_has_a_description():

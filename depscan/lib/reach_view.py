@@ -86,6 +86,20 @@ MEANINGS: Dict[str, Dict[str, str]] = {
     },
 }
 
+#: The categories the vulnerability database matches. Findings of every other
+#: category come from an analyzer that read the code or the artifact.
+DATABASE_CATEGORIES = ("vulnerability", "malware")
+
+_REPORTED_BY_ANALYZER = "An analyzer reported this in what was scanned, without proving it."
+
+
+def meaning(category: str, name: str, value: str) -> str:
+    """What ``value`` on the axis ``name`` says about a finding of ``category``."""
+    if (name, value) == ("presence", "likely") and category not in DATABASE_CATEGORIES:
+        return _REPORTED_BY_ANALYZER
+    return MEANINGS[name].get(value, "The page has no explanation for this value.")
+
+
 _NO_STORE = (
     "The scan directory holds no evidence store (evidence.db), so the recorded paths and "
     "records cannot be shown. depscan store rebuild builds one from the raw reports."
@@ -303,7 +317,7 @@ def _without_flow(reach: str, reason: str, problem: str, unavailable: str) -> st
 
 
 def _axis_view(
-    places: Places, name: str, document: Dict[str, Any], readable: bool
+    places: Places, name: str, document: Dict[str, Any], readable: bool, category: str
 ) -> Dict[str, Any]:
     value = _s(document.get("value")) or "not_assessed"
     evidence = _d(document.get("evidence"))
@@ -320,7 +334,7 @@ def _axis_view(
     return {
         "name": name,
         "value": value,
-        "meaning": MEANINGS[name].get(value, "The page has no explanation for this value."),
+        "meaning": meaning(category, name, value),
         "sources": [_s(source) for source in _l(document.get("sources")) if _s(source)],
         "count": total if readable else None,
         "places": named,
@@ -434,7 +448,8 @@ def _collect(
             # Records are looked up by package, so a finding that names none has
             # no count to state, which is not the same as a count of zero.
             readable = ctx.conn is not None and bool(components)
-            axes = [_axis_view(places, axis, documents[axis], readable) for axis in AXES]
+            category = _s(finding.get("category"))
+            axes = [_axis_view(places, axis, documents[axis], readable, category) for axis in AXES]
             reach = axes[AXES.index("reach")]
             witness = _s(exploitability.get("witness"))
             flow, missing = None, ""
