@@ -161,7 +161,7 @@ def _source_name(path: StrPath, scan_dir: Optional[str] = None) -> str:
     name."""
     text = os.fspath(path)
     relative = path_below(text, scan_dir) if scan_dir else None
-    return relative or os.path.basename(text)
+    return (relative or os.path.basename(text)).replace("\\", "/")
 
 
 class _Where:

@@ -844,15 +844,18 @@ def is_workspace_scan(scan_dir: str) -> bool:
 
 def composer_namespace_projects(
     scan_dir: str, bom_files: Iterable[str], aliases: Dict[str, str]
-) -> Tuple[Dict, Callable]:
+) -> Tuple[Dict, Callable, Callable]:
     """What :func:`analysis_lib.reachability.attribute_atom_usages_namespace`
     needs from a per-project scan directory: each project's path and the
     Composer namespaces its BOMs declare, keyed by ``(repository, type,
-    token)``, and the function that gives a record's project.
+    token)``, the function that gives a record's project, and the one that
+    reads the types the scanned PHP code declares from atom's usages slices.
 
     The scan and ``depscan store rebuild`` both call this, so their records
     agree. A scan that ran no type per project has no projects here.
     """
+    from analysis_lib.evidence.adapters import as_dict, as_list
+    from analysis_lib.evidence.adapters.atom import slice_role
     from analysis_lib.reachability import composer_namespaces
 
     recorded = read_projects(scan_dir)
@@ -892,7 +895,26 @@ def composer_namespace_projects(
         namespaces = projects.setdefault(key, (label, {}))[1]
         for name, purls in composer_namespaces(document, aliases).items():
             namespaces.setdefault(name, set()).update(purls)
-    return projects, lambda record: key_of(record.source)
+
+    def declared_types() -> List[Tuple[str, str, str]]:
+        found = []
+        for directory, _subdirs, names in os.walk(os.path.join(scan_dir, SLICES_DIR)):
+            for name in sorted(names):
+                path = os.path.join(directory, name)
+                key = key_of(os.path.abspath(path))
+                if key is None or key[1] != "php" or slice_role(name) != "usages":
+                    continue
+                try:
+                    document = json_load(path)
+                except (OSError, ValueError, RecursionError):
+                    continue
+                for entry in as_list(as_dict(document).get("userDefinedTypes")):
+                    kind = entry.get("name") if isinstance(entry, dict) else None
+                    if isinstance(kind, str) and kind:
+                        found.append((key[0], str(entry.get("fileName") or ""), kind))
+        return found
+
+    return projects, lambda record: key_of(record.source), declared_types
 
 
 def layout_place(path: str, scan_dir: Optional[str] = None, workspace: Optional[bool] = None):

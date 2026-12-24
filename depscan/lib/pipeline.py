@@ -2227,6 +2227,14 @@ def set_project_types(args, src_dir):
     """
     pkg_list, purl_obj = [], {}
     project_types_list: List[str] = []
+    types = args.project_type or []
+    # An empty type, as an unset CI input gives, names none.
+    given = [
+        name.strip()
+        for value in (types if isinstance(types, list) else [types])
+        for name in str(value).split(",")
+        if name.strip()
+    ]
     if args.search_purl:
         purl_obj = parse_purl(args.search_purl)
         purl_obj["purl"] = args.search_purl
@@ -2236,13 +2244,9 @@ def set_project_types(args, src_dir):
         pkg_list = [purl_obj]
     elif args.bom or args.bom_dir:
         project_types_list = ["bom"]
-    elif args.project_type:
-        given = args.project_type
-        given = given if isinstance(given, list) else [given]
+    elif given:
         # A type named twice, by an option or a file, runs once.
-        project_types_list = list(
-            dict.fromkeys(name for value in given for name in str(value).split(",") if name)
-        )
+        project_types_list = list(dict.fromkeys(given))
     elif not args.non_universal_scan:
         project_types_list = [UNIVERSAL_SCAN_TYPE]
     else:
@@ -2859,7 +2863,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
             scan.project_type,
         )
     runs = [leave_out_libraries(root, ctx.src_dir, exclusions, libraries) for root in scanned]
-    if scan.project_type != "php":
+    if scan.project_type != "php" or getattr(args, "reachability_analyzer", None) in (None, "off"):
         return runs
     outside = outside_project_runs(
         ctx.src_dir,
@@ -2942,15 +2946,12 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
 
     root_results = [r for r in getattr(scan, "root_results", None) or [] if r.success]
     clean: Set[str] = set()
-    finished: Set[str] = set()
     stopped: List[Tuple[Any, Set[str]]] = []
     gapped: List[Tuple[Any, Set[str]]] = []
     for root_result in root_results:
         purls = _bom_purls(root_result.bom_files)
         if any(ATOM_TIMEOUT_REASON in reason for reason in root_result.not_assessed):
             stopped.append((root_result, purls))
-        else:
-            finished |= purls
         if root_result.not_assessed:
             gapped.append((root_result, purls))
         else:
@@ -2960,12 +2961,12 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
         for purl in sorted(purls - clean):
             ctx.usage_not_assessed.setdefault(purl, detail)
     # A stopped atom run may have missed a use, so reach is not assessed
-    # either, unless another project that finished declares the package.
+    # either, whichever other project declares the package.
     for root_result, purls in stopped:
         _mark_reach_gap(
             ctx,
             scan,
-            purls - finished,
+            purls,
             f"project {root_result.label}: {ATOM_TIMEOUT_REASON}",
         )
 
@@ -5091,7 +5092,9 @@ def _memory_safety_root_runs(ctx, scan) -> List[_MemorySafetyRoot]:
     if root_results:
         runs = []
         for result in root_results:
-            if not getattr(result, "success", False):
+            # The run over the files outside every project has the whole tree as
+            # its root, and the projects below it have runs of their own.
+            if not getattr(result, "success", False) or getattr(result, "outside", False):
                 continue
             runs.append(
                 _MemorySafetyRoot(
@@ -7008,17 +7011,19 @@ def _attribute_atom_result(ctx, scan, result):
     # A per-project PHP scan also credits the packages another project
     # declares, by the autoload namespace of the class a call names.
     scan_dir = scan.bom_dir or ctx.reports_dir
-    projects, project_of = scan_directory.composer_namespace_projects(
+    projects, project_of, declared_types = scan_directory.composer_namespace_projects(
         scan_dir, getattr(scan, "bom_files", None) or [], aliases
     )
-    across, ambiguous = attribute_atom_usages_namespace(result.records, projects, project_of)
+    across, ambiguous = attribute_atom_usages_namespace(
+        result.records, projects, project_of, declared_types
+    )
     credited = {str(record.discriminator).split(":", 1)[1] for record in across}
     for file_name, name, purls in ambiguous:
         _mark_reach_gap(
             ctx,
             scan,
             purls,
-            f"{file_name} calls {name}, and more than one declared package answers for the call",
+            f"{_printable(file_name)} calls {name}, and more than one declared package answers for the call",
         )
     attributed = []
     missed: List[Any] = []
@@ -7128,10 +7133,16 @@ def _attribute_atom_result(ctx, scan, result):
     )
 
 
+def _printable(name: str) -> str:
+    """A name from the scanned tree with its control characters replaced, so
+    that a message naming it cannot steer a terminal."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", "?", name)
+
+
 def _in_files(records) -> str:
     """Up to three of the files of some records, to end a caveat with."""
     files = sorted({record.locations[0].file for record in records if record.locations})
-    return f", in {', '.join(files[:3])}" if files else ""
+    return f", in {_printable(', '.join(files[:3]))}" if files else ""
 
 
 def _atom_adapter_result(ctx, scan, options):
@@ -7353,15 +7364,15 @@ def _php_project_gaps(ctx, scan, result):
     could not have seen its code, whose packages are marked as reach gaps.
 
     One project's records do not speak for another: a project that holds PHP
-    source which may use a class and has no usage or call-site record was not read, and neither was
-    one whose cdxgen run failed or whose atom run was stopped. A package that
-    another project declares without such a gap keeps its grade. The run over
+    source which may call a library and has no usage or call-site record was not read, and neither was
+    one whose cdxgen run failed or whose atom run was stopped. That another
+    project declares the same package does not fill the gap. The run over
     the files outside every project lists no packages, so its gap is every
     Composer package of the scan."""
     from analysis_lib.evidence import EvidenceCaveat
     from analysis_lib.evidence.adapters import AdapterResult
     from analysis_lib.evidence.adapters.atom import slice_role
-    from depscan.lib.atom_coverage import may_use_a_class, php_files
+    from depscan.lib.atom_coverage import may_call_a_library, php_files
     from depscan.lib.bom import ATOM_TIMEOUT_REASON
 
     base = scan.bom_dir or ctx.reports_dir
@@ -7373,7 +7384,6 @@ def _php_project_gaps(ctx, scan, result):
     exclusions = ExclusionSet.from_options(ctx.depscan_options)
     skipped = [str(ctx.reports_dir), *_composer_library_paths(ctx)]
     project_dirs = [r.root for r in scan.root_results if not r.outside]
-    clean: List[str] = []
     gaps: List[Tuple[Any, str]] = []
     for root_result in scan.root_results:
         nested = [path for path in project_dirs if path != root_result.root]
@@ -7382,8 +7392,7 @@ def _php_project_gaps(ctx, scan, result):
             if root_result.outside
             else php_files(ctx.source_root, root_result.root, exclusions, [*skipped, *nested])
         )
-        if not any(may_use_a_class(os.path.join(root_result.root, path)) for path in files):
-            clean.extend(root_result.bom_files)
+        if not any(may_call_a_library(os.path.join(root_result.root, path)) for path in files):
             continue
         if not root_result.success:
             why = root_result.failure_reason or "cdxgen wrote no BOM"
@@ -7392,13 +7401,10 @@ def _php_project_gaps(ctx, scan, result):
         elif root_result.root not in read:
             why = "atom wrote no usage or call-site records"
         else:
-            if not root_result.outside:
-                clean.extend(root_result.bom_files)
             continue
         gaps.append((root_result, why))
     if not gaps:
         return result
-    assessed = _bom_purls(clean)
     every = {
         purl
         for purl in _bom_purls(path for r in scan.root_results for path in r.bom_files)
@@ -7411,7 +7417,7 @@ def _php_project_gaps(ctx, scan, result):
             purls = every
         else:
             reason = f"project {root_result.label} has PHP source that was not analysed: {why}"
-            purls = _bom_purls(root_result.bom_files) - assessed
+            purls = _bom_purls(root_result.bom_files)
         _mark_reach_gap(ctx, scan, purls, reason)
         caveats.append(EvidenceCaveat(kind="coverage-gap", detail=reason))
         LOG.warning("%s.", reason)
@@ -7447,7 +7453,7 @@ def _mark_named_elsewhere(ctx, scan, result) -> None:
         or not (ctx.source_root and os.path.isdir(ctx.source_root))
     ):
         return
-    projects, _project_of = scan_directory.composer_namespace_projects(
+    projects, _project_of, _types = scan_directory.composer_namespace_projects(
         scan.bom_dir or ctx.reports_dir, scan.bom_files, {}
     )
     if not projects:
@@ -7458,13 +7464,22 @@ def _mark_named_elsewhere(ctx, scan, result) -> None:
         if counts_as_reached(record)
         for purl in record.subject.purls
     }
+    # The namespaces of a repository's projects together, so that each name is
+    # looked up once however many projects there are.
+    spaces: Dict[str, Dict[str, Set[str]]] = {}
+    for (unit, _type, _token), (_label, declared) in projects.items():
+        united = spaces.setdefault(unit, {})
+        for namespace, purls in declared.items():
+            united.setdefault(namespace, set()).update(purls)
     exclusions = ExclusionSet.from_options(ctx.depscan_options)
     skipped = [str(ctx.reports_dir), *_composer_library_paths(ctx)]
     project_dirs = [r.root for r in scan.root_results if not r.outside]
+    covering: Dict[Tuple[str, str], Tuple[int, Set[str]]] = {}
+    defined: Set[Tuple[str, str]] = set()
+    named: Dict[Tuple[str, str, str], str] = {}
     for root_result in scan.root_results:
         unit = root_result.unit or ""
         own = projects.get((unit, scan.project_type, root_result.safe_name), ("", {}))[1]
-        others = [spaces for key, (_label, spaces) in projects.items() if key[0] == unit]
         nested = [path for path in project_dirs if path != root_result.root]
         files = (
             root_result.outside_files
@@ -7476,19 +7491,25 @@ def _mark_named_elsewhere(ctx, scan, result) -> None:
             shown = os.path.relpath(path, ctx.src_dir).replace(os.sep, "/")
             if test_or_example_path(shown) is not None:
                 continue
-            for name in sorted(php_names(path)):
-                found = [longest_covering_namespace(name, spaces) for spaces in others]
-                best = max((length for length, _purls in found), default=0)
-                if not best or longest_covering_namespace(name, own)[0] >= best:
-                    continue
-                purls = {purl for length, purls in found if length == best for purl in purls}
-                _mark_reach_gap(
-                    ctx,
-                    scan,
-                    [purl for purl in purls if comparable_purl(purl) not in reached],
-                    f"{shown} names {name.rstrip(chr(92))}, which another project declares, "
-                    "and no call to the package was found",
-                )
+            names, classes = php_names(path)
+            defined.update((unit, name) for name in classes)
+            for name in sorted(names):
+                if (unit, name) not in covering:
+                    covering[unit, name] = longest_covering_namespace(name, spaces.get(unit, {}))
+                best, purls = covering[unit, name]
+                if best and longest_covering_namespace(name, own)[0] < best:
+                    for purl in purls:
+                        named.setdefault((unit, name, purl), shown)
+    for (unit, name, purl), shown in sorted(named.items()):
+        if (unit, name) in defined or comparable_purl(purl) in reached:
+            continue
+        _mark_reach_gap(
+            ctx,
+            scan,
+            [purl],
+            f"{_printable(shown)} names {name.rstrip(chr(92))}, which another project declares, "
+            "and no call to the package was found",
+        )
 
 
 def _outside_files_reason(ctx, root_result, why: str) -> str:
@@ -7500,9 +7521,8 @@ def _outside_files_reason(ctx, root_result, why: str) -> str:
     more = ", ..." if len(files) > 3 else ""
     counted = "1 PHP file" if len(files) == 1 else f"{len(files)} PHP files"
     verb = "was" if len(files) == 1 else "were"
-    return (
-        f"{counted} outside the project folders {verb} not read ({', '.join(named)}{more}): {why}"
-    )
+    listed = _printable(", ".join(named))
+    return f"{counted} outside the project folders {verb} not read ({listed}{more}): {why}"
 
 
 def _atom_gap_applies(args) -> bool:
@@ -9040,7 +9060,7 @@ def _artifact_rows(
 
 def _project_rows(reports_dir: str) -> List[Dict[str, Any]]:
     """The ``project`` rows for the store, from ``depscan-projects.json``."""
-    from depscan.lib.projects import OUTSIDE_PROJECTS
+    from depscan.lib.projects import OUTSIDE_PROJECTS, OUTSIDE_PROJECTS_NAME
 
     rows = []
     for project_type, entries in sorted(scan_directory.read_projects(reports_dir).items()):
@@ -9061,7 +9081,7 @@ def _project_rows(reports_dir: str) -> List[Dict[str, Any]]:
                     "project_type": project_type,
                     "token": str(entry.get("name") or "root"),
                     "name": (
-                        "PHP files outside every project"
+                        OUTSIDE_PROJECTS_NAME
                         if entry.get("kind") == OUTSIDE_PROJECTS
                         else entry.get("name")
                     ),

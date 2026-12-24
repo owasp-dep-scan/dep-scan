@@ -319,7 +319,7 @@ def test_the_rebuild_unites_the_names_and_evidence_of_a_scans_several_boms(tmp_p
     key. The rebuild unites their names name by name and their evidence
     location by location, the way the scan does, so a name two BOMs carry
     for two packages is ambiguous and no BOM's evidence is dropped."""
-    from depscan.lib.store_rebuild import _evinse_indexes, _name_indexes
+    from depscan.lib.store_rebuild import _bom_entries_of, _evinse_indexes, _name_indexes
 
     scan = tmp_path / "scan"
     _write_bom(
@@ -345,6 +345,11 @@ def test_the_rebuild_unites_the_names_and_evidence_of_a_scans_several_boms(tmp_p
         {"path": "sbom-js.cdx.json", "role": "bom"},
         {"path": "sbom-universal.cdx.json", "role": "bom"},
     ]
+    # Two types a scan ran once each keep their names apart.
+    typed = [dict(files[0], projectType="js"), dict(files[1], projectType="universal")]
+    assert _name_indexes(str(scan), typed, {})["//js"]["npm:yaml"] == {"pkg:npm/yaml@2.9.1"}
+    # The reports of a language tool find the BOM of the type at the top.
+    assert _bom_entries_of(typed, (None, "js", "root")) == typed[:1]
     names = _name_indexes(str(scan), files, {})[""]
     assert names["npm:yaml"] == {"pkg:npm/yaml@2.9.1", "pkg:npm/yaml@1.10.2"}
     assert names["npm:tar"] == {"pkg:npm/tar@7.5.22"}

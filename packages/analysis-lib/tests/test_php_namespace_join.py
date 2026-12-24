@@ -8,6 +8,7 @@ import pytest
 from analysis_lib.evidence.adapters.atom import extract
 from analysis_lib.reachability import (
     attribute_atom_usages_namespace,
+    composer_dev_only_purls,
     composer_namespaces,
     leave_out_test_use_of_dev_packages,
 )
@@ -71,6 +72,7 @@ def _join(records, own=None, **others):
         ("Other\\,Dompdf\\", "Dompdf\\Dompdf::make"),
         ("Dompdf\\", "Dompdf\\helper"),
         ("Dompdf_", "Dompdf_Renderer->run"),
+        ("PHPExcel", "PHPExcel_IOFactory->load"),
     ],
 )
 def test_a_call_credits_the_package_another_project_declares(tmp_path, value, call):
@@ -116,6 +118,34 @@ def test_a_class_the_scanned_code_defines_credits_nothing(tmp_path):
     assert _join(records, inc=_bom(d=(DOMPDF, "Dompdf\\"))) == ([], [])
 
 
+def test_a_type_atom_lists_without_a_method_credits_nothing(tmp_path):
+    records = _records(tmp_path, ["Dompdf\\Color->from"])
+    projects = {("", "php", "inc"): ("inc", composer_namespaces(_bom(d=(DOMPDF, "Dompdf\\"))))}
+
+    def purls(*types):
+        joined, _ = attribute_atom_usages_namespace(
+            records, projects, lambda _r: ("", "php", "web"), lambda: types
+        )
+        return [r.subject.purls for r in joined]
+
+    assert purls(("", "src/Color.php", "Dompdf\\Color")) == []
+    # A stub in a test file and another repository's type say nothing of this code.
+    assert purls(("", "tests/Color.php", "Dompdf\\Color")) == [[DOMPDF]]
+    assert purls(("other", "src/Color.php", "Dompdf\\Color")) == [[DOMPDF]]
+
+
+def test_a_stub_in_a_test_file_leaves_the_application_its_credit(tmp_path):
+    call = "Dompdf\\Dompdf->loadHtml"
+    inc = _bom(d=(DOMPDF, "Dompdf\\"))
+    stub = _records(tmp_path, [], "tests/stubs/Dompdf.php", "Dompdf\\Dompdf->loadHtml", own=[call])
+    application = _records(tmp_path, [call])
+    test = _records(tmp_path, [call], "tests/ATest.php", "ATest->testA")
+
+    joined, _ = _join([*stub, *application, *test], inc=inc)
+
+    assert [r.locations[0].file for r in joined] == ["web/report.php"]
+
+
 def test_the_file_level_code_of_a_test_file_credits_nothing(tmp_path):
     file = "tests/boot.php"
     records = _records(tmp_path, ["Dompdf\\Dompdf->loadHtml"], file, f"{file}:<global>")
@@ -140,3 +170,16 @@ def test_test_code_gives_a_dev_dependency_no_reach(tmp_path):
     application = _records(tmp_path, ["Dompdf\\Dompdf->loadHtml"], "src/A.php", "A->f")
     joined, _ = _join(application, inc=_bom(d=(DOMPDF, "Dompdf\\")))
     assert leave_out_test_use_of_dev_packages(joined, {DOMPDF}) == joined
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {"components": 5},
+        {"components": [5, {"purl": 5}]},
+        {"components": [{"purl": "pkg:composer/a/b", "properties": 5}]},
+    ],
+)
+def test_a_malformed_bom_declares_no_namespaces(document):
+    assert composer_namespaces(document) == {}
+    assert composer_dev_only_purls([document]) == set()

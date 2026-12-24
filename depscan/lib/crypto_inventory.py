@@ -35,6 +35,7 @@ from analysis_lib.evidence.adapters import (
     SkipTally,
     SourcePaths,
 )
+from analysis_lib.evidence.adapters import path_below
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 
 from depscan.lib.config import UNIVERSAL_SCAN_TYPE
@@ -828,14 +829,7 @@ def _scan_relative(ctx, path: str) -> str:
     """``path`` relative to the reports directory, forward slashes, or its
     base name when it lies outside it (or on another drive), so no source
     is ever absolute."""
-    base = str(ctx.reports_dir)
-    try:
-        rel = os.path.relpath(os.path.abspath(path), os.path.abspath(base))
-    except ValueError:
-        return os.path.basename(path)
-    if rel.startswith(".."):
-        return os.path.basename(path)
-    return rel.replace(os.sep, "/")
+    return path_below(path, str(ctx.reports_dir)) or os.path.basename(path)
 
 
 def _crypto_tree(ctx) -> Tuple[Optional[str], Optional[str]]:

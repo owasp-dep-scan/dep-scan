@@ -217,11 +217,12 @@ def _stored_atom_version(
 def _bom_entries_of(
     files: List[Dict[str, Any]], group: Tuple[Optional[str], Optional[str], Optional[str]]
 ) -> List[Dict[str, Any]]:
-    """The BOM entries of one ``(unit, type, token)`` group."""
-    return [
-        entry
-        for entry in files
-        if entry.get("role") == "bom" and _token_of(str(entry.get("path"))) == group
+    """The BOM entries of one ``(unit, type, token)`` group: those in the
+    project's folder, or for a scan that ran the type once, the type's BOMs at
+    the top of the scan directory."""
+    boms = [entry for entry in files if entry.get("role") == "bom"]
+    return [entry for entry in boms if _token_of(str(entry.get("path"))) == group] or [
+        entry for entry in boms if _group_of(entry) == group
     ]
 
 
@@ -315,10 +316,10 @@ def _name_indexes(
 ) -> Dict[str, Any]:
     """The import and module name index of every project's BOM, keyed like
     :func:`_evinse_indexes`: the names the join against a record's own
-    project answers for. The empty key, for the scans that ran no type per
-    project, unites the names of every such BOM name by name, the way the
-    scan unites them, so a name two BOMs carry for two packages is
-    ambiguous."""
+    project answers for. The BOMs of a type that ran once are united under
+    ``//type`` name by name, the way the scan unites them, so a name two of
+    them carry for two packages is ambiguous and one that two types share is
+    not. A BOM that names no type is under the empty key."""
     from analysis_lib.reachability import declared_component_names
 
     indexes: Dict[str, Any] = {}
@@ -327,20 +328,22 @@ def _name_indexes(
             continue
         group = _bom_group_of(entry)
         if group[1] is None:
-            key = ""
+            project_type = entry.get("projectType")
+            key = f"//{project_type}" if isinstance(project_type, str) and project_type else ""
         else:
             key = f"{group[0] or ''}/{group[1]}/{group[2]}"
-        if key and key in indexes:
+        project = group[1] is not None
+        if project and key in indexes:
             continue
         path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
         document = _read_json(path)
         if not isinstance(document, dict):
             continue
         names = declared_component_names([document], aliases)
-        if key:
+        if project:
             indexes[key] = names
             continue
-        united = indexes.setdefault("", {})
+        united = indexes.setdefault(key, {})
         for name, purls in names.items():
             united[name] = set(united.get(name, ())) | set(purls)
     return indexes
@@ -1292,10 +1295,12 @@ def _rebuild_from_manifest(
             return indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}") or indexes.get("")
 
         # The packages another project of a per-project PHP scan declares.
-        projects, project_of = scan_directory.composer_namespace_projects(
+        projects, project_of, declared_types = scan_directory.composer_namespace_projects(
             scan_dir, all_bom_paths, aliases
         )
-        across, _ambiguous = attribute_atom_usages_namespace(atom_records, projects, project_of)
+        across, _ambiguous = attribute_atom_usages_namespace(
+            atom_records, projects, project_of, declared_types
+        )
         credited = {str(record.discriminator).split(":", 1)[1] for record in across}
         missed: List[Any] = []
         attributed, _unmatched = attribute_atom_usages_evinse(
@@ -1325,7 +1330,8 @@ def _rebuild_from_manifest(
             group = _token_of(record.source or "")
             if group[1] is None:
                 return name_indexes.get("")
-            return name_indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}")
+            key = f"{group[0] or ''}/{group[1]}/{group[2]}"
+            return name_indexes.get(key, name_indexes.get(f"//{group[1]}"))
 
         def file_purls(record):
             index = index_for(record)

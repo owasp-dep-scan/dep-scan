@@ -6,6 +6,7 @@ without a namespace whose use cdxgen could not see.
 """
 
 import json
+import sqlite3
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ import pytest
 from analysis_lib.reachability import ReachabilityAnalysisKV
 from depscan.cli_options import build_parser
 from depscan.lib import bom as bom_lib
-from depscan.lib import pipeline
+from depscan.lib import pipeline, why_scope
 from depscan.lib.bom import ATOM_TIMEOUT_REASON, ProjectRootResult
 from depscan.lib.exclusions import ExclusionSet
 from depscan.lib.projects import outside_project_runs, per_project_roots
@@ -187,7 +188,7 @@ def _atom(ctx, scan, src, reports):
     return pipeline._atom_adapter_result(ctx, scan, options)
 
 
-def test_a_project_atom_did_not_read_owes_its_own_packages_a_gap(tmp_path):
+def test_a_project_atom_did_not_read_owes_its_packages_a_gap(tmp_path):
     src = _two_projects(tmp_path)
     ctx, scan, reports = _scan(
         tmp_path,
@@ -200,14 +201,25 @@ def test_a_project_atom_did_not_read_owes_its_own_packages_a_gap(tmp_path):
 
     result = _atom(ctx, scan, src, reports)
 
-    assert list(scan.reach_gaps) == [DOMPDF]
+    # That the other project declares PHPMailer too says nothing about its use
+    # in the project atom did not read.
+    assert set(scan.reach_gaps) == {DOMPDF, PHPMAILER}
     assert "project inc has PHP source" in scan.reach_gaps[DOMPDF]
     assert result.status == "completed"
     assert any(c.kind == "coverage-gap" and "project inc" in c.detail for c in result.caveats)
 
 
-@pytest.mark.parametrize("text", [None, "<?php return ['a' => 1];\n"], ids=["none", "no-class"])
-def test_a_project_without_php_source_that_uses_a_class_is_no_gap(tmp_path, text):
+@pytest.mark.parametrize(
+    "text",
+    [
+        None,
+        "<?php return ['a' => A\\B::class];\n",
+        "<h1>What is new</h1><?php echo $title; ?><script>a.b(); f = () => '\\u00e9'</script>",
+        '<?php // new A\\B() and $a->b()\n/* A::b() */ echo "done\\n";',
+    ],
+    ids=["none", "array", "template", "comment"],
+)
+def test_a_project_without_a_call_a_library_could_answer_is_no_gap(tmp_path, text):
     src = _two_projects(tmp_path)
     (src / "inc" / "A.php").unlink()
     if text:
@@ -258,7 +270,7 @@ def test_a_stopped_atom_run_is_a_reach_gap_for_its_own_packages(tmp_path):
 
     pipeline._mark_root_usage_gaps(ctx, scan)
 
-    assert list(scan.reach_gaps) == [DOMPDF]
+    assert set(scan.reach_gaps) == {DOMPDF, PHPMAILER}
 
 
 @pytest.mark.parametrize(
@@ -324,8 +336,23 @@ def test_the_projects_file_marks_the_extra_run_and_reads_it_back(tmp_path):
         ("web/r.php", "<?php use DompdfPro\\Dompdf;", False),
         ("tests/r.php", "<?php class Z extends \\Dompdf\\Dompdf {}", False),
         ("inc/r.php", "<?php class Z extends \\Dompdf\\Dompdf {}", False),
+        ("web/r.php", "<?php // see \\Dompdf\\Dompdf", False),
+        (
+            "web/r.php",
+            "<?php namespace Dompdf; class Dompdf {} $name = '\\Dompdf\\Dompdf';",
+            False,
+        ),
     ],
-    ids=["extends", "group-use", "string", "other-namespace", "test-file", "own-project"],
+    ids=[
+        "extends",
+        "group-use",
+        "string",
+        "other-namespace",
+        "test-file",
+        "own-project",
+        "comment",
+        "own-class",
+    ],
 )
 def test_a_class_named_outside_its_project_without_a_call_is_a_gap(tmp_path, path, text, gap):
     src = _two_projects(tmp_path)
@@ -343,3 +370,95 @@ def test_a_class_named_outside_its_project_without_a_call_is_a_gap(tmp_path, pat
     assert list(scan.reach_gaps) == ([DOMPDF] if gap else [])
     if gap:
         assert "web/r.php names " in scan.reach_gaps[DOMPDF]
+
+
+def _extra_run(tmp_path, monkeypatch, src, options=None):
+    """The result of the extra run alone, with a cdxgen that writes an empty
+    BOM, and the files it was given."""
+    seen = []
+
+    def create_bom(bom_file, src_dir, options=None):
+        seen.extend(sorted(p.name for p in type(src)(src_dir).rglob("*") if p.is_file()))
+        with open(bom_file, "w", encoding="utf-8") as fp:
+            json.dump({"components": []}, fp)
+        return bom_lib.BomResult(success=True, bom_files=[bom_file], primary=bom_file)
+
+    monkeypatch.setattr(bom_lib, "create_bom", create_bom)
+    result = bom_lib.create_boms_per_root(
+        str(src),
+        _runs(src),
+        str(tmp_path / "reports"),
+        {"project_type": ["php"], "fail_on_error": True, **(options or {})},
+    )
+    return result.root_results[0], seen
+
+
+def test_a_file_that_cannot_be_copied_is_named_and_the_others_are_read(tmp_path, monkeypatch):
+    src = _two_projects(tmp_path)
+    _write(src, "web/a.php")
+    _write(src, "web/b.php")
+    copy = bom_lib.shutil.copyfile
+
+    def copyfile(source, target):
+        if source.endswith("b.php"):
+            raise PermissionError(source)
+        return copy(source, target)
+
+    monkeypatch.setattr(bom_lib.shutil, "copyfile", copyfile)
+    run, seen = _extra_run(tmp_path, monkeypatch, src)
+
+    assert run.success
+    assert seen == ["a.php"]
+    assert "1 of 2 files could not be read" in run.not_assessed[0]
+
+
+def test_the_extra_run_is_a_stated_gap_when_a_server_runs_cdxgen(tmp_path, monkeypatch):
+    src = _two_projects(tmp_path)
+    _write(src, "web/a.php")
+
+    # fail_on_error is set, and the failure of this run does not stop the scan.
+    run, seen = _extra_run(tmp_path, monkeypatch, src, {"cdxgen_server": "http://127.0.0.1:1"})
+
+    assert (run.success, seen) == (False, [])
+    assert "a cdxgen server cannot read a copy of the files" in (run.failure_reason or "")
+
+
+def test_the_memory_safety_stage_leaves_the_extra_run_out(tmp_path):
+    src = _two_projects(tmp_path)
+    ctx, scan, _reports = _scan(tmp_path, src, [("inc", [], CALL), ("outside-projects", [], CALL)])
+
+    assert [run.token for run in pipeline._memory_safety_root_runs(ctx, scan)] == ["inc"]
+
+
+@pytest.mark.parametrize("analyzer, runs", [("off", 2), ("SemanticReachability", 3)])
+def test_a_scan_without_reachability_makes_no_extra_run(tmp_path, analyzer, runs):
+    src = _two_projects(tmp_path)
+    _write(src, "web/a.php")
+    ctx, scan, _reports = _scan(tmp_path, src, [])
+    ctx.args.reachability_analyzer = analyzer
+
+    assert len(pipeline._per_project_roots(ctx, scan)) == runs
+
+
+def test_a_file_name_cannot_put_control_characters_into_a_reason():
+    record = SimpleNamespace(locations=[SimpleNamespace(file="web/a\n\x1b[31m.php")])
+
+    assert pipeline._in_files([record]) == ", in web/a??[31m.php"
+
+
+def test_a_project_count_leaves_the_extra_run_out(tmp_path):
+    src = _two_projects(tmp_path)
+    ctx, scan, reports = _scan(tmp_path, src, [("inc", [], CALL), ("outside-projects", [], CALL)])
+    pipeline._record_projects(ctx, scan)
+    columns = ("repository", "project_type", "token", "name", "root", "bom", "success", "reason")
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(f"CREATE TABLE project ({', '.join(columns)})")
+    conn.execute("CREATE TABLE component (repository, project_type, token)")
+    conn.execute("CREATE TABLE artifact (path, kind, project_type, token, repository)")
+    for row in pipeline._project_rows(str(reports)):
+        conn.execute("INSERT INTO project VALUES (?,?,?,?,?,?,?,?)", [row.get(c) for c in columns])
+
+    counted = why_scope._project_types(conn, why_scope.Scope("scan"))
+
+    assert [(row["projectType"], row["projects"]) for row in counted] == [("php", 1)]

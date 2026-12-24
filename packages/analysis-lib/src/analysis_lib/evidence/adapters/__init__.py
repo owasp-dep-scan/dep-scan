@@ -304,7 +304,7 @@ def path_below(path: str, directory: str) -> Optional[str]:
         except (OSError, ValueError):
             continue
         if relative != os.curdir and relative.split(os.sep)[0] != os.pardir:
-            return relative.replace(os.sep, "/").replace("\\", "/")
+            return relative.replace(os.sep, "/")
     return None
 
 

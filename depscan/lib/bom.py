@@ -1030,6 +1030,11 @@ def create_boms_per_root(
             if outside_files:
                 from depscan.lib.projects import OUTSIDE_PROJECTS
 
+                if options.get("cdxgen_server") or options.get("bom_engine") == (
+                    "CdxgenServerGenerator"
+                ):
+                    raise RuntimeError("a cdxgen server cannot read a copy of the files")
+                unreadable = []
                 # A copy of just these files, so that no pattern has to name the
                 # project folders: cdxgen and atom would skip every folder that
                 # shares a name with one.
@@ -1038,8 +1043,14 @@ def create_boms_per_root(
                     for relative in outside_files:
                         target = os.path.join(run_dir, *relative.split("/"))
                         os.makedirs(os.path.dirname(target), exist_ok=True)
-                        shutil.copyfile(os.path.join(root, *relative.split("/")), target)
-                    return _run_root(
+                        try:
+                            shutil.copyfile(os.path.join(root, *relative.split("/")), target)
+                        except OSError as e:
+                            LOG.debug("Could not copy %s: %s", relative, e)
+                            unreadable.append(relative)
+                    if len(unreadable) == len(outside_files):
+                        raise RuntimeError("none of the files could be read")
+                    outcome, result = _run_root(
                         root,
                         safe_name,
                         label,
@@ -1048,6 +1059,12 @@ def create_boms_per_root(
                         run_dir=run_dir,
                         outside_files=outside_files,
                     )
+                if unreadable:
+                    outcome[0].not_assessed.append(
+                        f"project {label}: {len(unreadable)} of {len(outside_files)} files "
+                        "could not be read and were left out"
+                    )
+                return outcome, result
             return _run_root(
                 root,
                 safe_name,
@@ -1058,9 +1075,9 @@ def create_boms_per_root(
                 excludes=tuple(getattr(pair, "excludes", ()) or ()),
                 libraries=tuple(getattr(pair, "libraries", ()) or ()),
             )
-        except ScanFailureError:
-            raise
         except Exception as e:  # noqa: BLE001 - one project's crash is that project's failure
+            if isinstance(e, ScanFailureError) and not outside_files:
+                raise
             LOG.debug("The project %s failed", label, exc_info=True)
             reason = f"the BOM step for the project '{label}' failed: {type(e).__name__}: {e}"
             failed = ProjectRootResult(
@@ -1236,7 +1253,9 @@ def create_boms_per_root(
             any_success = any_success or not root_result.outside
             all_bom_files.extend(root_result.bom_files)
         else:
-            if fail_on_error:
+            # The run over the files outside every project lists no packages. Its
+            # failure is a stated gap and never stops the scan.
+            if fail_on_error and not root_result.outside:
                 raise ScanFailureError(
                     f"{root_result.failure_reason} --fail-on-error is set; aborting the scan."
                 )

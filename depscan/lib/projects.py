@@ -358,6 +358,9 @@ class ProjectRoot:
 #: of its entry in the projects file.
 OUTSIDE_PROJECTS = "outside-projects"
 
+#: How that run is named where the projects of a scan are listed.
+OUTSIDE_PROJECTS_NAME = "PHP files outside every project"
+
 
 def outside_project_runs(
     src_dir: str,

@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from depscan.cli_options import build_parser
 from depscan.commands import build_parser as build_verb_parser
 from depscan.lib import pipeline
@@ -49,3 +51,13 @@ def test_a_type_named_twice_is_scanned_once(tmp_path):
     )
     _pkgs, types = pipeline.set_project_types(args, str(tmp_path))
     assert types == ["php", "js"]
+
+
+@pytest.mark.parametrize("given", [[""], [","], [" "], ""])
+def test_an_empty_type_names_none(tmp_path, given):
+    """An unset CI input gives an empty DEPSCAN_PROJECT_TYPE. A scan of no type
+    at all would read like a clean result."""
+    args = build_parser().parse_args(["--src", str(tmp_path)])
+    args.project_type = given
+
+    assert pipeline.set_project_types(args, str(tmp_path))[1] == ["universal"]

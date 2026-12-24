@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from analysis_lib.reachability import report_source
-from depscan.lib import pipeline, scan_directory
+from depscan.lib import crypto_inventory, pipeline, scan_directory
 
 
 @pytest.fixture
@@ -47,6 +47,16 @@ def test_a_file_named_by_its_real_path_keeps_its_place_below_a_linked_directory(
     assert scan_directory.recorded_path(slices, reports) == relative
     assert scan_directory.layout_place(slices, reports) == ("slices", None, "php", "app")
     assert pipeline._relative_path(slices, reports) == relative
+    assert (
+        crypto_inventory._scan_relative(SimpleNamespace(reports_dir=reports), slices) == relative
+    )
+
+
+@pytest.mark.skipif(os.sep == "\\", reason="a backslash separates folders on Windows")
+def test_a_backslash_in_a_posix_file_name_stays_in_the_recorded_path(tmp_path):
+    name = "a\\..\\..\\b.toml"
+
+    assert scan_directory.recorded_path(str(tmp_path / name), str(tmp_path)) == name
 
 
 def test_atom_records_keep_their_project_below_a_linked_reports_directory(
