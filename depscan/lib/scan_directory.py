@@ -917,6 +917,42 @@ def composer_namespace_projects(
     return projects, lambda record: key_of(record.source), declared_types
 
 
+def composer_documents_of(scan_dir: str, bom_files: Iterable[str]) -> Callable:
+    """The function that gives the BOM documents of a record's own project,
+    for :func:`analysis_lib.reachability.attribute_php_registrations`: every
+    BOM of a scan that did not run the record's type per project, else the
+    BOMs of its project alone. The scan and ``depscan store rebuild`` both
+    call this."""
+    recorded = read_projects(scan_dir)
+    workspace = is_workspace_scan(scan_dir)
+
+    def key_of(path) -> Optional[Tuple[str, str, str]]:
+        place = layout_place(str(path or ""), scan_dir, workspace)
+        return None if place is None else (place[1] or "", place[2], place[3])
+
+    every: List[dict] = []
+    by_project: Dict[Tuple[str, str, str], List[dict]] = {}
+    for bom_file in sorted(str(path) for path in bom_files or []):
+        try:
+            document = json_load(bom_file)
+        except (OSError, ValueError, RecursionError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        every.append(document)
+        key = key_of(os.path.abspath(bom_file))
+        if key is not None:
+            by_project.setdefault(key, []).append(document)
+
+    def documents_of(record) -> List[dict]:
+        key = key_of(record.source)
+        if key is None or not recorded.get(key[1]):
+            return every
+        return by_project.get(key, [])
+
+    return documents_of
+
+
 def layout_place(path: str, scan_dir: Optional[str] = None, workspace: Optional[bool] = None):
     """The ``(layout directory, unit, project type, token)`` a file's place
     in the layout names, or None for a file outside the three layout

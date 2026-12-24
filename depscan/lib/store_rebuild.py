@@ -1022,6 +1022,7 @@ def _rebuild_from_manifest(
     from analysis_lib.reachability import (
         attribute_atom_usages_evinse,
         attribute_atom_usages_namespace,
+        attribute_php_registrations,
         composer_dev_only_purls,
         leave_out_test_use_of_dev_packages,
         load_documents,
@@ -1303,8 +1304,15 @@ def _rebuild_from_manifest(
         )
         credited = {str(record.discriminator).split(":", 1)[1] for record in across}
         missed: List[Any] = []
+        occurrences = [
+            record
+            for _source, result in reads
+            if result is not None and result.status == "completed"
+            for record in result.records
+            if record.kind == "occurrence"
+        ]
         attributed, _unmatched = attribute_atom_usages_evinse(
-            atom_records, index_for, aliases, missed
+            [*occurrences, *atom_records], index_for, aliases, missed
         )
         unmatched = sum(record.id not in credited for record in missed)
         if unmatched:
@@ -1345,12 +1353,13 @@ def _rebuild_from_manifest(
             aliases,
             file_purls,
         )
-        records.extend(
-            leave_out_test_use_of_dev_packages(
-                [*atom_records, *attributed, *module_joined, *across],
-                composer_dev_only_purls(documents, aliases),
-            )
+        joined = leave_out_test_use_of_dev_packages(
+            [*atom_records, *attributed, *module_joined, *across],
+            composer_dev_only_purls(documents, aliases),
         )
+        documents_of = scan_directory.composer_documents_of(scan_dir, all_bom_paths)
+        records.extend(joined)
+        records.extend(attribute_php_registrations(joined, occurrences, documents_of, aliases))
 
     for _source, result in reads:
         if result is not None and result.status == "completed":

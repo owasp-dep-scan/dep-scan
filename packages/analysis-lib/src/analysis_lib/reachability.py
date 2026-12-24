@@ -25,14 +25,20 @@ from analysis_lib.endpoints import (
     strip_version,
     is_endpoint_filterable,
 )
-from analysis_lib.evidence import Evidence, EvidenceCaveat, EvidenceLocation, EvidenceProducer
+from analysis_lib.evidence import (
+    Evidence,
+    EvidenceCaveat,
+    EvidenceLocation,
+    EvidencePathNode,
+    EvidenceProducer,
+)
 from analysis_lib.evidence.adapters import SourcePaths, as_list, build_record, path_below
 from analysis_lib.evidence.store import iter_records as stream_evidence
 from analysis_lib.purls import comparable_purl
 from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS, test_or_example_path
 from custom_json_diff.lib.utils import json_load
 from collections import defaultdict
-from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Mapping, NamedTuple, Optional, Set, Tuple
 import dataclasses
 import json
 import os
@@ -426,6 +432,47 @@ def attribute_atom_usages(
     return attributed
 
 
+#: The kind of a PHP callsite record for a class in a type declaration, of a
+#: parameter, a return value or a property.
+PHP_TYPE_HINT = "decltype"
+
+
+def _php_type_hints(
+    records: Iterable[Evidence], aliases: Dict[str, str]
+) -> Dict[Tuple[str, int], Set[str]]:
+    """The packages that a line of PHP code names in type hints only, by file
+    and line. A type hint runs none of the package's code, so it is no reach.
+
+    cdxgen records an occurrence for every use of a name and does not say
+    which use it was; atom's callsite records of the same name at the same
+    line do. A package is only hinted at a line when each of its occurrences
+    there has a callsite record of the kind :data:`PHP_TYPE_HINT` and none of
+    another kind. An occurrence with no callsite record counts as a use."""
+    hinted: Set[tuple] = set()
+    used_names: Set[tuple] = set()
+    occurrences: Dict[tuple, Set[str]] = defaultdict(set)
+    for record in records:
+        location = record.locations[0] if record.locations else None
+        if location is None or location.line is None or not _is_php_record_file(location.file):
+            continue
+        attributes = record.attributes or {}
+        if record.kind == "callsite" and record.producer.name == "atom":
+            name = str(attributes.get("resolvedMethod") or "").lstrip("\\")
+            name = name.replace("->", ".", 1).replace("::", ".", 1).removesuffix(".__construct")
+            names = hinted if attributes.get("kind") == PHP_TYPE_HINT else used_names
+            names.add((location.file, location.line, name.casefold()))
+        elif record.kind == "occurrence" and record.producer.name == "cdxgen" and location.method:
+            symbol = location.method.lstrip("\\").casefold()
+            occurrences[(location.file, location.line, symbol)].update(
+                aliases.get(purl, purl) for purl in record.subject.purls
+            )
+    only: Dict[Tuple[str, int], Set[str]] = defaultdict(set)
+    used: Dict[Tuple[str, int], Set[str]] = defaultdict(set)
+    for key, purls in occurrences.items():
+        (only if key in hinted and key not in used_names else used)[key[:2]].update(purls)
+    return {place: purls - used.get(place, set()) for place, purls in only.items()}
+
+
 def attribute_atom_usages_evinse(
     records: Iterable[Evidence],
     index_for: Callable[[Evidence], Any],
@@ -460,9 +507,13 @@ def attribute_atom_usages_evinse(
     counted in the returned number, and appended to ``missed`` when one is
     given. The original is not changed. The
     file-level code of a PHP test or example file joins nothing and is not
-    counted (:func:`_php_file_scope_in_test`).
+    counted (:func:`_php_file_scope_in_test`). A package that a line of PHP
+    code names in type hints only does not join there
+    (:func:`_php_type_hints`), which needs the BOM's occurrence records among
+    ``records``.
     """
     records = list(records)
+    hints = _php_type_hints(records, aliases or {})
     attributed = []
     unmatched = 0
     for record in records:
@@ -479,14 +530,18 @@ def attribute_atom_usages_evinse(
         at_method: Tuple[str, ...] = ()
         at_calls: list = []
         call_lines: list = []
+        only_hinted = False
         if index is not None:
-            at_method = index.purls_at(record.locations, frames=False)
+            at_method, only_hinted = _used_at(index, record.locations, hints, aliases)
             for location in _call_line_locations(record):
-                found = index.purls_at((location,), frames=False)
+                found, hinted = _used_at(index, (location,), hints, aliases)
+                only_hinted = only_hinted or hinted
                 if found:
                     call_lines.append(str(location.line))
                     at_calls.extend(found)
         joined = tuple(dict.fromkeys((*at_method, *at_calls)))
+        if not joined and only_hinted:
+            continue
         if not joined:
             unmatched += 1
             if missed is not None:
@@ -524,6 +579,28 @@ def attribute_atom_usages_evinse(
     return attributed, unmatched
 
 
+def _used_at(
+    index: Any,
+    locations: Iterable[EvidenceLocation],
+    hints: Mapping[Tuple[str, int], Set[str]],
+    aliases: Optional[Dict[str, str]],
+) -> Tuple[Tuple[str, ...], bool]:
+    """The purls the evidence names at the locations, without those that the
+    code there names in type hints only, and whether there were any of the latter."""
+    found: list = []
+    hinted = False
+    for location in locations:
+        if location.line is None:
+            continue
+        only = hints.get((location.file, location.line), set())
+        for purl in index.purls_at((location,), frames=False):
+            if (aliases or {}).get(purl, purl) in only:
+                hinted = True
+            else:
+                found.append(purl)
+    return tuple(dict.fromkeys(found)), hinted
+
+
 def _is_php_record_file(file_name: Optional[str]) -> bool:
     """Whether a usage record's file can be PHP: one of the PHP extensions,
     or a name with no dot, which console scripts often have. atom wrote the
@@ -552,32 +629,69 @@ def _php_file_scope_in_test(record: Evidence) -> bool:
 #: Composer package, comma separated.
 COMPOSER_NAMESPACES_PROPERTY = "internal:Namespaces"
 
+#: The BOM properties in which cdxgen records the classes, functions and
+#: namespaces a Composer package declares where its autoload namespaces do not
+#: describe it, comma separated, and where those names come from.
+COMPOSER_DECLARED_NAMES_PROPERTY = "internal:DeclaredNames"
+COMPOSER_NAMES_FROM_PROPERTY = "cdx:composer:namesFrom"
+
+#: The ``namesFrom`` values of names read from an installed package's code:
+#: all of them, and a list that a limit or an unreadable file cut short. Any
+#: other value marks names that are guessed or unknown.
+NAMES_FROM_INSTALLED_FILES = "installed-files"
+NAMES_FROM_INSTALLED_FILES_PARTIAL = "installed-files-partial"
+READ_NAMES_SOURCES = frozenset({NAMES_FROM_INSTALLED_FILES, NAMES_FROM_INSTALLED_FILES_PARTIAL})
+
+#: The start of a key of :func:`composer_namespaces` that names one class, or
+#: one function when it ends in ``()``, rather than a namespace.
+_EXACT_NAME = "="
+
 #: The longest PHP name or namespace the namespace join reads.
 _PHP_NAME_LIMIT = 300
+
+
+def component_property(component: Any, name: str) -> list:
+    """The values of every property of a BOM component with this name. A
+    component merged from several lock files can carry one more than once."""
+    return [
+        str(prop.get("value") or "")
+        for prop in as_list(component.get("properties"))
+        if isinstance(prop, dict) and prop.get("name") == name
+    ]
 
 
 def composer_namespaces(
     document: dict, aliases: Optional[Dict[str, str]] = None
 ) -> Dict[str, Set[str]]:
-    """The autoload namespaces the Composer components of one BOM declare,
-    each with the purls that declare it. Namespaces are lower case, since PHP
-    names are case-insensitive, and keep their trailing backslash."""
+    """The names the Composer components of one BOM declare, each with the
+    purls that declare it: the autoload namespaces, and the declared names
+    when they were read from an installed package (:data:`READ_NAMES_SOURCES`).
+    Keys are lower case, since PHP names are case-insensitive. A namespace
+    keeps its trailing backslash. A declared class or function, which answers
+    for that whole name only, is a key that starts with ``=``."""
     aliases = aliases or {}
     result: Dict[str, Set[str]] = defaultdict(set)
     for component in as_list(document.get("components")):
         purl = component.get("purl") if isinstance(component, dict) else None
         if not (isinstance(purl, str) and purl.startswith("pkg:composer/")):
             continue
-        for prop in as_list(component.get("properties")):
-            if not isinstance(prop, dict) or prop.get("name") != COMPOSER_NAMESPACES_PROPERTY:
-                continue
-            for name in str(prop.get("value") or "").split(","):
+        entries = [(COMPOSER_NAMESPACES_PROPERTY, False)]
+        if READ_NAMES_SOURCES.intersection(
+            component_property(component, COMPOSER_NAMES_FROM_PROPERTY)
+        ):
+            entries.append((COMPOSER_DECLARED_NAMES_PROPERTY, True))
+        for property_name, declared in entries:
+            for name in ",".join(component_property(component, property_name)).split(","):
                 # A value can spell a separator with one backslash or two.
+                trailing = name.strip().endswith("\\")
                 name = "\\".join(part for part in name.strip().split("\\") if part) + (
-                    "\\" if name.strip().endswith("\\") else ""
+                    "\\" if trailing else ""
                 )
-                if name.strip("\\") and len(name) <= _PHP_NAME_LIMIT:
-                    result[name.casefold()].add(aliases.get(purl, purl))
+                if not name.strip("\\") or len(name) > _PHP_NAME_LIMIT:
+                    continue
+                if declared and not trailing:
+                    name = _EXACT_NAME + name
+                result[name.casefold()].add(aliases.get(purl, purl))
     return dict(result)
 
 
@@ -604,18 +718,33 @@ def _covering_namespaces(name: str) -> Set[str]:
     return found
 
 
-def longest_covering_namespace(
-    name: str, namespaces: Mapping[str, Iterable[str]]
-) -> Tuple[int, Set[str]]:
-    """The length of the longest namespace that covers ``name`` and the
-    purls that declare it; ``(0, set())`` when none covers it."""
-    best, purls = 0, set()
+def _covering_keys(
+    name: str, namespaces: Mapping[str, Iterable[str]], function: bool = False
+) -> list:
+    """The ``(length, purls)`` of every key of ``namespaces`` that covers
+    ``name``: the namespaces, and the declared class, or function, of that
+    whole name."""
+    found = []
     for namespace in _covering_namespaces(name) & namespaces.keys():
-        length = len(namespace.rstrip("\\"))
+        found.append((len(namespace.rstrip("\\")), namespaces[namespace]))
+    exact = f"{_EXACT_NAME}{name}{'()' if function else ''}"
+    if exact in namespaces:
+        found.append((len(name), namespaces[exact]))
+    return found
+
+
+def longest_covering_namespace(
+    name: str, namespaces: Mapping[str, Iterable[str]], function: bool = False
+) -> Tuple[int, Set[str]]:
+    """The length of the longest namespace or declared name that covers
+    ``name`` and the purls that declare it; ``(0, set())`` when none covers
+    it. ``function`` says the name is called as a function."""
+    best, purls = 0, set()
+    for length, declaring in _covering_keys(name, namespaces, function):
         if length > best:
-            best, purls = length, set(namespaces[namespace])
-        elif length == best:
-            purls.update(namespaces[namespace])
+            best, purls = length, set(declaring)
+        elif length == best and best:
+            purls.update(declaring)
     return best, purls
 
 
@@ -667,7 +796,7 @@ def attribute_atom_usages_namespace(
             owners = united.setdefault(key[:2], {}).setdefault(namespace, {})
             for purl in purls:
                 owners.setdefault(purl, set()).add(label)
-    covering: Dict[Tuple[str, str, str], Tuple[int, Dict[str, Set[str]]]] = {}
+    covering: Dict[tuple, Tuple[int, Dict[str, Set[str]]]] = {}
     types_read = False
     attributed: list = []
     ambiguous: list = []
@@ -687,21 +816,26 @@ def attribute_atom_usages_namespace(
         caller = "in another project" if place in projects else "outside every project"
         in_test = in_php_test_code(record)
         joined: Dict[str, str] = {}
-        called = {name for node in record.path if (name := _php_called_name(node.method))}
-        for name in sorted(called):
+        called = set()
+        for node in record.path:
+            method = node.method or ""
+            if name := _php_called_name(method):
+                called.add((name, "->" not in method and "::" not in method))
+        for name, function in sorted(called):
             folded = name.casefold()
-            lookup = (*place[:2], folded)
+            lookup = (*place[:2], folded, function)
             if lookup not in covering:
                 spaces = united.get(place[:2], {})
-                best, _purls = longest_covering_namespace(folded, spaces)
+                found = _covering_keys(folded, spaces, function)
+                best = max((length for length, _owners in found), default=0)
                 owners: Dict[str, Set[str]] = defaultdict(set)
-                for namespace in _covering_namespaces(folded) & spaces.keys() if best else ():
-                    if len(namespace.rstrip("\\")) == best:
-                        for purl, labels in spaces[namespace].items():
+                for length, declaring in found:
+                    if length == best:
+                        for purl, labels in declaring.items():
                             owners[purl] |= labels
                 covering[lookup] = best, dict(owners)
             best, owners = covering[lookup]
-            if not best or longest_covering_namespace(folded, own)[0] >= best:
+            if not best or longest_covering_namespace(folded, own, function)[0] >= best:
                 continue
             if not types_read:
                 types_read = True
@@ -715,10 +849,16 @@ def attribute_atom_usages_namespace(
                 ambiguous.append((record.locations[0].file, name, tuple(sorted(owners))))
                 continue
             purl, labels = next(iter(owners.items()))
+            exact = f"{_EXACT_NAME}{folded}{'()' if function else ''}"
+            how = (
+                f"the package declares {name}"
+                if exact in united.get(place[:2], {})
+                else f"the call to {name} is in a namespace the package declares"
+            )
             joined.setdefault(
                 purl,
-                f"dep-scan joined this atom usage to {purl}: the call to {name} is in a "
-                f"namespace the package declares; the project {', '.join(sorted(labels)[:3])} "
+                f"dep-scan joined this atom usage to {purl}: {how}; "
+                f"the project {', '.join(sorted(labels)[:3])} "
                 f"declares the package and the calling code sits {caller}",
             )
         if not joined:
@@ -749,6 +889,182 @@ def attribute_atom_usages_namespace(
             )
         )
     return attributed, ambiguous
+
+
+class _Framework(NamedTuple):
+    """A framework that loads and runs the classes registered in certain
+    files on every request."""
+
+    name: str
+    #: The files that register them, by the last parts of their path.
+    files: Tuple[Tuple[str, ...], ...]
+    #: What the short name of a registered class ends in.
+    suffix: str
+    #: The Composer package the project must ship for the files to mean that.
+    package: str
+
+
+#: The registrations that count as reach. Nothing outside this table does.
+_PHP_FRAMEWORKS = (
+    _Framework("Symfony", (("config", "bundles.php"),), "Bundle", "symfony/framework-bundle"),
+    _Framework(
+        "Laravel",
+        (("bootstrap", "providers.php"), ("config", "app.php")),
+        "Provider",
+        "laravel/framework",
+    ),
+)
+
+
+def _registering_framework(record: Evidence) -> Optional[_Framework]:
+    """The framework a callsite record of atom registers a class with, or
+    None: the record is ``X::class`` in the file-level code of one of the
+    files of :data:`_PHP_FRAMEWORKS`, in any letter case, and the short name
+    of ``X`` ends in the framework's suffix. Test and example files and
+    installed libraries register nothing."""
+    attributes = record.attributes or {}
+    location = record.locations[0]
+    if (
+        attributes.get("kind") != "ref"
+        or attributes.get("path")
+        or not (location.method or "").endswith(":<global>")
+    ):
+        return None
+    file_name = location.file.replace("\\", "/")
+    parts = tuple(file_name.lower().split("/"))
+    if "vendor" in parts[:-1] or test_or_example_path(file_name) is not None:
+        return None
+    short_name = str(attributes.get("resolvedMethod") or "").rsplit("\\", 1)[-1]
+    for framework in _PHP_FRAMEWORKS:
+        if short_name.endswith(framework.suffix) and parts[-2:] in framework.files:
+            return framework
+    return None
+
+
+def _shipped_composer_packages(documents: list, aliases: Dict[str, str]) -> Dict[str, str]:
+    """The comparable purl of every Composer package of the BOMs that the
+    development install is not the only one to hold, with its
+    ``vendor/name``."""
+    dev_only = composer_dev_only_purls(documents, aliases)
+    shipped = {}
+    for document in documents:
+        for component in as_list(document.get("components")):
+            purl = component.get("purl") if isinstance(component, dict) else None
+            if not (isinstance(purl, str) and purl.startswith("pkg:composer/")):
+                continue
+            purl = aliases.get(purl, purl)
+            if comparable_purl(purl) not in dev_only:
+                _type, namespace, name = _purl_parts(purl)
+                shipped[comparable_purl(purl)] = f"{namespace}/{name}".lower()
+    return shipped
+
+
+def attribute_php_registrations(
+    records: Iterable[Evidence],
+    occurrences: Iterable[Evidence],
+    documents_of: Callable[[Evidence], list],
+    aliases: Optional[Dict[str, str]] = None,
+) -> list:
+    """New usage records for the PHP packages whose class the application
+    registers with its framework (see :func:`_registering_framework`). No
+    other declared use of a class counts as reach.
+
+    ``records`` are atom's records after every join, ``occurrences`` the
+    records of the cdxgen adapter, and ``documents_of`` gives the BOMs of a
+    record's own project. Nothing reads the scanned source, so a store
+    rebuild makes the same records.
+
+    The record credits the package that cdxgen recorded at its file and line
+    with the class it names, when the record's own project ships both that
+    package and the framework. When the longest name or namespace that covers
+    the class belongs to another package as well, none is credited. A package that other
+    evidence already reaches gets no record, so its grade and the records
+    that witness it stay as they are.
+    """
+    records = list(records)
+    aliases = aliases or {}
+    reached = {
+        comparable_purl(purl)
+        for record in records
+        if counts_as_reached(record)
+        for purl in record.subject.purls
+    }
+    registrations = []
+    for record in records:
+        if not (
+            record.producer.name == "atom"
+            and record.kind == "callsite"
+            and record.polarity == "positive"
+            and record.locations
+            and record.locations[0].line is not None
+        ):
+            continue
+        framework = _registering_framework(record)
+        if framework is not None:
+            registrations.append((record, framework))
+    if not registrations:
+        return []
+    recorded: Dict[tuple, Set[str]] = defaultdict(set)
+    for record in occurrences:
+        location = record.locations[0] if record.locations else None
+        if (
+            record.producer.name == "cdxgen"
+            and record.kind == "occurrence"
+            and location is not None
+            and location.method
+        ):
+            key = (location.file, location.line, location.method.lstrip("\\").casefold())
+            recorded[key].update(aliases.get(purl, purl) for purl in record.subject.purls)
+    result = []
+    for record, framework in registrations:
+        location = record.locations[0]
+        name = str((record.attributes or {})["resolvedMethod"]).lstrip("\\")
+        found = recorded.get((location.file, location.line, name.casefold()))
+        if not found or len(name) > _PHP_NAME_LIMIT:
+            continue
+        documents = documents_of(record)
+        shipped = _shipped_composer_packages(documents, aliases)
+        namespaces: Dict[str, Set[str]] = defaultdict(set)
+        for document in documents:
+            for namespace, purls in composer_namespaces(document, aliases).items():
+                namespaces[namespace] |= purls
+        declaring = found | longest_covering_namespace(name.casefold(), namespaces)[1]
+        keys = {comparable_purl(purl) for purl in declaring}
+        if len(keys) != 1 or framework.package not in shipped.values():
+            continue
+        key = next(iter(keys))
+        if key not in shipped or key in reached:
+            continue
+        purl = sorted(found)[0]
+        result.append(
+            build_record(
+                source=record.source,
+                producer=EvidenceProducer(
+                    name=record.producer.name,
+                    version=record.producer.version,
+                    report_schema_version=record.producer.report_schema_version,
+                ),
+                kind="usage",
+                discriminator=f"registered:{record.id}",
+                polarity=record.polarity,
+                purls=(purl,),
+                locations=tuple(record.locations),
+                path=(EvidencePathNode(file=location.file, line=location.line, symbol=name),),
+                attributes=record.attributes,
+                caveats=(
+                    *record.caveats,
+                    EvidenceCaveat(
+                        kind="attributed",
+                        detail=(
+                            f"No call was traced: this file registers {name} with "
+                            f"{framework.name}, which loads it on every request; cdxgen "
+                            f"recorded {purl} at this line"
+                        ),
+                    ),
+                ),
+            )
+        )
+    return result
 
 
 def scoped_out(components: Iterable[Any]) -> bool:

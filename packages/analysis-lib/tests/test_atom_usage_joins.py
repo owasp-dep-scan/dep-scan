@@ -10,6 +10,7 @@ credited to a package its file never imports.
 
 import copy
 import json
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -453,3 +454,82 @@ def test_a_php_file_level_usage_slice_joins_through_the_adapter(tmp_path):
         ("pdf.php:<global>", [DOMPDF])
     ]
     assert unmatched == 0
+
+
+def _hinted(sites, symbols, call_line=8):
+    """The join of a method on line 3 that makes one unrelated call on
+    ``call_line``. ``sites`` are the callsites ``(line, kind, resolvedMethod)``
+    atom wrote and ``symbols`` the occurrences ``(line, symbol)`` of Dompdf."""
+    from analysis_lib.evidence.adapters.cdxgen import extract as cdxgen_extract
+
+    call = {"name": "x", "resolvedMethod": "strlen", "lineNumber": call_line, "label": "CALL"}
+    usages = {
+        "fileName": "src/A.php",
+        "fullName": "Lab\\A->show",
+        "signature": "",
+        "lineNumber": 3,
+        "usages": [{"targetObj": call, "definedBy": call, "invokedCalls": [], "argToCalls": []}],
+    }
+    callsites = [
+        {
+            "file": "src/A.php",
+            "line": line,
+            "col": col,
+            "method": "Lab\\A->show",
+            "kind": kind,
+            "resolvedMethod": resolved,
+        }
+        for col, (line, kind, resolved) in enumerate(sites)
+    ]
+    occurrences = [
+        {"location": "src/A.php", "line": line, "symbol": symbol} for line, symbol in symbols
+    ]
+    component = {"type": "library", "name": "dompdf", "bom-ref": DOMPDF, "purl": DOMPDF}
+    bom = {"components": [{**component, "evidence": {"occurrences": occurrences}}]}
+    index = evinse.build_evinse_index(copy.deepcopy(bom))
+    records = [*cdxgen_extract(bom, source="b").records]
+    with tempfile.TemporaryDirectory() as folder:
+        paths = []
+        for name, content in (
+            ("usages.slices.json", {"objectSlices": [usages], "userDefinedTypes": []}),
+            ("callsites.slices.json", {"callsites": callsites}),
+        ):
+            paths.append(Path(folder) / name)
+            paths[-1].write_text(json.dumps(content), encoding="utf-8")
+        records += extract(None, usages_files=[paths[0]], callsites_files=[paths[1]]).records
+    missed = []
+    joined, unmatched = attribute_atom_usages_evinse(records, lambda _r: index, None, missed)
+    assert unmatched == len(missed) == 0
+    return [record.subject.purls for record in joined]
+
+
+CLASS = "Dompdf\\Dompdf"
+
+
+@pytest.mark.parametrize(
+    "sites, symbols, reached",
+    [
+        ([(3, "decltype", CLASS)], [(3, CLASS)], False),
+        # The hint shares its line with an unrelated call.
+        ([(8, "decltype", CLASS)], [(8, CLASS)], False),
+        ([(3, "decltype", CLASS.upper())], [(3, CLASS)], False),
+        ([(3, "decltype", CLASS), (8, "call", f"{CLASS}->render")], [(3, CLASS)], False),
+        # The hinted object is called, on another line or on the same one.
+        (
+            [(3, "decltype", CLASS), (8, "call", f"{CLASS}->render")],
+            [(3, CLASS), (8, f"{CLASS}.render")],
+            True,
+        ),
+        (
+            [(3, "decltype", CLASS), (3, "call", f"{CLASS}->render")],
+            [(3, CLASS), (3, f"{CLASS}.render")],
+            True,
+        ),
+        ([(3, "decltype", CLASS), (3, "new", f"{CLASS}->__construct")], [(3, CLASS)], True),
+        ([(8, "new", f"{CLASS}->__construct")], [(8, CLASS)], True),
+        # Without a callsite record the kind of the use is not known.
+        ([], [(3, CLASS)], True),
+    ],
+)
+def test_a_php_type_hint_alone_is_no_reach(sites, symbols, reached):
+    assert _hinted(sites, symbols) == ([[DOMPDF]] if reached else [])

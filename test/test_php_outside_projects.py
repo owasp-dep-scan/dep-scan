@@ -302,6 +302,66 @@ def test_a_package_without_a_namespace(tmp_path, installed, occurrences, project
         assert scan.reach_gaps == {}
 
 
+def _named(namespace, *sources, occurrences=None):
+    """A component with the names cdxgen records for it, ``sources`` being its
+    ``cdx:composer:namesFrom`` values."""
+    component = _component(SMARTY, bool(namespace), occurrences, namespace)
+    component["properties"] = [
+        *component.get("properties", []),
+        *({"name": "cdx:composer:namesFrom", "value": source} for source in sources),
+    ]
+    return component
+
+
+NOT_INSTALLED = "libraries of smarty/smarty were not installed"
+CUT_SHORT = "names smarty/smarty declares could not all be read"
+
+
+@pytest.mark.parametrize(
+    "namespace, sources, gap",
+    [
+        # A namespace describes the package, whatever else it loads by path.
+        ("Smarty\\", ["file-names"], None),
+        ("Smarty\\", ["unknown"], None),
+        ("Smarty\\", ["installed-files-partial"], None),
+        (None, ["file-names"], NOT_INSTALLED),
+        (None, ["unknown"], NOT_INSTALLED),
+        (None, ["installed-files"], None),
+        (None, ["installed-files-partial"], CUT_SHORT),
+        (None, ["installed-files", "file-names"], NOT_INSTALLED),
+        (None, ["installed-files", "installed-files-partial"], CUT_SHORT),
+        (None, ["installed-files", "installed-files"], None),
+        ("Smarty\\", [], None),
+    ],
+)
+def test_guessed_or_partial_names_are_a_reach_gap(tmp_path, namespace, sources, gap):
+    src = _two_projects(tmp_path)
+    components = [_named(namespace, *sources)]
+    ctx, scan, reports = _scan(tmp_path, src, [("inc", components, CALL), ("tools", [], CALL)])
+
+    pipeline._mark_classmap_gaps(ctx, scan)
+
+    if not gap:
+        assert scan.reach_gaps == {}
+        return
+    assert gap in scan.reach_gaps[SMARTY]
+    caveats = [caveat.detail for caveat in _atom(ctx, scan, src, reports).caveats]
+    assert any("(smarty/smarty)" in detail for detail in caveats)
+    assert not any("no namespace" in detail for detail in caveats)
+
+
+def test_guessed_names_with_a_recorded_use_leave_usage_assessed(tmp_path):
+    src = _two_projects(tmp_path)
+    components = [_named(None, "file-names", occurrences=["S.php#1"])]
+    ctx, scan, _reports = _scan(tmp_path, src, [("inc", components, CALL)])
+
+    pipeline._mark_classmap_gaps(ctx, scan)
+
+    assert NOT_INSTALLED in scan.reach_gaps[SMARTY]
+    assert ctx.usage_not_assessed == {}
+    assert scan.classmap_gaps == {}
+
+
 def test_a_package_of_a_stored_bom_counts_as_not_installed(tmp_path):
     src = _two_projects(tmp_path)
     (src / "inc" / "vendor" / "smarty" / "smarty").mkdir(parents=True)
