@@ -1,0 +1,23 @@
+pyproject.toml
+  s_3e1709ebd3e8c3::t_bcb4e224388b4f 57,65
+documentation/docs/reference/doctor.mdx
+  s_3e1709ebd3e8c3::t_42e5ebee253275 118
+uv.lock
+  s_3e1709ebd3e8c3::t_e992ac33d9ac17 277,297,299,316,1617-1618
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "62f5543069b7e715d95afa1a9eab4241e1203f06",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
