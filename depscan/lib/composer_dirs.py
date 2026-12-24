@@ -155,9 +155,10 @@ def _inside(base: str, value: Any) -> str:
     if re.match(r"[A-Za-z]:", text):
         return ""
     try:
-        os.fsencode(text)
+        text.encode("utf-8")
     except UnicodeEncodeError:
-        # JSON can spell half a surrogate pair, which no file name holds.
+        # JSON can spell half a surrogate pair. Windows would accept it in a
+        # file name, but no tool the name is passed to could read it.
         return ""
     return os.path.normpath(os.path.join(base, text))
 

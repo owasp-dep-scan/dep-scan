@@ -24,7 +24,8 @@ ESCAPE = "\x1b]0;title\x07\x1b[2J"
 
 def link(path, target):
     try:
-        path.symlink_to(target)
+        # Windows makes a link for a file unless it is told otherwise.
+        path.symlink_to(target, target_is_directory=(path.parent / target).is_dir())
     except OSError:
         pytest.skip("symbolic links are not available")
 
