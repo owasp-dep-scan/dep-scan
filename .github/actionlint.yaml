@@ -5,3 +5,5 @@ self-hosted-runner:
   labels:
     - ubuntu
     - amd64
+    # The self-hosted Mac that sea-mac.yml builds on.
+    - appthreat-mac

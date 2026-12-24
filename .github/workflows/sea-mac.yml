@@ -18,27 +18,33 @@ on:
       - feature/sea
     tags:
       - 'v*'
-  pull_request:
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
   Depscan-SEA-Mac-Build:
-    runs-on: ${{ matrix.os }}
+    # GitHub-hosted Apple silicon runners are scarce, and a job that waits too
+    # long for one is cancelled, so this runs on appthreat-mac, the self-hosted
+    # runner registered for this repository. That machine is kept between jobs
+    # and builds other releases too, so code from a pull request or a fork must
+    # not run on it. The workflow has no pull request trigger for that reason,
+    # and the condition holds if one is added.
+    if: github.repository == 'owasp-dep-scan/dep-scan' && github.event_name != 'pull_request'
+    runs-on: [self-hosted, appthreat-mac]
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            arch: arm64
+          - arch: arm64
             binary_name: depscan-darwin-arm64
             cdxgen_asset: cdxgen-darwin-arm64
           # No Intel macOS build: cdxgen publishes no darwin-amd64 binary
           # from 13.10.0 on, and this binary bundles cdxgen's. pip and the
           # container images still run on Intel Macs.
-    # The build runs project code and its dependencies, on pull requests too,
-    # so it can only read. The publish job holds the write permissions.
+    # The build runs project code and its dependencies, so it can only read.
+    # The attach job holds the write permissions.
     permissions:
       contents: read
 
@@ -194,6 +200,12 @@ jobs:
         env:
           # The two year application database is smaller than the default one.
           VDB_DATABASE_URL: "ghcr.io/appthreat/vdb7-app-2y:v7.0.x-xz"
+          # The machine is kept between jobs. A database below its home folder
+          # would stay and be reused; the runner empties this one.
+          VDB_HOME: ${{ runner.temp }}/vdb
+          # Release jobs of other projects leave their expired ghcr.io login in
+          # the home folder, and the registry refuses a public image with it.
+          DOCKER_CONFIG: ${{ runner.temp }}/no-registry-login
           SCAN_DEBUG_MODE: debug
         run: |
           python3 build/sea-hooks/smoke_test.py --binary "dist/${{ matrix.binary_name }}" \

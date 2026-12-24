@@ -46,6 +46,9 @@ def scripts(job: dict) -> str:
 
 TAG_ONLY = ["attest", "await-release", "attach"]
 ON_TAGS = "startsWith(github.ref, 'refs/tags/')"
+NOT_ON_PULL_REQUESTS = (
+    "github.repository == 'owasp-dep-scan/dep-scan' && github.event_name != 'pull_request'"
+)
 
 
 def sea_jobs(name: str) -> tuple[dict, dict, dict, dict]:
@@ -98,7 +101,27 @@ def test_binaries_are_built_on_master(name):
     triggers = load(name)["on"]
     assert "master" in triggers["push"]["branches"]
     assert triggers["push"]["tags"] == ["v*"]
-    assert "pull_request" in triggers
+    assert "workflow_dispatch" in triggers
+    assert ("pull_request" in triggers) == (name != "sea-mac.yml")
+
+
+def test_the_self_hosted_mac_runs_no_code_of_a_pull_request():
+    """The machine is kept between jobs and builds other releases too."""
+    workflow = load("sea-mac.yml")
+    assert not {"pull_request", "pull_request_target"} & set(workflow["on"])
+    build, *others = sea_jobs("sea-mac.yml")
+    assert build["runs-on"] == ["self-hosted", "appthreat-mac"]
+    assert build["if"] == NOT_ON_PULL_REQUESTS
+    assert build["timeout-minutes"] <= 60
+    # Nothing that another job left in the home folder is used.
+    [smoke] = [step for step in steps_of(build) if "smoke_test.py" in step.get("run", "")]
+    for name in ("VDB_HOME", "DOCKER_CONFIG"):
+        assert smoke["env"][name].startswith("${{ runner.temp }}/")
+    for job in others:
+        assert job["runs-on"] == "ubuntu-24.04"
+    for name in SEA:
+        if name != "sea-mac.yml":
+            assert "appthreat-mac" not in str(load(name))
 
 
 @pytest.mark.parametrize("name", SEA)
@@ -126,7 +149,10 @@ def test_no_step_can_fail_quietly_or_be_switched_off(name):
     allowed = {ON_TAGS, "steps.token.outputs.enabled == 'true'"}
     for job_id, job in load(name)["jobs"].items():
         assert "continue-on-error" not in job, job_id
-        assert job.get("if", ON_TAGS) == ON_TAGS, job_id
+        expected = ON_TAGS
+        if (name, job_id) == ("sea-mac.yml", "Depscan-SEA-Mac-Build"):
+            expected = NOT_ON_PULL_REQUESTS
+        assert job.get("if", expected) == expected, job_id
         for step in steps_of(job):
             assert "continue-on-error" not in step, step.get("name")
             condition = step.get("if")
