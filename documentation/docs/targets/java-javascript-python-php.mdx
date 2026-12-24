@@ -33,6 +33,12 @@ Composer's libraries are dependencies wherever they are installed. cdxgen, atom 
 
 The exclusions reach cdxgen as `--exclude` patterns and atom through `CHEN_PHP_IGNORE_DIRS`, which atom matches at any depth, so a folder elsewhere in the tree with the same last two path segments is left out too. A scan through `--cdxgen-server` sends neither.
 
+A tree with several `composer.json` folders is scanned one project at a time. PHP files that sit in none of them get one more run, from the top of the tree, or in a workspace from the top of each repository that has a scanned PHP project. dep-scan copies just those files to a temporary directory and runs cdxgen there, so user excludes, `vendor`, `node_modules`, hidden folders, Composer library folders, the reports directory, fixture projects and nested repositories stay left out, and symbolic links are not followed. A top folder that is itself a project needs no extra run. The run is listed as `outside-projects`. When it fails, is stopped by the atom timeout or reads nothing, a Composer package that nothing reached is graded `not_assessed`, and the reason names up to three of the files.
+
+Each project is judged by its own records. A project that holds PHP source and has no usage or call-site record (atom writes none for a file it cannot parse), or whose cdxgen or atom run did not finish, is named in the coverage section, and its packages are graded `not_assessed` when nothing reached them, unless another project that was read declares them too.
+
+A package that declares no namespace (it autoloads by `classmap` or `files`, as `smarty/smarty` and `setasign/fpdf` do) is recognised by its class names only when it is installed. When no use of such a package is recorded, it is graded `not_assessed` rather than `unknown` if it is not installed below the project that declares it (run `composer install` and scan again), or if the scan ran per project, where a call from another project cannot be tied to it. A scan of a stored BOM directory without the source tree counts it as not installed. The coverage section names such packages with the same advice.
+
 WordPress core, plugins and themes are matched as `pkg:generic/wordpress` packages, from a Composer lock file that names them or from the code on disk. Finding WordPress core, plugins and themes on disk needs cdxgen 13.12 or later; the 7.0.0 images and standalone binaries carry 13.11.0, which does not find it.
 
 ## Turning reachability on
