@@ -764,7 +764,6 @@ def _version_major(producer_version: Any) -> Optional[str]:
     return major if major.isdigit() else None
 
 
-@guard_extract(PRODUCER_NAME)
 def slice_role(name: str) -> Optional[str]:
     """Which kind of slice a file of this ``name`` holds (``reachables``,
     ``usages`` or ``callsites``), its numbered parts included, or None.
@@ -776,6 +775,7 @@ def slice_role(name: str) -> Optional[str]:
     return match.group(1) if match else None
 
 
+@guard_extract(PRODUCER_NAME)
 def extract(
     report: Optional[Iterable["StrPath"]],
     *,
