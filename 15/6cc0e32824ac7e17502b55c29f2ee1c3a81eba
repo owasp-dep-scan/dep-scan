@@ -1,0 +1,45 @@
+depscan/cli_options.py
+  s_3e1709ebd3e8c3::t_f690845eceba81 67,84,318,323-324,328,541,549
+depscan/commands/doctor.py
+  s_3e1709ebd3e8c3::t_64a9ecc028a61d 22,59,95
+depscan/commands/scan.py
+  s_3e1709ebd3e8c3::t_957805ea71e572 54,319,337,569,574-575
+depscan/commands/serve.py
+  s_3e1709ebd3e8c3::t_dbf9a9eb431fe1 23,54,62
+depscan/lib/pipeline.py
+  s_3e1709ebd3e8c3::t_5b19984a5ce625 2237-2241
+depscan/lib/tomlparse.py
+  s_3e1709ebd3e8c3::t_9840093cc4c3cc 457-468
+depscan/vdb_cli.py
+  s_3e1709ebd3e8c3::t_62965b2395d5f9 61,129
+documentation/docs/reference/cli.mdx
+  s_9788a004718a02::t_7f255b910c17ed 188
+documentation/docs/reference/configuration.mdx
+  s_9788a004718a02::t_1daf25e2f6d4e3 170
+test/test_repeated_options.py
+  s_3e1709ebd3e8c3::t_174bfee333973b 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "156cc0e32824ac7e17502b55c29f2ee1c3a81eba",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_9788a004718a02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a783e512-a94e-4f41-96ab-da973cd5eb79",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
