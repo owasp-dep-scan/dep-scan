@@ -1,0 +1,25 @@
+depscan/lib/html_report.py
+  s_3e1709ebd3e8c3::t_0ba515bb8a21f8 872-873
+depscan/lib/reach_view.py
+  s_3e1709ebd3e8c3::t_bcd0aad9da5e6b 89,91
+  s_3e1709ebd3e8c3::t_0ba515bb8a21f8 90,92-102,320,337,451-452
+test/test_reach_view.py
+  s_3e1709ebd3e8c3::t_3d17c1f6bb5de2 44,56,359-362
+  s_3e1709ebd3e8c3::t_0ba515bb8a21f8 354-358,363-369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "acfb41307d5775c0b3f576509a39a2e67388575c",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
