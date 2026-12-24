@@ -167,7 +167,7 @@ The database selection lives on the `depscan vdb` command for downloads and on `
 | `DEPSCAN_REPORTS_DIR` | Alternative to `--reports-dir`. |
 | `DEPSCAN_DECISIONS` | Alternative to `--decisions`: the decisions file a scan or report applies. |
 | `DEPSCAN_SEVERITY` | Alternative to `--severity`: `low`, `medium`, `high` or `critical`. With no pinned image or chosen flavor it also selects the metadata flavor. |
-| `DEPSCAN_PROJECT_TYPE` | Alternative to `-t`, `--type`: the project types to scan, comma-separated. |
+| `DEPSCAN_PROJECT_TYPE` | Alternative to `-t`, `--type`: the project types to scan, comma-separated. The option takes several values and may be repeated (`-t php js`, `-t php -t js`); the types given add up, each runs once, and they replace this variable and the file's `project_type`. |
 | `PKG_PRIVATE_NAMESPACE` | Alternative to the deprecated `--private-ns`: internal package namespaces or name prefixes, comma-separated. |
 | `CDXGEN_INTERNAL_PACKAGE_PREFIX` | Internal package patterns, added to `--internal-package-prefix`. See [internal package names](#internal-package-names). |
 | `CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE` | Pattern files, added to `--internal-package-prefix-file`. |

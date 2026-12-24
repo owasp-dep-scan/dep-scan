@@ -291,6 +291,23 @@ def _real_path(path: str) -> str:
         return path
 
 
+def path_below(path: str, directory: str) -> Optional[str]:
+    """``path`` relative to ``directory`` with forward slashes, or None when
+    it does not lie below it.
+
+    Both are compared as spelled, then with their symbolic links resolved: a
+    listing may name a file by its real path while ``directory`` keeps the
+    spelling the user gave."""
+    for spell in (os.path.abspath, os.path.realpath):
+        try:
+            relative = os.path.relpath(spell(path), spell(directory))
+        except (OSError, ValueError):
+            continue
+        if relative != os.curdir and relative.split(os.sep)[0] != os.pardir:
+            return relative.replace(os.sep, "/").replace("\\", "/")
+    return None
+
+
 def _under(path: str, directory: str) -> Optional[str]:
     """The part of ``path`` below ``directory``, or ``None`` when it is not
     below it. Windows drive paths compare without case."""

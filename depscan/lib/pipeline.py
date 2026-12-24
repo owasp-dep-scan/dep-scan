@@ -73,7 +73,7 @@ from analysis_lib.output import (
 )
 from analysis_lib.packages import get_all_pkg_list, get_pkg_list
 from analysis_lib.evidence import store as evidence_store
-from analysis_lib.evidence.adapters import AdapterResult, bom_tool_version
+from analysis_lib.evidence.adapters import AdapterResult, bom_tool_version, path_below
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.vdr_write import render_entries
 from analysis_lib.purls import component_identity
@@ -2234,13 +2234,12 @@ def set_project_types(args, src_dir):
     elif args.bom or args.bom_dir:
         project_types_list = ["bom"]
     elif args.project_type:
-        project_types_list = (
-            args.project_type
-            if isinstance(args.project_type, list)
-            else args.project_type.split(",")
+        given = args.project_type
+        given = given if isinstance(given, list) else [given]
+        # A type named twice, by an option or a file, runs once.
+        project_types_list = list(
+            dict.fromkeys(name for value in given for name in str(value).split(",") if name)
         )
-        if len(project_types_list) == 1 and "," in project_types_list[0]:
-            project_types_list = project_types_list[0].split(",")
     elif not args.non_universal_scan:
         project_types_list = [UNIVERSAL_SCAN_TYPE]
     else:
@@ -2612,7 +2611,7 @@ def _record_projects(ctx, scan) -> None:
     """Write this type's projects to the scan directory's projects file:
     the roots the scan ran, then the fixture roots it discovered and did
     not run, each with the fixture scope."""
-    from depscan.lib.scan_directory import write_projects
+    from depscan.lib.scan_directory import recorded_path, write_projects
 
     entries = []
     for root_result in scan.root_results:
@@ -2621,10 +2620,7 @@ def _record_projects(ctx, scan) -> None:
             "name": root_result.safe_name,
             "path": rel.replace(os.sep, "/"),
             "assessed": bool(root_result.success),
-            "boms": [
-                os.path.relpath(path, ctx.reports_dir).replace(os.sep, "/")
-                for path in root_result.bom_files
-            ],
+            "boms": [recorded_path(path, str(ctx.reports_dir)) for path in root_result.bom_files],
             "packages": root_result.package_count,
             "notAssessed": list(root_result.not_assessed),
         }
@@ -7285,13 +7281,10 @@ def _relative_path(path, base) -> Optional[str]:
     outside ``base`` or on another drive."""
     if not (path and base):
         return None
-    try:
-        relative = os.path.relpath(os.path.abspath(path), os.path.abspath(base))
-    except ValueError:
-        return None
-    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
-        return None
-    return relative.replace(os.sep, "/")
+    below = path_below(path, base)
+    if below:
+        return below
+    return "." if os.path.abspath(path) == os.path.abspath(base) else None
 
 
 def _file_targets(ctx, scan, paths) -> List[str]:

@@ -20,6 +20,7 @@ from depscan.commands.scan import (
 )
 from depscan.lib import internal_settings, pipeline
 from depscan.lib.logger import LOG
+from depscan.lib.tomlparse import ListOption
 
 #: The dests of this verb's own options that never reach scan_options.
 _NON_SCAN_DESTS = ("verb", "format")
@@ -50,6 +51,7 @@ def _add_server_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--server-allowed-hosts",
+        action=ListOption,
         nargs="*",
         default=argparse.SUPPRESS,
         dest="server_allowed_hosts",
@@ -57,6 +59,7 @@ def _add_server_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--server-allowed-paths",
+        action=ListOption,
         nargs="*",
         default=argparse.SUPPRESS,
         dest="server_allowed_paths",

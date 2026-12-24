@@ -78,6 +78,7 @@ from analysis_lib.evidence.adapters import (
     build_record,
     guard_extract,
     not_assessed,
+    path_below,
 )
 
 #: A report path as the caller holds it: a string or a path-like object.
@@ -158,14 +159,8 @@ def _source_name(path: StrPath, scan_dir: Optional[str] = None) -> str:
     directory with forward slashes when the file lies in it, else its base
     name."""
     text = os.fspath(path)
-    if scan_dir:
-        try:
-            relative = os.path.relpath(os.path.abspath(text), os.path.abspath(scan_dir))
-        except ValueError:
-            relative = ""
-        if relative and relative != "." and not relative.startswith(".."):
-            return relative.replace(os.sep, "/").replace("\\", "/")
-    return os.path.basename(text)
+    relative = path_below(text, scan_dir) if scan_dir else None
+    return relative or os.path.basename(text)
 
 
 class _Where:
