@@ -367,6 +367,17 @@ def test_only_a_database_finding_says_the_database_matched(tmp_path, category, r
     assert "An analyzer reported this in what was scanned" in analyzer
 
 
+def test_a_finding_without_a_package_gets_no_package_reason(tmp_path):
+    """dosai reads .NET packages, so it is no reason for a defect in C code."""
+    reports = _scan(tmp_path, [_record(_steps(2))])
+    finding = _finding(reach="not_assessed", category="memory-safety", components=[])
+    facts = reach_view.evidence_facts(str(reports), [finding])["findings"][0]
+    reasons = {axis["name"]: axis["reason"] for axis in facts["axes"]}
+    assert reasons["reach"] == "no reachability analyzer assessed this finding"
+    for name in ("exposure", "barrier"):
+        assert reasons[name].endswith("this finding names no package to look up")
+
+
 def test_every_fixed_rule_has_a_description():
     """``depscan why`` and the page describe a grade a fixed rule set, so a
     rule without a description would stop both."""
