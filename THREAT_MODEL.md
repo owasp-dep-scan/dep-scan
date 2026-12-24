@@ -423,6 +423,8 @@ The remaining risk is execution of untrusted proposed code plus runtime download
 
 The self-hosted portion of `repotests.yml` deserves special attention because self-hosted runners have a different risk profile from GitHub-hosted runners. Any workflow step that builds sample projects, downloads datasets, or runs deeper semantic analysis on a self-hosted runner should be reviewed with infrastructure impact in mind.
 
+`sea-mac.yml` builds the macOS binary on a self-hosted Mac that is kept between jobs and builds releases of other projects as well. It has no pull request trigger, so it runs only code that is on a branch or a tag of this repository. A pull request from a fork can change a workflow file to ask for that machine, so the approval that GitHub requires before a fork's workflows run must be given only after its workflow changes were read.
+
 ### Release workflow
 
 The release workflow has write access and trusted publishing. That makes integrity the top concern.
