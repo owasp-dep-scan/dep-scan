@@ -374,8 +374,9 @@ def outside_project_runs(
 
     ``projects`` are all the discovered ones, fixtures included, and their
     files are left to them."""
+    src_dir = os.path.abspath(src_dir)
     taken = {root.token.lower() for root in projects}
-    project_dirs = [root.root for root in projects]
+    project_dirs = [os.path.abspath(root.root) for root in projects]
     runs: List[ProjectRoot] = []
     for repository, base in _unit_bases(src_dir, workspace):
         unit = repository.name if repository is not None else None

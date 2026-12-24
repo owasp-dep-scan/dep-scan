@@ -4978,6 +4978,7 @@ def stage_enrichment(ctx, scan):
         scan.adapter_results["atom"] = _attribute_atom_result(
             ctx, scan, _atom_adapter_result(ctx, scan, reachability_options)
         )
+        _mark_named_elsewhere(ctx, scan, scan.adapter_results["atom"])
     # The evidence producers ran in the inventory stage whatever the
     # reachability setting: the BOM's own usage evidence drives the presence
     # axis even when nothing grades reach, so a scan with reachability off
@@ -7423,6 +7424,71 @@ def _php_project_gaps(ctx, scan, result):
         records=result.records,
         caveats=caveats,
     )
+
+
+def _mark_named_elsewhere(ctx, scan, result) -> None:
+    """Mark the packages whose class PHP code outside their project names
+    although no call to them was found there.
+
+    A class that is only extended, or named in a string or a type, leaves no
+    call in atom's slices, and cdxgen records such uses only for the packages
+    of the project it reads. Test and example files are left out, as they are
+    for reach."""
+    from analysis_lib.reachability import counts_as_reached, longest_covering_namespace
+    from analysis_lib.purls import comparable_purl
+    from analysis_lib.source_files import test_or_example_path
+    from depscan.lib.atom_coverage import php_files, php_names
+
+    if (
+        scan.project_type != "php"
+        or not _atom_gap_applies(ctx.args)
+        or getattr(ctx.args, "bom_dir", None)
+        or not getattr(scan, "root_results", None)
+        or not (ctx.source_root and os.path.isdir(ctx.source_root))
+    ):
+        return
+    projects, _project_of = scan_directory.composer_namespace_projects(
+        scan.bom_dir or ctx.reports_dir, scan.bom_files, {}
+    )
+    if not projects:
+        return
+    reached = {
+        comparable_purl(purl)
+        for record in result.records
+        if counts_as_reached(record)
+        for purl in record.subject.purls
+    }
+    exclusions = ExclusionSet.from_options(ctx.depscan_options)
+    skipped = [str(ctx.reports_dir), *_composer_library_paths(ctx)]
+    project_dirs = [r.root for r in scan.root_results if not r.outside]
+    for root_result in scan.root_results:
+        unit = root_result.unit or ""
+        own = projects.get((unit, scan.project_type, root_result.safe_name), ("", {}))[1]
+        others = [spaces for key, (_label, spaces) in projects.items() if key[0] == unit]
+        nested = [path for path in project_dirs if path != root_result.root]
+        files = (
+            root_result.outside_files
+            if root_result.outside
+            else php_files(ctx.source_root, root_result.root, exclusions, [*skipped, *nested])
+        )
+        for relative in files:
+            path = os.path.join(root_result.root, relative)
+            shown = os.path.relpath(path, ctx.src_dir).replace(os.sep, "/")
+            if test_or_example_path(shown) is not None:
+                continue
+            for name in sorted(php_names(path)):
+                found = [longest_covering_namespace(name, spaces) for spaces in others]
+                best = max((length for length, _purls in found), default=0)
+                if not best or longest_covering_namespace(name, own)[0] >= best:
+                    continue
+                purls = {purl for length, purls in found if length == best for purl in purls}
+                _mark_reach_gap(
+                    ctx,
+                    scan,
+                    [purl for purl in purls if comparable_purl(purl) not in reached],
+                    f"{shown} names {name.rstrip(chr(92))}, which another project declares, "
+                    "and no call to the package was found",
+                )
 
 
 def _outside_files_reason(ctx, root_result, why: str) -> str:

@@ -6,6 +6,7 @@ without a namespace whose use cdxgen could not see.
 """
 
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -82,6 +83,16 @@ def test_a_top_folder_that_is_a_project_needs_no_extra_run(tmp_path):
     _write(src, "web/r.php")
 
     assert _runs(src) == []
+
+
+def test_a_source_folder_given_as_a_relative_path_gives_the_same_runs(tmp_path, monkeypatch):
+    src = _two_projects(tmp_path)
+    _write(src, "web/r.php")
+    monkeypatch.chdir(tmp_path)
+
+    assert [run.outside_files for run in _runs("tree")] == [("web/r.php",)]
+    _write(src, "composer.json", "{}")
+    assert _runs("tree") == []
 
 
 def test_a_project_folder_with_the_token_keeps_it(tmp_path):
@@ -302,3 +313,34 @@ def test_the_projects_file_marks_the_extra_run_and_reads_it_back(tmp_path):
     entries = json.loads((reports / "depscan-projects.json").read_text())["projectTypes"]["php"]
     assert [entry.get("kind") for entry in entries] == [None, "outside-projects"]
     assert [project.outside for project in read] == [False, True]
+
+
+@pytest.mark.parametrize(
+    "path, text, gap",
+    [
+        ("web/r.php", "<?php class Z extends \\Dompdf\\Dompdf {}", True),
+        ("web/r.php", "<?php use Dompdf\\{Options, Dompdf};", True),
+        ("web/r.php", "<?php $name = '\\\\Dompdf\\\\Dompdf';", True),
+        ("web/r.php", "<?php use DompdfPro\\Dompdf;", False),
+        ("tests/r.php", "<?php class Z extends \\Dompdf\\Dompdf {}", False),
+        ("inc/r.php", "<?php class Z extends \\Dompdf\\Dompdf {}", False),
+    ],
+    ids=["extends", "group-use", "string", "other-namespace", "test-file", "own-project"],
+)
+def test_a_class_named_outside_its_project_without_a_call_is_a_gap(tmp_path, path, text, gap):
+    src = _two_projects(tmp_path)
+    _write(src, path, text)
+    dompdf = _component(DOMPDF)
+    dompdf["properties"][0]["value"] = "Dompdf\\"
+    outside = [("outside-projects", [], CALL)] if not path.startswith("inc") else []
+    runs = [("inc", [dompdf], CALL), ("tools", [], CALL), *outside]
+    ctx, scan, reports = _scan(tmp_path, src, runs)
+    if outside:
+        scan.root_results[-1] = replace(scan.root_results[-1], outside_files=(path,))
+    pipeline._record_projects(ctx, scan)
+
+    pipeline._mark_named_elsewhere(ctx, scan, _atom(ctx, scan, src, reports))
+
+    assert list(scan.reach_gaps) == ([DOMPDF] if gap else [])
+    if gap:
+        assert "web/r.php names " in scan.reach_gaps[DOMPDF]

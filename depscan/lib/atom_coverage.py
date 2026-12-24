@@ -75,6 +75,9 @@ _MAX_USE_BYTES = 4 * 1024 * 1024
 
 _PHP_CLASS_USE = re.compile(rb"->|::|\\|\b(?:new|use|extends|implements)\b", re.IGNORECASE)
 
+#: A name with at least one namespace separator, which a string doubles.
+_PHP_QUALIFIED = re.compile(r"[^\W\d]\w{0,200}(?:\\{1,2}[^\W\d]\w{0,200}){0,30}\\{0,2}")
+
 _PHP_OPEN_TAG = re.compile(rb"<\?(?:php|=)", re.IGNORECASE)
 
 
@@ -169,6 +172,7 @@ def php_files(
     repository relative to ``directory``, keeps the others out. Symbolic links
     are not followed, so no file outside the tree is named and none is named
     twice."""
+    scan_root, directory = os.path.abspath(scan_root), os.path.abspath(directory)
     skipped = {os.path.normcase(os.path.realpath(path)) for path in skipped_paths}
 
     def kept(path: str) -> bool:
@@ -193,6 +197,23 @@ def php_files(
                 continue
             if _is_php_file(path, name) and kept(path):
                 yield relative
+
+
+def php_names(path: str) -> set:
+    """The qualified names a PHP file writes, in lower case, with single
+    backslashes and no leading one. A name before a group (``use A\\{B, C}``)
+    keeps its trailing backslash. Empty for a file that cannot be read; no
+    more than the first :data:`_MAX_USE_BYTES` are read."""
+    try:
+        with open(path, "rb") as fp:
+            text = fp.read(_MAX_USE_BYTES).decode("utf-8", "replace")
+    except OSError:
+        return set()
+    return {
+        re.sub(r"\\+", r"\\", match.group()).casefold()
+        for match in _PHP_QUALIFIED.finditer(text)
+        if "\\" in match.group()
+    }
 
 
 def may_use_a_class(path: str) -> bool:

@@ -603,7 +603,7 @@ def _covering_namespaces(name: str) -> Set[str]:
     return found
 
 
-def _longest_covering(name: str, namespaces: Dict[str, Set[str]]) -> Tuple[int, Set[str]]:
+def longest_covering_namespace(name: str, namespaces: Dict[str, Set[str]]) -> Tuple[int, Set[str]]:
     """The length of the longest namespace that covers ``name`` and the
     purls that declare it; ``(0, set())`` when none covers it."""
     best, purls = 0, set()
@@ -670,9 +670,11 @@ def attribute_atom_usages_namespace(
             folded = name.casefold()
             if (place[0], folded) in defined:
                 continue
-            found = [(label, *_longest_covering(folded, spaces)) for label, spaces in others]
+            found = [
+                (label, *longest_covering_namespace(folded, spaces)) for label, spaces in others
+            ]
             best = max((length for _label, length, _purls in found), default=0)
-            if not best or _longest_covering(folded, own)[0] >= best:
+            if not best or longest_covering_namespace(folded, own)[0] >= best:
                 continue
             purls = set().union(*(p for _label, length, p in found if length == best))
             if len(purls) > 1:
