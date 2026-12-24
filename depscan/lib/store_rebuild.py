@@ -1143,6 +1143,10 @@ def _rebuild_from_manifest(
         unit, project_type, token = group
         if not project_type:
             continue
+        # A project outside a workspace has no unit, and its files are
+        # looked up by None.
+        unit = unit or None
+        group = (unit, project_type, token)
         # The scan ran every project of a per-project type with the tree
         # root as the scan root, the project at the scan root included.
         group_scan_root = source_root
