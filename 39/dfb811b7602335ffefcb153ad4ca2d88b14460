@@ -1,0 +1,21 @@
+documentation/docs/results/scan-directory.mdx
+  s_3e1709ebd3e8c3::t_3bc02ca0867e6c 77
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_3e1709ebd3e8c3::t_c1a7c60d1a5d18 36-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "39dfb811b7602335ffefcb153ad4ca2d88b14460",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
