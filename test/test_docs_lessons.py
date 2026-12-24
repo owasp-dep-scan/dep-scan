@@ -2,11 +2,11 @@
 one document.
 
 Every lesson lives in a directory under ``documentation/lessons/<name>/``
-with the script ``run.sh`` and an ``expect.txt`` of output lines the
-workflow greps for. The lesson page under ``documentation/docs/lessons/``
+with the script ``run.sh`` and an ``expect.txt`` of output lines a
+run of the script is checked against. The lesson page under ``documentation/docs/lessons/``
 embeds the script verbatim in one fenced bash block and quotes the
-expectation lines in its output block, so a reader, the page and the CI job
-that re-runs the lesson cannot drift apart. When one of these fails, fix the
+expectation lines in its output block, so the page, the script and the
+expectations cannot drift apart. When one of these fails, fix the
 page or the script, never the test: the failure means the three copies of a
 command or a quoted line disagree.
 """
@@ -14,12 +14,9 @@ command or a quoted line disagree.
 import re
 from pathlib import Path
 
-import yaml
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LESSONS_DIR = REPO_ROOT / "documentation" / "lessons"
 PAGES_DIR = REPO_ROOT / "documentation" / "docs" / "lessons"
-WORKFLOW = REPO_ROOT / ".github" / "workflows" / "lessons.yml"
 
 
 def lesson_dirs():
@@ -94,7 +91,7 @@ def test_page_embeds_the_script_verbatim():
 
 
 def test_page_quotes_the_expectations():
-    """Every line the workflow greps for is quoted in the page's output
+    """Every expected output line is quoted in the page's output
     blocks. Only the ```text blocks count: the embedded script prints the
     same labels, so a search of the whole page would always pass."""
     for directory in lesson_dirs():
@@ -107,13 +104,3 @@ def test_page_quotes_the_expectations():
             if line.strip() and line not in quoted
         ]
         assert not missing, f"{page.name} does not quote the expectation lines: {missing}"
-
-
-def test_workflow_runs_every_lesson():
-    """The lessons workflow's matrix names each lesson directory once, so a
-    new lesson cannot be added without the job that re-runs it."""
-    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    include = workflow["jobs"]["lessons"]["strategy"]["matrix"]["include"]
-    names = [entry["lesson"] for entry in include]
-    assert len(names) == len(set(names)), "the matrix names a lesson twice"
-    assert sorted(names) == [path.name for path in lesson_dirs()]

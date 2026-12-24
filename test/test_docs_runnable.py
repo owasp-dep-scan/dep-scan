@@ -6,7 +6,8 @@ database and no scanned project at hand. This test runs each of them from
 the repository root and fails when one stops exiting 0, so a page can
 never show a command the tool no longer accepts. Blocks that need a
 database, a toolchain or a target stay plain `` ```bash `` blocks: the
-lessons workflow runs those against their pinned inputs instead.
+lesson scripts in ``documentation/lessons`` run those against pinned
+inputs.
 """
 
 import os

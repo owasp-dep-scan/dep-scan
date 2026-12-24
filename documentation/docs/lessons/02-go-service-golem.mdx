@@ -7,11 +7,11 @@ sidebar_position: 02
 
 This lesson follows one finding in a Go service: `shop-golang-microservices` at a pinned commit, scanned with golem, the Go call-graph analyzer. The shape is the lesson 1 shape, with one addition golem brings: its caveats, which say how complete the traced graph was.
 
-The inputs are pinned: `shop-golang-microservices` at commit `76c34f1ab7e` and the `app-only` database flavor the script asks for. The output below is from a run on 2026-12-24 with dep-scan 7.0.0, cdxgen 13.12.0 and golem 4.7.2; the lesson's CI job installs cdxgen from its master branch. The Go toolchain loads the modules; the first run lets golem download them through the local Go environment, which is its documented default.
+The inputs are pinned: `shop-golang-microservices` at commit `76c34f1ab7e` and the `app-only` database flavor the script asks for. The output below is from a run on 2026-12-24 with dep-scan 7.0.0, cdxgen 13.12.0 and golem 4.7.2. The Go toolchain loads the modules; the first run lets golem download them through the local Go environment, which is its documented default.
 
 ## The script
 
-The commands live in `documentation/lessons/02-go-service-golem/run.sh` (and `expect.txt` beside it holds the output lines the lesson's CI job greps for). The page embeds the script verbatim, so the page and the script cannot differ:
+The commands live in `documentation/lessons/02-go-service-golem/run.sh` (and `expect.txt` beside it holds the output lines a run is checked against). The page embeds the script verbatim, so the page and the script cannot differ:
 
 ```bash
 #!/usr/bin/env bash
