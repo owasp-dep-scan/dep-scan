@@ -1,0 +1,41 @@
+agent-plugin/gemini-extension.json
+  s_3e1709ebd3e8c3::t_030548b5b869ce 3
+build/assets/Info.plist
+  s_3e1709ebd3e8c3::t_030548b5b869ce 12
+agent-plugin/.claude-plugin/plugin.json
+  s_3e1709ebd3e8c3::t_030548b5b869ce 4
+packages/server-lib/pyproject.toml
+  s_3e1709ebd3e8c3::t_030548b5b869ce 3,13
+packages/xbom-lib/pyproject.toml
+  s_3e1709ebd3e8c3::t_030548b5b869ce 3
+.cursor-plugin/marketplace.json
+  s_3e1709ebd3e8c3::t_030548b5b869ce 9,16
+agent-plugin/.zcode-plugin/plugin.json
+  s_3e1709ebd3e8c3::t_030548b5b869ce 3
+pyproject.toml
+  s_3e1709ebd3e8c3::t_030548b5b869ce 3,19-20,54,69
+packages/analysis-lib/pyproject.toml
+  s_3e1709ebd3e8c3::t_030548b5b869ce 3
+agent-plugin/plugin.json
+  s_3e1709ebd3e8c3::t_030548b5b869ce 5
+server.json
+  s_3e1709ebd3e8c3::t_030548b5b869ce 6,18,27
+uv.lock
+  s_3e1709ebd3e8c3::t_9367c36113c1fa 839,868,901,1560
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c027665b36a4ccf193c7c78ab4a1b49dd38cb14e",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
