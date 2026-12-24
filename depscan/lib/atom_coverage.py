@@ -70,6 +70,11 @@ _MAX_FILES = 200_000
 #: the same amount atom reads to decide it.
 _PHP_PREFIX_BYTES = 64 * 1024
 
+#: The largest file searched for a class use.
+_MAX_USE_BYTES = 4 * 1024 * 1024
+
+_PHP_CLASS_USE = re.compile(rb"->|::|\\|\b(?:new|use|extends|implements)\b", re.IGNORECASE)
+
 _PHP_OPEN_TAG = re.compile(rb"<\?(?:php|=)", re.IGNORECASE)
 
 
@@ -188,6 +193,21 @@ def php_files(
                 continue
             if _is_php_file(path, name) and kept(path):
                 yield relative
+
+
+def may_use_a_class(path: str) -> bool:
+    """Whether a PHP file holds anything that could use a library's class: a
+    qualified name, an import, a construction, a member or a static call.
+
+    atom writes no record for a file that only returns an array or prints a
+    template, so its silence about such a file is no gap. A file that is very
+    large or cannot be read counts as one that may."""
+    try:
+        with open(path, "rb") as fp:
+            text = fp.read(_MAX_USE_BYTES + 1)
+    except OSError:
+        return True
+    return len(text) > _MAX_USE_BYTES or bool(_PHP_CLASS_USE.search(text))
 
 
 def unread_source_reason(languages: list, hints: Iterable[str] = ()) -> str:

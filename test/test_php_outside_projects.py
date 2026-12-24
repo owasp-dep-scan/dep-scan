@@ -25,7 +25,7 @@ CALL = {"objectSlices": [{"fileName": "a.php", "fullName": "A->x", "lineNumber":
 EMPTY = {"objectSlices": [], "userDefinedTypes": []}
 
 
-def _write(root, name, text="<?php f();\n"):
+def _write(root, name, text="<?php A\\B::f();\n"):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -195,9 +195,12 @@ def test_a_project_atom_did_not_read_owes_its_own_packages_a_gap(tmp_path):
     assert any(c.kind == "coverage-gap" and "project inc" in c.detail for c in result.caveats)
 
 
-def test_a_project_without_php_source_is_no_gap(tmp_path):
+@pytest.mark.parametrize("text", [None, "<?php return ['a' => 1];\n"], ids=["none", "no-class"])
+def test_a_project_without_php_source_that_uses_a_class_is_no_gap(tmp_path, text):
     src = _two_projects(tmp_path)
     (src / "inc" / "A.php").unlink()
+    if text:
+        _write(src, "inc/config.php", text)
     ctx, scan, reports = _scan(
         tmp_path, src, [("inc", [_component(DOMPDF)], EMPTY), ("tools", [], CALL)]
     )

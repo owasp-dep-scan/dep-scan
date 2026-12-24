@@ -7322,7 +7322,7 @@ def _php_project_gaps(ctx, scan, result):
     could not have seen its code, whose packages are marked as reach gaps.
 
     One project's records do not speak for another: a project that holds PHP
-    source and has no usage or call-site record was not read, and neither was
+    source which may use a class and has no usage or call-site record was not read, and neither was
     one whose cdxgen run failed or whose atom run was stopped. A package that
     another project declares without such a gap keeps its grade. The run over
     the files outside every project lists no packages, so its gap is every
@@ -7330,7 +7330,7 @@ def _php_project_gaps(ctx, scan, result):
     from analysis_lib.evidence import EvidenceCaveat
     from analysis_lib.evidence.adapters import AdapterResult
     from analysis_lib.evidence.adapters.atom import slice_role
-    from depscan.lib.atom_coverage import php_files
+    from depscan.lib.atom_coverage import may_use_a_class, php_files
     from depscan.lib.bom import ATOM_TIMEOUT_REASON
 
     base = scan.bom_dir or ctx.reports_dir
@@ -7346,9 +7346,12 @@ def _php_project_gaps(ctx, scan, result):
     gaps: List[Tuple[Any, str]] = []
     for root_result in scan.root_results:
         nested = [path for path in project_dirs if path != root_result.root]
-        if not root_result.outside and not any(
-            php_files(ctx.source_root, root_result.root, exclusions, [*skipped, *nested])
-        ):
+        files = (
+            root_result.outside_files
+            if root_result.outside
+            else php_files(ctx.source_root, root_result.root, exclusions, [*skipped, *nested])
+        )
+        if not any(may_use_a_class(os.path.join(root_result.root, path)) for path in files):
             clean.extend(root_result.bom_files)
             continue
         if not root_result.success:
