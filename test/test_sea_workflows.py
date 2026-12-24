@@ -113,6 +113,10 @@ def test_the_self_hosted_mac_runs_no_code_of_a_pull_request():
     assert build["runs-on"] == ["self-hosted", "appthreat-mac"]
     assert build["if"] == NOT_ON_PULL_REQUESTS
     assert build["timeout-minutes"] <= 60
+    # Nothing that another job left in the home folder is used.
+    [smoke] = [step for step in steps_of(build) if "smoke_test.py" in step.get("run", "")]
+    for name in ("VDB_HOME", "DOCKER_CONFIG"):
+        assert smoke["env"][name].startswith("${{ runner.temp }}/")
     for job in others:
         assert job["runs-on"] == "ubuntu-24.04"
     for name in SEA:

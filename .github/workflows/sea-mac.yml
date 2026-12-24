@@ -203,6 +203,9 @@ jobs:
           # The machine is kept between jobs. A database below its home folder
           # would stay and be reused; the runner empties this one.
           VDB_HOME: ${{ runner.temp }}/vdb
+          # Release jobs of other projects leave their expired ghcr.io login in
+          # the home folder, and the registry refuses a public image with it.
+          DOCKER_CONFIG: ${{ runner.temp }}/no-registry-login
           SCAN_DEBUG_MODE: debug
         run: |
           python3 build/sea-hooks/smoke_test.py --binary "dist/${{ matrix.binary_name }}" \
