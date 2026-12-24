@@ -984,6 +984,9 @@ def create_boms_per_root(
         ]
         patterns += [
             f"{project_type}-*.slices.json",
+            # atom's numbered parts and crypto records beside a slices file.
+            f"{project_type}-*.slices[_-][0-9]*.json",
+            f"{project_type}-*.slices.crypto.json",
             f"{project_type}-openapi.json",
             f"{project_type}-*-openapi.json",
         ]

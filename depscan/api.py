@@ -29,6 +29,7 @@ from analysis_lib.evidence.adapters import path_below
 from custom_json_diff.lib.utils import json_load
 from vdb.lib.utils import parse_purl
 from xbom_lib import events
+from xbom_lib.cdxgen import SLICES_FILE_RE
 
 from depscan.cli_options import build_parser
 from depscan.lib import explainer, pipeline, progress, scan_directory
@@ -1348,7 +1349,7 @@ def _load_vdr_scan(reports_dir: str) -> ScanResult:
         # documents are outputs the vex verb wrote, never a VDR to load.
         if (
             not entry.endswith(".json")
-            or entry.endswith(".slices.json")
+            or SLICES_FILE_RE.search(entry)
             or entry in ("depscan.vex.json", "depscan.vex.openvex.json")
         ):
             continue

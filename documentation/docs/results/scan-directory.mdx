@@ -67,7 +67,7 @@ A scan writes only the files that apply to it: a package URL target has no BOM, 
 | `evidence` | `evidence.db` (the store; `evidence.jsonl` when `--export-evidence-jsonl` asked for the export) | dep-scan |
 | `slices` | `*.slices.json` under `slices/<type>/<token>/`, named with their `sliceKind` | cdxgen |
 | `openapi` | `openapi.json` under `slices/<type>/<token>/` | cdxgen |
-| `raw-report` | everything under `analysis/<producer>/<type>/<token>/` | the tool named by the directory |
+| `raw-report` | everything under `analysis/<producer>/<type>/<token>/`, and atom's crypto records, `reachables.slices.crypto.json`, beside its slices | the tool named by the directory; atom |
 | `csaf` | `*.csaf.json` | dep-scan |
 | `report` | `depscan.html` ([the HTML report](html-report)), `depscan.txt`, `depscan.sarif`, the sample toml files, a template report, and `depscan-projects.json` | dep-scan |
 | `other` | everything else | varies |

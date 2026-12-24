@@ -124,6 +124,10 @@ _PATH_OPTIONS = (
 #: The suffixes of the cdxgen slice files, for role and project type parsing.
 _SLICE_KINDS = ("deps", "usages", "callsites", "data-flow", "reachables", "semantics")
 
+#: atom's crypto records, written beside its reachables slices. They hold no
+#: slices, so they are listed as a raw report of atom's.
+_CRYPTO_RECORDS_SUFFIX = ".slices.crypto.json"
+
 #: The reachables slices dep-scan's earlier versions wrote from a plugin's
 #: raw report. Nothing writes them any more; the names stay so a stale file
 #: keeps its true producer, kosi's included.
@@ -421,6 +425,13 @@ def _classify_slices_file(name, project_type, token) -> Dict[str, Any]:
                 "projectToken": token,
                 "sliceKind": kind,
             }
+    if name.endswith(_CRYPTO_RECORDS_SUFFIX):
+        return {
+            "role": "raw-report",
+            "producer": "atom",
+            "projectType": project_type,
+            "projectToken": token,
+        }
     if name == "openapi.json" or name.endswith("-openapi.json"):
         return {
             "role": "openapi",
@@ -635,6 +646,12 @@ def _classify_file(
         return entry
     if name.endswith(".csaf.json"):
         entry.update(role="csaf", producer="dep-scan")
+        return entry
+    if name.endswith(_CRYPTO_RECORDS_SUFFIX):
+        prefix = _parse_slice_project_type(name[: -len(".crypto.json")])
+        entry.update(role="raw-report", producer="atom")
+        if prefix:
+            entry.update(projectType=prefix)
         return entry
     if ".slices" in name and name.endswith(".json"):
         prefix = _parse_slice_project_type(name[: -len(".json")])
