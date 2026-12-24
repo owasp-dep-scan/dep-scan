@@ -126,7 +126,7 @@ jobs:
       # their Maven builds; WebGoat needs a recent JDK.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: 'temurin'
+          distribution: 'liberica'
           java-version: '25'
       # The dotnet fixture targets net11.0, so dosai's route records need
       # the .NET 11 SDK.

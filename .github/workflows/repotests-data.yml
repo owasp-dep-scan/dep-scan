@@ -50,7 +50,7 @@ jobs:
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: 'temurin'
+          distribution: 'liberica'
           java-version: '21'
       # dotnet-podcasts restores its NuGet packages through the 8 SDK, and
       # generate.sh runs dosai through dep-scan for its reachables slice.

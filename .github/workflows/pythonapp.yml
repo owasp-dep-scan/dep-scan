@@ -67,7 +67,7 @@ jobs:
     - name: Set up JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
       with:
-        distribution: 'temurin'
+        distribution: 'liberica'
         java-version: '21'
     - name: Install the Nu HTML Checker jar
       # The HTML report's tests validate their pages with the Nu HTML
