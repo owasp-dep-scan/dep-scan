@@ -7,7 +7,7 @@ sidebar_position: 01
 
 This lesson scans a real JavaScript project, the OWASP Juice Shop, at a pinned commit, follows one reached finding from the report to the call site that reached it, and reads one axis the scan could not assess and why. It is the shortest path from "a scanner found CVEs" to "here is the one that matters first".
 
-The inputs are pinned: Juice Shop at commit `33518f5a0911` and the `app-only` database flavor, which is the right flavor for a source-only scan. The output below is from a run on 2026-12-22 with dep-scan 7.0.0rc1, cdxgen 13.12.0 from its master branch and atom 4.0.9, matched offline against an `app-2y` database; the lesson's CI job also installs cdxgen from its master branch.
+The inputs are pinned: Juice Shop at commit `33518f5a0911` and the `app-only` database flavor, which is the right flavor for a source-only scan. The output below is from a run on 2026-12-24 with dep-scan 7.0.0, cdxgen 13.12.0 and atom 4.0.13; the lesson's CI job installs cdxgen from its master branch.
 
 The commit pins the source, not the dependency tree. Juice Shop at this commit ships no lockfile (its `.npmrc` sets `package-lock=false`), and a scan installs nothing, so the script first has npm resolve the versions into lockfiles, without unpacking a package or running an install script. The versions npm resolves, and with them the finding counts below, can drift from run to run. The step writes `package-lock.json` files into the clone, and atom may leave its `.chen` cache there; for the throwaway clone the script makes, that is acceptable, but do not point the script at a working copy you care about.
 
@@ -122,15 +122,15 @@ PY
 
 ## Reading the run
 
-The scan reports 160 findings; 22 sit on paths atom traced and 138 were assessed and not reached. The lesson follows CVE-2025-65945 on `pkg:npm/jws@0.2.6`, a signature-verification defect in the `jws` library that Juice Shop's token handling calls. Its grade names the rule that produced it (`reached`), and it cites a witness record:
+The scan reports 173 findings; 35 sit on paths atom traced and 138 were assessed and not reached. The lesson follows CVE-2025-65945 on `pkg:npm/jws@0.2.6`, a signature-verification defect in the `jws` library that Juice Shop's token handling calls. Its grade names the rule that produced it (`reached`), and it cites a witness record:
 
 ```text
 project: juice-shop 33518f5a0911e25d9df747b1e70fb7af279a755c
 atom analyzer status: completed
-reach verdicts: likely: 22, unknown: 138
+reach verdicts: likely: 35, unknown: 138
 reached finding: CVE-2025-65945 on pkg:npm/jws@0.2.6
 grade: moderate (rule reached)
-record: reached-flow from atom 4.0.9
+record: reached-flow from atom 4.0.13
 first hop: routes/verify.ts:111 in jwtChallenge
 axes: {"presence": "proven", "reach": "likely", "exposure": "not_assessed", "barrier": "not_assessed"}
 unassessed: exposure, barrier

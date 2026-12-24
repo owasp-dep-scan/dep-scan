@@ -2,7 +2,7 @@ project: crypto-polyglot-fixture
 crypto analyzer: completed
 go: assessed by golem
 rust: assessed by rusi
-java: not assessed
+java: assessed by cdxgen
 kotlin: not assessed
 cbom spec: 1.7
 redacted bom-refs: 2

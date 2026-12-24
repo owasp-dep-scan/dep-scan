@@ -7,7 +7,7 @@ sidebar_position: 03
 
 This lesson scans two images by digest and reads the report the way a release reviewer would: what the OS layer proved, what the application layer proved, and what an image scan structurally cannot see. The digest is the pin: tags move, digests do not.
 
-The inputs are pinned: `nginx:alpine` at digest `7fc0fb4af7bf...` and `redmine` at digest `c3c9da0407e9...`, scanned on 2026-11-25 with dep-scan 7.0.0a3, cdxgen 13.9.0 from its master branch, which is also what the lesson's CI job installs, and the `full` database flavor, which is the flavor an image scan needs: the app-only flavors hold no OS advisories, so the apk and deb packages would match nothing.
+The inputs are pinned: `nginx:alpine` at digest `7fc0fb4af7bf...` and `redmine` at digest `c3c9da0407e9...`, scanned on 2026-12-24 with dep-scan 7.0.0, cdxgen 13.12.0 (the lesson's CI job installs cdxgen from its master branch) and the `full` database flavor, which is the flavor an image scan needs: the app-only flavors hold no OS advisories, so the apk and deb packages would match nothing.
 
 ## The script
 
@@ -73,18 +73,18 @@ nginx:alpine is the OS-only story: the findings are the image's apk packages, ma
 ```text
 database flavor: full
 inventory stage: completed
-findings: 15
+findings: 29
 component types: apk
 ```
 
 redmine is the story most real images tell, one report spanning both layers: Debian packages and bundled Rails gems in one findings file, each matched against its own advisory source:
 
 ```text
-findings: 363
-component types: deb, gem, golang
+findings: 489
+component types: deb, gem, golang, pypi
 ```
 
-The `golang` type in that list is the honest edge of an image scan. A binary the image ships carries Go build info even though no package owns it, and cdxgen recovers its modules from the build metadata. What the scan cannot see is the rest of the unpackaged world: a binary without embedded build info is inventoried as a file whose modules are not assessed, never as clean, and nothing in a static unpack says what the container actually executes at run time. The trace BOM workflow records that, when a traced run exists to scan beside the image.
+The one `pypi` package with findings is `urllib3`, a Python library installed in the image. The `golang` type in that list is the honest edge of an image scan. A binary the image ships carries Go build info even though no package owns it, and cdxgen recovers its modules from the build metadata. What the scan cannot see is the rest of the unpackaged world: a binary without embedded build info is inventoried as a file whose modules are not assessed, never as clean, and nothing in a static unpack says what the container actually executes at run time. The trace BOM workflow records that, when a traced run exists to scan beside the image.
 
 ## Takeaways
 

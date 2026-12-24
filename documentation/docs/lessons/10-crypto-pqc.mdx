@@ -7,7 +7,7 @@ sidebar_position: 10
 
 This lesson runs dep-scan's crypto check over a polyglot tree, reads what it assessed and what it did not, lays the scan out under the six actions of the NSA's post-quantum advisory, turns the view into a migration plan, moves one readiness fact by editing one line, and runs the two gates a repository can put on the migration: a decisions-file expectation on crypto findings, and the diff recipe that fails a pull request on a new quantum-vulnerable key establishment.
 
-The projects are committed in this repository under `contrib/corpus/fixtures`, so nothing is cloned. `crypto-polyglot-fixture` holds small Go, Rust, .NET, JavaScript and TypeScript sources with labelled uses: weak hashes in a request handler, in a test and in dead code, a client that skips certificate verification, a server on a withdrawn TLS version, one self-signed certificate, and correct uses (AES-GCM with a random nonce, two non-security hashes) that must stay quiet. `crypto-clean-fixture`, a Go module whose cryptography is all correct, carries the progress section. The check needs `cdxgen` on the PATH; the language producers come with cdxgen's plugin packages, and dosai, the .NET producer, sits on the PATH of the machine this run used. The vulnerabilities check always runs beside the crypto check, so a vulnerability database is needed. The output below is from a run on 2026-12-22 with dep-scan 7.0.0rc1, cdxgen and cdx-audit 13.12.0 from the cdxgen master branch, golem, rusi and kosi 4.7.0, dosai 5.2.1 and Go 1.27.5, made offline against an `app-2y` database. A different cdxgen release selects different things: cdx-audit 13.11.0, which the images carry, can report fewer findings than shown here. Everything runs locally.
+The projects are committed in this repository under `contrib/corpus/fixtures`, so nothing is cloned. `crypto-polyglot-fixture` holds small Go, Rust, .NET, JavaScript and TypeScript sources with labelled uses: weak hashes in a request handler, in a test and in dead code, a client that skips certificate verification, a server on a withdrawn TLS version, one self-signed certificate, and correct uses (AES-GCM with a random nonce, two non-security hashes) that must stay quiet. `crypto-clean-fixture`, a Go module whose cryptography is all correct, carries the progress section. The check needs `cdxgen` on the PATH; the language producers come with cdxgen's plugin packages, and dosai, the .NET producer, sits on the PATH of the machine this run used. The vulnerabilities check always runs beside the crypto check, so a vulnerability database is needed. The output below is from a run on 2026-12-24 with dep-scan 7.0.0, cdxgen and cdx-audit 13.12.0, golem, rusi and kosi 4.7.2, dosai 5.2.0 and Go 1.27.5. Another cdxgen release can report other findings than shown here. Everything runs locally.
 
 ## The script
 
@@ -197,7 +197,7 @@ fi
 
 ## Reading the run
 
-The scan is one command. The console names the check's own warnings first, and the verdict line counts every finding of the scan: ten crypto findings, nine advisories on the Java and Python dependencies, and 44 on the Go standard library at the version `go.mod` names. The advisory counts follow the database, so they will differ with a newer one:
+The scan is one command. The console names the check's own warnings first, and the verdict line counts every finding of the scan: thirteen crypto findings, nine advisories on the Java and Python dependencies, and 44 on the Go standard library at the version `go.mod` names. The advisory counts follow the database, so they will differ with a newer one:
 
 ```text
 project: crypto-polyglot-fixture
@@ -207,26 +207,26 @@ WARNING Left 4 crypto finding(s) out of the VDR files: no component the files ca
 Coverage
   Every component was assessed and every analysis step ran.
 [...]
-Verdict: 3 of 63 findings need your attention.
+Verdict: 3 of 66 findings need your attention.
 ```
 
-The reader the script runs next separates the ten crypto findings from the rest and reads the manifest's `crypto` analyzer entry, which carries one coverage reading per language of the scan:
+The reader the script runs next separates the thirteen crypto findings from the rest and reads the manifest's `crypto` analyzer entry, which carries one coverage reading per language of the scan:
 
 ```text
 crypto analyzer: completed
 dotnet: assessed by cdxgen, dosai
 go: assessed by golem
-java: not assessed (kosi: the kosi report's crypto section is empty (the syntax tier publishes no crypto evidence; the resolved tier does))
+java: assessed by cdxgen
 js: assessed by cdxgen
 kotlin: not assessed (kosi: the kosi report's crypto section is empty (the syntax tier publishes no crypto evidence; the resolved tier does))
 python: not assessed (no crypto producer read python in this scan)
 rust: assessed by rusi
-crypto findings: 10 kinds: migration: 1, misuse: 9
+crypto findings: 13 kinds: migration: 1, misuse: 12
 ```
 
-Four languages read `assessed` and name the producers that read them. Three read `not-assessed` with the reason: kosi ran at its syntax tier, which publishes no crypto evidence, and no producer read Python. A `not-assessed` reading is never a clean one. The block reflects the machine the run sat on: on a machine without dosai, the `dotnet` line reads `not-assessed` with that reason and the three dosai findings are absent.
+Five languages read `assessed` and name the producers that read them. For Java that is cdxgen, which matches algorithm names: it lists the SHA-1 digest and the TLS context of the Java sources in the inventory, but reports no misuse for them, so confirm Java uses in the source. Two languages read `not-assessed` with the reason: for Kotlin, kosi ran at its syntax tier, which publishes no crypto evidence, and no producer read Python. A `not-assessed` reading is never a clean one. The block reflects the machine the run sat on: on a machine without dosai, the `dotnet` line reads `not-assessed` with that reason and the three dosai findings are absent.
 
-The nine misuses sit on the labelled defects: golem's `GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY`, `GOLEM-CRYPTO-TLS-LEGACY-VERSION` and two `GOLEM-CRYPTO-WEAK-SHA1`, dosai's SHA-1 and its two certificate validation rows in the C# client, and the audit pack's two `CBS-001` rows on the JavaScript sources. The one migration is `PQC-006` on the self-signed certificate, a long-lived signing authority that is quantum-vulnerable and valid past 2030. The correct uses stay quiet, as the fixture's labels say they must.
+The twelve misuses sit on the labelled defects: golem's `GOLEM-CRYPTO-TLS-INSECURE-SKIP-VERIFY`, `GOLEM-CRYPTO-TLS-LEGACY-VERSION` and two `GOLEM-CRYPTO-WEAK-SHA1`, dosai's SHA-1 and its two certificate validation rows in the C# client, rusi's three `weak-crypto` rows on the SHA-1 and MD5 calls in the Rust sources, and the audit pack's two `CBS-001` rows on the JavaScript sources. The one migration is `PQC-006` on the self-signed certificate, a long-lived signing authority that is quantum-vulnerable and valid past 2030. The correct uses stay quiet, as the fixture's labels say they must.
 
 ## The CBOM
 
@@ -252,10 +252,10 @@ p32-fixture.invalid at certs/server.crt (reach not_assessed, grade moderate)
 count: 1
 ```
 
-Under the table the view repeats what was not assessed, this time as facts: three rows, one per language the block above named. The reader the script runs prints one line per action from the JSON view:
+Under the table the view repeats what was not assessed, this time as facts: two rows, one per language the block above named. The reader the script runs prints one line per action from the JSON view:
 
 ```text
-action: inventory | items: 29 | dependency rows: 0
+action: inventory | items: 36 | dependency rows: 0
 action: tls | items: 0 | dependency rows: 0
 action: ca | items: 1 | dependency rows: 0
 action: resign | items: 3 | dependency rows: 0
@@ -265,7 +265,7 @@ action: unassessed | items: 0 | dependency rows: 0
 ca item: p32-fixture.invalid at certs/server.crt | certificate to re-issue under a PQ/composite signer
 ```
 
-The inventory holds 29 uses, from the SHA-256 digest to the TLS configuration of the legacy server. The certificate is under `ca` and, with its `SHA256-RSA` signature algorithm and its RSA-2048 public key, under `resign`, because it stays valid past the 2030 deprecation. `update` holds the two libraries with no post-quantum API at the installed version, Go's standard library and Python's `cryptography`. Readiness facts ride on every row: the view states how the algorithm is chosen for three of six uses and reads the other three `not assessed (cdxgen#4968)`, and each row states each fact or its reason, never an empty value.
+The inventory holds 36 uses, from the SHA-256 digest to the TLS configuration of the legacy server. The certificate is under `ca` and, with its `SHA256-RSA` signature algorithm and its RSA-2048 public key, under `resign`, because it stays valid past the 2030 deprecation. `update` holds the two libraries with no post-quantum API at the installed version, Go's standard library and Python's `cryptography`. Readiness facts ride on every row: the view states how the algorithm is chosen for three of seven uses and reads the other four `not assessed (cdxgen#4968)`, and each row states each fact or its reason, never an empty value.
 
 ## The migration plan
 
@@ -276,7 +276,7 @@ plan outcome: steps policy: nist-ir-8547
 step: upgrade-runtime | Move Go to 1.24 or later
 step: upgrade-library | Move cryptography to 48.0.0 or later
 step: re-issue | Re-issue the certificate p32-fixture.invalid (certs/server.crt)
-misuse findings, no step: 6
+misuse findings, no step: 9
 ```
 
 The two upgrade steps rest on cdxgen's `cdx:crypto:pqc:libraryReadyFrom` property. The last step rests on the certificate's `cdx:crypto:signatureAlgorithm=SHA256-RSA` property and resolves the `PQC-006` migration finding. The misuse findings take no step: they are graded findings whose recommendation rides on the finding itself, golem's "Do not set InsecureSkipVerify except in tightly controlled test code." among them. The plan never edits files; `--format markdown` renders it for a ticket, and a person applies it and re-scans.
@@ -306,7 +306,7 @@ The decisions file gate selects findings. The file the script writes fails the s
 
 ```text
 Gate FAIL: no-crypto-misuse (No crypto misuse finding stands in the tree),
-matched 9 finding(s)
+matched 12 finding(s)
 Gate pass: require-crypto (require crypto)
 Gate exit code: 3
 ```
@@ -324,7 +324,7 @@ The recipe script also fails when it cannot judge: a side whose crypto inventory
 
 ## What was not assessed
 
-The run above says what it could not do, in its own words. Java and Kotlin read `not-assessed` because kosi's syntax tier publishes no crypto evidence. Python read `not-assessed` because no producer read it. Three agility facts read `not assessed` with the cdxgen issue named. A warning names the four crypto findings left out of the VDR files, which stay in the findings document. On a machine without dosai, dotnet joins the languages with its own reason. A tree the producers could not read is never reported as free of quantum-vulnerable cryptography; the reading is `not-assessed`, with the reason beside it.
+The run above says what it could not do, in its own words. Kotlin reads `not-assessed` because kosi's syntax tier publishes no crypto evidence. Python read `not-assessed` because no producer read it. Four agility facts read `not assessed` with the cdxgen issue named. A warning names the four crypto findings left out of the VDR files, which stay in the findings document. On a machine without dosai, dotnet joins the languages with its own reason. A tree the producers could not read is never reported as free of quantum-vulnerable cryptography; the reading is `not-assessed`, with the reason beside it.
 
 The full behaviour of the check, the policies, the readiness facts and the roll-up of several scans are on [the crypto page](../targets/crypto).
 

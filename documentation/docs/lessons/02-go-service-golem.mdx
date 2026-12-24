@@ -7,7 +7,7 @@ sidebar_position: 02
 
 This lesson follows one finding in a Go service: `shop-golang-microservices` at a pinned commit, scanned with golem, the Go call-graph analyzer. The shape is the lesson 1 shape, with one addition golem brings: its caveats, which say how complete the traced graph was.
 
-The inputs are pinned: `shop-golang-microservices` at commit `76c34f1ab7e` and the `app-only` database flavor the script asks for. The output below is from a run on 2026-12-22 with dep-scan 7.0.0rc1, cdxgen 13.12.0 from its master branch and golem 4.7.0, made offline against an `app-2y` database; the lesson's CI job also installs cdxgen from its master branch. The Go toolchain loads the modules; the first run lets golem download them through the local Go environment, which is its documented default.
+The inputs are pinned: `shop-golang-microservices` at commit `76c34f1ab7e` and the `app-only` database flavor the script asks for. The output below is from a run on 2026-12-24 with dep-scan 7.0.0, cdxgen 13.12.0 and golem 4.7.2; the lesson's CI job installs cdxgen from its master branch. The Go toolchain loads the modules; the first run lets golem download them through the local Go environment, which is its documented default.
 
 ## The script
 
@@ -93,16 +93,16 @@ PY
 
 ## Reading the run
 
-golem reaches 76 of the 150 findings in this run (both counts follow the database and the golem version, and include advisories for the Go standard library), and the lesson follows GHSA-jq35-85cj-fj4p on `github.com/docker/docker`, the module the service imports for its docker client. The advisory is about Docker's default container configuration: `/sys/devices/virtual/powercap` stayed readable inside containers, which exposes the host's Intel RAPL energy counters to them, and the fix landed in 24.0.7 (20.10.27 on the older line):
+golem reaches 68 of the 138 findings in this run (both counts follow the database and the golem version, and include advisories for the Go standard library), and the lesson follows GHSA-jq35-85cj-fj4p on `github.com/docker/docker`, the module the service imports for its docker client. The advisory is about Docker's default container configuration: `/sys/devices/virtual/powercap` stayed readable inside containers, which exposes the host's Intel RAPL energy counters to them, and the fix landed in 24.0.7 (20.10.27 on the older line):
 
 ```text
 project: shop-golang-microservices 76c34f1ab7e428f6106c5cf291570502df4ff257
 golem analyzer status: completed
-findings: 150, reached: 76
+findings: 138, reached: 68
 reached finding: GHSA-jq35-85cj-fj4p on pkg:golang/github.com/docker/docker@v24.0.5%2Bincompatible
 grade: moderate (rule reached)
 presence: proven, reach: likely
-witness kind: reached-flow from golem 4.7.0
+witness kind: reached-flow from golem 4.7.2
 first hop: (*github.com/docker/docker/client.Client).setupHijackConn
 caveat: location-outside-root: 1 file path(s) the producer named lie outside the source root and no package directory; the record leaves them out
 unassessed: exposure, barrier

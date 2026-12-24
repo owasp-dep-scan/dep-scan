@@ -7,7 +7,7 @@ sidebar_position: 09
 
 This lesson scans three well-known intentionally vulnerable applications at pinned commits and reads what dep-scan proves on each, and what it cannot. The three cover different ecosystems: Juice Shop (Node), DVWA (PHP) and railsgoat (Ruby). atom analyzes all three languages, but only the Juice Shop scan asks for its slices (`--bom-profile research`). The DVWA and railsgoat scans do not, so their reach is not assessed, and the reports say so.
 
-The inputs are pinned: Juice Shop at `33518f5a0911`, DVWA at `068d974487a2`, railsgoat at `f5951f13089d`, and the `app-only` database flavor. The output below is from a run on 2026-12-22 with dep-scan 7.0.0rc1, cdxgen 13.12.0 from its master branch and atom 4.0.9, matched offline against an `app-2y` database; the lesson's CI job installs cdxgen from its master branch. The scans are typed (`-t js`, `-t php`, `-t ruby`) so the container files in these trees do not turn a source scan into an image pull.
+The inputs are pinned: Juice Shop at `33518f5a0911`, DVWA at `068d974487a2`, railsgoat at `f5951f13089d`, and the `app-only` database flavor. The output below is from a run on 2026-12-24 with dep-scan 7.0.0, cdxgen 13.12.0 and atom 4.0.13; the lesson's CI job installs cdxgen from its master branch. The scans are typed (`-t js`, `-t php`, `-t ruby`) so the container files in these trees do not turn a source scan into an image pull.
 
 Juice Shop at this commit ships no lockfile (its `.npmrc` sets `package-lock=false`), and a scan installs nothing, so the script first has npm resolve the versions into lockfiles, without unpacking a package or running an install script. Its finding count can drift between runs, as in lessons 1 and 6. The step writes `package-lock.json` files into the clone, which is acceptable for the throwaway clones the script makes.
 
@@ -99,19 +99,19 @@ One line per project says what v7 proves and where it stops, and for the project
 
 ```text
 pinned: juice-shop, DVWA, railsgoat
-juice-shop: reach assessed: True, findings 160
-dvwa: reach assessed: False, findings 1
+juice-shop: reach assessed: True, findings 173
+dvwa: reach assessed: False, findings 2
 dvwa: reach verdict is not_assessed; manifest: atom not-assessed: no atom slices were found, so there was nothing to read
 railsgoat: reach assessed: False, findings 284
 railsgoat: reach verdict is not_assessed; manifest: atom not-assessed: no atom slices were found, so there was nothing to read
 ```
 
-The contrast is the lesson. On Juice Shop, 160 advisory matches and an analyzer behind them: 22 reached, 138 assessed and not reached, and the reached ones carry witness paths. On railsgoat, 284 advisory matches (the bundled Rails stack), each correct as a version match, and none with a reach verdict, because the scan did not ask for atom's slices and no reachability analyzer produced a report. On DVWA, one finding: the project's PHP is scanned from its composer manifest, and most of the application is not composed packages at all, which is a real limitation of manifest-based scanning on non-package-managed code, not a defect of the match.
+The contrast is the lesson. On Juice Shop, 173 advisory matches and an analyzer behind them: 35 reached, 138 assessed and not reached, and the reached ones carry witness paths. On railsgoat, 284 advisory matches (the bundled Rails stack), each correct as a version match, and none with a reach verdict, because the scan did not ask for atom's slices and no reachability analyzer produced a report. On DVWA, two findings, both on `symfony/yaml`: the project's PHP is scanned from its composer manifest, and most of the application is not composed packages at all, which is a real limitation of manifest-based scanning on non-package-managed code, not a defect of the match.
 
 The script takes the gap from each manifest's enrichment stage, which lists every reachability analyzer the scan could have used. For the PHP and Ruby scans that list is atom alone, since no language-specific analyzer covers either type, and atom's entry reads `not-assessed` with the reason: no atom slices were found, so there was nothing to read. The findings of those two projects carry `reach` in their `unassessed` list. Their prioritization leans on severity, exploit evidence and the fail-safe rules instead of a traced path. That is the honest answer to "which of these 284 first": severity and insight order them, and only a scan that asks an analyzer for evidence can prove the rest.
 
 ## Takeaways
 
 - Reachability is assessed when a scan asks for the analyzer's evidence. Without `--bom-profile research` the PHP and Ruby scans here match advisories and leave reach `not_assessed`.
-- A manifest-based scan of an application that is not managed by a package manager inventories little; DVWA's one finding is the honest size of that inventory.
+- A manifest-based scan of an application that is not managed by a package manager inventories little; DVWA's two findings are the honest size of that inventory.
 - Intentionally vulnerable projects make good negative and positive controls; the corpus behind the release uses them the same way.

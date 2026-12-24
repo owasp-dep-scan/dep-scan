@@ -7,7 +7,7 @@ sidebar_position: 07
 
 This lesson is the CI job in miniature: a scan with the CI profile, the exit codes, the JSON contract, a gate on the findings file that reads the coverage block so an unassessed finding cannot pass as a clean one, and a gate against a baseline that fails only on what a change adds. The scan target is a pinned package URL, so the lesson runs in seconds and shows the shape without a project's noise; the [CI page](../integrate/ci) is the workflow around it.
 
-The inputs are pinned: `pkg:pypi/requests@2.31.0` and `pkg:pypi/requests@2.32.4`, dep-scan 7.0.0rc1 and the `app-only` database flavor the script asks for. The output below is from a run on 2026-12-22 made offline against an `app-2y` database, so the counts follow that database. One deliberate negative case is included: a refused capability, because a gate that never saw a failure is not a gate.
+The inputs are pinned: `pkg:pypi/requests@2.31.0` and `pkg:pypi/requests@2.32.4`, dep-scan 7.0.0 and the `app-only` database flavor the script asks for. The output below is from a run on 2026-12-24, and the counts follow the database of that day. One deliberate negative case is included: a refused capability, because a gate that never saw a failure is not a gate.
 
 ## The script
 
