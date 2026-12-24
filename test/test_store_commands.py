@@ -711,3 +711,48 @@ def test_a_rebuild_of_a_per_project_scan_keeps_the_project_folder_in_paths(tmp_p
         "tools/report.php",
         "tools/tests/ATest.php",
     }
+
+
+def test_a_rebuild_credits_another_projects_package_the_way_the_scan_does(tmp_path):
+    from depscan.lib.store_rebuild import rebuild_store
+
+    scan_dir = tmp_path / "scan"
+    src = tmp_path / "src"
+    src.mkdir()
+    args = build_parser().parse_args(
+        ["--src", str(src), "--reports-dir", str(scan_dir), "-t", "php", "--profile", "research"]
+    )
+    ctx = pipeline.build_context(args)
+    pipeline.stage_setup(ctx)
+    scan = pipeline.TypeScan(project_type="php")
+    scan.bom_dir = None
+    # Written after the stage setup, which clears an earlier scan's output.
+    scan.bom_files = _write_two_project_php_scan(scan_dir, src)
+    scan.root_results = [
+        bom_lib.ProjectRootResult(
+            root=str(src / token), safe_name=token, label=token, project_type="php"
+        )
+        for token in ("inc", "tools")
+    ]
+    scan.adapter_results["cdxgen"] = cdxgen_adapter.extract(
+        json.loads(Path(scan.bom_files[0]).read_text()),
+        source="boms/php/inc/sbom-php-inc.cdx.json",
+    )
+    options = ReachabilityAnalysisKV(
+        project_types=["php"], src_dir=str(src), bom_dir=str(scan_dir), source_root=str(src)
+    )
+    scanned = pipeline._attribute_atom_result(
+        ctx, scan, pipeline._atom_adapter_result(ctx, scan, options)
+    )
+    rebuild_store(str(scan_dir))
+
+    from_scan = _atom_usages(record.to_dict() for record in scanned.records)
+    assert _atom_usages(_store_records(scan_dir)) == from_scan
+    assert sorted((file, purls) for _id, purls, file in from_scan if purls) == [
+        ("tools/report.php", [DOMPDF]),
+        ("tools/tests/ATest.php", [PROCESS]),
+    ]
+    # The one record left unattributed for a reason is named, the credited one is not.
+    details = " ".join(caveat.detail for caveat in scanned.caveats)
+    assert "tools/tests/ATest.php" not in details
+    assert "tools/report.php" not in details
