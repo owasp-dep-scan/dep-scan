@@ -86,6 +86,8 @@ StrPath = Union[str, "os.PathLike[str]"]
 #: The producer name every record of this adapter carries.
 PRODUCER_NAME = "atom"
 
+_SLICE_NAME = re.compile(r"(reachables|usages|callsites)\.slices(?:[_-]\d+)?\.json$")
+
 #: The reachables flow attributes the record keeps as given, when the flow
 #: names them.
 FLOW_ATTRIBUTE_KEYS = ("reachableFromRoots", "minDepth", "rootIds", "rootLabels")
@@ -741,6 +743,17 @@ def _version_major(producer_version: Any) -> Optional[str]:
 
 
 @guard_extract(PRODUCER_NAME)
+def slice_role(name: str) -> Optional[str]:
+    """Which kind of slice a file of this ``name`` holds (``reachables``,
+    ``usages`` or ``callsites``), its numbered parts included, or None.
+
+    atom writes other documents beside its slices, such as the crypto records
+    in ``reachables.slices.crypto.json``. Their names say what they are, and
+    reading one as a slice would refuse the whole run as damaged."""
+    match = _SLICE_NAME.search(os.path.basename(name))
+    return match.group(1) if match else None
+
+
 def extract(
     report: Optional[Iterable["StrPath"]],
     *,

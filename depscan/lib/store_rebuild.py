@@ -1238,11 +1238,12 @@ def _rebuild_from_manifest(
                                 reads,
                             )
                 continue
-            if "reachables.slices" in name:
+            role = atom_adapter.slice_role(name)
+            if role == "reachables":
                 reachables.append(path)
-            elif "usages.slices" in name:
+            elif role == "usages":
                 usages.append(path)
-            elif "callsites.slices" in name:
+            elif role == "callsites":
                 callsites.append(path)
         group_atom = atom_adapter.extract(
             reachables,

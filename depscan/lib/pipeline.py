@@ -291,6 +291,10 @@ class TypeScan:
     #: not completed owes every loaded package these name a reason in
     #: ``ScanContext.usage_not_assessed``.
     cdxgen_document_keys: Dict[str, Tuple[Set[str], Set[str]]] = field(default_factory=dict)
+    #: Why atom could not have seen every use of a package, by comparable
+    #: purl. Set through :func:`_mark_reach_gap`; a package something reached
+    #: keeps its reach.
+    reach_gaps: Dict[str, str] = field(default_factory=dict)
     #: How many cdxgen usage records of this type matched no loaded component
     #: and therefore graded nothing; the matching stage's manifest entry
     #: carries the count as a not-assessed line.
@@ -2923,6 +2927,17 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
         detail = root_result.not_assessed[0]
         for purl in sorted(purls - clean):
             ctx.usage_not_assessed.setdefault(purl, detail)
+
+
+def _mark_reach_gap(ctx, scan, purls: Iterable[str], reason: str) -> None:
+    """Record that atom could not have seen every use of ``purls``, so a
+    finding on one of them that nothing reached is graded as not assessed and
+    states ``reason``. The first reason recorded for a package stays."""
+    from analysis_lib.purls import comparable_purl
+
+    for purl in sorted({comparable_purl(purl) for purl in purls}):
+        scan.reach_gaps.setdefault(purl, reason)
+        ctx.usage_not_assessed.setdefault(purl, reason)
 
 
 def _type_has_markers(project_type: str) -> bool:
@@ -7007,12 +7022,9 @@ def _atom_adapter_result(ctx, scan, options):
             continue
         if "semantics.slices" in name:
             continue
-        if "reachables.slices" in name:
-            roles[os.path.realpath(path)] = "reachables"
-        elif "usages.slices" in name:
-            roles[os.path.realpath(path)] = "usages"
-        elif "callsites.slices" in name:
-            roles[os.path.realpath(path)] = "callsites"
+        role = atom_adapter.slice_role(name)
+        if role:
+            roles[os.path.realpath(path)] = role
     for path in options.openapi_spec_files or []:
         roles.setdefault(os.path.realpath(path), "openapi")
     read_before = {path for group in ctx.atom_results for path in group}
@@ -8978,6 +8990,7 @@ def _exploitability_inputs(ctx, scan):
         succeeded=scan.reachability_succeeded,
         analyzer_types={"atom": by_analyzer.get("atom", {}).get("types", set())},
         reached_by=reached_by,
+        gaps=dict(scan.reach_gaps),
     )
     return ExploitabilityInputs(
         rules=ctx.grading_rules,
