@@ -355,6 +355,7 @@ def cargo_needs_offline(
                     if _CRATES_IO_SOURCE.search(source) and internal(entry.get("name")):
                         return True
         seen = set()
+        expanded = set()
         queue = list(manifests)
         while queue:
             manifest = os.path.normpath(queue.pop())
@@ -365,8 +366,14 @@ def cargo_needs_offline(
                 return True
             document = _read_toml(manifest)
             directory = os.path.dirname(manifest)
-            for member in document.get("workspace", {}).get("members", []):
-                queue.extend(_member_manifests(directory, member))
+            members = document.get("workspace", {}).get("members", [])
+            # A member that links back to its workspace names the same members
+            # again, by a longer path each time.
+            workspace = os.path.realpath(directory) if members else ""
+            if workspace not in expanded:
+                expanded.add(workspace)
+                for member in members:
+                    queue.extend(_member_manifests(directory, member))
             for table in _dependency_tables(document):
                 for key, spec in table.items():
                     detail = spec if isinstance(spec, dict) else {}

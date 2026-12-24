@@ -238,6 +238,20 @@ def test_workspace_members_that_link_in_a_circle_are_read_once(tmp_path):
     assert time.monotonic() - started < 10
 
 
+def test_a_workspace_is_expanded_once_however_it_is_reached(tmp_path, monkeypatch):
+    settings = load_internal_package_settings(["acme-"], env={})
+    (tmp_path / "Cargo.toml").write_text('[workspace]\nmembers = ["loop"]\n', encoding="utf-8")
+    link(tmp_path / "loop", ".")
+    expanded = []
+    read = rusi._member_manifests
+    monkeypatch.setattr(
+        rusi, "_member_manifests", lambda *args: expanded.append(args) or read(*args)
+    )
+    env = {"CARGO_HOME": str(tmp_path / "none")}
+    assert rusi.cargo_needs_offline(str(tmp_path), settings, env) is False
+    assert len(expanded) == 1
+
+
 def test_a_manifest_too_large_to_check_counts_as_exposed(tmp_path, monkeypatch):
     settings = load_internal_package_settings(["acme-"], env={})
     (tmp_path / "Cargo.toml").write_text('[package]\nname = "x"\n', encoding="utf-8")
