@@ -15,6 +15,7 @@ into testdata.lock.json.
 import hashlib
 import importlib.util
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -71,9 +72,13 @@ def flow(purls=None):
     }
 
 
-def test_staleness_accepts_the_atom4_fixture(validator):
+def test_staleness_accepts_the_atom4_fixture(validator, tmp_path):
     entry = {"name": "fixture", "minReachablePurls": 4, "mustReach": []}
-    summary = validator.check_staleness(ATOM4_FIXTURE, entry)
+    data = tmp_path / "data"
+    shutil.copytree(ATOM4_FIXTURE, data)
+    # atom writes its crypto records under a slices name.
+    (data / "python-reachables.slices.crypto.json").write_text('{"version": 1, "records": []}')
+    summary = validator.check_staleness(data, entry)
     # The fixture keeps five flows, four of which carry pkg: purls (its README
     # lists them: quart at two versions, rich, custom-json-diff).
     assert summary == {
@@ -169,7 +174,10 @@ def test_staleness_rejects_missing_boms_and_slices(validator, tmp_path):
 
 def test_assert_counts_reached_purls_of_the_atom4_fixture(validator, tmp_path):
     entry = {"name": "fixture", "minReachablePurls": 4, "mustReach": ["quart", "rich"]}
-    summary = validator.check_assert(ATOM4_FIXTURE, entry, "SemanticReachability")
+    data = tmp_path / "data"
+    shutil.copytree(ATOM4_FIXTURE, data)
+    (data / "python-reachables.slices.crypto.json").write_text('{"version": 1, "records": []}')
+    summary = validator.check_assert(data, entry, "SemanticReachability")
     # SemanticReachability over the fixture reaches exactly the four purls its
     # README records; this is also the positive control that the analyzer
     # itself ran rather than the check passing on empty input.

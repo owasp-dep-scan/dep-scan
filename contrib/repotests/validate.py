@@ -208,7 +208,12 @@ def check_staleness(data_dir, entry):
         if not cdxgen_tool_versions(bom):
             failures.append(f"{bom_file.name}: metadata.tools names no cdxgen")
 
-    slice_files = sorted(data_path.glob(REACHABLES_GLOB))
+    # atom's crypto records carry a slices name and hold no slices.
+    slice_files = sorted(
+        path
+        for path in data_path.glob(REACHABLES_GLOB)
+        if not path.name.endswith(".slices.crypto.json")
+    )
     flows = 0
     flows_with_purl = 0
     dosai_reports = _dosai_raw_reports(data_path)
@@ -338,11 +343,12 @@ def run_reachability(data_dir, analyzer, atom_version=None):
         reachables, usages, callsites = [], [], []
         for path in options.slices_files or []:
             name = os.path.basename(path)
-            if "reachables.slices" in name and not name.startswith(stems):
+            role = atom_adapter.slice_role(name)
+            if role == "reachables" and not name.startswith(stems):
                 reachables.append(path)
-            elif "usages.slices" in name:
+            elif role == "usages":
                 usages.append(path)
-            elif "callsites.slices" in name:
+            elif role == "callsites":
                 callsites.append(path)
         atom_result = atom_adapter.extract(
             reachables,

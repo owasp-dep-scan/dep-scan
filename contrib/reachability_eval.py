@@ -93,7 +93,11 @@ def _slice_stats(reports_dir: str) -> Dict[str, int]:
     process peak RSS with a full parsed tree and obscure the analyzer's RSS
     improvement.
     """
-    files = sorted(glob.glob(os.path.join(reports_dir, "*reachables.slices*.json")))
+    files = sorted(
+        path
+        for path in glob.glob(os.path.join(reports_dir, "*reachables.slices*.json"))
+        if not path.endswith(".slices.crypto.json")
+    )
     total = 0
     unique = set()
     for f in files:
