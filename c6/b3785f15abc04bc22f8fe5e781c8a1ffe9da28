@@ -1,0 +1,23 @@
+depscan/lib/atom_coverage.py
+  s_3e1709ebd3e8c3::t_86e5736f409322 73-77,198-212
+depscan/lib/pipeline.py
+  s_3e1709ebd3e8c3::t_79c26c1db65964 7325,7333,7349-7354
+test/test_php_outside_projects.py
+  s_3e1709ebd3e8c3::t_c9e91651d19d52 28,198-199,202-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c6b3785f15abc04bc22f8fe5e781c8a1ffe9da28",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
