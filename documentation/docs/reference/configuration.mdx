@@ -15,6 +15,14 @@ depscan config show --reports-dir reports
 
 The file's keys live in sections: `[scan]`, `[checks]`, `[vdb]`, `[report]` and `[server]`, beside the `[tools.<name>]` and `[crypto]` tables that are settings of their own. The published [`depscan-config` schema](schemas) names every key with its type, and `depscan config validate` is the checker: an unknown key is an error with its line number, a 6.x flat key a warning naming the section it moved to, and a `[policy]` or `[triage]` table a warning that those live in the decisions file now. A key that belongs to another section (`severity` under `[scan]` instead of `[vdb]`) is not read: a scan warns and ignores the value, and `config validate` reports an error, so a file that worked in an earlier 7.0 alpha, where such a key loaded from any section, can lose a setting. By default dep-scan reads the project file that the `DEPSCAN_CONFIG` environment variable names, or `.config/depscan.toml` in the current directory when the variable is unset; `--config` names another path for one scan. Every scan also reads the user's own file, whose values the project file overrides per key; a user file that cannot be parsed is warned about and ignored for the run. The user file is `$XDG_CONFIG_HOME/depscan/depscan.toml` when `XDG_CONFIG_HOME` names an absolute directory, `~/.config/depscan/depscan.toml` otherwise, and `%APPDATA%\depscan\depscan.toml` on Windows. The decisions lookup reads the same file for a `[scan] decisions` key. `depscan config validate` with no path checks the project file; pass the user file's path to check that one. When both files configure the same tool in `[tools.<name>]`, the tables merge per key (`args` is one value, so the project's list replaces the user's) and `env` merges per variable; `[crypto]` merges per key.
 
+### What a file found in the current directory cannot set
+
+The `.config/depscan.toml` of the current directory often belongs to the project being scanned, and dep-scan reads it without being asked. Three settings that can run the project's code are therefore ignored in it, with a warning: every `[tools.<name>]` table, `install_deps = true` and `cdxgen_args`. `install_deps = false` still applies.
+
+They work in your own file, in a file named with `--config` or `DEPSCAN_CONFIG`, in the environment (`CDXGEN_ARGS`) and on the command line. To keep using a file you trust, name it: `depscan scan . --config .config/depscan.toml`. `depscan config validate` and `depscan config show` tell what is ignored.
+
+### Writing a file
+
 `depscan config init` writes the effective options to the project's default file (creating `.config/` when needed) and refuses to overwrite one that exists, so the next scan in the same directory and environment picks it up. Every scan also writes a `depscan.toml.sample` into the reports directory, carrying the options it ran with in the same sectioned form, which is the fastest way to start a project's file:
 
 ```toml
@@ -62,16 +70,16 @@ internal_package_prefix_file = "internal-packages.txt"
 
 Internal packages are not sent to public registries by the supply-chain audit; see [internal packages](../targets/supply-chain#internal-packages). The `[scan]` key `probe_public_registries_for_internal`, which sends them, is read only from your own `depscan.toml`: in any other file it is ignored with a warning, and it has no environment variable.
 
-When a scan has internal package patterns, the `depscan.toml` found in the directory the scan starts in, which often belongs to the scanned project, cannot set `cdxgen_server`, and the flags `--internal-registry`, `--internal-package-policy`, `--internal-package-detect`, `--no-internal-package-detect` and `--server-url` are removed from its `cdxgen_args`, each with a warning. Your own file, a file named with `--config` or `DEPSCAN_CONFIG`, the environment and the command line can set them.
+When a scan has internal package patterns, the `depscan.toml` found in the directory the scan starts in, which often belongs to the scanned project, cannot set `cdxgen_server` either. Your own file, a file named with `--config` or `DEPSCAN_CONFIG`, the environment and the command line can set them.
 
-An invalid pattern, or a pattern file that cannot be read, stops the scan with exit code 2 before any tool runs. The message gives the position of the entry and a code, not its text. The patterns are confidential: `depscan.manifest.json` records their number, and it and `depscan.toml.sample` leave out the patterns, the file paths and the `private_ns` value. `depscan config show` prints them, and `depscan config init` does not write them into the new file.
+An invalid pattern, or a pattern file that cannot be read, stops the scan with exit code 2 before any tool runs. The message gives the position of the entry and a code, not its text. The patterns are confidential: `depscan.manifest.json` records their number, and it and `depscan.toml.sample` leave out the patterns, the file paths and the `private_ns` value. The sample also leaves out `cdxgen_args`, `cdxgen_server` and `vdb_image`, which can hold a key or a password. `depscan config show` prints them, and `depscan config init` does not write them into the new file.
 
 ## Settings for the tools dep-scan runs
 
-The configuration file can give each external tool dep-scan runs its own command line arguments and environment variables. There is one table per tool, `[tools.<name>]`, with two keys: `args`, a list of strings, and `env`, a table of strings to strings. The tool-specific command line options of earlier alphas (`--go-analyzer-network`, `--go-analyzer-cgo` and `--rust-analyzer-backend`) are gone; this is where their settings live now.
+The configuration file can give each external tool dep-scan runs its own command line arguments and environment variables. The tables are read from your own file and from a file named with `--config` or `DEPSCAN_CONFIG`, not from one [found in the current directory](#what-a-file-found-in-the-current-directory-cannot-set). There is one table per tool, `[tools.<name>]`, with two keys: `args`, a list of strings, and `env`, a table of strings to strings. The tool-specific command line options of earlier alphas (`--go-analyzer-network`, `--go-analyzer-cgo` and `--rust-analyzer-backend`) are gone; this is where their settings live now.
 
 ```toml
-# .config/depscan.toml
+# ~/.config/depscan/depscan.toml
 [tools.golem]
 args = ["--dataflow-max-slices", "500"]
 env = { GOFLAGS = "-mod=mod" }
@@ -102,7 +110,7 @@ cdxgen's `--spec-version` is refused because dep-scan reads CycloneDX 1.x BOMs a
 
 ### cdxgen arguments
 
-`[tools.cdxgen] args` joins `--cdxgen-args` (also `CDXGEN_ARGS` and the `cdxgen_args` key), which stays the form for a single run. Both apply to every cdxgen invocation: dep-scan's own arguments come first, then the table's `args`, then the `--cdxgen-args` string. Where cdxgen reads the last value of a repeated flag, the one-off value wins. `--exclude` patterns from both are read by dep-scan's own walks as well (the binary review, the fallback runs of the language tools), and the patterns of the table and of `--cdxgen-args` are added together. The table's `env` is merged over the cdxgen environment last, except that cgo stays off unless `[tools.golem]` turns it on, and a remote repository or a server request keeps cdxgen's secure mode. When cdxgen runs in a container, the variables are forwarded by name, so their values do not appear on the container command line.
+`[tools.cdxgen] args` joins `--cdxgen-args` (also `CDXGEN_ARGS` and the `cdxgen_args` key, read from the same files as the table), which stays the form for a single run. Both apply to every cdxgen invocation: dep-scan's own arguments come first, then the table's `args`, then the `--cdxgen-args` string. Where cdxgen reads the last value of a repeated flag, the one-off value wins. `--exclude` patterns from both are read by dep-scan's own walks as well (the binary review, the fallback runs of the language tools), and the patterns of the table and of `--cdxgen-args` are added together. The table's `env` is merged over the cdxgen environment last, except that cgo stays off unless `[tools.golem]` turns it on, and a remote repository or a server request keeps cdxgen's secure mode. When cdxgen runs in a container, the variables are forwarded by name, so their values do not appear on the container command line.
 
 ### Go: network and cgo
 

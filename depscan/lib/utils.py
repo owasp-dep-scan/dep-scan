@@ -4,7 +4,8 @@ import re
 from typing import cast
 
 from custom_json_diff.lib.utils import file_read, file_write, json_load
-from jinja2 import Environment
+from jinja2.exceptions import SecurityError
+from jinja2.sandbox import SandboxedEnvironment
 
 from depscan.lib.config import ignore_directories
 from depscan.lib.logger import LOG
@@ -241,20 +242,25 @@ def render_template_report(
     if not bom and bom_file:
         bom = json_load(bom_file, log=LOG)
     template = file_read(template_file, log=LOG)
-    jinja_env = Environment(autoescape=True)
+    # The scanned project can carry the config file that names the template.
+    jinja_env = SandboxedEnvironment(autoescape=True)
     # file_read is typed str | bytes, but only returns bytes for binary=True
     # which is never used here.
     jinja_tmpl = jinja_env.from_string(cast(str, template))
-    report_result = jinja_tmpl.render(
-        metadata=bom.get("metadata"),
-        vulnerabilities=bom.get("vulnerabilities"),
-        components=bom.get("components"),
-        dependencies=bom.get("dependencies"),
-        services=bom.get("services"),
-        summary=summary,
-        pkg_vulnerabilities=pkg_vulnerabilities,
-        pkg_group_rows=pkg_group_rows,
-    )
+    try:
+        report_result = jinja_tmpl.render(
+            metadata=bom.get("metadata"),
+            vulnerabilities=bom.get("vulnerabilities"),
+            components=bom.get("components"),
+            dependencies=bom.get("dependencies"),
+            services=bom.get("services"),
+            summary=summary,
+            pkg_vulnerabilities=pkg_vulnerabilities,
+            pkg_group_rows=pkg_group_rows,
+        )
+    except SecurityError as exc:
+        LOG.error("The report template %s was not rendered: %s", template_file, exc)
+        return
     file_write(
         result_file,
         report_result,

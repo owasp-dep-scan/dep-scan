@@ -30,6 +30,7 @@ from custom_json_diff.lib.utils import json_load
 from vdb.lib.utils import parse_purl
 from xbom_lib import events
 from xbom_lib.cdxgen import SLICES_FILE_RE
+from xbom_lib.events import clean_line
 
 from depscan.cli_options import build_parser
 from depscan.lib import explainer, pipeline, progress, scan_directory
@@ -675,6 +676,23 @@ def _run_stages(
         pipeline.restore_auto_fetch(ctx)
 
 
+def _refuse_linked_outputs(ctx) -> None:
+    """Stop a scan whose reports would be written through links to files
+    outside the reports directory."""
+    reports_dir = str(ctx.reports_dir or "")
+    bom_dir = getattr(ctx.args, "bom_dir", None)
+    holds_input = bool(bom_dir) and os.path.realpath(bom_dir) == os.path.realpath(reports_dir)
+    linked = scan_directory.linked_outputs(reports_dir, holds_input) if reports_dir else []
+    if linked:
+        message = (
+            f"The reports directory {reports_dir} has links that lead out of it where the scan "
+            f"writes its files: {', '.join(clean_line(name) for name in linked)}. Remove them, "
+            "or choose another directory with --reports-dir."
+        )
+        LOG.error(message)
+        raise ScanError(message)
+
+
 def _run_stage_sequence(
     ctx,
     options,
@@ -693,6 +711,7 @@ def _run_stage_sequence(
         # Our style of analysis is comparable to that of an intelligent Hubble telescope or a rover—examining the same subject through multiple optics, colors, and depths to gain a deeper understanding.
         # We begin by iterating over the project types provided or assumed.
         pipeline.stage_setup(ctx)
+        _refuse_linked_outputs(ctx)
         reporter.open_log(ctx.reports_dir)
         _record_checks_not_assessed(ctx, checks_not_assessed)
         if database:

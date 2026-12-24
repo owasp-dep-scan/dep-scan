@@ -48,8 +48,8 @@ jobs:
         run: |
           uv sync --all-extras --all-packages --dev
           sudo apt install -y libssl-dev
-      - name: Install cdxgen, blint and vulnerability-db from their default branches
-        uses: ./.github/actions/master-tools
+      - name: Install cdxgen
+        uses: ./.github/actions/cdxgen
       # LifeCycleAnalyzer tests
       - name: lifecycle-test Damm-Vulnerable-dotNet-Application
         run: |

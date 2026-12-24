@@ -27,9 +27,9 @@ containerd:
   system: true
   user: true
 env:
-  MAVEN_VERSION: 3.9.9
-  SBT_VERSION: 1.10.10
-  GRADLE_VERSION: 8.12.1
+  MAVEN_VERSION: 3.10.3
+  SBT_VERSION: 2.1.4
+  GRADLE_VERSION: 9.9.4
   MAVEN_HOME: /.sdkman/candidates/maven/current
   MAVEN_CMD: /.sdkman/candidates/maven/current/bin/mvn
   GRADLE_HOME: /.sdkman/candidates/gradle/current
@@ -52,9 +52,9 @@ provision:
   script: |
     #!/bin/bash
     set -e -o pipefail
-    export MAVEN_VERSION=3.9.9
-    export SBT_VERSION=1.10.11
-    export GRADLE_VERSION=8.13
+    export MAVEN_VERSION=3.10.3
+    export SBT_VERSION=2.1.4
+    export GRADLE_VERSION=9.9.4
     export MAVEN_HOME="/.sdkman/candidates/maven/${MAVEN_VERSION}"
     export GRADLE_HOME="/.sdkman/candidates/gradle/${GRADLE_VERSION}"
     export SBT_HOME="/.sdkman/candidates/sbt/${SBT_VERSION}"
@@ -67,16 +67,12 @@ provision:
     sdk install maven $MAVEN_VERSION || true
     sdk install gradle $GRADLE_VERSION || true
     sdk install sbt $SBT_VERSION || true
-    curl -fsSL https://deb.nodesource.com/setup_23.x -o nodesource_setup.sh
+    curl -fsSL https://deb.nodesource.com/setup_24.x -o nodesource_setup.sh
     bash nodesource_setup.sh
     apt install -y nodejs
     rm nodesource_setup.sh
     npm install -g node-gyp
-    # cdxgen from its master branch, packed and installed like a release.
-    git clone --depth 1 https://github.com/cdxgen/cdxgen.git /tmp/cdxgen-master
-    (cd /tmp/cdxgen-master && npm pack --silent --ignore-scripts --pack-destination /tmp)
-    npm install -g /tmp/cdxgen-cdxgen-*.tgz
-    rm -rf /tmp/cdxgen-master /tmp/cdxgen-cdxgen-*.tgz
+    npm install -g @cdxgen/cdxgen@13.12.0
     npx node-gyp install
     node -v
     npm -v

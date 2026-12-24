@@ -316,7 +316,7 @@ def test_cdxgen_is_installed_with_retries():
 def test_the_dockerfiles_check_their_downloads_and_skip_install_scripts():
     for name in ("Dockerfile", "Dockerfile.al9"):
         text = (ROOT / name).read_text(encoding="utf-8")
-        assert "npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0" in text
+        assert "npm install -g --ignore-scripts @cdxgen/cdxgen@13.12.0" in text
         assert text.count("EDGA_SHA256='") == 2
         assert "retry = 5" in text and "/root/.cache /root/.curlrc" in text
         assert '${EDGA_SHA256}  /tmp/edga" | sha256sum -c -' in text

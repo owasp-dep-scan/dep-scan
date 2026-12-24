@@ -39,7 +39,7 @@ depscan doctor --project ~/work/shop -t java
 depscan doctor --project ~/work/shop -t java --install-deps
 ```
 
-This runs cdxgen with its [build introspection](https://cdxgen.github.io/cdxgen/#/INTROSPECTION) over the directory and prints cdxgen's rating, each command that failed with its cause and output, and the commands to try, best first. `-t` takes one or more project types and is detected when left out. The options in `depscan.toml` apply as they do in a scan, and the BOM is thrown away.
+This runs cdxgen with its [build introspection](https://cdxgen.github.io/cdxgen/#/INTROSPECTION) over the directory and prints cdxgen's rating, each command that failed with its cause and output, and the commands to try, best first. `-t` takes one or more project types and is detected when left out. The options in `depscan.toml` apply as they do in a scan, with the same [settings ignored](configuration#what-a-file-found-in-the-current-directory-cannot-set) in a file found in the current directory, and the BOM is thrown away.
 
 Java projects often build only with one JDK. For a project with Java source the report also names the Java version in use, taken from `JAVA_HOME` or else `PATH`, and the version the project declares in `.sdkmanrc`, `.java-version`, `.tool-versions`, `pom.xml`, `build.gradle` or `build.gradle.kts` at its root.
 
@@ -62,7 +62,7 @@ What to fix, best first
        ./mvnw -q package -DskipTests
 ```
 
-Without `--install-deps` the check matches a default scan and does not see a problem that only an install meets. With it, cdxgen runs the project's package managers and build tools, which execute the project's build scripts and can write into the directory, so use it only on code you trust. Even without it, cdxgen asks build tools such as Maven and Gradle for the dependency tree, as every scan does.
+Without `--install-deps` the check matches a default scan and does not see a problem that only an install meets. With it, cdxgen runs the project's package managers and build tools, which execute the project's build scripts and can write into the directory, so use it only on code you trust. Even without it, cdxgen asks build tools such as Maven and Gradle for the dependency tree, as every scan does. It uses the project's own `mvnw` or `gradlew` when there is one, so a check or a scan of a Java project can run a program the project brings along. Run both in a container or a virtual machine for a project you do not trust.
 
 `--format json` prints one document with `project`, `projectTypes`, `installDeps`, `java` and cdxgen's own report under `introspection`. The command exits 0 when cdxgen wrote a report, whatever it says, and 4 when it wrote none; `reason` then says why.
 
@@ -115,7 +115,7 @@ Tools
   dotnet          11.0.100         /usr/local/share/dotnet/dotnet (path)
   kosi            4.3.1            .../plugins/kosi/kosi-darwin-arm64 (plugins-dir)
   cdx-audit       13.9.0          ~/.local/bin/cdx-audit (path)
-  blint           4.2.1            ~/project/.venv/lib/python3.15/site-packages/blint (library)
+  blint           4.2.2            ~/project/.venv/lib/python3.15/site-packages/blint (library)
   blintdb         version unknown  ~/Library/Application Support/blintdb/blint.db (library)
 
 Data

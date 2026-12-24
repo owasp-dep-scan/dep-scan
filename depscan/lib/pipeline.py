@@ -2404,7 +2404,14 @@ def _write_sample_config(ctx, run_config_file):
     """Write a sample configuration file based on the options in use."""
     if ctx.config_file_mode:
         return
-    write_config_file(ctx.depscan_options, run_config_file)
+    # The reports directory is shared more freely than a config file, so the
+    # options the manifest redacts are left out.
+    options = {
+        name: value
+        for name, value in ctx.depscan_options.items()
+        if not scan_directory.option_holds_secret(name)
+    }
+    write_config_file(options, run_config_file)
 
 
 def _prepare_lifecycle_paths(ctx, scan):

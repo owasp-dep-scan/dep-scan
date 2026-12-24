@@ -41,7 +41,7 @@ def _steps(count):
     return [(f"src/step{number}.js", number + 1, f"call{number}") for number in range(count)]
 
 
-def _finding(witness="", number=1, reach="likely", **extra):
+def _finding(witness="", number=1, reach="likely", presence="proven", **extra):
     finding = {
         "id": "dsf1:" + f"{number:064d}",
         "category": "vulnerability",
@@ -53,7 +53,7 @@ def _finding(witness="", number=1, reach="likely", **extra):
         "components": [PURL],
         "exploitability": {
             "axes": {
-                "presence": "proven",
+                "presence": presence,
                 "reach": reach,
                 "exposure": "not_assessed",
                 "barrier": "not_assessed",
@@ -349,6 +349,43 @@ def test_a_finding_without_a_package_states_no_record_count(tmp_path):
     facts = reach_view.evidence_facts(str(reports), findings)["findings"][0]
     assert [axis["count"] for axis in facts["axes"]] == [None] * len(AXES)
     assert "no record" not in _details(_page(tmp_path, findings, {"findings": {0: facts}}))[0]
+
+
+@pytest.mark.parametrize("category", ["memory-safety", "crypto"])
+@pytest.mark.parametrize("read", [True, False])
+def test_only_a_database_finding_says_the_database_matched(tmp_path, category, read):
+    """A defect an analyzer found in the source is no database match."""
+    reports = _scan(tmp_path, [_record(_steps(2))])
+    findings = [
+        _finding(number=1, presence="likely"),
+        _finding(number=2, presence="likely", category=category, components=[]),
+    ]
+    evidence = reach_view.evidence_facts(str(reports), findings) if read else None
+    database, analyzer = _details(_page(tmp_path, findings, evidence))
+    assert "The database matched a package" in database
+    assert "The database matched a package" not in analyzer
+    assert "An analyzer reported this in what was scanned" in analyzer
+
+
+def test_a_finding_without_a_package_gets_no_package_reason(tmp_path):
+    """dosai reads .NET packages, so it is no reason for a defect in C code."""
+    reports = _scan(tmp_path, [_record(_steps(2))])
+    finding = _finding(reach="not_assessed", category="memory-safety", components=[])
+    facts = reach_view.evidence_facts(str(reports), [finding])["findings"][0]
+    reasons = {axis["name"]: axis["reason"] for axis in facts["axes"]}
+    assert reasons["reach"] == "no reachability analyzer assessed this finding"
+    for name in ("exposure", "barrier"):
+        assert reasons[name].endswith("this finding names no package to look up")
+
+
+def test_a_long_reason_does_not_break_the_axis_headings(tmp_path):
+    """The details break words anywhere, and a long reason takes the width of
+    the other columns, so the headings and "not read" must not wrap."""
+    page = _page(tmp_path, [_finding(reach="not_assessed", components=[])], None)
+    rule = re.search(r"([^{}]*)\{ white-space: nowrap; \}\s*table\.axes td\.meaning", page)
+    assert rule is not None
+    assert "table.axes thead th" in rule.group(1)
+    assert "table.axes td:last-child > .muted" in rule.group(1)
 
 
 def test_every_fixed_rule_has_a_description():

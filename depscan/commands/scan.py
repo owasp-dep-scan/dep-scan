@@ -785,14 +785,21 @@ def register(subparsers) -> None:
 
 
 def internal_argv(args: argparse.Namespace) -> list:
-    """The argv the internal parser gets: only ``--config`` when given.
+    """The argv the internal parser gets: ``--config`` and the internal
+    package names when given, because a config file found in the scanned
+    directory is trusted with less once there are names to protect.
 
     Without it the internal parser falls back to its own default config path
     (``DEPSCAN_CONFIG`` or ``$PWD/.config/depscan.toml``), exactly as a v6
     scan did.
     """
     config = getattr(args, "config", None)
-    return ["--config", config] if config else []
+    argv = ["--config", config] if config else []
+    for dest in (*tomlparse.UNITED_KEYS, *tomlparse.ALSO_UNITED_KEYS):
+        values = getattr(args, dest, None) or []
+        for value in values if isinstance(values, list) else [values]:
+            argv.append(f"--{dest.replace('_', '-')}={value}")
+    return argv
 
 
 def apply_scan_options(args: argparse.Namespace, internal) -> set:

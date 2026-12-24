@@ -10,7 +10,7 @@ Windows.
 
 Usage:
     python3 build/sea-hooks/smoke_test.py --binary dist/depscan-linux-amd64 \\
-        --cdxgen-version v13.11.0 --work-dir /tmp/sea-smoke
+        --cdxgen-version v13.12.0 --work-dir /tmp/sea-smoke
 
 The scans use the vulnerability database the environment selects
 (``VDB_DATABASE_URL``, ``VDB_HOME``). ``--scan-arg=--offline`` scans with

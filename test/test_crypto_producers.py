@@ -1,12 +1,10 @@
-"""The crypto producers, built from their main branches, against the
-committed fixtures.
+"""The released crypto producers against the committed fixtures.
 
 Every test runs the real producer the way the scan drives it, over a copy
 of a corpus fixture, and asserts what the crypto adapter keeps from its
-report. The tests expect the producers' main branches, which the local
-test harness builds, so they run only when ``DEPSCAN_LIVE_TOOLS=1`` says
-that harness set this machine up; the pull-request jobs install released
-tools and skip them. Within a run, each test is skipped, with the reason,
+report. The tests expect the releases the images ship, so they run only when
+``DEPSCAN_LIVE_TOOLS=1`` says this machine has them; the pull-request jobs
+skip them. Within a run, each test is skipped, with the reason,
 when its producer is not on this machine: the argument builders and the
 adapters are covered against hand-built and recorded reports by the
 analysis-lib tests, so the skip takes only these live checks out. Nothing
@@ -29,7 +27,7 @@ from analysis_lib.findings.crypto_convert import findings_from_crypto_records
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("DEPSCAN_LIVE_TOOLS") != "1",
-    reason="the live producer checks run with the harness's main-branch tools (DEPSCAN_LIVE_TOOLS=1)",
+    reason="the live producer checks need the released producers (DEPSCAN_LIVE_TOOLS=1)",
 )
 
 FIXTURES = Path(__file__).parent.parent / "contrib" / "corpus" / "fixtures"
@@ -156,9 +154,7 @@ def test_rusi_on_the_rust_subtree(tmp_path, rusi_cmd):
     )
     records = _records(result)
     assert result.status == "completed"
-    # The current release inventories the crates the sources call and
-    # reports no weak-crypto finding on the hasher forms this fixture
-    # uses: the corpus's rusi rows record that as misses, not as silence.
+    # The inventory names the crates the sources call.
     library_files = {
         record.locations[0].file
         for record in records
@@ -169,7 +165,14 @@ def test_rusi_on_the_rust_subtree(tmp_path, rusi_cmd):
     )
     assert "src/gcm.rs" in library_files, "the aes-gcm use of gcm.rs belongs in the inventory"
     assert "src/lib.rs" in library_files
-    assert not [r for r in records if r.kind == "weakness"]
+    # The MD5 of dead_hash.rs is a real weakness. The two hashes of job.rs are
+    # non-security uses, and rusi reports them as well: it cannot tell what a
+    # digest is for. The AES-GCM use stays quiet.
+    weak = [r for r in records if r.kind == "weakness" and r.polarity == "negative"]
+    assert {record.locations[0].file for record in weak} == {
+        "src/dead_hash.rs",
+        "src/job.rs",
+    }
     # A key material's bytes stay out of the records: the nonce material
     # names its file and nothing else.
     for record in records:

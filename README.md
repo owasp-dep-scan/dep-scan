@@ -1,123 +1,119 @@
-# Introduction
+# OWASP dep-scan
 
-OWASP dep-scan audits the software you ship for what can actually hurt it: known vulnerabilities in your dependencies and their transitive tree, malicious packages, unsafe native code, weak binary hardening, risky supply-chain practices and licence limits. It scans source repositories, container images, binaries and package lists, and it runs everything locally: the matching happens against a database you hold, and your code never leaves the machine.
-
-<img src="https://raw.githubusercontent.com/owasp-dep-scan/dep-scan/master/depscan-logo.png" width="200" height="auto" />
+<img src="https://raw.githubusercontent.com/owasp-dep-scan/dep-scan/master/depscan-logo.png" alt="dep-scan logo" width="200" height="auto" />
 
 [![SBOM](https://img.shields.io/badge/SBOM-by_cdxgen-FF753D)](https://github.com/cdxgen/cdxgen) [![release](https://github.com/owasp-dep-scan/dep-scan/actions/workflows/pythonpublish.yml/badge.svg)](https://github.com/owasp-dep-scan/dep-scan/actions/workflows/pythonpublish.yml)
 
-## What dep-scan 7 does that a plain vulnerability scanner does not
+dep-scan finds the known vulnerabilities in the software you ship and tells you which ones your code reaches. It scans source repositories, container images, binaries, Android apps, SBOMs and single packages. The analysis runs on your machine, against a vulnerability database that you download.
 
-A plain scanner matches package names against an advisory list. dep-scan 7 goes further on three counts.
+[Documentation](https://depscan.readthedocs.io/) | [Tutorials](https://depscan.readthedocs.io/lessons/01-node-source-reachability/) | [Upgrading from version 6](https://depscan.readthedocs.io/upgrade/migrate-v6-to-v7/)
 
-Every result is one finding shape, whatever produced it: an advisory match, a memory-safety defect, a binary-hardening gap, a licence conflict or a malicious package. Each finding carries its fix, its references, the tool that produced it, and an exploitability assessment on four axes: presence (is the vulnerable code in what you ship), reach (can your code reach it), exposure (can untrusted input get there) and barrier (what stands in the way). The axes are filled only from evidence the scan collected, and the grade names the rule that produced it, so a disputed grade is a question about one row of the rule table, not a mystery number.
+## Quick start
 
-A scan is also honest about what it did not check. "Assessed and nothing found" and "not assessed" are different states in every output, because an analyzer that did not run is not a clean result. A missing tool, a timeout or a gap in the database shows up in the scan manifest and the report, never as a silent zero.
-
-Here is one finding from a real scan of a Go service (`GHSA-jq35-85cj-fj4p`, an advisory against the `github.com/docker/docker` module, whose client code the service calls), trimmed to the fields that matter:
-
-```json
-{
-  "category": "vulnerability",
-  "rule": "GHSA-jq35-85cj-fj4p",
-  "severity": "medium",
-  "coverage": { "state": "assessed" },
-  "components": ["pkg:golang/github.com/docker/docker@v24.0.5%2Bincompatible"],
-  "exploitability": {
-    "axes": { "presence": "proven", "reach": "likely", "exposure": "not_assessed", "barrier": "not_assessed" },
-    "grade": "moderate",
-    "rule": "reached",
-    "unassessed": ["exposure", "barrier"],
-    "sources": { "reach": ["golem"], "presence": ["vdb", "cdxgen", "golem"] },
-    "witness": "ev-ddf5445675cd9b7e"
-  },
-  "fix": { "fixed_versions": ["24.0.7"] },
-  "producer": { "name": "dep-scan", "version": "7.0.0a3" }
-}
-```
-
-The finding names its witness record in the scan's evidence store, and that record carries the call path the golem analyzer traced, golem's own caveats about the run, and the file and line of each hop:
-
-```json
-{
-  "id": "ev-ddf5445675cd9b7e",
-  "kind": "reached-flow",
-  "producer": { "name": "golem", "version": "4.3.1" },
-  "caveats": [
-    { "kind": "budget", "detail": "golem's slice reachability came back partial (no-entry-roots)" }
-  ],
-  "path": [
-    { "file": "github.com/docker/docker@v24.0.5+incompatible/client/hijack.go", "line": 62, "method": "(*github.com/docker/docker/client.Client).setupHijackConn" },
-    { "line": 683, "method": "(*net/http/httputil.ClientConn).Do", "symbol": "fmt.Fprintf" }
-  ]
-}
-```
-
-The same scan directory answers a person (the console tables), a CI job (`--format json`, documented exit codes) and a coding agent (the `depscan mcp` server and the agent plugin) without anyone re-running anything.
-
-## Install
-
-Install cdxgen and dep-scan:
+dep-scan needs Python 3.11 or later, and [cdxgen](https://github.com/cdxgen/cdxgen) to list what a project contains:
 
 ```bash
 npm install -g @cdxgen/cdxgen
 pip install owasp-depscan
 ```
 
-The first scan downloads the vulnerability database. Pick a flavor with `depscan vdb download`: `--flavor app-only` for source scans, the default `full` when you also scan containers and OS packages. Two commands and about one sentence of choice; the flavor matrix and the sizes are on [the vulnerability database page](https://depscan.readthedocs.io/start/vulnerability-database/).
+Scan a project and write the reports to a directory:
 
 ```bash
-depscan vdb download --flavor app-only
+depscan scan ./my-project --profile research --reports-dir ./reports
 ```
 
-Prefer not to install Python at all? Use the container image, a standalone binary, or Homebrew:
+The first scan downloads the vulnerability database. If you only scan source code, get the smaller one first with `depscan vdb download --flavor app-only`; the [database page](https://depscan.readthedocs.io/start/vulnerability-database/) lists the choices.
 
-```bash
-# Container image
-docker run --rm -v $PWD:/app ghcr.io/owasp-dep-scan/dep-scan depscan scan /app --reports-dir /app/reports
+The console lists the findings that need attention first, and `reports/depscan.html` has the full report. The `research` profile adds the analysis of which vulnerable code is reached, and the licence, cryptography and supply-chain checks. Leave it out for a faster scan.
 
-# Homebrew (installs the standalone binary, cdxgen bundled)
-brew tap owasp-dep-scan/tap
-brew install dep-scan
-```
-
-Standalone binaries for Linux, musl, macOS and Windows are attached to each [release](https://github.com/owasp-dep-scan/dep-scan/releases), each with a `.sha256` file. The install methods and what each carries are compared on [the installation page](https://depscan.readthedocs.io/start/installation/).
-
-## The first three commands
-
-Scan a project. For Java and the other JVM languages, JavaScript and TypeScript, Python, PHP and Ruby, call-level reachability needs cdxgen's research BOM profile for the source slicing (`--bom-profile` defaults to `generic`), so pass it when you want call-level answers, or use `--profile research`, which also adds the license check and semantic reachability. For Go, Rust, Kotlin and .NET, dep-scan runs its own analyzers on a typed scan such as `-t go`, or on a universal scan with `--profile research`:
-
-```bash
-depscan scan ./my-project --reports-dir ./reports --bom-profile research
-```
-
-Everything lands in one scan directory: the BOM, the VDR, `depscan.findings.json`, the evidence store and `depscan.manifest.json`, which records what ran, what did not and why. Read the scan back without re-running it:
-
-```bash
-depscan report ./reports
-```
-
-Before debugging anything on a new machine, ask what a scan can rely on here:
+If something is missing on your machine, this command says what, and which checks it affects:
 
 ```bash
 depscan doctor
 ```
 
-The command reports every tool, the database state and, for each capability, whether it can run here and why not.
+### Other ways to install
 
-Where to go next:
+The container image has every tool installed:
 
-- [the first scan](https://depscan.readthedocs.io/start/first-scan/): what the scan writes and how to read it
-- [CI and agents](https://depscan.readthedocs.io/integrate/ci/): profiles, exit codes and gating in CI
-- [the MCP server](https://depscan.readthedocs.io/integrate/mcp/) and [the agent plugin](https://depscan.readthedocs.io/integrate/agent-plugin/): the same results for a coding agent
-- [container images](https://depscan.readthedocs.io/targets/container-images/) and [binaries](https://depscan.readthedocs.io/targets/binaries/): scanning what you ship rather than what you edit
-- [migrating from v6](https://depscan.readthedocs.io/upgrade/migrate-v6-to-v7/): every removed option and its replacement
+```bash
+docker run --rm -v $PWD:/app ghcr.io/owasp-dep-scan/dep-scan depscan scan /app --reports-dir /app/reports
+```
 
-Lessons that walk a real project end to end are under [Tutorials](https://depscan.readthedocs.io/lessons/01-node-source-reachability/) in the documentation.
+Homebrew installs a standalone binary on Apple silicon and Linux, with cdxgen included:
 
-## Command help
+```bash
+brew tap owasp-dep-scan/tap
+brew install dep-scan
+```
 
-The verbs and the full list of scan options (`depscan --help`):
+Standalone binaries for Linux, macOS and Windows are attached to each [release](https://github.com/owasp-dep-scan/dep-scan/releases). The [installation page](https://depscan.readthedocs.io/start/installation/) compares these options and shows how to verify a download.
+
+## What a finding tells you
+
+A scanner that only matches package names reports every advisory for every package. dep-scan also asks four questions about each vulnerability: is the package in what you ship, does your code reach the vulnerable package, can untrusted input get there, and does something stand in the way. The answers set the grade, and `depscan why` shows the evidence behind them.
+
+This is part of its answer for a Go service that uses the Docker client library:
+
+```text
+$ depscan why GHSA-jq35-85cj-fj4p ./reports
+
+Grade
+  grade moderate
+  axis      value         sources
+  presence  proven        vdb, cdxgen, golem
+  reach     likely        golem
+  exposure  not_assessed  -
+  barrier   not_assessed  -
+  reach witness ev-8a4796416793c033 (golem reached-flow):
+    github.com/docker/docker@v24.0.5+incompatible/client/hijack.go:62  net/http.(*Request)
+    github.com/docker/docker@v24.0.5+incompatible/client/hijack.go:86  (*net/http/httputil.ClientConn).Do
+```
+
+`not_assessed` means that no tool could answer the question for this package. dep-scan never counts that as a good result: a check that did not run, ran out of time or lacked data is listed in the report with the reason.
+
+## What it can scan
+
+| Target | Example | Guide |
+| --- | --- | --- |
+| Source code | `depscan scan ./my-project` | [Source repositories](https://depscan.readthedocs.io/targets/source-repositories/) |
+| Container image | `depscan scan nginx:alpine` | [Container images](https://depscan.readthedocs.io/targets/container-images/) |
+| Binaries | `depscan scan ./build --target-kind binary --checks binary` | [Binaries](https://depscan.readthedocs.io/targets/binaries/) |
+| Android apps | `depscan scan app.apk --checks binary` | [Mobile apps](https://depscan.readthedocs.io/targets/mobile-apps/) |
+| An SBOM | `depscan scan bom.json` | [The first scan](https://depscan.readthedocs.io/start/first-scan/) |
+| One package | `depscan scan pkg:pypi/requests@2.31.0` | [The first scan](https://depscan.readthedocs.io/start/first-scan/) |
+
+Scanning binaries and apps with a pip install needs the `ext` extra: `pip install "owasp-depscan[ext]"`.
+
+Vulnerabilities are always checked. Choose more with `--checks`, for example `--checks license,supply-chain`:
+
+- `license` and `supply-chain`: licence limits, malicious packages and risky install scripts or CI workflows.
+- `crypto`: the cryptography in a project, its misuse, and a plan for moving to [post-quantum algorithms](https://depscan.readthedocs.io/targets/crypto/).
+- `memory-safety`: defects in C and C++ code, and in unsafe or native code of other languages.
+- `services` and `ai`: the services, models, datasets and MCP servers a project uses.
+
+## Use the results
+
+A scan is saved, so these commands answer questions without scanning again:
+
+```bash
+depscan report ./reports
+depscan query ./reports --where severity=critical
+depscan diff ./old-reports ./reports
+```
+
+In CI, `--fail-on` makes the exit code follow your policy. The [GitHub Action and the CI templates](https://depscan.readthedocs.io/integrate/ci/) add a pull request summary and SARIF output. Coding agents can read the same results through the [MCP server](https://depscan.readthedocs.io/integrate/mcp/) and the [agent plugin](https://depscan.readthedocs.io/integrate/agent-plugin/).
+
+If your organization has private packages, name them so that their names are not sent to public registries:
+
+```bash
+depscan scan --internal-package-prefix @acme/,pkg:pypi/acme- /path/to/project
+```
+
+The [configuration reference](https://depscan.readthedocs.io/reference/configuration/#internal-package-names) explains the patterns.
+
+## Commands
 
 ```text
 usage: depscan [-h] {scan,report,why,query,diff,crypto,triage,vex,vdb,doctor,schema,config,serve,store,mcp,validate,version,help} ...
@@ -151,25 +147,14 @@ options:
 Visit https://github.com/owasp-dep-scan/dep-scan to learn more
 ```
 
-The scan verb's own options are on [the usage page](https://depscan.readthedocs.io/reference/cli/), kept generated from the code so they cannot drift from it.
+The options of each command are on [the command line page](https://depscan.readthedocs.io/reference/cli/).
 
-## Internal package names
+## Get help and contribute
 
-Name the organization's own packages with `--internal-package-prefix` (repeatable, or separated by commas) or `--internal-package-prefix-file` (one pattern per line), with `CDXGEN_INTERNAL_PACKAGE_PREFIX` and `CDXGEN_INTERNAL_PACKAGE_PREFIX_FILE`, or with `internal_package_prefix` and `internal_package_prefix_file` in `.config/depscan.toml`. The patterns of all of these are used together. See [the configuration reference](https://depscan.readthedocs.io/reference/configuration/#internal-package-names) for the pattern grammar.
+Report a bug or suggest a feature in the [issues](https://github.com/owasp-dep-scan/dep-scan/issues). Report a security problem in dep-scan itself privately, as [SECURITY.md](https://github.com/owasp-dep-scan/dep-scan/blob/master/SECURITY.md) describes.
 
-```bash
-depscan scan --internal-package-prefix @acme/,pkg:pypi/acme- /path/to/project
-```
+Version 6.3.x still receives security fixes and fixes for wrong results. Install it with `pip install "owasp-depscan<7"`.
 
 ## License
 
-MIT License
-
-This project was donated to the OWASP Foundation in August 2023 by AppThreat Ltd.
-
-## Funding
-
-This project is funded through [NGI Zero Core](https://nlnet.nl/core), a fund established by [NLnet](https://nlnet.nl) with financial support from the European Commission's [Next Generation Internet](https://ngi.eu) program. Learn more at the [NLnet project page](https://nlnet.nl/project/OWASP-dep-scan).
-
-[<img src="https://nlnet.nl/logo/banner.png" alt="NLnet foundation logo" width="20%" />](https://nlnet.nl)
-[<img src="https://nlnet.nl/image/logos/NGI0_tag.svg" alt="NGI Zero Logo" width="20%" />](https://nlnet.nl/core)
+dep-scan is available under the MIT License. AppThreat Ltd donated the project to the OWASP Foundation in August 2023.

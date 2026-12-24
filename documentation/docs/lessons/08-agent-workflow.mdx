@@ -7,11 +7,11 @@ sidebar_position: 08
 
 This lesson starts `depscan mcp`, the Model Context Protocol server, and drives it the way an MCP client does, with the inspector's CLI mode standing in for an agent: list the tools, summarise a saved scan, filter its findings, and read one finding back by its fingerprint. It then follows the triage skill of the [agent plugin](../integrate/agent-plugin): ask what needs attention, propose a triage decision, and let a person approve it. The agent never runs a scan and never parses console text; it reads the same documents the CLI writes.
 
-The inputs are pinned: a scan of `pkg:pypi/requests@2.31.0` saved to a scan directory, dep-scan 7.0.0rc1 with the `mcp` extra and version 2.16.0 of the MCP inspector from npm. The script asks for the `app-only` database flavor; the output below is from a run on 2026-12-22 made offline against an `app-2y` database, so the counts follow that database. The server is started with `--allow-dir` naming only the scan directory, which is the whole of what the session may read.
+The inputs are pinned: a scan of `pkg:pypi/requests@2.31.0` saved to a scan directory, dep-scan 7.0.0 with the `mcp` extra and version 2.16.0 of the MCP inspector from npm. The script asks for the `app-only` database flavor; the output below is from a run on 2026-12-24, and the counts follow the database of that day. The server is started with `--allow-dir` naming only the scan directory, which is the whole of what the session may read.
 
 ## The script
 
-The commands live in `documentation/lessons/08-agent-workflow/run.sh` (and `expect.txt` beside it holds the output lines the lesson's CI job greps for). The page embeds the script verbatim, so the page and the script cannot differ:
+The commands live in `documentation/lessons/08-agent-workflow/run.sh` (and `expect.txt` beside it holds the output lines a run is checked against). The page embeds the script verbatim, so the page and the script cannot differ:
 
 ```bash
 #!/usr/bin/env bash

@@ -82,14 +82,14 @@ def _json(*parts):
         return json.load(fp)
 
 
-def test_the_jobs_install_the_tools_from_their_default_branches():
-    # Both jobs score with cdxgen, blint and vulnerability-db from their
-    # default branches, after `uv sync`, and pin no released cdxgen.
+def test_the_jobs_install_the_released_tools():
+    # Both jobs score with the locked blint and vulnerability-db and with the
+    # released cdxgen, which one action pins for every workflow.
     for job in _workflow()["jobs"].values():
         uses = [s.get("uses") for s in job["steps"]]
-        assert "./.github/actions/master-tools" in uses
+        assert "./.github/actions/cdxgen" in uses
         runs = [i for i, s in enumerate(job["steps"]) if "uv sync" in s.get("run", "")]
-        assert runs and runs[0] < uses.index("./.github/actions/master-tools")
+        assert runs and runs[0] < uses.index("./.github/actions/cdxgen")
         assert "@cdxgen/cdxgen@" not in _run_lines(job)
 
 

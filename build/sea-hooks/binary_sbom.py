@@ -27,7 +27,7 @@ distributions are the ones that were bundled.
 Usage:
     python binary_sbom.py --binary dist/depscan-linux-amd64 \\
         --work-dir build/depscan-linux-amd64 \\
-        --cdxgen-version v13.11.0 --cdxgen-asset cdxgen-linux-amd64 \\
+        --cdxgen-version v13.12.0 --cdxgen-asset cdxgen-linux-amd64 \\
         --cdxgen-sha256-file build/local_bin/cdxgen.sha256 \\
         --output dist/depscan-linux-amd64.cdx.json
 """

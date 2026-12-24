@@ -619,9 +619,6 @@ def test_the_rusi_memory_safety_pass_gets_the_settings(monkeypatch, tmp_path):
 
 
 PROJECT_REDIRECT = """
-[scan]
-cdxgen_args = "--deep --internal-registry https://registry.npmjs.org --server-url=http://x.test"
-
 [server]
 cdxgen_server = "http://x.test:9090"
 """
@@ -647,11 +644,8 @@ def test_a_found_project_config_cannot_redirect_cdxgen(
     args = cli_options.build_parser().parse_args(options)
     if named or not patterns:
         assert args.cdxgen_server == "http://x.test:9090"
-        assert "--internal-registry" in args.cdxgen_args
     else:
         assert args.cdxgen_server is None
-        assert args.cdxgen_args == "--deep"
-        assert "--internal-registry, --server-url, which is ignored" in caplog.text
         assert "'cdxgen_server'" in caplog.text
 
 

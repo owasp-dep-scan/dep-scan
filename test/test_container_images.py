@@ -40,3 +40,13 @@ def test_image_has_no_second_atom_for_cdxgen_to_prefer(name):
     )
     assert 'm.getAtomCommand() !== "atom"' in text
     assert f'["version"] == "{version}"' in text
+
+
+@pytest.mark.parametrize("name", ["Dockerfile", "Dockerfile.al9"])
+def test_image_keeps_nothing_the_build_wrote_to_tmp(name):
+    """The build runs the tools as root. The JDK that kosi unpacks into
+    ``/tmp`` would stay there unreadable for the image's user."""
+    text = (ROOT / name).read_text(encoding="utf-8")
+    cleanup = re.search(r"rm -rf [^\n]*/tmp/\* ", text)
+    assert cleanup is not None
+    assert text.index("depscan doctor") < cleanup.start() < text.index("USER owasp")

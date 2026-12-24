@@ -1,0 +1,13 @@
+name: Released cdxgen
+description: >
+  Install the cdxgen release that dep-scan's images and binaries ship, with the
+  atom and the analysis plugins it depends on. blint and vulnerability-db need
+  no step of their own: `uv sync` installs the releases uv.lock names.
+runs:
+  using: composite
+  steps:
+    - name: Install cdxgen
+      shell: bash
+      run: |
+        npm install -g @cdxgen/cdxgen@13.12.0
+        cdxgen --version

@@ -7,11 +7,11 @@ sidebar_position: 05
 
 This lesson runs dep-scan's memory-safety check over a small C project and reads what it reports: the defects atom found, the confidence it gives each one, the negative controls that stay clean, and the analyzer entry that says what was assessed.
 
-The project is `ms-c-fixture`, committed in this repository under `contrib/corpus/fixtures/ms-c-fixture`, so nothing is cloned. It holds three sources with a known defect each (a double free, a use after free and an unbounded copy) and two negative controls that allocate, copy and release within bounds. The check needs `atom` on the PATH, installed with `npm install -g @appthreat/atom`, and the vulnerabilities check, which always runs, needs an app-only database. The output below is from dep-scan 7.0.0b2 with atom 4.0.7.
+The project is `ms-c-fixture`, committed in this repository under `contrib/corpus/fixtures/ms-c-fixture`, so nothing is cloned. It holds three sources with a known defect each (a double free, a use after free and an unbounded copy) and two negative controls that allocate, copy and release within bounds. The check needs `atom` on the PATH, installed with `npm install -g @appthreat/atom`, and the vulnerabilities check, which always runs, needs an app-only database. The output below is from a run on 2026-12-24 with dep-scan 7.0.0 and atom 4.0.13.
 
 ## The script
 
-The commands live in `documentation/lessons/05-memory-safety-c/run.sh` (and `expect.txt` beside it holds the output lines the lesson's CI job greps for). The page embeds the script verbatim, so the page and the script cannot differ:
+The commands live in `documentation/lessons/05-memory-safety-c/run.sh` (and `expect.txt` beside it holds the output lines a run is checked against). The page embeds the script verbatim, so the page and the script cannot differ:
 
 ```bash
 #!/usr/bin/env bash

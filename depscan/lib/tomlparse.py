@@ -10,8 +10,6 @@ arguments in a TOML file, in addition to the command line.
 # MIT license
 import argparse
 import os
-import re
-import shlex
 import sys
 import tomllib
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, TypeVar, Union
@@ -69,26 +67,28 @@ USER_ONLY_KEYS = {
 }
 
 #: Keys that the depscan.toml found in the directory the scan starts in cannot
-#: set while the user names internal packages, with the reason. That file often belongs to the scanned project. The
-#: user's own file, a file named with ``--config`` or ``DEPSCAN_CONFIG``, the
-#: environment and the command line can set them.
+#: set, with the reason. That file often belongs to the scanned project, and
+#: these keys run the project's code. The user's own file, a file named with
+#: ``--config`` or ``DEPSCAN_CONFIG``, the environment and the command line can
+#: set them. The ``[tools]`` table of a found file is ignored for the same reason.
 NOT_FROM_PROJECT_KEYS = {
+    "install_deps": "installing the project's packages runs their code",
+    "cdxgen_args": "the arguments can make cdxgen run code of the project",
+}
+
+#: Keys that the same file cannot set while the user names internal packages.
+NOT_FROM_PROJECT_WITH_NAMES_KEYS = {
     "cdxgen_server": (
         "the server receives the project and the internal package patterns, so a "
         "file found in the scanned directory cannot choose it"
     ),
 }
 
-#: The flags of ``cdxgen_args`` that the same file cannot pass then: they make
-#: cdxgen tell more hosts an internal name, protect fewer names, or upload the
-#: BOM. The value says whether the flag takes a value.
-NOT_FROM_PROJECT_CDXGEN_FLAGS = {
-    "internal-registry": True,
-    "internal-package-policy": True,
-    "internal-package-detect": False,
-    "no-internal-package-detect": False,
-    "server-url": True,
-}
+#: What to do with a setting that a found depscan.toml cannot carry.
+NAME_THE_FILE = (
+    "name the file with --config or DEPSCAN_CONFIG if you trust it, or move the setting to "
+    "your own depscan.toml"
+)
 
 #: The one table that is a setting of its own and not a group of option
 #: values: ``[tools.<name>]`` holds the arguments and environment of the
@@ -415,33 +415,6 @@ def names_internal_packages(args: argparse.Namespace, *files: Dict[str, Any]) ->
     )
 
 
-def without_refused_cdxgen_flags(value: Any) -> Tuple[Any, List[str]]:
-    """``cdxgen_args`` without the flags of
-    :data:`NOT_FROM_PROJECT_CDXGEN_FLAGS`, and the names of those removed. A
-    value that cannot be read as a command line is dropped whole."""
-    if not isinstance(value, str):
-        return value, []
-    try:
-        tokens = shlex.split(value)
-    except ValueError:
-        return None, ["a value that is not a command line"]
-    kept: List[str] = []
-    removed: List[str] = []
-    index = 0
-    while index < len(tokens):
-        flag, equals, _ = tokens[index].partition("=")
-        name = re.sub("[A-Z]", lambda m: f"-{m.group(0).lower()}", flag[2:])
-        if flag.startswith("--") and name in NOT_FROM_PROJECT_CDXGEN_FLAGS:
-            removed.append(f"--{name}")
-            following = tokens[index + 1] if index + 1 < len(tokens) else "-"
-            takes_next = NOT_FROM_PROJECT_CDXGEN_FLAGS[name] or following in ("true", "false")
-            index += 2 if takes_next and not equals and not following.startswith("-") else 1
-        else:
-            kept.append(tokens[index])
-            index += 1
-    return (shlex.join(kept) if removed else value), removed
-
-
 class RepeatableOption(argparse.Action):
     """Collect every occurrence of an option into a list.
 
@@ -629,14 +602,21 @@ class ArgumentParser(argparse.ArgumentParser):
         user_data = self.load_user_toml()
         if not project_data and not user_data:
             return sys_args
-        guarded = (
-            "config" not in changed_args
-            and bool(project_path)
-            and is_found_project_config(project_path)
-            and names_internal_packages(sys_args, user_data, project_data)
-        )
+        refused: Dict[str, str] = {}
+        if "config" not in changed_args and project_path and is_found_project_config(project_path):
+            refused = {
+                key: f"{reason}; {NAME_THE_FILE}" for key, reason in NOT_FROM_PROJECT_KEYS.items()
+            }
+            if names_internal_packages(sys_args, user_data, project_data):
+                refused.update(NOT_FROM_PROJECT_WITH_NAMES_KEYS)
+            if project_data.pop(TOOLS_TABLE, None):
+                warn_once(
+                    project_path,
+                    f"The table [{TOOLS_TABLE}] in {project_path} is ignored: its arguments and "
+                    f"variables can run code of the project; {NAME_THE_FILE}.",
+                )
         self._apply_options(user_data, user_config_path(), sys_args, changed_args)
-        self._apply_options(project_data, project_path, sys_args, changed_args, guarded)
+        self._apply_options(project_data, project_path, sys_args, changed_args, refused)
         for table in (TOOLS_TABLE, CRYPTO_TABLE):
             levels = [
                 data[table]
@@ -654,12 +634,12 @@ class ArgumentParser(argparse.ArgumentParser):
         path: str,
         sys_args: argparse.Namespace,
         changed_args: List[str],
-        guarded: bool = False,
+        refused: Optional[Dict[str, str]] = None,
     ) -> None:
         """Apply one file's option values onto the parsed namespace.
 
-        A ``guarded`` file cannot set :data:`NOT_FROM_PROJECT_KEYS` or pass
-        :data:`NOT_FROM_PROJECT_CDXGEN_FLAGS`.
+        The keys in ``refused`` are left out with a warning that gives the
+        reason beside each, unless the value turns the option off.
 
         Only the dests this parser owns are set, and only when the command
         line and the environment left them free. The sectioned form reads a
@@ -673,10 +653,10 @@ class ArgumentParser(argparse.ArgumentParser):
         # The flat keys first, then the sectioned ones, so a file that
         # carries both spellings of one dest reads as its sectioned form.
         for key, value in flat.items():
-            self._apply_one(key, value, path, sys_args, changed_args, None, guarded)
+            self._apply_one(key, value, path, sys_args, changed_args, None, refused)
         for section, values in sections.items():
             for key, value in values.items():
-                self._apply_one(key, value, path, sys_args, changed_args, section, guarded)
+                self._apply_one(key, value, path, sys_args, changed_args, section, refused)
 
     def _apply_one(
         self,
@@ -686,7 +666,7 @@ class ArgumentParser(argparse.ArgumentParser):
         sys_args: argparse.Namespace,
         changed_args: List[str],
         table: Optional[str],
-        guarded: bool = False,
+        refused: Optional[Dict[str, str]] = None,
     ) -> None:
         status, text = key_status(key, table)
         place = f"'{key}' in {path}" if table is None else f"'{key}' in [{table}] of {path}"
@@ -704,21 +684,9 @@ class ArgumentParser(argparse.ArgumentParser):
         if dest in USER_ONLY_KEYS and not _is_user_config(path):
             warn_once(path, f"The key {place} is ignored: {USER_ONLY_KEYS[dest]}.")
             return
-        if guarded:
-            if dest in NOT_FROM_PROJECT_KEYS:
-                warn_once(path, f"The key {place} is ignored: {NOT_FROM_PROJECT_KEYS[dest]}.")
-                return
-            if dest == "cdxgen_args":
-                value, removed = without_refused_cdxgen_flags(value)
-                if removed:
-                    warn_once(
-                        path,
-                        f"The key {place} has {', '.join(removed)}, which is ignored: a file "
-                        "found in the scanned directory cannot widen where internal names "
-                        "or the BOM are sent.",
-                    )
-                if value is None:
-                    return
+        if refused and value and dest in refused:
+            warn_once(path, f"The key {place} is ignored: {refused[dest]}.")
+            return
         if dest in UNITED_KEYS or dest in ALSO_UNITED_KEYS:
             self._collect_patterns(dest, value, path, sys_args)
             if dest in UNITED_KEYS:

@@ -45,8 +45,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NYDUS_VERSION: v2.3.1
-  NYDUS_STATIC_AMD64_SHA256: bd0cac0785572b2d8af1b4f97f9272713356fbc0c8e0770b23cfc8ea0e3920ae
+  NYDUS_VERSION: v2.4.7
+  NYDUS_STATIC_AMD64_SHA256: 45cc550c7ed3eb235a1063b25b36e820a5578b3c5875f58a47b4feab74bde1d9
 
 jobs:
   build:
@@ -99,7 +99,7 @@ jobs:
         # dep-scan does not ship, so they are left out.
         run: |
           python3 contrib/release/publish_release.py retry -- \
-            npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0
+            npm install -g --ignore-scripts @cdxgen/cdxgen@13.12.0
           cdxgen -t python --profile research -o bom.json \
             --exclude 'contrib/**' --exclude 'test/**' \
             --exclude 'packages/*/tests/**' --exclude 'documentation/**' .
@@ -268,7 +268,7 @@ jobs:
           ASSET: ${{ steps.sbom.outputs.asset }}
         run: |
           python3 contrib/release/publish_release.py retry -- \
-            npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0
+            npm install -g --ignore-scripts @cdxgen/cdxgen@13.12.0
           mkdir -p image
           cdxgen -t docker -o "image/${ASSET}" "${IMAGE}"
           python3 contrib/release/publish_release.py reduce-sbom \

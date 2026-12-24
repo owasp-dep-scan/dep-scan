@@ -48,10 +48,10 @@ DEPSCAN_GOLEM_BINARY=/path/to/golem depscan scan ./test/data/golem/repos/real-cv
 depscan scan ./test/data/golem/repos/real-cve-app -o ./reports -t go --profile offline --explain
 ```
 
-Settings for golem itself, such as extra golem arguments or Go environment variables, go in the `[tools.golem]` table of `depscan.toml`. `args` is appended to the golem command line and `env` is merged over its environment; golem keeps the last value of a repeated flag, so an argument here replaces dep-scan's own tuning value.
+Settings for golem itself, such as extra golem arguments or Go environment variables, go in the `[tools.golem]` table of your own `depscan.toml` or of a file named with `--config`; the table is [ignored in a file found in the current directory](../reference/configuration#what-a-file-found-in-the-current-directory-cannot-set). `args` is appended to the golem command line and `env` is merged over its environment; golem keeps the last value of a repeated flag, so an argument here replaces dep-scan's own tuning value.
 
 ```toml
-# .config/depscan.toml
+# ~/.config/depscan/depscan.toml
 [tools.golem]
 args = ["--dataflow-max-slices", "250"]
 env = { GOFLAGS = "-mod=mod" }

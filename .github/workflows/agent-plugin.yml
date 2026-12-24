@@ -63,7 +63,7 @@ jobs:
       - name: Install Claude Code
         # Pinned to an exact release. The validator only reads files and needs
         # no API key.
-        run: npm install --no-save --no-fund --prefix "$RUNNER_TEMP/claude" @anthropic-ai/claude-code@2.1.299
+        run: npm install --no-save --no-fund --prefix "$RUNNER_TEMP/claude" @anthropic-ai/claude-code@2.1.358
       - name: Validate the plugin and the marketplace
         run: |
           "$RUNNER_TEMP/claude/node_modules/.bin/claude" plugin validate --strict ./agent-plugin
@@ -94,7 +94,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: 'temurin'
+          distribution: 'liberica'
           java-version: '21'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
@@ -103,17 +103,10 @@ jobs:
         run: uv sync --all-extras --all-packages --dev --quiet
       - name: Install the sibling tools at pinned versions
         run: |
-          # The post-quantum facts of cdxgen#5083 are not in a release yet: pack the pinned master commit.
-          CDXGEN_COMMIT=8aaa52712e7cf6ae2c1e9666140e658abf196f8d
-          mkdir "$RUNNER_TEMP/cdxgen-src" "$RUNNER_TEMP/cdxgen-pack"
-          git -C "$RUNNER_TEMP/cdxgen-src" init --quiet
-          git -C "$RUNNER_TEMP/cdxgen-src" fetch --quiet --depth 1 https://github.com/cdxgen/cdxgen.git "$CDXGEN_COMMIT"
-          git -C "$RUNNER_TEMP/cdxgen-src" checkout --quiet FETCH_HEAD
-          (cd "$RUNNER_TEMP/cdxgen-src" && npm pack --silent --ignore-scripts --pack-destination "$RUNNER_TEMP/cdxgen-pack" >/dev/null)
           npm install --no-save --no-fund --prefix "$RUNNER_TEMP/tools" \
-            "$RUNNER_TEMP"/cdxgen-pack/cdxgen-cdxgen-*.tgz \
-            @cdxgen/cdxgen-plugins-bin-linux-amd64@4.6.0 \
-            @appthreat/atom@4.0.8
+            @cdxgen/cdxgen@13.12.0 \
+            @cdxgen/cdxgen-plugins-bin-linux-amd64@4.7.2 \
+            @appthreat/atom@4.0.13
           echo "$RUNNER_TEMP/tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "DEPSCAN_PLUGINS_DIR=$RUNNER_TEMP/tools/node_modules/@cdxgen/cdxgen-plugins-bin-linux-amd64/plugins" >> "$GITHUB_ENV"
       - name: Check the published sibling-tool commands

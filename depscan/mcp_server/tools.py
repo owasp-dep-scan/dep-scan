@@ -1573,8 +1573,9 @@ def _options_document(scan_args: argparse.Namespace) -> Dict[str, Any]:
     resolution = checks_table.resolve(scan_args)
     internal, set_by = resolved_namespace(scan_args, resolution)
     options = _option_sources(scan_args, internal, set_by)
-    # The answer goes to an assistant, so the names stay out of it.
-    for dest in CONFIDENTIAL_OPTIONS:
+    # The answer goes to an assistant, so the names stay out of it, and so do
+    # the cdxgen arguments, which can carry the names or an API key.
+    for dest in (*CONFIDENTIAL_OPTIONS, "cdxgen_args"):
         if dest in options and option_is_set(options[dest]["value"]):
             options[dest] = {**options[dest], "value": REDACTED}
     return {"options": options}

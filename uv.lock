@@ -274,7 +274,7 @@ wheels = [
 
 [[package]]
 name = "blint"
-version = "4.2.1"
+version = "4.2.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apkinspector" },
@@ -294,9 +294,9 @@ dependencies = [
     { name = "rich" },
     { name = "wasm-tools" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/f6/b9af866b70efcd3f3889b9eaff5b99abccbc5745f6d4c612a13da6a156df/blint-4.2.1.tar.gz", hash = "sha256:ecdcc1996a8752a61892cf66cf8e4c1be795f0cb42dbe2841041fb0d1d348dc1", size = 2114141, upload-time = "2026-12-23T21:11:25.051Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2a/e6/3a4584d6fafc14d2a5e483e5d68d753b2446854eb869c9f6b5f49a3e516d/blint-4.2.2.tar.gz", hash = "sha256:003484cdd14842d221ed50db71893bd056a68e883d14a53940e0c024c371357c", size = 2114864, upload-time = "2026-12-24T19:23:56.857Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/7a/464b19b98bae719765058f0b5c71757cdae6be9535e238c13510e9a554ff/blint-4.2.1-py3-none-any.whl", hash = "sha256:a33134b4c3b06cbf169242ea7970680afb6729e88b7366d33b2f8125f2882467", size = 2256442, upload-time = "2026-12-23T21:11:23.109Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/ec/8ee32763fb1215c7f2d4ed2eff12bb714e13b7c671b86fabdcded817f825/blint-4.2.2-py3-none-any.whl", hash = "sha256:57ad4472cf0c2cecbe84c91391b21dd21528aea2238bd08b51b0df048b37a980", size = 2257188, upload-time = "2026-12-24T19:23:55.121Z" },
 ]
 
 [[package]]
@@ -313,7 +313,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "(python_full_version < '3.15' and implementation_name != 'PyPy') or (implementation_name != 'PyPy' and platform_python_implementation != 'PyPy')" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -836,7 +836,7 @@ wheels = [
 
 [[package]]
 name = "ds-analysis-lib"
-version = "7.0.0rc3"
+version = "7.0.0"
 source = { editable = "packages/analysis-lib" }
 dependencies = [
     { name = "appthreat-vulnerability-db" },
@@ -865,7 +865,7 @@ requires-dist = [
 
 [[package]]
 name = "ds-server-lib"
-version = "7.0.0rc3"
+version = "7.0.0"
 source = { editable = "packages/server-lib" }
 dependencies = [
     { name = "appthreat-vulnerability-db" },
@@ -898,7 +898,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "ds-xbom-lib"
-version = "7.0.0rc3"
+version = "7.0.0"
 source = { editable = "packages/xbom-lib" }
 
 [[package]]
@@ -1557,7 +1557,7 @@ wheels = [
 
 [[package]]
 name = "owasp-depscan"
-version = "7.0.0rc3"
+version = "7.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "appthreat-vulnerability-db" },
@@ -1614,8 +1614,8 @@ requires-dist = [
     { name = "appthreat-vulnerability-db", specifier = ">=7.0.11,<8" },
     { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.1.0" },
     { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.1.0" },
-    { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.1" },
-    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.1" },
+    { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.2" },
+    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.2" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "defusedxml", specifier = "~=0.7.1" },

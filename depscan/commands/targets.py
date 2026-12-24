@@ -452,7 +452,7 @@ def _is_cyclonedx_document(path: str) -> bool:
     try:
         with open(path, "rb") as fp:
             document = json.load(fp)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return False
     return isinstance(document, dict) and document.get("bomFormat") == "CycloneDX"
 

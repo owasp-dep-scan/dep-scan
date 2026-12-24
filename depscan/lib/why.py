@@ -449,14 +449,20 @@ def _axis_reason(ctx: Context, axis: str, finding: Dict[str, Any], value: str) -
     components = [c for c in finding.get("components") or [] if isinstance(c, str)]
     ecosystem = lookup.purl_type(handles_comparable(components[0])) if components else ""
     if axis in ("exposure", "barrier"):
-        if ecosystem and ecosystem != "nuget":
+        # dosai's records are looked up by package.
+        if not ecosystem:
+            return "no analyzer reported on it, and this finding names no package to look up"
+        if ecosystem != "nuget":
             return (
                 f"exposure and barrier are assessed from dosai's records, which cover NuGet "
                 f"packages only; this package is {ecosystem}"
             )
         return _analyzer_reasons(ctx, "dosai") or "dosai did not assess this package"
     if axis == "reach":
-        return _analyzer_reasons(ctx, None) or "no reachability analyzer assessed this package"
+        subject = "package" if ecosystem else "finding"
+        return _analyzer_reasons(ctx, None) or (
+            f"no reachability analyzer assessed this {subject}"
+        )
     return None
 
 

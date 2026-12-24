@@ -936,7 +936,8 @@
         ],
         "args": [
           "--reachability-analyzer",
-          "SemanticReachability"
+          "SemanticReachability",
+          "--install-deps"
         ]
       },
       "labels": "labels/dotnet-fixture.json"
@@ -1044,7 +1045,7 @@
     {
       "name": "polyglot-cdxgen",
       "description": "js, python, go and rust projects in one tree, size L: the polyglot monorepo the per-project invocation was proved on, scanned for the four ecosystems whose reach it assesses",
-      "source": "https://github.com/cdxgen/cdxgen@15a7613d8",
+      "source": "https://github.com/cdxgen/cdxgen@15a7613d899535b17ca44a2644fd03481ee62203",
       "sha256": "7293d8071b018522dcef81de4d7f1cf4190ae95d831e209136bc9bdd85851a83",
       "license": "Apache-2.0",
       "storage": {
@@ -1380,7 +1381,7 @@
         ]
       },
       "labels": "labels/crypto-js-fixture.json",
-      "notes": "Scored locally with the full run: it needs cdxgen master and the plugins built from main, which the pull-request job does not install."
+      "notes": "Scored locally with the full run: it is part of the full run, which the pull-request job does not start."
     },
     {
       "name": "crypto-clean-fixture",
