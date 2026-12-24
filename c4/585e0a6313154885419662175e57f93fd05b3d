@@ -1,0 +1,30 @@
+test/test_php_outside_projects.py
+  s_3e1709ebd3e8c3::t_b4dcebdfd84b9a 1-255,258
+  s_3e1709ebd3e8c3::t_700f915a331dd2 256-257,259
+depscan/lib/atom_coverage.py
+  s_3e1709ebd3e8c3::t_fd2cde49b1ded1 11,61-65,143-192
+depscan/lib/bom.py
+  s_3e1709ebd3e8c3::t_8e2037679d1bdc 8,132-136,1024-1025,1027-1047,1073-1074,1087-1088,1155-1157,1159-1163,1178,1198-1199,1232-1233
+depscan/lib/pipeline.py
+  s_3e1709ebd3e8c3::t_906eecfa2df68f 2570,2606,2616-2618,2637-2638,2777,2862-2878,2916-2929,2942,2946-2947,2950-2954,2963-2971,7179-7180,7206-7295,8837-8838,8857-8861,9481-9483,9486
+depscan/lib/projects.py
+  s_3e1709ebd3e8c3::t_d75b74e2125163 43,352-404
+depscan/lib/scan_diff.py
+  s_3e1709ebd3e8c3::t_b7eca09c5af918 58,740-742
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c4585e0a6313154885419662175e57f93fd05b3d",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
