@@ -8,7 +8,7 @@ them against the source tree.
 
 import os
 import re
-from typing import Iterable, Optional
+from typing import AbstractSet, Iterable, Iterator, Optional
 
 from analysis_lib.source_files import PHP_SHARED_EXTENSIONS, PHP_SOURCE_EXTENSIONS
 from depscan.lib.exclusions import ExclusionSet
@@ -57,6 +57,11 @@ _ATOM_LANGUAGES = (
 _SKIPPED_DIRS = frozenset(
     ("node_modules", "vendor", "site-packages", "venv", "__pycache__", "dist", "build", "target")
 )
+
+#: Directories that hold libraries a PHP run does not read. Unlike
+#: :data:`_SKIPPED_DIRS`, ``build``, ``dist`` and ``target`` are not here: atom
+#: reads them, and applications keep code in them.
+_PHP_LIBRARY_DIRS = frozenset(("vendor", "node_modules", "bower_components"))
 
 #: The most files one check looks at.
 _MAX_FILES = 200_000
@@ -133,6 +138,56 @@ def source_languages(
         if len(found) == len(wanted) or seen > _MAX_FILES:
             break
     return [label for label, _types, _suffixes in wanted if label in found]
+
+
+def _is_php_file(path: str, name: str) -> bool:
+    """Whether atom reads the file as PHP: by its extension, or by an open tag
+    when the extension is shared with other languages or there is none."""
+    lowered = name.lower()
+    if lowered.endswith(PHP_SHARED_EXTENSIONS) or not os.path.splitext(lowered)[1]:
+        return _has_php_open_tag(path)
+    return lowered.endswith(PHP_SOURCE_EXTENSIONS)
+
+
+def php_files(
+    scan_root: str,
+    directory: str,
+    exclusions: Optional[ExclusionSet] = None,
+    skipped_paths: Iterable[str] = (),
+    tracked: Optional[AbstractSet[str]] = None,
+) -> Iterator[str]:
+    """The PHP files below ``directory``, relative to it with forward slashes,
+    outside library and hidden directories, excluded paths and
+    ``skipped_paths``.
+
+    ``exclusions`` are anchored at ``scan_root``. ``tracked``, the files of a
+    repository relative to ``directory``, keeps the others out. Symbolic links
+    are not followed, so no file outside the tree is named and none is named
+    twice."""
+    skipped = {os.path.normcase(os.path.realpath(path)) for path in skipped_paths}
+
+    def kept(path: str) -> bool:
+        return os.path.normcase(os.path.realpath(path)) not in skipped and not (
+            exclusions and exclusions.excludes_path(scan_root, path)
+        )
+
+    for current, subdirs, files in os.walk(directory):
+        subdirs[:] = sorted(
+            sub
+            for sub in subdirs
+            if not sub.startswith(".")
+            and sub not in _PHP_LIBRARY_DIRS
+            and kept(os.path.join(current, sub))
+        )
+        for name in sorted(files):
+            path = os.path.join(current, name)
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            relative = os.path.relpath(path, directory).replace(os.sep, "/")
+            if tracked is not None and relative not in tracked:
+                continue
+            if _is_php_file(path, name) and kept(path):
+                yield relative
 
 
 def unread_source_reason(languages: list, hints: Iterable[str] = ()) -> str:

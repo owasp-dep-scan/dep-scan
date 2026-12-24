@@ -40,6 +40,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from depscan.lib.atom_coverage import php_files
 from depscan.lib.composer_dirs import cdxgen_patterns, relative_libraries
 from depscan.lib.exclusions import ExclusionSet, project_roots
 from depscan.lib.workspace import (
@@ -348,6 +349,59 @@ class ProjectRoot:
     #: The Composer libraries below the root that are kept out of the code
     #: analysis (see :mod:`depscan.lib.composer_dirs`), relative to it.
     libraries: Tuple[str, ...] = ()
+    #: For the run over the PHP files outside every project folder: those
+    #: files, relative to ``root``, the top of the tree or of a repository.
+    outside_files: Tuple[str, ...] = ()
+
+
+#: The token of the run over the files outside every project, and the ``kind``
+#: of its entry in the projects file.
+OUTSIDE_PROJECTS = "outside-projects"
+
+
+def outside_project_runs(
+    src_dir: str,
+    exclusions: ExclusionSet,
+    projects: Sequence[ProjectRoot],
+    scanned: Sequence[ProjectRoot],
+    workspace=None,
+    skipped_paths: Iterable[str] = (),
+) -> List[ProjectRoot]:
+    """One run for the PHP files that sit in no project folder: from the top
+    of the tree, or of each repository of a workspace with a ``scanned``
+    project. A top folder that is itself a project needs none, its run reads
+    everything below it.
+
+    ``projects`` are all the discovered ones, fixtures included, and their
+    files are left to them."""
+    taken = {root.token.lower() for root in projects}
+    project_dirs = [root.root for root in projects]
+    runs: List[ProjectRoot] = []
+    for repository, base in _unit_bases(src_dir, workspace):
+        unit = repository.name if repository is not None else None
+        if not any(root.unit == unit for root in scanned):
+            continue
+        if any(os.path.normcase(root) == os.path.normcase(base) for root in project_dirs):
+            continue
+        nested = repository.nested if repository is not None else ()
+        files = tuple(
+            php_files(
+                src_dir,
+                base,
+                exclusions,
+                [*skipped_paths, *project_dirs, *(os.path.join(base, path) for path in nested)],
+                repository.tracked if repository is not None else None,
+            )
+        )
+        if not files:
+            continue
+        token = OUTSIDE_PROJECTS
+        if token in taken:
+            rel = relative_path(src_dir, base) or "."
+            token = f"{token}-{hashlib.sha256(rel.encode('utf-8')).hexdigest()[:8]}"
+        taken.add(token)
+        runs.append(ProjectRoot(root=base, token=token, unit=unit, outside_files=files))
+    return runs
 
 
 def leave_out_libraries(
