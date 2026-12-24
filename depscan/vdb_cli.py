@@ -531,6 +531,10 @@ def dispatch(args) -> int:
     with exit code 1. The rejected selections and the failed downloads are
     expected failures, reported by the download itself.
     """
+    if args.command is None:
+        # ``depscan vdb`` alone downloads, as ``depscan-vdb`` did.
+        output = ["--format", args.format] if getattr(args, "format", None) else []
+        args = _build_parser().parse_args(["download", *output])
     try:
         if args.command == "info":
             return cmd_info(args)

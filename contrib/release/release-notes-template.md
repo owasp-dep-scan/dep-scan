@@ -87,9 +87,9 @@ image.
 
 ### Support for 6.3.x
 
-<The support statement from the migration guide, with the end date the
-maintainers set: security and data-correctness fixes on release/6.3.x
-until that date; new features and checks are 7.x only.>
+<The support statement from the migration guide: security fixes and fixes
+for wrong results on release/6.3.x, new features and checks in 7.x only,
+and no end date set.>
 
 ### Updating the pinned image
 
