@@ -1007,6 +1007,8 @@ def _rebuild_from_manifest(
     from analysis_lib.reachability import (
         attribute_atom_usages_evinse,
         attribute_atom_usages_namespace,
+        composer_dev_only_purls,
+        leave_out_test_use_of_dev_packages,
         load_documents,
         version_aliases,
     )
@@ -1325,10 +1327,12 @@ def _rebuild_from_manifest(
             aliases,
             file_purls,
         )
-        records.extend(atom_records)
-        records.extend(attributed)
-        records.extend(module_joined)
-        records.extend(across)
+        records.extend(
+            leave_out_test_use_of_dev_packages(
+                [*atom_records, *attributed, *module_joined, *across],
+                composer_dev_only_purls(documents, aliases),
+            )
+        )
 
     for _source, result in reads:
         if result is not None and result.status == "completed":

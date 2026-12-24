@@ -6803,8 +6803,10 @@ def _attribute_atom_result(ctx, scan, result):
         attribute_atom_usages_evinse,
         attribute_atom_usages_namespace,
         attribute_atom_usages_unique_module,
+        composer_dev_only_purls,
         declared_component_names,
         declared_modules,
+        leave_out_test_use_of_dev_packages,
         load_documents,
         version_aliases,
     )
@@ -6970,12 +6972,16 @@ def _attribute_atom_result(ctx, scan, result):
                 ),
             ],
         )
-    if not attributed and not module_joined and not across:
+    joined = leave_out_test_use_of_dev_packages(
+        [*result.records, *attributed, *module_joined, *across],
+        composer_dev_only_purls(documents, aliases),
+    )
+    if joined == result.records:
         return result
     return AdapterResult(
         status=result.status,
         reason=result.reason,
-        records=[*result.records, *attributed, *module_joined, *across],
+        records=joined,
         caveats=list(result.caveats),
     )
 

@@ -748,9 +748,8 @@ def test_a_rebuild_credits_another_projects_package_the_way_the_scan_does(tmp_pa
 
     from_scan = _atom_usages(record.to_dict() for record in scanned.records)
     assert _atom_usages(_store_records(scan_dir)) == from_scan
-    assert sorted((file, purls) for _id, purls, file in from_scan if purls) == [
-        ("tools/report.php", [DOMPDF]),
-        ("tools/tests/ATest.php", [PROCESS]),
+    assert [(file, purls) for _id, purls, file in from_scan if purls] == [
+        ("tools/report.php", [DOMPDF])
     ]
     # The one record left unattributed for a reason is named, the credited one is not.
     details = " ".join(caveat.detail for caveat in scanned.caveats)

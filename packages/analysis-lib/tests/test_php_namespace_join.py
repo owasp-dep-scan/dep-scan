@@ -9,6 +9,7 @@ from analysis_lib.evidence.adapters.atom import extract
 from analysis_lib.reachability import (
     attribute_atom_usages_namespace,
     composer_namespaces,
+    leave_out_test_use_of_dev_packages,
 )
 
 DOMPDF = "pkg:composer/dompdf/dompdf@v3.1.4"
@@ -129,3 +130,13 @@ def test_code_outside_every_project_declares_nothing_of_its_own(tmp_path):
     )
     assert [r.subject.purls for r in joined] == [[DOMPDF]]
     assert "outside every project" in joined[0].caveats[-1].detail
+
+
+def test_test_code_gives_a_dev_dependency_no_reach(tmp_path):
+    records = _records(tmp_path, ["Dompdf\\Dompdf->loadHtml"], "tests/ATest.php", "T->testA")
+    joined, _ = _join(records, inc=_bom(d=(DOMPDF, "Dompdf\\")))
+    assert leave_out_test_use_of_dev_packages(joined, {DOMPDF}) == []
+    assert leave_out_test_use_of_dev_packages(joined, set()) == joined
+    application = _records(tmp_path, ["Dompdf\\Dompdf->loadHtml"], "src/A.php", "A->f")
+    joined, _ = _join(application, inc=_bom(d=(DOMPDF, "Dompdf\\")))
+    assert leave_out_test_use_of_dev_packages(joined, {DOMPDF}) == joined

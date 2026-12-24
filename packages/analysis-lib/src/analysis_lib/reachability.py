@@ -28,6 +28,7 @@ from analysis_lib.endpoints import (
 from analysis_lib.evidence import Evidence, EvidenceCaveat, EvidenceLocation, EvidenceProducer
 from analysis_lib.evidence.adapters import SourcePaths, build_record
 from analysis_lib.evidence.store import iter_records as stream_evidence
+from analysis_lib.purls import comparable_purl
 from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS, test_or_example_path
 from custom_json_diff.lib.utils import json_load
 from collections import defaultdict
@@ -719,6 +720,65 @@ def attribute_atom_usages_namespace(
             )
         )
     return attributed, ambiguous
+
+
+def scoped_out(components: Iterable[Any]) -> bool:
+    """Whether every one of a package's BOM components is scoped out of the
+    build: ``optional``, as Composer's require-dev packages are, or
+    ``excluded``. False for no components at all."""
+    scopes = [str(c.get("scope") or "").strip().lower() for c in components]
+    return bool(scopes) and all(scope in ("optional", "excluded") for scope in scopes)
+
+
+def composer_dev_only_purls(
+    documents: Iterable[dict], aliases: Optional[Dict[str, str]] = None
+) -> Set[str]:
+    """The comparable purls of the Composer packages whose every copy in the
+    BOMs is scoped out of the build (:func:`scoped_out`)."""
+    aliases = aliases or {}
+    copies: Dict[str, list] = defaultdict(list)
+    for document in documents:
+        for component in document.get("components") or []:
+            purl = component.get("purl") if isinstance(component, dict) else None
+            if isinstance(purl, str) and purl.startswith("pkg:composer/"):
+                copies[comparable_purl(aliases.get(purl, purl))].append(component)
+    return {purl for purl, components in copies.items() if scoped_out(components)}
+
+
+def in_php_test_code(record: Evidence) -> bool:
+    """Whether a record's place is a PHP test or example file."""
+    if not record.locations:
+        return False
+    file_name = record.locations[0].file
+    return _is_php_record_file(file_name) and test_or_example_path(file_name) is not None
+
+
+def leave_out_test_use_of_dev_packages(records: Iterable[Evidence], dev_only: Set[str]) -> list:
+    """The records without the reach that test code gives a dev dependency.
+
+    A usage or flow of a PHP test or example file says nothing about the
+    application reaching a package that only the development install holds
+    (``dev_only``, from :func:`composer_dev_only_purls`). Such a purl is
+    dropped from the record, and a record left with none is dropped. Ids are
+    kept, and records with nothing to drop are returned as they are."""
+    result = []
+    for record in records:
+        if not (
+            dev_only
+            and record.producer.name == "atom"
+            and record.kind in REACHED_COUNTED_KINDS
+            and record.subject.purls
+            and in_php_test_code(record)
+        ):
+            result.append(record)
+            continue
+        kept = [p for p in record.subject.purls if comparable_purl(p) not in dev_only]
+        if len(kept) == len(record.subject.purls):
+            result.append(record)
+        elif kept:
+            subject = dataclasses.replace(record.subject, purls=kept)
+            result.append(dataclasses.replace(record, subject=subject))
+    return result
 
 
 def _call_line_locations(record: Evidence) -> list:
