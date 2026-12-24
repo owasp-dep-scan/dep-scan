@@ -132,10 +132,10 @@ def test_the_extra_run_reads_a_copy_of_just_those_files(tmp_path, monkeypatch):
     assert (run.root, run.outside, run.success, run.not_assessed) == (str(src), True, True, [])
 
 
-def _component(purl, namespaced=True, occurrences=None):
+def _component(purl, namespaced=True, occurrences=None, namespace="A\\"):
     component = {"type": "library", "bom-ref": purl, "purl": purl, "name": purl.split("/")[-1]}
     if namespaced:
-        component["properties"] = [{"name": "internal:Namespaces", "value": "A\\"}]
+        component["properties"] = [{"name": "internal:Namespaces", "value": namespace}]
     if occurrences:
         component["evidence"] = {"occurrences": [{"location": name} for name in occurrences]}
     return component
@@ -330,8 +330,7 @@ def test_the_projects_file_marks_the_extra_run_and_reads_it_back(tmp_path):
 def test_a_class_named_outside_its_project_without_a_call_is_a_gap(tmp_path, path, text, gap):
     src = _two_projects(tmp_path)
     _write(src, path, text)
-    dompdf = _component(DOMPDF)
-    dompdf["properties"][0]["value"] = "Dompdf\\"
+    dompdf = _component(DOMPDF, namespace="Dompdf\\")
     outside = [("outside-projects", [], CALL)] if not path.startswith("inc") else []
     runs = [("inc", [dompdf], CALL), ("tools", [], CALL), *outside]
     ctx, scan, reports = _scan(tmp_path, src, runs)
