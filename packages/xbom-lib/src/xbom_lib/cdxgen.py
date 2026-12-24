@@ -22,7 +22,7 @@ from xbom_lib.offline import (
     offline_env_names,
     offline_requested,
 )
-from xbom_lib.process import find_executable, run_tool
+from xbom_lib.process import find_executable, interpreter_scripts_dirs, run_tool
 from xbom_lib import tool_settings
 
 logger = logging.getLogger(f"depscan.{__name__}")
@@ -132,6 +132,16 @@ def redact_command(args: List[str]) -> List[str]:
             redacted.append(text)
         hide_next = not hide_next and text in _CONFIDENTIAL_FLAGS
     return redacted
+
+
+def _is_json(value: Any) -> bool:
+    """Whether a request can carry the option. The scan's options also hold
+    objects of its own, such as the doctor's report."""
+    try:
+        json.dumps(value)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _active_patterns(options: Optional[Dict]) -> Optional[InternalPackageSettings]:
@@ -780,6 +790,11 @@ class CdxgenGenerator(XBOMGenerator):
                 # directory, beside the slices it was converted from.
                 env["ATOM_TOOLS_WORK_DIR"] = os.path.realpath(slices_dir)
                 env["ATOM_TOOLS_OPENAPI_FILENAME"] = "openapi.json"
+                # atom looks for atom-tools on PATH, where dep-scan's own
+                # environment is only while it is activated.
+                env["PATH"] = os.pathsep.join(
+                    [path for path in (env.get("PATH"),) if path] + interpreter_scripts_dirs()
+                )
         if options.get("no_recurse"):
             # One project per run: a per-root invocation of a multi-root scan
             # must not walk the whole tree again and aggregate the other
@@ -935,7 +950,8 @@ class CdxgenServerGenerator(CdxgenGenerator):
             payload = {
                 key: value
                 for key, value in options.items()
-                if key
+                if _is_json(value)
+                and key
                 not in (
                     "install_deps",
                     "include_crypto",

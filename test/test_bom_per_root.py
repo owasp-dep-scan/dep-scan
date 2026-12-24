@@ -140,6 +140,17 @@ def test_a_per_project_run_carries_no_lifecycle_mode(tmp_path, spy):
         assert "postbuild_bom_file" not in call_options
 
 
+@pytest.mark.parametrize("analyzer", ["FrameworkReachability", "SemanticReachability", "off"])
+def test_a_per_project_run_is_deep_when_reachability_is_on(tmp_path, spy, analyzer):
+    stub = spy()
+    options = {**_options(tmp_path), "profile": "generic", "reachability_analyzer": analyzer}
+    create_boms_per_root(str(tmp_path), _make_roots(tmp_path), str(tmp_path / "reports"), options)
+    assert stub.calls
+    for _bom, _src, call_options in stub.calls:
+        research = (call_options.get("deep"), call_options.get("profile")) == (True, "research")
+        assert research is (analyzer != "off")
+
+
 def test_a_failing_root_does_not_stop_the_others(tmp_path, spy):
     spy(failing={"services_b"})
     roots = _make_roots(tmp_path)

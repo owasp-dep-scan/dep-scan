@@ -10,6 +10,7 @@ write beside its output are collected into
 
 import os
 
+import pytest
 from xbom_lib import cdxgen as cdxgen_mod
 
 
@@ -163,3 +164,29 @@ def test_container_run_mounts_the_scan_directory_once(monkeypatch, tmp_path):
     assert _value_after(args, "--introspect-json") == (
         "/reports/boms/js/a/sbom-js-a.cdx.json.introspection.json"
     )
+
+
+def test_a_run_finds_the_scripts_beside_the_python_that_runs_it(monkeypatch, tmp_path):
+    """atom starts atom-tools from PATH, and dep-scan's own environment need
+    not be activated. The caller's PATH keeps its precedence."""
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def fake_exec_tool(args, cwd=None, env=None, stdout=None, logger=None):
+        seen.update(env or {})
+        raise Stop
+
+    monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
+    monkeypatch.setattr(cdxgen_mod, "exec_tool", fake_exec_tool)
+    monkeypatch.setattr(cdxgen_mod, "interpreter_scripts_dirs", lambda: ["scripts"])
+    monkeypatch.setenv("PATH", "first")
+    generator = cdxgen_mod.CdxgenGenerator(
+        str(tmp_path),
+        str(tmp_path / "bom.json"),
+        options={"project_type": ["js"], "profile": "research", "slices_dir": str(tmp_path)},
+    )
+    with pytest.raises(Stop):
+        generator.generate()
+    assert seen["PATH"].split(os.pathsep) == ["first", "scripts"]

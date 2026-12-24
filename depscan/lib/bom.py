@@ -1148,6 +1148,13 @@ def create_boms_per_root(
             ),
             "lifecycle_analysis_mode": False,
             "lifecycles": [],
+            **(
+                {}
+                if options.get("reachability_analyzer") == "off"
+                # atom runs in a deep scan only, as in the build stage of a
+                # scan of one project.
+                else {"deep": True, "profile": "research"}
+            ),
             # blint reviews the binaries of the whole tree once, after the
             # projects ran, not once per project into one directory.
             "skip_blint_review": True,

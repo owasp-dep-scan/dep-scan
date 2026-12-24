@@ -705,3 +705,13 @@ def test_rusi_offline_support_is_read_from_the_help(monkeypatch):
     )
 
     assert rusi_module.rusi_supports_offline("rusi", "analyze")
+
+
+def test_server_engine_leaves_out_what_a_request_cannot_carry(monkeypatch, tmp_path):
+    requests, result = run_server_engine(
+        monkeypatch, tmp_path, {"doctor_report": object(), "profile": "research"}
+    )
+
+    assert result.success
+    body = json.loads(requests[0].content)
+    assert body["profile"] == "research" and "doctor_report" not in body
