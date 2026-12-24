@@ -58,6 +58,7 @@ from depscan.lib.config import (
     write_vdb_image_marker,
 )
 from depscan.lib.logger import LOG
+from depscan.lib.tomlparse import ListOption
 
 #: The subcommands of the vdb command, in registration order.
 SUBCOMMAND_NAMES = ("download", "info", "path")
@@ -125,6 +126,7 @@ def register_arguments(parser: argparse.ArgumentParser) -> None:
     )
     dl.add_argument(
         "--shards",
+        action=ListOption,
         nargs="+",
         default=None,
         metavar="SHARD",

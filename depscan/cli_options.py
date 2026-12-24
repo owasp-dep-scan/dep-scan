@@ -64,6 +64,7 @@ def build_parser():
     parser.add_argument(
         "--lifecycle",
         choices=("pre-build", "build", "post-build"),
+        action=tomlparse.ListOption,
         nargs="+",
         type=str,
         dest="lifecycles",
@@ -80,6 +81,7 @@ def build_parser():
             "instrumentation",
             "filename",
         ),
+        action=tomlparse.ListOption,
         nargs="+",
         type=str,
         dest="techniques",
@@ -313,14 +315,17 @@ def build_parser():
     parser.add_argument(
         "-t",
         "--type",
+        action=tomlparse.ListOption,
         nargs="+",
         type=str,
         dest="project_type",
         default=os.getenv("DEPSCAN_PROJECT_TYPE", "universal").split(","),
-        help="Override project types if auto-detection is incorrect. Multiple values supported.",
+        help="Override project types if auto-detection is incorrect. Multiple values "
+        "supported, and repeating the option adds to them.",
     )
     parser.add_argument(
         "--exclude-types",
+        action=tomlparse.ListOption,
         nargs="+",
         type=str,
         dest="exclude_types",
@@ -533,6 +538,7 @@ def build_parser():
     )
     parser.add_argument(
         "--server-allowed-hosts",
+        action=tomlparse.ListOption,
         nargs="*",
         help="List of allowed hostnames or IPs that can access the server (e.g., 'localhost 192.168.1.10'). If unspecified, no host allowlist is enforced.",
         default=None,
@@ -540,6 +546,7 @@ def build_parser():
 
     parser.add_argument(
         "--server-allowed-paths",
+        action=tomlparse.ListOption,
         nargs="*",
         help="List of allowed filesystem paths that can be scanned by the server. Restricts `path` parameter in /scan requests.",
         default=None,

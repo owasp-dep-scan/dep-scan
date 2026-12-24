@@ -2234,13 +2234,12 @@ def set_project_types(args, src_dir):
     elif args.bom or args.bom_dir:
         project_types_list = ["bom"]
     elif args.project_type:
-        project_types_list = (
-            args.project_type
-            if isinstance(args.project_type, list)
-            else args.project_type.split(",")
+        given = args.project_type
+        given = given if isinstance(given, list) else [given]
+        # A type named twice, by an option or a file, runs once.
+        project_types_list = list(
+            dict.fromkeys(name for value in given for name in str(value).split(",") if name)
         )
-        if len(project_types_list) == 1 and "," in project_types_list[0]:
-            project_types_list = project_types_list[0].split(",")
     elif not args.non_universal_scan:
         project_types_list = [UNIVERSAL_SCAN_TYPE]
     else:

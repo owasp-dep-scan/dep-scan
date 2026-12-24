@@ -185,7 +185,7 @@ options:
   --include-fixtures    Scan the fixture projects the repositories hold: the projects under test, tests, __tests__, fixtures, testdata and *-repotest directories and under the test paths the
                         repository's own pytest configuration names. They are listed in the scan directory with the fixture scope and not scanned by default.
   -t, --type PROJECT_TYPE [PROJECT_TYPE ...]
-                        Override project types if auto-detection is incorrect. Multiple values supported.
+                        Override project types if auto-detection is incorrect. Multiple values supported, and repeating the option adds to them.
   --private-ns PRIVATE_NS
                         Deprecated: use --internal-package-prefix. Private package namespaces or name prefixes, comma separated, treated as internal names. They are sent to public registries only
                         with --probe-public-registries-for-internal.

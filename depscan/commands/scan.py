@@ -51,6 +51,7 @@ from depscan.lib import decisions as decisions_lib
 from depscan.lib import doctor as doctor_lib
 from depscan.lib import internal_settings, tomlparse
 from depscan.lib.logger import LOG
+from depscan.lib.tomlparse import ListOption
 
 #: The scan profiles, as the ``--profile`` help lists them.
 PROFILE_NAMES = checks_table.PROFILE_NAMES
@@ -315,6 +316,7 @@ def _add_bom_generation_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--lifecycle",
         choices=("pre-build", "build", "post-build"),
+        action=ListOption,
         nargs="+",
         type=str,
         default=argparse.SUPPRESS,
@@ -332,6 +334,7 @@ def _add_bom_generation_options(parser: argparse.ArgumentParser) -> None:
             "instrumentation",
             "filename",
         ),
+        action=ListOption,
         nargs="+",
         type=str,
         default=argparse.SUPPRESS,
@@ -563,11 +566,13 @@ def _add_search_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "-t",
         "--type",
+        action=ListOption,
         nargs="+",
         type=str,
         default=argparse.SUPPRESS,
         dest="project_type",
-        help="Override project types if auto-detection is incorrect. Multiple values supported.",
+        help="Override project types if auto-detection is incorrect. Multiple values "
+        "supported, and repeating the option adds to them.",
     )
     parser.add_argument(
         "--private-ns",
