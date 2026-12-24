@@ -113,7 +113,7 @@ jobs:
           npm install --no-save --no-fund --prefix "$RUNNER_TEMP/tools" \
             "$RUNNER_TEMP"/cdxgen-pack/cdxgen-cdxgen-*.tgz \
             @cdxgen/cdxgen-plugins-bin-linux-amd64@4.6.0 \
-            @appthreat/atom@4.0.8
+            @appthreat/atom@4.0.13
           echo "$RUNNER_TEMP/tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "DEPSCAN_PLUGINS_DIR=$RUNNER_TEMP/tools/node_modules/@cdxgen/cdxgen-plugins-bin-linux-amd64/plugins" >> "$GITHUB_ENV"
       - name: Check the published sibling-tool commands

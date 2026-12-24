@@ -39,7 +39,7 @@ CDXGEN_TIMEOUT_MS = os.getenv("CDXGEN_TIMEOUT_MS", str(int(30 * 60 * 1000)))
 # versions as bare tags ("13.9.0") and the rolling major and minor tags with
 # a "v" prefix ("v13", "v13.9"); a "v13.9.0" image tag does not exist. The
 # SEA release assets, in contrast, live under the "v13.9.0" git tag.
-CDXGEN_IMAGE_VERSION = os.getenv("CDXGEN_IMAGE_VERSION", "13.11.0")
+CDXGEN_IMAGE_VERSION = os.getenv("CDXGEN_IMAGE_VERSION", "13.12.0")
 CDXGEN_IMAGE_ROLLING_VERSION = os.getenv("CDXGEN_IMAGE_ROLLING_VERSION", "v13")
 
 # The npm package that installs the cdxgen command, used in every install

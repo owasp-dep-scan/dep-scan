@@ -98,7 +98,7 @@ jobs:
         # dep-scan does not ship, so they are left out.
         run: |
           python3 contrib/release/publish_release.py retry -- \
-            npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0
+            npm install -g --ignore-scripts @cdxgen/cdxgen@13.12.0
           cdxgen -t python --profile research -o bom.json \
             --exclude 'contrib/**' --exclude 'test/**' \
             --exclude 'packages/*/tests/**' --exclude 'documentation/**' .
@@ -267,7 +267,7 @@ jobs:
           ASSET: ${{ steps.sbom.outputs.asset }}
         run: |
           python3 contrib/release/publish_release.py retry -- \
-            npm install -g --ignore-scripts @cdxgen/cdxgen@13.11.0
+            npm install -g --ignore-scripts @cdxgen/cdxgen@13.12.0
           mkdir -p image
           cdxgen -t docker -o "image/${ASSET}" "${IMAGE}"
           python3 contrib/release/publish_release.py reduce-sbom \

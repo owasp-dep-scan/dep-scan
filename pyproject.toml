@@ -1,6 +1,6 @@
 [project]
 name = "owasp-depscan"
-version = "7.0.0rc3"
+version = "7.0.0"
 description = "Fully open-source security audit for project dependencies based on known vulnerabilities and advisories."
 authors = [
     {name = "Team AppThreat", email = "cloud@appthreat.com"},
@@ -16,8 +16,8 @@ dependencies = [
     "packageurl-python~=0.17.6",
     "cvss~=3.6",
     "tomlkit~=0.15.3",
-    "ds-xbom-lib~=7.0.0rc3",
-    "ds-analysis-lib~=7.0.0rc3",
+    "ds-xbom-lib~=7.0.0",
+    "ds-analysis-lib~=7.0.0",
 ]
 
 requires-python = ">=3.11"
@@ -51,7 +51,7 @@ dev = [
     "pytest-cov~=7.1.0",
     "mcp[cli]>=2.0.0,<3.0.0",
 ]
-server = ["ds-server-lib~=7.0.0rc3"]
+server = ["ds-server-lib~=7.0.0"]
 ext = [
     "atom-tools~=1.1.0",
     "blint~=4.2.2",
@@ -66,7 +66,7 @@ all = [
     # blint's disassembler, which its extended extra would bring. It ships as
     # wheels for these machines only, and blint installs without it elsewhere.
     "appthreat-nyxstone~=0.3.5; platform_machine == 'x86_64' or platform_machine == 'AMD64' or platform_machine == 'arm64' or platform_machine == 'aarch64'",
-    "ds-server-lib~=7.0.0rc3",
+    "ds-server-lib~=7.0.0",
     "PyGithub~=2.11.0",
     "mcp[cli]>=2.0.0,<3.0.0",
 ]
