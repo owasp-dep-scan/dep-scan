@@ -109,7 +109,7 @@ from depscan.lib import (
 )
 from depscan.lib import composer_dirs
 from depscan.lib.exclusions import ExclusionSet
-from depscan.lib.projects import SKIPPED_DIRS
+from depscan.lib.projects import SKIPPED_DIRS, type_project_roots
 from depscan.lib import doctor as doctor_lib
 from depscan.lib import internal_settings
 from depscan.lib import html_report
@@ -295,6 +295,9 @@ class TypeScan:
     #: purl. Set through :func:`_mark_reach_gap`; a package something reached
     #: keeps its reach.
     reach_gaps: Dict[str, str] = field(default_factory=dict)
+    #: The Composer packages whose use cdxgen could not have seen, by the
+    #: advice that goes with them (see :func:`_mark_classmap_gaps`).
+    classmap_gaps: Dict[str, List[str]] = field(default_factory=dict)
     #: How many cdxgen usage records of this type matched no loaded component
     #: and therefore graded nothing; the matching stage's manifest entry
     #: carries the count as a not-assessed line.
@@ -2566,6 +2569,7 @@ def _projects_from_scan_dir(ctx, scan, scan_dir: str) -> List[Any]:
     every type's for a BOM-directory scan of all types."""
     from depscan.lib.bom import ProjectRootResult
     from depscan.lib.config import UNIVERSAL_SCAN_TYPE
+    from depscan.lib.projects import OUTSIDE_PROJECTS
     from depscan.lib.scan_directory import read_projects
 
     recorded = read_projects(scan_dir)
@@ -2601,6 +2605,7 @@ def _projects_from_scan_dir(ctx, scan, scan_dir: str) -> List[Any]:
                     fixture=bool(entry.get("scope") == "fixture"),
                     success=bool(entry.get("assessed", True)) and bool(bom_files),
                     bom_files=bom_files,
+                    outside=entry.get("kind") == OUTSIDE_PROJECTS,
                     not_assessed=[r for r in entry.get("notAssessed") or [] if isinstance(r, str)],
                 )
             )
@@ -2610,7 +2615,9 @@ def _projects_from_scan_dir(ctx, scan, scan_dir: str) -> List[Any]:
 def _record_projects(ctx, scan) -> None:
     """Write this type's projects to the scan directory's projects file:
     the roots the scan ran, then the fixture roots it discovered and did
-    not run, each with the fixture scope."""
+    not run, each with the fixture scope. The run over the files outside
+    every project is marked with its ``kind``."""
+    from depscan.lib.projects import OUTSIDE_PROJECTS
     from depscan.lib.scan_directory import recorded_path, write_projects
 
     entries = []
@@ -2626,6 +2633,8 @@ def _record_projects(ctx, scan) -> None:
         }
         if root_result.unit:
             entry["unit"] = root_result.unit
+        if root_result.outside:
+            entry["kind"] = OUTSIDE_PROJECTS
         if root_result.fixture:
             entry["scope"] = "fixture"
             entry["included"] = True
@@ -2764,6 +2773,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     from depscan.lib.projects import (
         fixture_roots_of_any_type,
         leave_out_libraries,
+        outside_project_runs,
         per_project_roots,
         per_unit_roots,
         unit_walk_excludes,
@@ -2848,7 +2858,23 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
             "post-build documents for them.",
             scan.project_type,
         )
-    return [leave_out_libraries(root, ctx.src_dir, exclusions, libraries) for root in scanned]
+    runs = [leave_out_libraries(root, ctx.src_dir, exclusions, libraries) for root in scanned]
+    if scan.project_type != "php":
+        return runs
+    outside = outside_project_runs(
+        ctx.src_dir,
+        exclusions,
+        discovered,
+        scanned,
+        workspace=workspace,
+        skipped_paths=[str(ctx.reports_dir), *libraries],
+    )
+    if outside:
+        LOG.info(
+            "PHP files outside the project folders, read in a run of their own: %d.",
+            sum(len(run.outside_files) for run in outside),
+        )
+    return runs + outside
 
 
 def _record_fixture_roots(ctx, scan) -> None:
@@ -2886,6 +2912,20 @@ def _record_fixture_roots(ctx, scan) -> None:
         LOG.warning("Could not record the %s fixtures: %s", scan.project_type, e)
 
 
+def _bom_purls(bom_files: Iterable[str]) -> Set[str]:
+    """The comparable purls of the packages the BOMs list."""
+    from analysis_lib.purls import comparable_purl
+
+    purls: Set[str] = set()
+    for bom_file in bom_files:
+        packages, _ = get_pkg_list(bom_file)
+        for pkg in packages:
+            purl = pkg.get("purl")
+            if isinstance(purl, str) and purl:
+                purls.add(comparable_purl(purl))
+    return purls
+
+
 def _mark_root_usage_gaps(ctx, scan) -> None:
     """Name the packages of a per-project root whose analysis did not fully
     run.
@@ -2898,23 +2938,19 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
     was not written names no package; the scan and the console carry its
     reason instead.
     """
-    from analysis_lib.purls import comparable_purl
-
-    def purls_of(root_result) -> Set[str]:
-        purls: Set[str] = set()
-        for bom_file in root_result.bom_files:
-            root_pkgs, _ = get_pkg_list(bom_file)
-            for pkg in root_pkgs:
-                purl = pkg.get("purl")
-                if isinstance(purl, str) and purl:
-                    purls.add(comparable_purl(purl))
-        return purls
+    from depscan.lib.bom import ATOM_TIMEOUT_REASON
 
     root_results = [r for r in getattr(scan, "root_results", None) or [] if r.success]
     clean: Set[str] = set()
+    finished: Set[str] = set()
+    stopped: List[Tuple[Any, Set[str]]] = []
     gapped: List[Tuple[Any, Set[str]]] = []
     for root_result in root_results:
-        purls = purls_of(root_result)
+        purls = _bom_purls(root_result.bom_files)
+        if any(ATOM_TIMEOUT_REASON in reason for reason in root_result.not_assessed):
+            stopped.append((root_result, purls))
+        else:
+            finished |= purls
         if root_result.not_assessed:
             gapped.append((root_result, purls))
         else:
@@ -2923,6 +2959,15 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
         detail = root_result.not_assessed[0]
         for purl in sorted(purls - clean):
             ctx.usage_not_assessed.setdefault(purl, detail)
+    # A stopped atom run may have missed a use, so reach is not assessed
+    # either, unless another project that finished declares the package.
+    for root_result, purls in stopped:
+        _mark_reach_gap(
+            ctx,
+            scan,
+            purls - finished,
+            f"project {root_result.label}: {ATOM_TIMEOUT_REASON}",
+        )
 
 
 def _mark_reach_gap(ctx, scan, purls: Iterable[str], reason: str) -> None:
@@ -2934,6 +2979,104 @@ def _mark_reach_gap(ctx, scan, purls: Iterable[str], reason: str) -> None:
     for purl in sorted({comparable_purl(purl) for purl in purls}):
         scan.reach_gaps.setdefault(purl, reason)
         ctx.usage_not_assessed.setdefault(purl, reason)
+
+
+def _declared_without_use(component) -> bool:
+    """Whether cdxgen recorded no use of the component: no occurrence, or only
+    ones that name the Composer file declaring it."""
+    evidence = component.get("evidence")
+    occurrences = evidence.get("occurrences") if isinstance(evidence, dict) else None
+    for occurrence in occurrences if isinstance(occurrences, list) else []:
+        location = occurrence.get("location") if isinstance(occurrence, dict) else None
+        if isinstance(location, str):
+            name = location.split("#", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
+            if name not in ("composer.lock", "composer.json"):
+                return False
+    return True
+
+
+def _composer_name(purl: str) -> str:
+    """The ``vendor/package`` name of a Composer purl, or the empty string."""
+    if not purl.startswith("pkg:composer/"):
+        return ""
+    return unquote(purl[len("pkg:composer/") :].split("?", 1)[0].split("#", 1)[0].split("@", 1)[0])
+
+
+def _mark_classmap_gaps(ctx, scan) -> None:
+    """Mark the Composer packages whose use cdxgen could not have seen.
+
+    A package without a namespace (classmap or files autoload) is recognised
+    by its class names only when it is installed. With no recorded use it is a
+    reach gap when it is not installed in a project that declares it, or when
+    the scan ran per project, where a call from another project cannot be tied
+    to it."""
+    if not _atom_gap_applies(ctx.args) or not scan.bom_files:
+        return
+    from analysis_lib.purls import comparable_purl
+
+    tree = ctx.source_root if ctx.source_root and os.path.isdir(ctx.source_root) else None
+    single_roots: Optional[List[str]] = None
+    declared: Dict[str, List[str]] = {}
+    used: Set[str] = set()
+    for bom_file in scan.bom_files:
+        for component in _bom_components(_bom_document(scan, bom_file)):
+            purl = str(component.get("purl") or "")
+            if not _composer_name(purl):
+                continue
+            key = comparable_purl(purl)
+            properties = component.get("properties")
+            if any(
+                isinstance(prop, dict) and prop.get("name") == "internal:Namespaces"
+                for prop in (properties if isinstance(properties, list) else [])
+            ) or not _declared_without_use(component):
+                used.add(key)
+                continue
+            project = _project_root_for(scan, bom_file, scan.bom_dir or ctx.reports_dir)
+            declared.setdefault(key, []).append(project or "")
+    per_project = len(getattr(scan, "root_results", None) or []) > 1
+    for key, projects in sorted(declared.items()):
+        if key in used:
+            continue
+        name = _composer_name(key)
+        if tree and any(not project for project in projects) and single_roots is None:
+            single_roots = [
+                tree,
+                *type_project_roots(tree, "php", ExclusionSet.from_options(ctx.depscan_options)),
+            ]
+        installed = bool(tree) and all(
+            any(
+                composer_dirs.is_installed(root, tree, name)
+                for root in ([project] if project else single_roots or [])
+            )
+            for project in projects
+        )
+        if not installed:
+            advice = (
+                "so its use is recognised only when it is installed, and it is not installed "
+                "in the scanned tree; install the libraries (composer install) and scan again"
+            )
+        elif per_project:
+            advice = "so a call from another project of the scan cannot be tied to it"
+        else:
+            continue
+        scan.classmap_gaps.setdefault(advice, []).append(name)
+        _mark_reach_gap(ctx, scan, [key], f"{name} has no namespace, {advice}")
+
+
+def _classmap_caveats(scan) -> List[Any]:
+    """One coverage caveat for each advice of :func:`_mark_classmap_gaps`,
+    naming up to three of its packages."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    caveats = []
+    for advice, names in sorted(scan.classmap_gaps.items()):
+        named = ", ".join(names[:3]) + (", ..." if len(names) > 3 else "")
+        counted = "1 package has" if len(names) == 1 else f"{len(names)} packages have"
+        each = advice if len(names) == 1 else f"and for each of them {advice}"
+        caveats.append(
+            EvidenceCaveat(kind="coverage-gap", detail=f"{counted} no namespace ({named}), {each}")
+        )
+    return caveats
 
 
 def _type_has_markers(project_type: str) -> bool:
@@ -3636,6 +3779,8 @@ def stage_inventory(ctx, scan):
         if not _produce_boms(ctx, scan):
             return False
         loaded = _load_packages(ctx, scan)
+        if loaded:
+            _mark_classmap_gaps(ctx, scan)
         return loaded
     finally:
         ctx.build_state_candidates.extend(getattr(scan, "build_state_candidates", None) or [])
@@ -7121,6 +7266,13 @@ def _unread_source_result(ctx, scan, result):
     from depscan.lib.bom import _slices_owner_type
 
     args = ctx.args
+    if _atom_gap_applies(args) and scan.classmap_gaps:
+        result = AdapterResult(
+            status=result.status,
+            reason=result.reason,
+            records=result.records,
+            caveats=[*result.caveats, *_classmap_caveats(scan)],
+        )
     if (
         not _atom_gap_applies(args)
         or getattr(args, "bom_dir", None)
@@ -7130,6 +7282,8 @@ def _unread_source_result(ctx, scan, result):
         or not os.path.isdir(ctx.source_root)
     ):
         return result
+    if scan.project_type == "php" and getattr(scan, "root_results", None):
+        result = _php_project_gaps(ctx, scan, result)
     if any(
         _slices_owner_type(str(record.source)) in (None, scan.project_type)
         for record in result.records
@@ -7155,6 +7309,99 @@ def _unread_source_result(ctx, scan, result):
         status="not-assessed",
         reason=unread_source_reason(languages, hints),
         records=result.records,
+        caveats=result.caveats,
+    )
+
+
+def _php_project_gaps(ctx, scan, result):
+    """``result`` with a caveat for every run of a per-project PHP scan that
+    could not have seen its code, whose packages are marked as reach gaps.
+
+    One project's records do not speak for another: a project that holds PHP
+    source which may use a class and has no usage or call-site record was not read, and neither was
+    one whose cdxgen run failed or whose atom run was stopped. A package that
+    another project declares without such a gap keeps its grade. The run over
+    the files outside every project lists no packages, so its gap is every
+    Composer package of the scan."""
+    from analysis_lib.evidence import EvidenceCaveat
+    from analysis_lib.evidence.adapters import AdapterResult
+    from analysis_lib.evidence.adapters.atom import slice_role
+    from depscan.lib.atom_coverage import may_use_a_class, php_files
+    from depscan.lib.bom import ATOM_TIMEOUT_REASON
+
+    base = scan.bom_dir or ctx.reports_dir
+    read = {
+        _project_root_for(scan, str(record.source), base)
+        for record in result.records
+        if slice_role(os.path.basename(str(record.source))) in ("usages", "callsites")
+    }
+    exclusions = ExclusionSet.from_options(ctx.depscan_options)
+    skipped = [str(ctx.reports_dir), *_composer_library_paths(ctx)]
+    project_dirs = [r.root for r in scan.root_results if not r.outside]
+    clean: List[str] = []
+    gaps: List[Tuple[Any, str]] = []
+    for root_result in scan.root_results:
+        nested = [path for path in project_dirs if path != root_result.root]
+        files = (
+            root_result.outside_files
+            if root_result.outside
+            else php_files(ctx.source_root, root_result.root, exclusions, [*skipped, *nested])
+        )
+        if not any(may_use_a_class(os.path.join(root_result.root, path)) for path in files):
+            clean.extend(root_result.bom_files)
+            continue
+        if not root_result.success:
+            why = root_result.failure_reason or "cdxgen wrote no BOM"
+        elif any(ATOM_TIMEOUT_REASON in reason for reason in root_result.not_assessed):
+            why = ATOM_TIMEOUT_REASON
+        elif root_result.root not in read:
+            why = "atom wrote no usage or call-site records"
+        else:
+            if not root_result.outside:
+                clean.extend(root_result.bom_files)
+            continue
+        gaps.append((root_result, why))
+    if not gaps:
+        return result
+    assessed = _bom_purls(clean)
+    every = {
+        purl
+        for purl in _bom_purls(path for r in scan.root_results for path in r.bom_files)
+        if purl.startswith("pkg:composer/")
+    }
+    caveats = list(result.caveats)
+    for root_result, why in gaps:
+        if root_result.outside:
+            reason = _outside_files_reason(ctx, root_result, why)
+            purls = every
+        else:
+            reason = f"project {root_result.label} has PHP source that was not analysed: {why}"
+            purls = _bom_purls(root_result.bom_files) - assessed
+        _mark_reach_gap(ctx, scan, purls, reason)
+        caveats.append(EvidenceCaveat(kind="coverage-gap", detail=reason))
+        LOG.warning("%s.", reason)
+        if reason not in root_result.not_assessed:
+            root_result.not_assessed.append(reason)
+    _record_projects(ctx, scan)
+    return AdapterResult(
+        status=result.status,
+        reason=result.reason,
+        records=result.records,
+        caveats=caveats,
+    )
+
+
+def _outside_files_reason(ctx, root_result, why: str) -> str:
+    """Why the files outside every project were not read, naming up to
+    three."""
+    files = root_result.outside_files
+    top = os.path.relpath(root_result.root, ctx.src_dir).replace(os.sep, "/")
+    named = [path if top == "." else f"{top}/{path}" for path in files[:3]]
+    more = ", ..." if len(files) > 3 else ""
+    counted = "1 PHP file" if len(files) == 1 else f"{len(files)} PHP files"
+    verb = "was" if len(files) == 1 else "were"
+    return (
+        f"{counted} outside the project folders {verb} not read ({', '.join(named)}{more}): {why}"
     )
 
 
@@ -8693,6 +8940,8 @@ def _artifact_rows(
 
 def _project_rows(reports_dir: str) -> List[Dict[str, Any]]:
     """The ``project`` rows for the store, from ``depscan-projects.json``."""
+    from depscan.lib.projects import OUTSIDE_PROJECTS
+
     rows = []
     for project_type, entries in sorted(scan_directory.read_projects(reports_dir).items()):
         for entry in entries:
@@ -8711,7 +8960,11 @@ def _project_rows(reports_dir: str) -> List[Dict[str, Any]]:
                     "repository": str(unit) if isinstance(unit, str) and unit else "",
                     "project_type": project_type,
                     "token": str(entry.get("name") or "root"),
-                    "name": entry.get("name"),
+                    "name": (
+                        "PHP files outside every project"
+                        if entry.get("kind") == OUTSIDE_PROJECTS
+                        else entry.get("name")
+                    ),
                     "root": entry.get("path"),
                     "bom": boms[0] if boms else None,
                     "success": bool(entry.get("assessed", True)) and bool(boms),
@@ -9331,11 +9584,12 @@ def stage_analysis_vdr(ctx, scan):
     # reads as a clean scan of the whole type.
     root_results = getattr(scan, "root_results", None) or []
     if root_results:
-        assessed = [r for r in root_results if r.success]
-        failed = [r for r in root_results if not r.success]
+        projects = [r for r in root_results if not r.outside]
+        assessed = [r for r in projects if r.success]
+        failed = [r for r in projects if not r.success]
         _level2_console(ctx).print(
             f"Project coverage for '{scan.project_type}': "
-            f"{len(assessed)} of {len(root_results)} projects produced a BOM"
+            f"{len(assessed)} of {len(projects)} projects produced a BOM"
             + (
                 "; not assessed: "
                 + "; ".join(

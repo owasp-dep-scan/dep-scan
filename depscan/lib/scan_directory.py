@@ -415,9 +415,9 @@ def _classify_boms_file(name, project_type, token, is_cyclonedx=None) -> Dict[st
 
 def _classify_slices_file(name, project_type, token) -> Dict[str, Any]:
     """One file of ``slices/<type>/<token>/``: a slices file named after its
-    kind (``usages.slices.json``) or the project's OpenAPI document."""
+    kind (``usages.slices.json``, or ``usages.slices_1.json`` for a part) or the project's OpenAPI document."""
     for kind in _SLICE_KINDS:
-        if name == f"{kind}.slices.json":
+        if re.fullmatch(rf"{kind}\.slices(?:[_-]\d+)?\.json", name):
             return {
                 "role": "slices",
                 "producer": "cdxgen",

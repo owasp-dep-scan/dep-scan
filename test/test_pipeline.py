@@ -1257,6 +1257,7 @@ def test_an_analyzer_without_reached_records_observed_nothing(tmp_path):
     from analysis_lib.findings.reach_scope import reach_axis
 
     scan = SimpleNamespace(
+        reach_gaps={},
         project_type="python",
         reachability_succeeded=True,
         reached_purls={"pkg:pypi/requests@2.32.1": 1},
@@ -1639,6 +1640,7 @@ def test_exploitability_inputs_come_from_the_adapter_records(tmp_path, monkeypat
         slices_files=[str(slice_file)],
     )
     scan = SimpleNamespace(
+        reach_gaps={},
         project_type="java",
         reachability_options=options,
         reachability_succeeded=True,
@@ -1898,6 +1900,7 @@ def test_findings_grade_reach_from_atom_usages_joined_to_the_declared_packages(t
     atom = atom_adapter.extract([], usages_files=[str(usages)])
     assert atom.status == "completed"
     scan = SimpleNamespace(
+        reach_gaps={},
         project_type="universal",
         reachability_succeeded=True,
         reached_purls={},
@@ -2007,6 +2010,7 @@ def test_exploitability_inputs_grade_only_the_ecosystems_the_analyzers_covered(t
         slices_files=[str(slice_file)],
     )
     scan = SimpleNamespace(
+        reach_gaps={},
         project_type="java",
         reachability_options=options,
         reachability_succeeded=True,

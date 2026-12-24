@@ -5,6 +5,7 @@ import posixpath
 import re
 import shutil
 import sys
+import tempfile
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -128,6 +129,11 @@ class ProjectRootResult:
     not_assessed: List[str] = field(default_factory=list)
     failure_reason: Optional[str] = None
     package_count: Optional[int] = None
+    #: Whether this is the run over the PHP files outside every project folder,
+    #: and those files relative to ``root``. A scan directory read back knows
+    #: the first and not the second.
+    outside: bool = False
+    outside_files: Tuple[str, ...] = ()
     build_state_candidates: List[str] = field(default_factory=list)
 
 
@@ -1018,8 +1024,30 @@ def create_boms_per_root(
         pair: "ProjectRoot",
     ) -> Tuple[Tuple[ProjectRootResult, Dict[str, AdapterResult]], BomResult]:
         root, safe_name, unit = pair.root, pair.token, pair.unit
-        label = _root_label(root, src_dir)
+        outside_files = tuple(getattr(pair, "outside_files", ()) or ())
+        label = safe_name if outside_files else _root_label(root, src_dir)
         try:
+            if outside_files:
+                from depscan.lib.projects import OUTSIDE_PROJECTS
+
+                # A copy of just these files, so that no pattern has to name the
+                # project folders: cdxgen and atom would skip every folder that
+                # shares a name with one.
+                with tempfile.TemporaryDirectory(prefix="depscan-outside-") as scratch:
+                    run_dir = os.path.join(os.path.realpath(scratch), OUTSIDE_PROJECTS)
+                    for relative in outside_files:
+                        target = os.path.join(run_dir, *relative.split("/"))
+                        os.makedirs(os.path.dirname(target), exist_ok=True)
+                        shutil.copyfile(os.path.join(root, *relative.split("/")), target)
+                    return _run_root(
+                        root,
+                        safe_name,
+                        label,
+                        unit,
+                        False,
+                        run_dir=run_dir,
+                        outside_files=outside_files,
+                    )
             return _run_root(
                 root,
                 safe_name,
@@ -1045,6 +1073,8 @@ def create_boms_per_root(
                 success=False,
                 not_assessed=[f"project {label}: {reason}"],
                 failure_reason=reason,
+                outside=bool(outside_files),
+                outside_files=outside_files,
             )
             return (failed, {}), BomResult(success=False, failure_reason=reason)
 
@@ -1057,6 +1087,8 @@ def create_boms_per_root(
         recursive: bool = False,
         excludes: Tuple[str, ...] = (),
         libraries: Tuple[str, ...] = (),
+        run_dir: Optional[str] = None,
+        outside_files: Tuple[str, ...] = (),
     ):
         from depscan.lib.scan_directory import BOMS_DIR
 
@@ -1123,9 +1155,15 @@ def create_boms_per_root(
             remove_stale_slices(project_type, str(run_slices_dir), logger=LOG)
         remove_stale_slices(project_type, bom_dir, logger=LOG, layout=False)
         build_state_candidates = (
-            [] if options.get("install_deps") else absent_build_state_dirs(root, project_type)
+            []
+            if run_dir or options.get("install_deps")
+            else absent_build_state_dirs(root, project_type)
         )
-        result = create_bom(bom_file, root, options=root_options)
+        result = create_bom(bom_file, run_dir or root, options=root_options)
+        if run_dir:
+            # The copy has no manifest, so what cdxgen says about the fidelity
+            # of its dependencies is not a gap. A stopped atom run still is.
+            result = dataclass_replace(result, introspection_gate_missed=[])
         not_assessed = [f"project {label}: {reason}" for reason in result.not_assessed]
         package_count = None
         # A run that reports success but wrote no document is not a success:
@@ -1140,7 +1178,7 @@ def create_boms_per_root(
             package_count = len(get_pkg_list_json(result.bom_files[0]))
             # A failed dependency resolve or a stopped atom run is this
             # root's own coverage gap, named for this root.
-            for document in result.bom_files:
+            for document in [] if run_dir else result.bom_files:
                 introspection = f"{document}.introspection.json"
                 if os.path.isfile(introspection):
                     for gap in _introspection_coverage_gaps(introspection):
@@ -1160,6 +1198,8 @@ def create_boms_per_root(
             failure_reason=failure_reason,
             package_count=package_count,
             build_state_candidates=build_state_candidates,
+            outside=bool(run_dir),
+            outside_files=outside_files,
         )
         return (root_result, dict(result.adapter_results or {})), result
 
@@ -1192,7 +1232,8 @@ def create_boms_per_root(
     for outcome, result in outcomes:
         root_result, adapter_results = outcome
         if root_result.success:
-            any_success = True
+            # The run over the files outside every project lists no packages.
+            any_success = any_success or not root_result.outside
             all_bom_files.extend(root_result.bom_files)
         else:
             if fail_on_error:
