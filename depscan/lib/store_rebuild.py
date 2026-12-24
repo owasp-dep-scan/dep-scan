@@ -217,12 +217,25 @@ def _stored_atom_version(
 def _bom_entries_of(
     files: List[Dict[str, Any]], group: Tuple[Optional[str], Optional[str], Optional[str]]
 ) -> List[Dict[str, Any]]:
-    """The BOM entries of one ``(unit, type, token)`` group."""
-    return [
-        entry
-        for entry in files
-        if entry.get("role") == "bom" and _token_of(str(entry.get("path"))) == group
+    """The BOM entries of one ``(unit, type, token)`` group: those in the
+    project's folder, or for a scan that ran the type once, the type's BOMs at
+    the top of the scan directory."""
+    boms = [entry for entry in files if entry.get("role") == "bom"]
+    return [entry for entry in boms if _token_of(str(entry.get("path"))) == group] or [
+        entry for entry in boms if _group_of(entry) == group
     ]
+
+
+def _bom_group_of(
+    entry: Dict[str, Any],
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """The project group of a BOM entry (see :func:`_group_of`), or no group
+    for a BOM that no project owns: one outside the projects' folders whose
+    entry names a type and no project, as a scan writes at the top of the
+    scan directory when it ran no type per project."""
+    if not entry.get("projectToken") and _token_of(str(entry.get("path") or ""))[1] is None:
+        return None, None, None
+    return _group_of(entry)
 
 
 def _evinse_index_for(
@@ -265,7 +278,7 @@ def _evinse_indexes(
     for entry in files:
         if entry.get("role") != "bom":
             continue
-        group = _group_of(entry)
+        group = _bom_group_of(entry)
         if group[1] is None:
             path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
             document = _read_json(path)
@@ -303,32 +316,34 @@ def _name_indexes(
 ) -> Dict[str, Any]:
     """The import and module name index of every project's BOM, keyed like
     :func:`_evinse_indexes`: the names the join against a record's own
-    project answers for. The empty key, for the scans that ran no type per
-    project, unites the names of every such BOM name by name, the way the
-    scan unites them, so a name two BOMs carry for two packages is
-    ambiguous."""
+    project answers for. The BOMs of a type that ran once are united under
+    ``//type`` name by name, the way the scan unites them, so a name two of
+    them carry for two packages is ambiguous and one that two types share is
+    not. A BOM that names no type is under the empty key."""
     from analysis_lib.reachability import declared_component_names
 
     indexes: Dict[str, Any] = {}
     for entry in files:
         if entry.get("role") != "bom":
             continue
-        group = _group_of(entry)
+        group = _bom_group_of(entry)
         if group[1] is None:
-            key = ""
+            project_type = entry.get("projectType")
+            key = f"//{project_type}" if isinstance(project_type, str) and project_type else ""
         else:
             key = f"{group[0] or ''}/{group[1]}/{group[2]}"
-        if key and key in indexes:
+        project = group[1] is not None
+        if project and key in indexes:
             continue
         path = os.path.join(str(scan_dir), *str(entry.get("path")).split("/"))
         document = _read_json(path)
         if not isinstance(document, dict):
             continue
         names = declared_component_names([document], aliases)
-        if key:
+        if project:
             indexes[key] = names
             continue
-        united = indexes.setdefault("", {})
+        united = indexes.setdefault(key, {})
         for name, purls in names.items():
             united[name] = set(united.get(name, ())) | set(purls)
     return indexes
@@ -1006,6 +1021,9 @@ def _rebuild_from_manifest(
     from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
     from analysis_lib.reachability import (
         attribute_atom_usages_evinse,
+        attribute_atom_usages_namespace,
+        composer_dev_only_purls,
+        leave_out_test_use_of_dev_packages,
         load_documents,
         version_aliases,
     )
@@ -1143,6 +1161,10 @@ def _rebuild_from_manifest(
         unit, project_type, token = group
         if not project_type:
             continue
+        # A project outside a workspace has no unit, and its files are
+        # looked up by None.
+        unit = unit or None
+        group = (unit, project_type, token)
         # The scan ran every project of a per-project type with the tree
         # root as the scan root, the project at the scan root included.
         group_scan_root = source_root
@@ -1238,11 +1260,12 @@ def _rebuild_from_manifest(
                                 reads,
                             )
                 continue
-            if "reachables.slices" in name:
+            role = atom_adapter.slice_role(name)
+            if role == "reachables":
                 reachables.append(path)
-            elif "usages.slices" in name:
+            elif role == "usages":
                 usages.append(path)
-            elif "callsites.slices" in name:
+            elif role == "callsites":
                 callsites.append(path)
         group_atom = atom_adapter.extract(
             reachables,
@@ -1261,7 +1284,8 @@ def _rebuild_from_manifest(
     all_bom_paths = _read_bom_documents(scan_dir, files)
     if atom_records:
         indexes = _evinse_indexes(scan_dir, files, source_root, source_root)
-        aliases = version_aliases(load_documents(all_bom_paths)) if all_bom_paths else {}
+        documents = load_documents(all_bom_paths) if all_bom_paths else []
+        aliases = version_aliases(documents)
         name_indexes = _name_indexes(scan_dir, files, aliases) if all_bom_paths else {}
 
         def index_for(record):
@@ -1270,7 +1294,19 @@ def _rebuild_from_manifest(
                 return indexes.get("")
             return indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}") or indexes.get("")
 
-        attributed, unmatched = attribute_atom_usages_evinse(atom_records, index_for, aliases)
+        # The packages another project of a per-project PHP scan declares.
+        projects, project_of, declared_types = scan_directory.composer_namespace_projects(
+            scan_dir, all_bom_paths, aliases
+        )
+        across, _ambiguous = attribute_atom_usages_namespace(
+            atom_records, projects, project_of, declared_types
+        )
+        credited = {str(record.discriminator).split(":", 1)[1] for record in across}
+        missed: List[Any] = []
+        attributed, _unmatched = attribute_atom_usages_evinse(
+            atom_records, index_for, aliases, missed
+        )
+        unmatched = sum(record.id not in credited for record in missed)
         if unmatched:
             LOG.warning(
                 "%d atom usage record(s) name no package in the BOMs' evinse "
@@ -1294,7 +1330,8 @@ def _rebuild_from_manifest(
             group = _token_of(record.source or "")
             if group[1] is None:
                 return name_indexes.get("")
-            return name_indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}")
+            key = f"{group[0] or ''}/{group[1]}/{group[2]}"
+            return name_indexes.get(key, name_indexes.get(f"//{group[1]}"))
 
         def file_purls(record):
             index = index_for(record)
@@ -1308,9 +1345,12 @@ def _rebuild_from_manifest(
             aliases,
             file_purls,
         )
-        records.extend(atom_records)
-        records.extend(attributed)
-        records.extend(module_joined)
+        records.extend(
+            leave_out_test_use_of_dev_packages(
+                [*atom_records, *attributed, *module_joined, *across],
+                composer_dev_only_purls(documents, aliases),
+            )
+        )
 
     for _source, result in reads:
         if result is not None and result.status == "completed":

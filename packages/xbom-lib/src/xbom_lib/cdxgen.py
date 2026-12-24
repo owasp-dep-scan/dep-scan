@@ -608,11 +608,17 @@ def set_slices_args(project_type_list, args, dir, join=os.path.join):
             args.append(path)
 
 
+#: A slices file and the files atom writes beside it: its numbered parts
+#: (``.slices_1.json``) and its crypto records (``.slices.crypto.json``).
+SLICES_FILE_RE = re.compile(r"\.slices(?:[_-]\d+)?(?:\.crypto)?\.json$")
+
+
 def remove_stale_slices(
     project_type, dir, logger: Optional[Logger] = None, *, layout: bool = True
 ):
     """Delete the slices files and OpenAPI documents a previous run left in
-    this run's slices directory.
+    this run's slices directory, with the parts and crypto records atom wrote
+    beside each slices file.
 
     cdxgen does not regenerate a slices file that already exists: atom
     reuses it, and in secure mode cdxgen writes this run's slices to a
@@ -628,15 +634,19 @@ def remove_stale_slices(
     never an ``openapi.json`` or other unprefixed file. Returns the removed
     paths.
     """
-    removed = []
-    candidates = []
-    if layout:
-        candidates += [path for _option, path in slices_file_paths(project_type, dir)]
-        candidates.append(os.path.join(dir, "openapi.json"))
+    kinds = list(SLICE_KINDS) if layout else []
     # The prefixed names the earlier layouts wrote at the top of a reports
     # directory go too, so a reused directory never reads an old run's file.
-    candidates += [os.path.join(dir, f"{project_type}-{kind}.slices.json") for kind in SLICE_KINDS]
-    candidates.append(os.path.join(dir, f"{project_type}-openapi.json"))
+    stems = {*kinds, *(f"{project_type}-{kind}" for kind in SLICE_KINDS)}
+    candidates = [os.path.join(dir, f"{project_type}-openapi.json")]
+    if layout:
+        candidates.append(os.path.join(dir, "openapi.json"))
+    if os.path.isdir(dir):
+        for name in sorted(os.listdir(dir)):
+            match = SLICES_FILE_RE.search(name)
+            if match and name[: match.start()] in stems:
+                candidates.append(os.path.join(dir, name))
+    removed = []
     for candidate in candidates:
         if os.path.isfile(candidate):
             os.remove(candidate)

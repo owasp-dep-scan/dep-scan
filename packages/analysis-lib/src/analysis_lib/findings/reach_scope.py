@@ -91,6 +91,11 @@ class ReachScope:
     reached: an analyzer it does not name, or names with an empty set,
     observed nothing. Only when ``reached_by`` is not given at all does the
     single ``reached`` set stand for every analyzer.
+
+    ``gaps`` maps the comparable purl of a package to why the analyzers could
+    not have seen every use of it, for instance because they read only part of
+    the source. Such a package that nothing reached is ``not_assessed``, since
+    ``unknown`` would claim that its uses were looked for.
     """
 
     analyzers: List[str] = field(default_factory=list)
@@ -98,6 +103,7 @@ class ReachScope:
     succeeded: bool = False
     analyzer_types: Dict[str, Set[str]] = field(default_factory=dict)
     reached_by: Optional[Dict[str, Set[str]]] = None
+    gaps: Dict[str, str] = field(default_factory=dict)
     _reached_cmp: Optional[Dict[str, Set[str]]] = field(
         default=None, init=False, repr=False, compare=False
     )
@@ -140,7 +146,8 @@ def assess_reach(scope: Optional[ReachScope], ref: str) -> Tuple[str, List[str]]
     analyzers whose reached set was consulted.
 
     ``not_assessed`` when no analyzer ran or the run failed, when no
-    completed analyzer covers the purl type of ``ref``, or when the covering
+    completed analyzer covers the purl type of ``ref``, when the scope names a
+    gap for a ref nothing reached, or when the covering
     analyzers observed nothing at all (a run that found nothing cannot be
     told from one that saw nothing). ``likely`` when the ref is in a covering
     analyzer's reached set. ``unknown`` for a ref absent from a non-empty
@@ -153,6 +160,8 @@ def assess_reach(scope: Optional[ReachScope], ref: str) -> Tuple[str, List[str]]
         return REACH_NOT_ASSESSED, []
     if scope.reaches(ref, covering):
         return REACH_REACHED, covering
+    if comparable_purl(ref) in scope.gaps:
+        return REACH_NOT_ASSESSED, []
     return REACH_NOT_OBSERVED, covering
 
 

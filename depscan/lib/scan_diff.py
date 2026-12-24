@@ -55,6 +55,7 @@ from analysis_lib.purls import comparable_purl
 
 from depscan.lib import placement as placement_lib
 from depscan.lib import scan_directory
+from depscan.lib.projects import OUTSIDE_PROJECTS
 from depscan.lib.scan_query import axes_of, grade_of, rank_key
 
 SCHEMA_VERSION = "1"
@@ -736,6 +737,9 @@ def _projects_by_assessment(side: Side) -> Dict[bool, Set[Tuple[str, str, str]]]
         return out
     for project_type, entries in (scan_directory.read_projects(side.reports_dir) or {}).items():
         for entry in entries or []:
+            # The run over the files outside every project is no project.
+            if isinstance(entry, dict) and entry.get("kind") == OUTSIDE_PROJECTS:
+                continue
             if isinstance(entry, dict) and isinstance(entry.get("assessed"), bool):
                 unit = entry.get("unit")
                 out[entry["assessed"]].add(

@@ -454,6 +454,18 @@ class RepeatableOption(argparse.Action):
         setattr(namespace, self.dest, [*(current if isinstance(current, list) else []), values])
 
 
+class ListOption(argparse.Action):
+    """Add up the values of a list option, however often it is given.
+
+    The first occurrence replaces the default, which is never changed, and a
+    value given twice is kept once."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        current = getattr(namespace, self.dest, None)
+        earlier = current if isinstance(current, list) and current is not self.default else []
+        setattr(namespace, self.dest, list(dict.fromkeys([*earlier, *(values or [])])))
+
+
 class ConfigPatterns:
     """The internal package settings that the depscan.toml files carry.
 

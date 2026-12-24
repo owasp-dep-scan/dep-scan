@@ -26,12 +26,13 @@ from analysis_lib.endpoints import (
     is_endpoint_filterable,
 )
 from analysis_lib.evidence import Evidence, EvidenceCaveat, EvidenceLocation, EvidenceProducer
-from analysis_lib.evidence.adapters import SourcePaths, build_record
+from analysis_lib.evidence.adapters import SourcePaths, as_list, build_record, path_below
 from analysis_lib.evidence.store import iter_records as stream_evidence
+from analysis_lib.purls import comparable_purl
 from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS, test_or_example_path
 from custom_json_diff.lib.utils import json_load
 from collections import defaultdict
-from typing import Any, Callable, Dict, Iterable, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Set, Tuple
 import dataclasses
 import json
 import os
@@ -67,13 +68,7 @@ def report_source(path: str, base: str) -> str:
     source is ever absolute or climbs out. The adapters' callers name each
     record's source this way, and the engine finds a document's records by
     the same spelling."""
-    try:
-        relative = os.path.relpath(os.path.abspath(path), os.path.abspath(base))
-    except ValueError:
-        relative = ""
-    if relative and relative != "." and not relative.startswith(".."):
-        return relative.replace(os.sep, "/").replace("\\", "/")
-    return os.path.basename(path)
+    return (path_below(path, base) or os.path.basename(path)).replace("\\", "/")
 
 
 def _document_sources(bom_files: Optional[Iterable[str]], base: Optional[str]) -> Set[str]:
@@ -213,7 +208,7 @@ def version_aliases(documents: Iterable[dict]) -> Dict[str, str]:
     declared: Dict[str, Set[str]] = defaultdict(set)
     inferred: Dict[str, Set[str]] = defaultdict(set)
     for document in documents:
-        for component in document.get("components") or []:
+        for component in as_list(document.get("components")):
             purl = component.get("purl") if isinstance(component, dict) else None
             if not (isinstance(purl, str) and purl):
                 continue
@@ -339,11 +334,11 @@ def declared_modules(
     aliases = aliases or {}
     result: Dict[str, Set[str]] = defaultdict(set)
     for document in documents:
-        for component in document.get("components") or []:
+        for component in as_list(document.get("components")):
             purl = component.get("purl") if isinstance(component, dict) else None
             if not (isinstance(purl, str) and purl):
                 continue
-            for prop in component.get("properties") or []:
+            for prop in as_list(component.get("properties")):
                 if not isinstance(prop, dict) or prop.get("name") not in MODULE_PROPERTIES:
                     continue
                 for name in re.split(r"[,\n]", str(prop.get("value") or "")):
@@ -435,6 +430,7 @@ def attribute_atom_usages_evinse(
     records: Iterable[Evidence],
     index_for: Callable[[Evidence], Any],
     aliases: Optional[Dict[str, str]] = None,
+    missed: Optional[list] = None,
 ) -> Tuple[list, int]:
     """New usage records that name the packages the BOM's evinse evidence
     covers at the usage's lines.
@@ -461,7 +457,8 @@ def attribute_atom_usages_evinse(
     the join came from the BOM's evidence and at which lines. A record that
     already names purls, one with no location, and one the evidence covers
     at none of its joined lines give no new record; the last two kinds are
-    counted in the returned number. The original is not changed. The
+    counted in the returned number, and appended to ``missed`` when one is
+    given. The original is not changed. The
     file-level code of a PHP test or example file joins nothing and is not
     counted (:func:`_php_file_scope_in_test`).
     """
@@ -492,6 +489,8 @@ def attribute_atom_usages_evinse(
         joined = tuple(dict.fromkeys((*at_method, *at_calls)))
         if not joined:
             unmatched += 1
+            if missed is not None:
+                missed.append(record)
             continue
         mapped = tuple(dict.fromkeys((aliases or {}).get(purl, purl) for purl in joined))
         places = ["the line of the method the usage sits in"] if at_method else []
@@ -547,6 +546,268 @@ def _php_file_scope_in_test(record: Evidence) -> bool:
         and _is_php_record_file(anchor.file)
         and test_or_example_path(anchor.file) is not None
     )
+
+
+#: The BOM property in which cdxgen records the autoload namespaces of a
+#: Composer package, comma separated.
+COMPOSER_NAMESPACES_PROPERTY = "internal:Namespaces"
+
+#: The longest PHP name or namespace the namespace join reads.
+_PHP_NAME_LIMIT = 300
+
+
+def composer_namespaces(
+    document: dict, aliases: Optional[Dict[str, str]] = None
+) -> Dict[str, Set[str]]:
+    """The autoload namespaces the Composer components of one BOM declare,
+    each with the purls that declare it. Namespaces are lower case, since PHP
+    names are case-insensitive, and keep their trailing backslash."""
+    aliases = aliases or {}
+    result: Dict[str, Set[str]] = defaultdict(set)
+    for component in as_list(document.get("components")):
+        purl = component.get("purl") if isinstance(component, dict) else None
+        if not (isinstance(purl, str) and purl.startswith("pkg:composer/")):
+            continue
+        for prop in as_list(component.get("properties")):
+            if not isinstance(prop, dict) or prop.get("name") != COMPOSER_NAMESPACES_PROPERTY:
+                continue
+            for name in str(prop.get("value") or "").split(","):
+                # A value can spell a separator with one backslash or two.
+                name = "\\".join(part for part in name.strip().split("\\") if part) + (
+                    "\\" if name.strip().endswith("\\") else ""
+                )
+                if name.strip("\\") and len(name) <= _PHP_NAME_LIMIT:
+                    result[name.casefold()].add(aliases.get(purl, purl))
+    return dict(result)
+
+
+def _php_called_name(method: Optional[str]) -> Optional[str]:
+    """The class or namespaced function a resolved PHP method names, such as
+    ``Dompdf\\Dompdf`` for ``Dompdf\\Dompdf->loadHtml``. None for a call atom
+    could not resolve, and for a closure."""
+    if not method or len(method) > _PHP_NAME_LIMIT or any(c in method for c in "<$( "):
+        return None
+    return method.split("->", 1)[0].split("::", 1)[0].lstrip("\\") or None
+
+
+def _covering_namespaces(name: str) -> Set[str]:
+    """Every spelling of a namespace that covers ``name``, which is lower
+    case: the name itself, and each prefix that ends at a separator. A PSR-0
+    prefix such as ``PHPExcel`` covers ``PHPExcel_IOFactory``, and can also
+    be written with its underscore."""
+    found = {name}
+    for position, char in enumerate(name):
+        if char == "\\":
+            found.update((name[:position], name[: position + 1]))
+        elif char == "_":
+            found.update((name[:position], name[: position + 1]))
+    return found
+
+
+def longest_covering_namespace(
+    name: str, namespaces: Mapping[str, Iterable[str]]
+) -> Tuple[int, Set[str]]:
+    """The length of the longest namespace that covers ``name`` and the
+    purls that declare it; ``(0, set())`` when none covers it."""
+    best, purls = 0, set()
+    for namespace in _covering_namespaces(name) & namespaces.keys():
+        length = len(namespace.rstrip("\\"))
+        if length > best:
+            best, purls = length, set(namespaces[namespace])
+        elif length == best:
+            purls.update(namespaces[namespace])
+    return best, purls
+
+
+def attribute_atom_usages_namespace(
+    records: Iterable[Evidence],
+    projects: Dict[Tuple[str, str, str], Tuple[str, Dict[str, Set[str]]]],
+    project_of: Callable[[Evidence], Optional[Tuple[str, str, str]]],
+    declared_types: Callable[[], Iterable[Tuple[str, str, str]]] = tuple,
+) -> Tuple[list, list]:
+    """New usage records for the PHP calls that use a package another project
+    of the same scan declares.
+
+    ``projects`` maps each project of a per-project scan, as ``(repository,
+    project type, token)``, to its path and the namespaces its BOM declares
+    (:func:`composer_namespaces`). ``project_of`` names a record's project; a
+    project missing from ``projects`` declares nothing. A call is credited
+    when the longest namespace that covers it, over the projects of the
+    record's repository and type, belongs to exactly one purl. When the
+    record's own project covers the call at least as specifically, the joins
+    against that project answer for it. A class or function the scanned code
+    defines itself is never credited. One that a test or example file defines
+    stands in for the library in such files alone.
+
+    ``declared_types`` gives the ``(repository, file, name)`` of each type atom
+    lists for the scanned code. It names those without a method, such as a
+    plain enum, and is called once and only when there is a call to credit.
+
+    Returns the new records and, for the calls that several purls answer
+    for, ``(file, called name, purls)`` triples.
+    """
+    records = [r for r in records if r.producer.name == "atom" and r.kind == "usage"]
+    # What the scanned code defines, and what only its test files define.
+    defined: Set[Tuple[str, str]] = set()
+    defined_in_tests: Set[Tuple[str, str]] = set()
+    for record in records:
+        place = project_of(record)
+        if place is None:
+            continue
+        for method in (record.attributes or {}).get("definedCalls") or []:
+            name = _php_called_name(method)
+            if name:
+                target = defined_in_tests if in_php_test_code(record) else defined
+                target.add((place[0], name.casefold()))
+    # The namespaces of a repository's projects together, each purl with the
+    # paths of the projects that declare it, and the answer for each name.
+    united: Dict[Tuple[str, str], Dict[str, Dict[str, Set[str]]]] = {}
+    for key, (label, spaces) in sorted(projects.items()):
+        for namespace, purls in spaces.items():
+            owners = united.setdefault(key[:2], {}).setdefault(namespace, {})
+            for purl in purls:
+                owners.setdefault(purl, set()).add(label)
+    covering: Dict[Tuple[str, str, str], Tuple[int, Dict[str, Set[str]]]] = {}
+    types_read = False
+    attributed: list = []
+    ambiguous: list = []
+    for record in records:
+        if not (
+            record.polarity == "positive"
+            and record.path
+            and not record.subject.purls
+            and record.locations
+            and _is_php_record_file(record.locations[0].file)
+        ) or _php_file_scope_in_test(record):
+            continue
+        place = project_of(record)
+        if place is None:
+            continue
+        own = projects.get(place, ("", {}))[1]
+        caller = "in another project" if place in projects else "outside every project"
+        in_test = in_php_test_code(record)
+        joined: Dict[str, str] = {}
+        called = {name for node in record.path if (name := _php_called_name(node.method))}
+        for name in sorted(called):
+            folded = name.casefold()
+            lookup = (*place[:2], folded)
+            if lookup not in covering:
+                spaces = united.get(place[:2], {})
+                best, _purls = longest_covering_namespace(folded, spaces)
+                owners: Dict[str, Set[str]] = defaultdict(set)
+                for namespace in _covering_namespaces(folded) & spaces.keys() if best else ():
+                    if len(namespace.rstrip("\\")) == best:
+                        for purl, labels in spaces[namespace].items():
+                            owners[purl] |= labels
+                covering[lookup] = best, dict(owners)
+            best, owners = covering[lookup]
+            if not best or longest_covering_namespace(folded, own)[0] >= best:
+                continue
+            if not types_read:
+                types_read = True
+                for unit, file_name, type_name in declared_types():
+                    in_tests = test_or_example_path(file_name) is not None
+                    (defined_in_tests if in_tests else defined).add((unit, type_name.casefold()))
+            own_class = (place[0], folded)
+            if own_class in defined or (in_test and own_class in defined_in_tests):
+                continue
+            if len(owners) > 1:
+                ambiguous.append((record.locations[0].file, name, tuple(sorted(owners))))
+                continue
+            purl, labels = next(iter(owners.items()))
+            joined.setdefault(
+                purl,
+                f"dep-scan joined this atom usage to {purl}: the call to {name} is in a "
+                f"namespace the package declares; the project {', '.join(sorted(labels)[:3])} "
+                f"declares the package and the calling code sits {caller}",
+            )
+        if not joined:
+            continue
+        attributed.append(
+            build_record(
+                source=record.source,
+                producer=EvidenceProducer(
+                    name=record.producer.name,
+                    version=record.producer.version,
+                    report_schema_version=record.producer.report_schema_version,
+                ),
+                kind=record.kind,
+                discriminator=f"namespace:{record.id}",
+                polarity=record.polarity,
+                purls=tuple(sorted(joined)),
+                locations=tuple(record.locations),
+                path=tuple(record.path),
+                confidence=record.confidence,
+                attributes=record.attributes,
+                caveats=(
+                    *record.caveats,
+                    EvidenceCaveat(
+                        kind="attributed",
+                        detail="; ".join(joined[purl] for purl in sorted(joined)),
+                    ),
+                ),
+            )
+        )
+    return attributed, ambiguous
+
+
+def scoped_out(components: Iterable[Any]) -> bool:
+    """Whether every one of a package's BOM components is scoped out of the
+    build: ``optional``, as Composer's require-dev packages are, or
+    ``excluded``. False for no components at all."""
+    scopes = [str(c.get("scope") or "").strip().lower() for c in components]
+    return bool(scopes) and all(scope in ("optional", "excluded") for scope in scopes)
+
+
+def composer_dev_only_purls(
+    documents: Iterable[dict], aliases: Optional[Dict[str, str]] = None
+) -> Set[str]:
+    """The comparable purls of the Composer packages whose every copy in the
+    BOMs is scoped out of the build (:func:`scoped_out`)."""
+    aliases = aliases or {}
+    copies: Dict[str, list] = defaultdict(list)
+    for document in documents:
+        for component in as_list(document.get("components")):
+            purl = component.get("purl") if isinstance(component, dict) else None
+            if isinstance(purl, str) and purl.startswith("pkg:composer/"):
+                copies[comparable_purl(aliases.get(purl, purl))].append(component)
+    return {purl for purl, components in copies.items() if scoped_out(components)}
+
+
+def in_php_test_code(record: Evidence) -> bool:
+    """Whether a record's place is a PHP test or example file."""
+    if not record.locations:
+        return False
+    file_name = record.locations[0].file
+    return _is_php_record_file(file_name) and test_or_example_path(file_name) is not None
+
+
+def leave_out_test_use_of_dev_packages(records: Iterable[Evidence], dev_only: Set[str]) -> list:
+    """The records without the reach that test code gives a dev dependency.
+
+    A usage or flow of a PHP test or example file says nothing about the
+    application reaching a package that only the development install holds
+    (``dev_only``, from :func:`composer_dev_only_purls`). Such a purl is
+    dropped from the record, and a record left with none is dropped. Ids are
+    kept, and records with nothing to drop are returned as they are."""
+    result = []
+    for record in records:
+        if not (
+            dev_only
+            and record.producer.name == "atom"
+            and record.kind in REACHED_COUNTED_KINDS
+            and record.subject.purls
+            and in_php_test_code(record)
+        ):
+            result.append(record)
+            continue
+        kept = [p for p in record.subject.purls if comparable_purl(p) not in dev_only]
+        if len(kept) == len(record.subject.purls):
+            result.append(record)
+        elif kept:
+            subject = dataclasses.replace(record.subject, purls=kept)
+            result.append(dataclasses.replace(record, subject=subject))
+    return result
 
 
 def _call_line_locations(record: Evidence) -> list:
@@ -660,7 +921,7 @@ def declared_component_names(
     aliases = aliases or {}
     index: Dict[str, Set[str]] = defaultdict(set)
     for document in documents:
-        for component in document.get("components") or []:
+        for component in as_list(document.get("components")):
             if not isinstance(component, dict):
                 continue
             purl = component.get("purl")
@@ -675,7 +936,7 @@ def declared_component_names(
                 continue
             for module in _module_names(purl):
                 index[f"pypi:{module}"].add(target)
-            for prop in component.get("properties") or []:
+            for prop in as_list(component.get("properties")):
                 if not isinstance(prop, dict) or prop.get("name") not in MODULE_PROPERTIES:
                     continue
                 for entry in re.split(r"[,\n]", str(prop.get("value") or "")):
@@ -781,6 +1042,7 @@ def attribute_atom_usages_unique_module(
     names_for: Callable[[Evidence], Optional[Dict[str, Set[str]]]],
     aliases: Optional[Dict[str, str]] = None,
     file_purls: Optional[Callable[[Evidence], Iterable[str]]] = None,
+    missed: Optional[list] = None,
 ) -> Tuple[list, int]:
     """New usage records for the atom usage records every other join left
     without purls, joined by the import specifier the record resolves.
@@ -797,7 +1059,7 @@ def attribute_atom_usages_unique_module(
     its resolved methods name (:func:`_usage_module_names`) match exactly
     one component of its project: an ambiguous name is
     no join, and the record stays without purls and is counted in the
-    returned number. Each joined record becomes a new record of the same
+    returned number, and appended to ``missed`` when one is given. Each joined record becomes a new record of the same
     producer, with the original's locations and path, the joined purl, a
     new id derived from the original's id and the purls, and an
     ``attributed`` caveat that names the module name the join answered
@@ -819,6 +1081,8 @@ def attribute_atom_usages_unique_module(
         index = names_for(record)
         if not index:
             unmatched += 1
+            if missed is not None:
+                missed.append(record)
             continue
         names = _usage_module_names(record)
         matched: Set[str] = set()
@@ -835,6 +1099,8 @@ def attribute_atom_usages_unique_module(
                     matched.update(hits)
         if len(matched) != 1:
             unmatched += 1
+            if missed is not None:
+                missed.append(record)
             continue
         joined = next(iter(matched))
         purl = aliases.get(joined, joined)

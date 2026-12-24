@@ -835,3 +835,17 @@ def test_ids_do_not_depend_on_the_source_root(tmp_path):
         ids.append([r.id for r in result.records])
     assert ids[0] == ids[1]
     assert len(ids[0]) == 1
+
+
+def test_an_error_no_entry_check_catches_is_a_not_assessed_result(tmp_path, monkeypatch):
+    path = tmp_path / "usages.slices.json"
+    path.write_text('{"objectSlices": [{"fileName": "a.php", "usages": []}]}', encoding="utf-8")
+
+    def fail(*_args, **_kwargs):
+        raise TypeError("unexpected shape")
+
+    monkeypatch.setattr("analysis_lib.evidence.adapters.atom._usage_record", fail)
+    result = extract(None, usages_files=[str(path)])
+
+    assert result.status == "not-assessed"
+    assert "unexpected shape" in (result.reason or "")

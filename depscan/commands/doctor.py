@@ -19,6 +19,7 @@ from depscan.commands.output import (
     stdout_on_stderr,
 )
 from depscan.lib import doctor as doctor_lib
+from depscan.lib.tomlparse import ListOption
 
 
 def register(subparsers) -> None:
@@ -55,6 +56,7 @@ def register(subparsers) -> None:
         "-t",
         "--type",
         dest="project_type",
+        action=ListOption,
         nargs="+",
         metavar="TYPE",
         help="with --project: the project types to check (default: detected)",
@@ -90,7 +92,7 @@ def _run_build_check(args: argparse.Namespace) -> int:
     if not os.path.isdir(args.project):
         return _usage_error(args, f"--project needs a directory, and {args.project} is not one")
     types = [name for value in args.project_type or [] for name in value.split(",") if name]
-    types = types or detect_project_type(args.project)
+    types = list(dict.fromkeys(types)) or detect_project_type(args.project)
     if not types:
         return _usage_error(
             args, f"no project type was detected in {args.project}; name one with -t"

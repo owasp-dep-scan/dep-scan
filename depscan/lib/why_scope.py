@@ -21,6 +21,7 @@ from analysis_lib.evidence import lookup
 from analysis_lib.findings import handles
 
 from depscan.lib import scan_directory, scan_facts
+from depscan.lib.projects import OUTSIDE_PROJECTS_NAME
 from depscan.lib.why import (
     Context,
     count_by,
@@ -123,8 +124,9 @@ def _project_types(conn: sqlite3.Connection, scope: Scope) -> List[Dict[str, Any
     clause, params = scope.where("repository", "project_type", "token")
     rows = conn.execute(
         "SELECT project_type, COUNT(*) AS projects, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) "
-        f"AS assessed FROM {lookup.ALL_PROJECTS} AS project WHERE {clause} GROUP BY project_type ORDER BY project_type",
-        params,
+        f"AS assessed FROM {lookup.ALL_PROJECTS} AS project WHERE ({clause}) "
+        "AND name IS NOT ? GROUP BY project_type ORDER BY project_type",
+        [*params, OUTSIDE_PROJECTS_NAME],
     ).fetchall()
     return [
         {

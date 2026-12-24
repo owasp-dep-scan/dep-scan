@@ -26,6 +26,8 @@ import re
 from functools import lru_cache
 from typing import Optional, Tuple
 
+from xbom_lib.cdxgen import SLICES_FILE_RE
+
 from depscan.lib.projects import PROJECT_TYPE_MARKERS
 
 #: The kinds a target can be detected as; also the values ``--target-kind``
@@ -421,7 +423,7 @@ def _is_bom_companion(path: str) -> bool:
     directory a source directory.
     """
     name = os.path.basename(path).lower()
-    return name.endswith(".slices.json") or _is_written_back(name)
+    return bool(SLICES_FILE_RE.search(name)) or _is_written_back(name)
 
 
 def _has_executable_header(path: str) -> bool:

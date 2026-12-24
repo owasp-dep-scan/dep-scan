@@ -67,6 +67,7 @@ from analysis_lib.evidence import (
     EvidenceProducer,
     content_discriminator,
 )
+from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS
 from analysis_lib.evidence.adapters import (
     STATUS_COMPLETED,
     AdapterResult,
@@ -78,6 +79,7 @@ from analysis_lib.evidence.adapters import (
     build_record,
     guard_extract,
     not_assessed,
+    path_below,
 )
 
 #: A report path as the caller holds it: a string or a path-like object.
@@ -85,6 +87,8 @@ StrPath = Union[str, "os.PathLike[str]"]
 
 #: The producer name every record of this adapter carries.
 PRODUCER_NAME = "atom"
+
+_SLICE_NAME = re.compile(r"(reachables|usages|callsites)\.slices(?:[_-]\d+)?\.json$")
 
 #: The reachables flow attributes the record keeps as given, when the flow
 #: names them.
@@ -156,14 +160,8 @@ def _source_name(path: StrPath, scan_dir: Optional[str] = None) -> str:
     directory with forward slashes when the file lies in it, else its base
     name."""
     text = os.fspath(path)
-    if scan_dir:
-        try:
-            relative = os.path.relpath(os.path.abspath(text), os.path.abspath(scan_dir))
-        except ValueError:
-            relative = ""
-        if relative and relative != "." and not relative.startswith(".."):
-            return relative.replace(os.sep, "/").replace("\\", "/")
-    return os.path.basename(text)
+    relative = path_below(text, scan_dir) if scan_dir else None
+    return (relative or os.path.basename(text)).replace("\\", "/")
 
 
 class _Where:
@@ -504,6 +502,9 @@ def _usage_record(
     # location names the caller. The discriminator covers the whole entry,
     # so keeping them changes no record id.
     attributes: Dict[str, Any] = {"invokedCalls": invoked_calls} if invoked_calls else {}
+    defined = _defined_calls(entry)
+    if defined:
+        attributes["definedCalls"] = defined
     return build_record(
         source=source,
         producer=producer,
@@ -515,6 +516,29 @@ def _usage_record(
         attributes=attributes or None,
         caveats=where.caveats(caveats),
     )
+
+
+def _defined_calls(entry: Dict[str, Any]) -> List[str]:
+    """The resolved methods of one ``objectSlices`` entry that the scanned
+    code defines itself, which atom marks ``isExternal`` false. Kept for PHP,
+    whose namespace join must not credit a package for them."""
+    name = str(entry.get("fileName") or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if not name.endswith(PHP_SOURCE_EXTENSIONS) and "." in name:
+        return []
+    found: Set[str] = set()
+    for usage in as_list(entry.get("usages")):
+        if not isinstance(usage, dict):
+            continue
+        for node in (
+            usage.get("targetObj"),
+            usage.get("definedBy"),
+            *as_list(usage.get("invokedCalls")),
+        ):
+            if isinstance(node, dict) and node.get("isExternal") is False:
+                method = _text(node.get("resolvedMethod"))
+                if method:
+                    found.add(method)
+    return sorted(found)
 
 
 def _callsite_record(
@@ -738,6 +762,17 @@ def _version_major(producer_version: Any) -> Optional[str]:
     text = as_str(producer_version).strip().lstrip("vV")
     major = text.split(".", 1)[0]
     return major if major.isdigit() else None
+
+
+def slice_role(name: str) -> Optional[str]:
+    """Which kind of slice a file of this ``name`` holds (``reachables``,
+    ``usages`` or ``callsites``), its numbered parts included, or None.
+
+    atom writes other documents beside its slices, such as the crypto records
+    in ``reachables.slices.crypto.json``. Their names say what they are, and
+    reading one as a slice would refuse the whole run as damaged."""
+    match = _SLICE_NAME.search(os.path.basename(name))
+    return match.group(1) if match else None
 
 
 @guard_extract(PRODUCER_NAME)

@@ -25,9 +25,10 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
+from analysis_lib.evidence.adapters import path_below
 from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 
@@ -122,6 +123,10 @@ _PATH_OPTIONS = (
 
 #: The suffixes of the cdxgen slice files, for role and project type parsing.
 _SLICE_KINDS = ("deps", "usages", "callsites", "data-flow", "reachables", "semantics")
+
+#: atom's crypto records, written beside its reachables slices. They hold no
+#: slices, so they are listed as a raw report of atom's.
+_CRYPTO_RECORDS_SUFFIX = ".slices.crypto.json"
 
 #: The reachables slices dep-scan's earlier versions wrote from a plugin's
 #: raw report. Nothing writes them any more; the names stay so a stale file
@@ -410,9 +415,9 @@ def _classify_boms_file(name, project_type, token, is_cyclonedx=None) -> Dict[st
 
 def _classify_slices_file(name, project_type, token) -> Dict[str, Any]:
     """One file of ``slices/<type>/<token>/``: a slices file named after its
-    kind (``usages.slices.json``) or the project's OpenAPI document."""
+    kind (``usages.slices.json``, or ``usages.slices_1.json`` for a part) or the project's OpenAPI document."""
     for kind in _SLICE_KINDS:
-        if name == f"{kind}.slices.json":
+        if re.fullmatch(rf"{kind}\.slices(?:[_-]\d+)?\.json", name):
             return {
                 "role": "slices",
                 "producer": "cdxgen",
@@ -420,6 +425,13 @@ def _classify_slices_file(name, project_type, token) -> Dict[str, Any]:
                 "projectToken": token,
                 "sliceKind": kind,
             }
+    if name.endswith(_CRYPTO_RECORDS_SUFFIX):
+        return {
+            "role": "raw-report",
+            "producer": "atom",
+            "projectType": project_type,
+            "projectToken": token,
+        }
     if name == "openapi.json" or name.endswith("-openapi.json"):
         return {
             "role": "openapi",
@@ -635,6 +647,12 @@ def _classify_file(
     if name.endswith(".csaf.json"):
         entry.update(role="csaf", producer="dep-scan")
         return entry
+    if name.endswith(_CRYPTO_RECORDS_SUFFIX):
+        prefix = _parse_slice_project_type(name[: -len(".crypto.json")])
+        entry.update(role="raw-report", producer="atom")
+        if prefix:
+            entry.update(projectType=prefix)
+        return entry
     if ".slices" in name and name.endswith(".json"):
         prefix = _parse_slice_project_type(name[: -len(".json")])
         producer = "dep-scan" if _LANGUAGE_REACHABLES_RE.match(name) else "cdxgen"
@@ -784,7 +802,11 @@ def recorded_path(path: str, scan_dir: str) -> str:
     directory with ``/`` separators whenever a relative path exists,
     otherwise (another drive on Windows) absolute. A project moved together
     with its scan directory, or a report run from any working directory,
-    then finds the same file."""
+    then finds the same file. A file in the scan directory is recorded
+    below it even when one of the two is named through a symbolic link."""
+    below = path_below(path, scan_dir)
+    if below:
+        return below
     absolute = os.path.abspath(path)
     try:
         relative = os.path.relpath(absolute, os.path.abspath(scan_dir))
@@ -818,6 +840,81 @@ def is_workspace_scan(scan_dir: str) -> bool:
         _WORKSPACE_FLAGS.clear()
     _WORKSPACE_FLAGS[key] = found
     return found
+
+
+def composer_namespace_projects(
+    scan_dir: str, bom_files: Iterable[str], aliases: Dict[str, str]
+) -> Tuple[Dict, Callable, Callable]:
+    """What :func:`analysis_lib.reachability.attribute_atom_usages_namespace`
+    needs from a per-project scan directory: each project's path and the
+    Composer namespaces its BOMs declare, keyed by ``(repository, type,
+    token)``, the function that gives a record's project, and the one that
+    reads the types the scanned PHP code declares from atom's usages slices.
+
+    The scan and ``depscan store rebuild`` both call this, so their records
+    agree. A scan that ran no type per project has no projects here.
+    """
+    from analysis_lib.evidence.adapters import as_dict, as_list
+    from analysis_lib.evidence.adapters.atom import slice_role
+    from analysis_lib.reachability import composer_namespaces
+
+    recorded = read_projects(scan_dir)
+    workspace = is_workspace_scan(scan_dir)
+
+    def key_of(path) -> Optional[Tuple[str, str, str]]:
+        place = layout_place(str(path or ""), scan_dir, workspace)
+        return None if place is None else (place[1] or "", place[2], place[3])
+
+    projects: Dict[Tuple[str, str, str], Tuple[str, Dict[str, set]]] = {}
+    for bom_file in sorted(str(path) for path in bom_files or []) if recorded else []:
+        # The caller's paths are relative to the working directory, while a
+        # record's source is relative to the scan directory.
+        key = key_of(os.path.abspath(bom_file))
+        if key is None:
+            continue
+        try:
+            document = json_load(bom_file)
+        except (OSError, ValueError, RecursionError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        unit, project_type, token = key
+        entry = next(
+            (
+                entry
+                for entry in recorded.get(project_type) or []
+                if entry["name"] == token and (entry.get("unit") or "") == unit
+            ),
+            {},
+        )
+        # The run for the files outside every project is not a project.
+        if entry.get("kind") == "outside-projects":
+            continue
+        relative = entry.get("path", token)
+        label = "at the scan root" if relative == "." else relative
+        namespaces = projects.setdefault(key, (label, {}))[1]
+        for name, purls in composer_namespaces(document, aliases).items():
+            namespaces.setdefault(name, set()).update(purls)
+
+    def declared_types() -> List[Tuple[str, str, str]]:
+        found = []
+        for directory, _subdirs, names in os.walk(os.path.join(scan_dir, SLICES_DIR)):
+            for name in sorted(names):
+                path = os.path.join(directory, name)
+                key = key_of(os.path.abspath(path))
+                if key is None or key[1] != "php" or slice_role(name) != "usages":
+                    continue
+                try:
+                    document = json_load(path)
+                except (OSError, ValueError, RecursionError):
+                    continue
+                for entry in as_list(as_dict(document).get("userDefinedTypes")):
+                    kind = entry.get("name") if isinstance(entry, dict) else None
+                    if isinstance(kind, str) and kind:
+                        found.append((key[0], str(entry.get("fileName") or ""), kind))
+        return found
+
+    return projects, lambda record: key_of(record.source), declared_types
 
 
 def layout_place(path: str, scan_dir: Optional[str] = None, workspace: Optional[bool] = None):
@@ -876,13 +973,28 @@ def layout_place(path: str, scan_dir: Optional[str] = None, workspace: Optional[
 def source_root_entry(options: Dict[str, Any], scan_dir: str) -> Optional[str]:
     """The scanned source directory as the manifest's ``sourceRoot``
     records it (see :func:`recorded_path`), or None when the scan read a
-    BOM, a BOM directory, a purl or an image instead of a directory."""
+    BOM, a BOM directory, a purl or an image instead of a directory.
+
+    A scan directory named through a symbolic link gets a spelling that
+    leads to the source from the link and from the directory it points at,
+    when one does."""
     if any(options.get(key) for key in ("bom", "bom_dir", "search_purl")):
         return None
     source = options.get("src_dir") or "."
     if not os.path.isdir(str(source)):
         return None
-    return recorded_path(str(source), scan_dir)
+    source, scan_dir = str(source), str(scan_dir)
+    real_source, real_scan = os.path.realpath(source), os.path.realpath(scan_dir)
+    typed = recorded_path(source, scan_dir)
+
+    def leads_there(recorded: str, start: str) -> bool:
+        joined = os.path.normpath(os.path.join(os.path.abspath(start), recorded))
+        return os.path.realpath(joined) == real_source
+
+    if leads_there(typed, real_scan):
+        return typed
+    real = recorded_path(real_source, real_scan)
+    return real if leads_there(real, scan_dir) else typed
 
 
 class ScanDirectory:
