@@ -1,0 +1,21 @@
+.github/workflows/sea-mac.yml
+  s_3e1709ebd3e8c3::t_bcea2738d7dcc4 206-208
+test/test_sea_workflows.py
+  s_3e1709ebd3e8c3::t_778952591bd3d0 116-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ccc315dfc07affbbd3f726ef2741c2828b50eff1",
+  "prompts": {},
+  "sessions": {
+    "s_3e1709ebd3e8c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cadd2321-f22e-4a81-9937-549bc027ffca",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
