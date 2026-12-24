@@ -3,7 +3,6 @@ description: Report a false-positive vulnerability matching
 title: "False-Positive: "
 labels: ["false-positive"]
 assignees:
-  - cerrussell
   - prabhu
 body:
   - type: markdown
