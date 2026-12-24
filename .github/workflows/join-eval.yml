@@ -30,8 +30,7 @@ jobs:
   # reaches the network for the vulnerability database, the test-data pull
   # and the tool installs, and for nothing else: the supply-chain item runs
   # under the offline profile, whose direct audit makes no registry lookup.
-  # cdxgen is installed at the version floors.json names, the version the
-  # floors were recorded with.
+  # cdxgen is installed at the version the images and binaries ship.
   subset:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -54,8 +53,8 @@ jobs:
       - name: Install dep-scan
         run: |
           uv sync --all-extras --all-packages --dev
-      - name: Install cdxgen, blint and vulnerability-db from their default branches
-        uses: ./.github/actions/master-tools
+      - name: Install cdxgen
+        uses: ./.github/actions/cdxgen
       # The offline profile never downloads the database, and the scorer
       # may run an offline item first, so the database is fetched here.
       - name: Download the vulnerability database
@@ -110,8 +109,8 @@ jobs:
       - name: Install dep-scan
         run: |
           uv sync --all-extras --all-packages --dev
-      - name: Install cdxgen, blint and vulnerability-db from their default branches
-        uses: ./.github/actions/master-tools
+      - name: Install cdxgen
+        uses: ./.github/actions/cdxgen
       # The offline profile never downloads the database, and the scorer
       # may run an offline item first, so the database is fetched here.
       - name: Download the vulnerability database

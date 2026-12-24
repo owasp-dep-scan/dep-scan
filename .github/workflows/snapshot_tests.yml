@@ -24,8 +24,8 @@ jobs:
       -  name: Install depscan
          run: |
            uv sync --all-extras --all-packages --dev
-      - name: Install cdxgen, blint and vulnerability-db from their default branches
-        uses: ./.github/actions/master-tools
+      - name: Install cdxgen
+        uses: ./.github/actions/cdxgen
       - name: Cache vdb
         id: cache-vdb
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0

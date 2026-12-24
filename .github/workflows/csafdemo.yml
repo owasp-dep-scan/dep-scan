@@ -32,8 +32,8 @@ jobs:
         cp csaf.toml original_csaf.toml
         curl -o bom.json https://gist.githubusercontent.com/cerrussell/d36743367da8e479c08e293897b13723/raw/b9b125e3aeb773dd847d3325984d267aa4fe5933/vuln-springbom.json
         curl -o csaf_schema.json https://raw.githubusercontent.com/oasis-tcs/csaf/master/csaf_2.0/json_schema/csaf_json_schema.json
-    - name: Install cdxgen, blint and vulnerability-db from their default branches
-      uses: ./.github/actions/master-tools
+    - name: Install cdxgen
+      uses: ./.github/actions/cdxgen
     - name: Run depscan
       env:
         VDB_HOME: "/home/runner/work/vdb_data"

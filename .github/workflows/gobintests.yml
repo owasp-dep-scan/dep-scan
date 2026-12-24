@@ -33,8 +33,8 @@ jobs:
     - name: Install dependencies
       run: |
         uv sync --all-extras --all-packages --dev
-    - name: Install cdxgen, blint and vulnerability-db from their default branches
-      uses: ./.github/actions/master-tools
+    - name: Install cdxgen
+      uses: ./.github/actions/cdxgen
     - name: Test binaries
       run: |
         mkdir -p "${RUNNER_TEMP}/bintests" "${RUNNER_TEMP}/blintdb"

@@ -1381,7 +1381,7 @@
         ]
       },
       "labels": "labels/crypto-js-fixture.json",
-      "notes": "Scored locally with the full run: it needs cdxgen master and the plugins built from main, which the pull-request job does not install."
+      "notes": "Scored locally with the full run: it is part of the full run, which the pull-request job does not start."
     },
     {
       "name": "crypto-clean-fixture",

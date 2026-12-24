@@ -84,8 +84,8 @@ jobs:
       - name: Install depscan
         run: |
           uv sync --all-extras --all-packages --dev
-      - name: Install cdxgen, blint and vulnerability-db from their default branches
-        uses: ./.github/actions/master-tools
+      - name: Install cdxgen
+        uses: ./.github/actions/cdxgen
       - name: Get repo test data
         uses: ./.github/actions/repotests-data
         with:

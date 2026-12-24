@@ -91,8 +91,8 @@ jobs:
     - name: Install dependencies
       run: |
         uv sync --all-extras --all-packages --dev
-    - name: Install cdxgen, blint and vulnerability-db from their default branches
-      uses: ./.github/actions/master-tools
+    - name: Install cdxgen
+      uses: ./.github/actions/cdxgen
     - name: Test with pytest
       run: |
         # Run the top-level depscan tests, the analysis-lib tests (which

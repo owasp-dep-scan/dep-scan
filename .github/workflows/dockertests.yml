@@ -34,8 +34,8 @@ jobs:
         uv sync --all-extras --all-packages --dev
         mkdir -p repotests
         uv pip install -r contrib/requirements.txt
-    - name: Install cdxgen, blint and vulnerability-db from their default branches
-      uses: ./.github/actions/master-tools
+    - name: Install cdxgen
+      uses: ./.github/actions/cdxgen
     - name: Test container images
       run: |
         mkdir -p containertests_${{ matrix.os }}_python${{ matrix.python-version }} containertests_${{ matrix.os }}_python${{ matrix.python-version }}/slim containertests_${{ matrix.os }}_python${{ matrix.python-version }}/redmine
@@ -78,8 +78,8 @@ jobs:
       run: |
         uv sync --all-extras --all-packages --dev
         mkdir -p repotests
-    - name: Install cdxgen, blint and vulnerability-db from their default branches
-      uses: ./.github/actions/master-tools
+    - name: Install cdxgen
+      uses: ./.github/actions/cdxgen
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: 'ngcloudsec/java-sec-code'
@@ -145,8 +145,8 @@ jobs:
       run: |
         uv sync --all-extras --all-packages --dev
         mkdir -p repotests
-    - name: Install cdxgen, blint and vulnerability-db from their default branches
-      uses: ./.github/actions/master-tools
+    - name: Install cdxgen
+      uses: ./.github/actions/cdxgen
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: 'GoogleCloudPlatform/microservices-demo'
@@ -204,8 +204,8 @@ jobs:
         run: |
           uv sync --all-extras --all-packages --dev
           uv pip install -r contrib/requirements.txt
-      - name: Install cdxgen, blint and vulnerability-db from their default branches
-        uses: ./.github/actions/master-tools
+      - name: Install cdxgen
+        uses: ./.github/actions/cdxgen
       - name: Get boms generated earlier
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -255,8 +255,8 @@ jobs:
       - name: Install dependencies
         run: |
           uv sync --all-extras --all-packages --dev
-      - name: Install cdxgen, blint and vulnerability-db from their default branches
-        uses: ./.github/actions/master-tools
+      - name: Install cdxgen
+        uses: ./.github/actions/cdxgen
       - name: Get boms generated earlier
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:

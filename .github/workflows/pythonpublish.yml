@@ -45,8 +45,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NYDUS_VERSION: v2.3.1
-  NYDUS_STATIC_AMD64_SHA256: bd0cac0785572b2d8af1b4f97f9272713356fbc0c8e0770b23cfc8ea0e3920ae
+  NYDUS_VERSION: v2.4.7
+  NYDUS_STATIC_AMD64_SHA256: 45cc550c7ed3eb235a1063b25b36e820a5578b3c5875f58a47b4feab74bde1d9
 
 jobs:
   build:
