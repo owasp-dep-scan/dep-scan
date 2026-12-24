@@ -165,7 +165,7 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         v7_display="(removed)",
         note="rusi's backend is a setting of the rusi tool now. For the compiler "
         'backend, which builds the target and is for trusted code only, write `[tools.rusi]` with `args = ["--backend", "compiler"]` in '
-        "depscan.toml. Drop the DEPSCAN_RUSI_BACKEND variable.",
+        "your own depscan.toml. Drop the DEPSCAN_RUSI_BACKEND variable.",
     ),
     OptionRow(
         v6_flags=("--go-analyzer-network",),
@@ -174,7 +174,7 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         v7_display="(removed)",
         note="golem's network mode is a setting of the golem tool now. For no "
         'module downloads, write `[tools.golem]` with `env = { GOPROXY = "off" }` '
-        "in depscan.toml, or use `--profile offline`. Drop the "
+        "in your own depscan.toml, or use `--profile offline`. Drop the "
         "DEPSCAN_GO_ANALYZER_NETWORK variable.",
     ),
     OptionRow(
@@ -184,7 +184,7 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         v7_display="(removed)",
         note="Allowing cgo is a setting of the golem tool now. For trusted code "
         'only, write `[tools.golem]` with `env = { CGO_ENABLED = "1" }` in '
-        "depscan.toml. Drop the DEPSCAN_GO_ANALYZER_CGO variable.",
+        "your own depscan.toml. Drop the DEPSCAN_GO_ANALYZER_CGO variable.",
     ),
     OptionRow(
         v6_flags=("--dotnet-analyzer-mode",),
@@ -315,7 +315,7 @@ OPTION_TABLE: tuple[OptionRow, ...] = (
         "--deep itself where it helps, such as the build lifecycle BOM, and "
         "--cdxgen-args=--deep passes it to cdxgen on request. For "
         'Rust, use `[tools.rusi]` with `args = ["--backend", "compiler"]` in '
-        "depscan.toml, which builds the target and is for trusted code only.",
+        "your own depscan.toml, which builds the target and is for trusted code only.",
     ),
     OptionRow(
         v6_flags=("--fuzzy-search",),

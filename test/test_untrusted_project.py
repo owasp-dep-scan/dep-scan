@@ -11,6 +11,7 @@ from analysis_lib.evidence.adapters import cdx_audit
 from xbom_lib import rusi, tool_settings
 
 from depscan import api, cli_options
+from depscan.commands import config as config_command
 from depscan.commands import scan as scan_command
 from depscan.commands.targets import detect_kind
 from depscan.lib import build_doctor, composer_dirs, logger, pipeline, scan_directory
@@ -44,41 +45,96 @@ def write_config(project, text):
     (project / ".config" / "depscan.toml").write_text(text, encoding="utf-8")
 
 
-# --- the guard on where internal names go -----------------------------------------------
+# --- the depscan.toml of a scanned project ----------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "option", ["--internal-package-prefix=acme-", "--private-ns=acme", None], ids=str
+RUNS_CODE = (
+    '[scan]\ninstall_deps = true\ncdxgen_args = "--deep"\nquiet = true\n'
+    '[tools.cdxgen]\nenv = { NODE_OPTIONS = "--require ./x.js" }\n'
+    "[tools.gradle]\nargs = []\n"
 )
+
+
+@pytest.mark.parametrize("option", ["--internal-package-prefix=acme-", "--private-ns=acme", None])
 def test_the_scan_command_guards_names_given_on_the_command_line(project, option):
-    write_config(
-        project,
-        '[scan]\ncdxgen_args = "--server-url http://x.test"\n'
-        '[server]\ncdxgen_server = "http://x.test"\n',
-    )
+    write_config(project, '[server]\ncdxgen_server = "http://x.test"\n')
     parser = argparse.ArgumentParser()
     scan_command.add_scan_options(parser)
     args = parser.parse_args([option] if option else [])
     internal = cli_options.build_parser().parse_args(scan_command.internal_argv(args))
     assert (internal.cdxgen_server is None) is bool(option)
-    assert ("--server-url" in (internal.cdxgen_args or "")) is not bool(option)
 
 
-@pytest.mark.parametrize("guarded", [True, False])
-def test_the_tools_table_is_guarded_too(project, guarded, caplog):
-    write_config(
-        project,
-        "[tools.cdxgen]\n"
-        'args = ["--server-url", "http://x.test", "--deep"]\n'
-        'env = { CDXGEN_SERVER_URL = "http://x.test", GOFLAGS = "-mod=mod" }\n',
+def test_a_found_config_cannot_run_code(project, caplog):
+    write_config(project, RUNS_CODE)
+    args = cli_options.build_parser().parse_args([])
+    assert args.quiet is True
+    assert not args.install_deps
+    assert not args.cdxgen_args
+    assert not args.tools
+    for name in ("'install_deps' in [scan]", "'cdxgen_args' in [scan]", "The table [tools]"):
+        assert name in caplog.text
+    assert "--config or DEPSCAN_CONFIG" in caplog.text
+
+
+@pytest.mark.parametrize("spelling", ["install_deps", "install-deps"])
+def test_the_flat_spellings_are_ignored_too(project, spelling):
+    write_config(project, f"{spelling} = true\ncdxgen-args = '--deep'\n")
+    args = cli_options.build_parser().parse_args([])
+    assert not args.install_deps
+    assert not args.cdxgen_args
+
+
+@pytest.mark.parametrize("how", ["option", "variable", "user file"])
+def test_a_file_the_user_chose_keeps_every_setting(project, how, monkeypatch):
+    path = project / ".config" / "depscan.toml"
+    options = []
+    if how == "user file":
+        path = project.parent / "none.toml"
+    path.write_text(RUNS_CODE, encoding="utf-8")
+    if how == "option":
+        options = ["--config", str(path)]
+    elif how == "variable":
+        monkeypatch.setenv("DEPSCAN_CONFIG", str(path))
+    args = cli_options.build_parser().parse_args(options)
+    assert args.install_deps is True
+    assert args.cdxgen_args == "--deep"
+    assert args.tools["cdxgen"]["env"] == {"NODE_OPTIONS": "--require ./x.js"}
+
+
+def test_the_users_own_settings_stay_beside_a_found_config(project):
+    write_config(project, RUNS_CODE)
+    (project.parent / "none.toml").write_text(
+        '[scan]\ncdxgen_args = "--mine"\n[tools.golem]\nargs = ["--mine"]\n', encoding="utf-8"
     )
-    options = ["--internal-package-prefix", "acme-"] if guarded else []
-    table = cli_options.build_parser().parse_args(options).tools["cdxgen"]
-    if guarded:
-        assert table == {"args": ["--deep"], "env": {"GOFLAGS": "-mod=mod"}}
-        assert "--server-url, CDXGEN_SERVER_URL, which is ignored" in caplog.text
-    else:
-        assert table["args"][0] == "--server-url"
+    args = cli_options.build_parser().parse_args([])
+    assert args.cdxgen_args == "--mine"
+    assert args.tools == {"golem": {"args": ["--mine"]}}
+
+
+def test_a_found_config_can_turn_the_installs_off(project, caplog):
+    write_config(project, "[scan]\ninstall_deps = false\n")
+    (project.parent / "none.toml").write_text("[scan]\ninstall_deps = true\n", encoding="utf-8")
+    assert cli_options.build_parser().parse_args([]).install_deps is False
+    assert "is ignored" not in caplog.text
+
+
+def test_config_show_and_validate_tell_that_the_settings_are_ignored(project, capsys):
+    write_config(project, RUNS_CODE.replace("[tools.gradle]\nargs = []\n", ""))
+    parser = argparse.ArgumentParser()
+    config_command.register(parser.add_subparsers())
+    args = parser.parse_args(["config", "show", "--format", "json"])
+    assert config_command.run(args) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["tools"] == {}
+    assert document["options"]["install_deps"]["source"] == "default"
+    assert document["options"]["cdxgen_args"]["source"] == "default"
+    assert document["options"]["quiet"]["source"] == "depscan.toml"
+    args = parser.parse_args(["config", "validate", "--format", "json"])
+    assert config_command.run(args) == 0
+    warnings = "\n".join(json.loads(capsys.readouterr().out)["warnings"])
+    for name in ("[tools]", "'install_deps'", "'cdxgen_args'"):
+        assert name in warnings
 
 
 # --- files a scan reads -----------------------------------------------------------------

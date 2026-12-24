@@ -70,9 +70,9 @@ Every v6 option and its v7 equivalent:
 | `--bom-engine` | `depscan scan --bom-engine` | Unchanged. |
 | `--vulnerability-analyzer` | `depscan scan --vulnerability-analyzer` | Unchanged. |
 | `--reachability-analyzer` | `depscan scan --reachability-analyzer` | Unchanged. |
-| `--rust-analyzer-backend` | `(removed)` | rusi's backend is a setting of the rusi tool now. For the compiler backend, which builds the target and is for trusted code only, write `[tools.rusi]` with `args = ["--backend", "compiler"]` in depscan.toml. Drop the DEPSCAN_RUSI_BACKEND variable. |
-| `--go-analyzer-network` | `(removed)` | golem's network mode is a setting of the golem tool now. For no module downloads, write `[tools.golem]` with `env = { GOPROXY = "off" }` in depscan.toml, or use `--profile offline`. Drop the DEPSCAN_GO_ANALYZER_NETWORK variable. |
-| `--go-analyzer-cgo` | `(removed)` | Allowing cgo is a setting of the golem tool now. For trusted code only, write `[tools.golem]` with `env = { CGO_ENABLED = "1" }` in depscan.toml. Drop the DEPSCAN_GO_ANALYZER_CGO variable. |
+| `--rust-analyzer-backend` | `(removed)` | rusi's backend is a setting of the rusi tool now. For the compiler backend, which builds the target and is for trusted code only, write `[tools.rusi]` with `args = ["--backend", "compiler"]` in your own depscan.toml. Drop the DEPSCAN_RUSI_BACKEND variable. |
+| `--go-analyzer-network` | `(removed)` | golem's network mode is a setting of the golem tool now. For no module downloads, write `[tools.golem]` with `env = { GOPROXY = "off" }` in your own depscan.toml, or use `--profile offline`. Drop the DEPSCAN_GO_ANALYZER_NETWORK variable. |
+| `--go-analyzer-cgo` | `(removed)` | Allowing cgo is a setting of the golem tool now. For trusted code only, write `[tools.golem]` with `env = { CGO_ENABLED = "1" }` in your own depscan.toml. Drop the DEPSCAN_GO_ANALYZER_CGO variable. |
 | `--dotnet-analyzer-mode` | `(removed)` | dosai has no source or assembly mode switch, so the flag never changed what dosai ran. dosai reads sources and assemblies from the same path on its own. Drop the flag and the DEPSCAN_DOTNET_ANALYZER_MODE variable. |
 | `--no-suggest` | `depscan scan --no-suggest` | Unchanged. |
 | `--risk-audit` | `depscan scan --checks supply-chain` | The package risk audit became the supply-chain check, which runs cdx-audit. |
@@ -87,7 +87,7 @@ Every v6 option and its v7 equivalent:
 | `--custom-data` | `depscan scan --custom-data` | Unchanged; also accepted by depscan serve. |
 | `--report-template` | `depscan scan --report-template` | Unchanged. |
 | `--report-name` | `depscan scan --report-name` | Unchanged. |
-| `--deep` | `(removed)` | The flag never reached cdxgen in v7. dep-scan passes cdxgen's --deep itself where it helps, such as the build lifecycle BOM, and --cdxgen-args=--deep passes it to cdxgen on request. For Rust, use `[tools.rusi]` with `args = ["--backend", "compiler"]` in depscan.toml, which builds the target and is for trusted code only. |
+| `--deep` | `(removed)` | The flag never reached cdxgen in v7. dep-scan passes cdxgen's --deep itself where it helps, such as the build lifecycle BOM, and --cdxgen-args=--deep passes it to cdxgen on request. For Rust, use `[tools.rusi]` with `args = ["--backend", "compiler"]` in your own depscan.toml, which builds the target and is for trusted code only. |
 | `--fuzzy-search` | `depscan scan --fuzzy-search` | Unchanged. |
 | `--search-order` | `depscan scan --search-order` | Unchanged. |
 | `--severity` | `depscan scan --severity` | Unchanged. |
@@ -116,6 +116,7 @@ Every v6 option and its v7 equivalent:
 | `--config` | `depscan scan --config` | The flat TOML file still loads, with one warning per key; the environment now outranks it (see below). |
 <!-- v6-to-v7 option table end -->
 
+- **A `depscan.toml` found in the current directory cannot run code.** 6.x and the earlier 7.0 versions took every setting from `.config/depscan.toml` of the directory the scan starts in, which often belongs to the scanned project. That file's `[tools.<name>]` tables, `install_deps = true` and `cdxgen_args` are ignored now, with a warning. If you rely on them, name the file with `--config .config/depscan.toml` or `DEPSCAN_CONFIG`, or move them to your own `depscan.toml` or to `CDXGEN_ARGS`. See [Configuration](../reference/configuration#what-a-file-found-in-the-current-directory-cannot-set).
 - **`depscan.toml` gains sections, and the environment now wins over it.** The file's keys live in `[scan]`, `[checks]`, `[vdb]`, `[report]` and `[server]` beside the `[tools.<name>]` and `[crypto]` tables, and a user file is new: the user's own `depscan.toml` (`$XDG_CONFIG_HOME/depscan/depscan.toml`, `~/.config/depscan/depscan.toml`, or `%APPDATA%\depscan\depscan.toml` on Windows) is a level below the project's, and the environment now outranks both files, where the 6.x file outranked the environment. A 6.x flat file still loads, with one warning per key naming the section it moved to; `depscan config validate` reports unknown keys with their line number and points a `[policy]` or `[triage]` table at the decisions file, and the published `depscan-config` schema names every key. A key written under the wrong section (`severity` under `[scan]`, which belongs to `[vdb]`) is not read: a scan warns and ignores the value and `config validate` reports an error, so a file that worked in an earlier 7.0 alpha, where such a key loaded from any section, can lose a setting. When both files configure the same tool, the `[tools.<name>]` tables merge per key (`args` is one value, so the project's list replaces the user's) and `env` merges per variable, as `[crypto]` merges per key. Move a value the environment also sets out of the file or into the environment, whichever the run should obey; `depscan config show` names the source that won.
 
 ## Vulnerability database (BREAKING)

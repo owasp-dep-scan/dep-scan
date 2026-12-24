@@ -74,7 +74,9 @@ from depscan.lib.tomlparse import (  # noqa: F401 - DEST_TO_ENV re-exported for 
     FILE_ONLY_KEYS,
     IGNORED_KEYS,
     MOVED_TABLES,
+    NAME_THE_FILE,
     NOT_FROM_PROJECT_KEYS,
+    NOT_FROM_PROJECT_WITH_NAMES_KEYS,
     SECTION_OF_DEST,
     SEVEN_ONLY_KEYS,
     TOOLS_TABLE,
@@ -165,8 +167,9 @@ def _internal_dests() -> list:
     ]
 
 
-def _file_dests(path) -> set:
-    """The option dests one depscan.toml sets, in sectioned or flat form."""
+def _file_dests(path, refused=()) -> set:
+    """The option dests one depscan.toml sets, in sectioned or flat form,
+    without the ``refused`` ones that it turns on."""
     if not path or not os.path.isfile(path):
         return set()
     try:
@@ -174,12 +177,15 @@ def _file_dests(path) -> set:
             data = tomllib.load(fp)
     except (OSError, tomllib.TOMLDecodeError):
         return set()
-    dests = set()
-    for key, value in data.items():
-        if isinstance(value, dict) and key in CONFIG_SECTIONS:
-            dests.update(str(sub).replace("-", "_") for sub in value)
-        elif not isinstance(value, dict):
-            dests.add(key.replace("-", "_"))
+    tables = [data, *(data[name] for name in CONFIG_SECTIONS if isinstance(data.get(name), dict))]
+    dests = {
+        dest
+        for table in tables
+        for key, value in table.items()
+        if not isinstance(value, dict)
+        for dest in [str(key).replace("-", "_")]
+        if not (value and dest in refused)
+    }
     return dests & set(SECTION_OF_DEST)
 
 
@@ -233,7 +239,8 @@ def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
     order the levels rank: the command line, the checks and profile, the
     environment, the project's depscan.toml, the user's depscan.toml and
     the defaults."""
-    project_dests = _toml_dests(internal)
+    found = not getattr(args, "config", None) and is_found_project_config(internal.config or "")
+    project_dests = _file_dests(internal.config, NOT_FROM_PROJECT_KEYS if found else ())
     user_dests = _file_dests(user_config_path()) - project_dests
     entries = {}
     for dest in _internal_dests():
@@ -255,7 +262,7 @@ def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
             own = getattr(internal, dest) and dest in _file_dests(user_config_path())
             source = SOURCE_USER_FILE if own else SOURCE_DEFAULT
         elif dest in project_dests and not (
-            dest in NOT_FROM_PROJECT_KEYS and getattr(internal, dest) is None
+            dest in NOT_FROM_PROJECT_WITH_NAMES_KEYS and getattr(internal, dest) is None
         ):
             source = SOURCE_CONFIG_FILE
         elif dest in user_dests:
@@ -579,13 +586,25 @@ def _validate_document(data: dict, key_lines: dict, path: str) -> Tuple[List[str
                 if reason:
                     warnings.append(f"the key '{key}' is ignored in this file: {reason}")
     if is_found_project_config(path):
-        for table in (data, data.get("server")):
-            for key in table if isinstance(table, dict) else ():
-                reason = NOT_FROM_PROJECT_KEYS.get(str(key).replace("-", "_"))
-                if reason:
+        if data.get(TOOLS_TABLE):
+            warnings.append(
+                f"the table [{TOOLS_TABLE}] is ignored when a scan finds this file by itself: "
+                f"it can run code of the project; {NAME_THE_FILE}"
+            )
+        for table in (data, data.get("scan"), data.get("server")):
+            for key, value in table.items() if isinstance(table, dict) else ():
+                dest = str(key).replace("-", "_")
+                if not value:
+                    continue
+                if dest in NOT_FROM_PROJECT_KEYS:
+                    warnings.append(
+                        f"the key '{key}' is ignored when a scan finds this file by itself: "
+                        f"{NOT_FROM_PROJECT_KEYS[dest]}; {NAME_THE_FILE}"
+                    )
+                elif dest in NOT_FROM_PROJECT_WITH_NAMES_KEYS:
                     warnings.append(
                         f"the key '{key}' is ignored in this file when a scan has internal "
-                        f"package patterns: {reason}"
+                        f"package patterns: {NOT_FROM_PROJECT_WITH_NAMES_KEYS[dest]}"
                     )
     for key, value in data.items():
         where = _line_note(key_lines, (str(key),))
