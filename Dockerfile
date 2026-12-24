@@ -27,6 +27,10 @@ ARG EDGA_VERSION=0.4.1
 # commands are on PATH. GLOBAL_NODE_MODULES_PATH tells cdxgen to look there.
 # atom is installed the same way, at the version cdxgen pins. cdxgen
 # prefers a copy of its own, so the build removes that copy.
+#
+# The build runs the tools as root, and kosi unpacks the JDK into /tmp/kosi-jdk
+# with permissions the owasp user cannot read. The build empties /tmp for that
+# reason, or kosi's resolved tier would fail in the image.
 ENV GOPATH=/opt/app-root/go \
     GO_VERSION=$GO_VERSION \
     JAVA_VERSION=$JAVA_VERSION \
@@ -128,7 +132,7 @@ RUN set -e; \
     && node -e 'import(process.env.GLOBAL_NODE_MODULES_PATH + "/@cdxgen/cdxgen/lib/inventory/atomUtils.js").then((m) => { const found = { "php-parse": m.resolvePhpParseBin(), phpastgen: m.resolvePhpAstgenBin(), "scalasem.js": m.parsetoolsFile("scalasem.js") }; const missing = Object.keys(found).filter((name) => !found[name]); if (m.getAtomCommand() !== "atom") { console.error("cdxgen would start " + m.getAtomCommand()); process.exit(1); } if (missing.length) { console.error("cdxgen cannot find " + missing.join(", ") + " from atom-parsetools"); process.exit(1); } }).catch((e) => { console.error(e); process.exit(1); })' \
     && rm ~/.local/bin/uv ~/.local/bin/uvx \
     && npm cache clean --force \
-    && rm -rf /root/.npm /root/.cache /root/.curlrc \
+    && rm -rf /root/.npm /root/.cache /root/.curlrc /tmp/* \
     && chown -R owasp:owasp /opt \
     && chmod a-w -R /opt \
     && rm -rf /var/cache/yum \
