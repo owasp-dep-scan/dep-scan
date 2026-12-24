@@ -348,3 +348,15 @@ def test_main_download_with_flags(monkeypatch):
     rc = main(["--flavor", "app-only"])
     assert rc == 0
     assert called == ["app-only"]
+
+
+def test_the_bare_vdb_verb_downloads(monkeypatch):
+    from depscan import vdb_cli
+    from depscan.commands import build_parser
+
+    seen = []
+    monkeypatch.setattr(vdb_cli, "cmd_download", lambda args: seen.append(args) or 0)
+    for argv in (["vdb"], ["vdb", "--format", "json"]):
+        assert vdb_cli.dispatch(build_parser().parse_args(argv)) == 0
+    assert [args.command for args in seen] == ["download", "download"]
+    assert seen[0].shards is None and seen[1].format == "json"
