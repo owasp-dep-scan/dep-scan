@@ -92,7 +92,6 @@ def test_every_job_has_exactly_the_permissions_it_uses():
         "verify-release": {**read, "packages": "read", "attestations": "read"},
         "promote-release": {"contents": "write"},
         "move-latest": {**read, "packages": "write"},
-        "homebrew": {**read, "attestations": "read"},
     }
     assert PUBLISH["permissions"] == read
     assert IMAGE_TESTS["permissions"] == {}
@@ -141,7 +140,6 @@ def test_no_step_is_skipped_or_allowed_to_fail():
         "verify-release": tag,
         "promote-release": final,
         "move-latest": final,
-        "homebrew": final,
     }
     # The second attempt is not tolerated, so two failed builds stop the job.
     assert tolerated == ["build-images: Build and push the image by digest", "nydus: nydusify"]
@@ -248,12 +246,7 @@ def test_the_release_becomes_latest_only_after_it_is_verified():
     assert JOBS["release-assets"]["needs"] == ["build", "publish-pypi"]
     assert "release-assets" in JOBS["verify-release"]["needs"]
     assert "verify-release" in JOBS["promote-release"]["needs"]
-    assert "promote-release" in JOBS["homebrew"]["needs"]
-    for name in ("promote-release", "homebrew"):
-        assert JOBS[name]["if"] == "needs.build.outputs.final == 'true'"
-    assert JOBS["homebrew"]["secrets"] == {
-        "HOMEBREW_TAP_TOKEN": "${{ secrets.HOMEBREW_TAP_TOKEN }}"
-    }
+    assert JOBS["promote-release"]["if"] == "needs.build.outputs.final == 'true'"
 
 
 def test_the_tag_is_checked_before_anything_is_built():
