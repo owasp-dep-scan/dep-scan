@@ -6942,9 +6942,12 @@ def _attribute_atom_result(ctx, scan, result):
         alias_records,
         attribute_atom_usages,
         attribute_atom_usages_evinse,
+        attribute_atom_usages_namespace,
         attribute_atom_usages_unique_module,
+        composer_dev_only_purls,
         declared_component_names,
         declared_modules,
+        leave_out_test_use_of_dev_packages,
         load_documents,
         version_aliases,
     )
@@ -7001,19 +7004,37 @@ def _attribute_atom_result(ctx, scan, result):
             combined.merge(index)
     if combined is not None:
         indexes[""] = combined
+    # A per-project PHP scan also credits the packages another project
+    # declares, by the autoload namespace of the class a call names.
+    scan_dir = scan.bom_dir or ctx.reports_dir
+    projects, project_of = scan_directory.composer_namespace_projects(
+        scan_dir, getattr(scan, "bom_files", None) or [], aliases
+    )
+    across, ambiguous = attribute_atom_usages_namespace(result.records, projects, project_of)
+    credited = {str(record.discriminator).split(":", 1)[1] for record in across}
+    for file_name, name, purls in ambiguous:
+        _mark_reach_gap(
+            ctx,
+            scan,
+            purls,
+            f"{file_name} calls {name}, and more than one declared package answers for the call",
+        )
     attributed = []
+    missed: List[Any] = []
     if indexes:
         # A record's source names the slices file it came from, and the
         # file's name names its project, whose index answers for it.
         records = [*cdxgen.records, *result.records]
-        attributed, unmatched = attribute_atom_usages_evinse(
+        attributed, _unmatched = attribute_atom_usages_evinse(
             records,
             lambda record: indexes.get(
                 _project_root_for(scan, record.source, scan.bom_dir or ctx.reports_dir) or ""
             ),
             aliases,
+            missed,
         )
-        if unmatched:
+        missed = [record for record in missed if record.id not in credited]
+        if missed:
             result = AdapterResult(
                 status=result.status,
                 reason=result.reason,
@@ -7023,9 +7044,9 @@ def _attribute_atom_result(ctx, scan, result):
                     EvidenceCaveat(
                         kind="record-skipped",
                         detail=(
-                            f"{unmatched} atom usage records name no package in the BOM's "
+                            f"{len(missed)} atom usage records name no package in the BOM's "
                             "evinse evidence at their lines and were left unattributed "
-                            "rather than joined by module name"
+                            f"rather than joined by module name{_in_files(missed)}"
                         ),
                     ),
                 ],
@@ -7070,10 +7091,12 @@ def _attribute_atom_result(ctx, scan, result):
             return ()
         return index.purls_in_file(record.locations[0].file)
 
-    module_joined, module_unmatched = attribute_atom_usages_unique_module(
-        remaining, names_for, aliases, file_purls
+    missed = []
+    module_joined, _module_unmatched = attribute_atom_usages_unique_module(
+        remaining, names_for, aliases, file_purls, missed
     )
-    if module_unmatched:
+    missed = [record for record in missed if record.id not in credited]
+    if missed:
         result = AdapterResult(
             status=result.status,
             reason=result.reason,
@@ -7083,20 +7106,31 @@ def _attribute_atom_result(ctx, scan, result):
                 EvidenceCaveat(
                     kind="record-skipped",
                     detail=(
-                        f"{module_unmatched} atom usage records name no module that exactly "
+                        f"{len(missed)} atom usage records name no module that exactly "
                         "one component of their project carries and stayed unattributed"
+                        f"{_in_files(missed)}"
                     ),
                 ),
             ],
         )
-    if not attributed and not module_joined:
+    joined = leave_out_test_use_of_dev_packages(
+        [*result.records, *attributed, *module_joined, *across],
+        composer_dev_only_purls(documents, aliases),
+    )
+    if joined == result.records:
         return result
     return AdapterResult(
         status=result.status,
         reason=result.reason,
-        records=[*result.records, *attributed, *module_joined],
+        records=joined,
         caveats=list(result.caveats),
     )
+
+
+def _in_files(records) -> str:
+    """Up to three of the files of some records, to end a caveat with."""
+    files = sorted({record.locations[0].file for record in records if record.locations})
+    return f", in {', '.join(files[:3])}" if files else ""
 
 
 def _atom_adapter_result(ctx, scan, options):

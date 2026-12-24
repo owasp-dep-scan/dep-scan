@@ -1006,6 +1006,9 @@ def _rebuild_from_manifest(
     from analysis_lib.evidence.adapters import cdxgen as cdxgen_adapter
     from analysis_lib.reachability import (
         attribute_atom_usages_evinse,
+        attribute_atom_usages_namespace,
+        composer_dev_only_purls,
+        leave_out_test_use_of_dev_packages,
         load_documents,
         version_aliases,
     )
@@ -1143,6 +1146,10 @@ def _rebuild_from_manifest(
         unit, project_type, token = group
         if not project_type:
             continue
+        # A project outside a workspace has no unit, and its files are
+        # looked up by None.
+        unit = unit or None
+        group = (unit, project_type, token)
         # The scan ran every project of a per-project type with the tree
         # root as the scan root, the project at the scan root included.
         group_scan_root = source_root
@@ -1262,7 +1269,8 @@ def _rebuild_from_manifest(
     all_bom_paths = _read_bom_documents(scan_dir, files)
     if atom_records:
         indexes = _evinse_indexes(scan_dir, files, source_root, source_root)
-        aliases = version_aliases(load_documents(all_bom_paths)) if all_bom_paths else {}
+        documents = load_documents(all_bom_paths) if all_bom_paths else []
+        aliases = version_aliases(documents)
         name_indexes = _name_indexes(scan_dir, files, aliases) if all_bom_paths else {}
 
         def index_for(record):
@@ -1271,7 +1279,17 @@ def _rebuild_from_manifest(
                 return indexes.get("")
             return indexes.get(f"{group[0] or ''}/{group[1]}/{group[2]}") or indexes.get("")
 
-        attributed, unmatched = attribute_atom_usages_evinse(atom_records, index_for, aliases)
+        # The packages another project of a per-project PHP scan declares.
+        projects, project_of = scan_directory.composer_namespace_projects(
+            scan_dir, all_bom_paths, aliases
+        )
+        across, _ambiguous = attribute_atom_usages_namespace(atom_records, projects, project_of)
+        credited = {str(record.discriminator).split(":", 1)[1] for record in across}
+        missed: List[Any] = []
+        attributed, _unmatched = attribute_atom_usages_evinse(
+            atom_records, index_for, aliases, missed
+        )
+        unmatched = sum(record.id not in credited for record in missed)
         if unmatched:
             LOG.warning(
                 "%d atom usage record(s) name no package in the BOMs' evinse "
@@ -1309,9 +1327,12 @@ def _rebuild_from_manifest(
             aliases,
             file_purls,
         )
-        records.extend(atom_records)
-        records.extend(attributed)
-        records.extend(module_joined)
+        records.extend(
+            leave_out_test_use_of_dev_packages(
+                [*atom_records, *attributed, *module_joined, *across],
+                composer_dev_only_purls(documents, aliases),
+            )
+        )
 
     for _source, result in reads:
         if result is not None and result.status == "completed":

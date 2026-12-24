@@ -67,6 +67,7 @@ from analysis_lib.evidence import (
     EvidenceProducer,
     content_discriminator,
 )
+from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS
 from analysis_lib.evidence.adapters import (
     STATUS_COMPLETED,
     AdapterResult,
@@ -501,6 +502,9 @@ def _usage_record(
     # location names the caller. The discriminator covers the whole entry,
     # so keeping them changes no record id.
     attributes: Dict[str, Any] = {"invokedCalls": invoked_calls} if invoked_calls else {}
+    defined = _defined_calls(entry)
+    if defined:
+        attributes["definedCalls"] = defined
     return build_record(
         source=source,
         producer=producer,
@@ -512,6 +516,29 @@ def _usage_record(
         attributes=attributes or None,
         caveats=where.caveats(caveats),
     )
+
+
+def _defined_calls(entry: Dict[str, Any]) -> List[str]:
+    """The resolved methods of one ``objectSlices`` entry that the scanned
+    code defines itself, which atom marks ``isExternal`` false. Kept for PHP,
+    whose namespace join must not credit a package for them."""
+    name = str(entry.get("fileName") or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if not name.endswith(PHP_SOURCE_EXTENSIONS) and "." in name:
+        return []
+    found: Set[str] = set()
+    for usage in as_list(entry.get("usages")):
+        if not isinstance(usage, dict):
+            continue
+        for node in (
+            usage.get("targetObj"),
+            usage.get("definedBy"),
+            *as_list(usage.get("invokedCalls")),
+        ):
+            if isinstance(node, dict) and node.get("isExternal") is False:
+                method = _text(node.get("resolvedMethod"))
+                if method:
+                    found.add(method)
+    return sorted(found)
 
 
 def _callsite_record(

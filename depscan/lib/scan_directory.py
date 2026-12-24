@@ -25,7 +25,7 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.evidence.adapters import path_below
@@ -840,6 +840,59 @@ def is_workspace_scan(scan_dir: str) -> bool:
         _WORKSPACE_FLAGS.clear()
     _WORKSPACE_FLAGS[key] = found
     return found
+
+
+def composer_namespace_projects(
+    scan_dir: str, bom_files: Iterable[str], aliases: Dict[str, str]
+) -> Tuple[Dict, Callable]:
+    """What :func:`analysis_lib.reachability.attribute_atom_usages_namespace`
+    needs from a per-project scan directory: each project's path and the
+    Composer namespaces its BOMs declare, keyed by ``(repository, type,
+    token)``, and the function that gives a record's project.
+
+    The scan and ``depscan store rebuild`` both call this, so their records
+    agree. A scan that ran no type per project has no projects here.
+    """
+    from analysis_lib.reachability import composer_namespaces
+
+    recorded = read_projects(scan_dir)
+    workspace = is_workspace_scan(scan_dir)
+
+    def key_of(path) -> Optional[Tuple[str, str, str]]:
+        place = layout_place(str(path or ""), scan_dir, workspace)
+        return None if place is None else (place[1] or "", place[2], place[3])
+
+    projects: Dict[Tuple[str, str, str], Tuple[str, Dict[str, set]]] = {}
+    for bom_file in sorted(str(path) for path in bom_files or []) if recorded else []:
+        # The caller's paths are relative to the working directory, while a
+        # record's source is relative to the scan directory.
+        key = key_of(os.path.abspath(bom_file))
+        if key is None:
+            continue
+        try:
+            document = json_load(bom_file)
+        except (OSError, ValueError, RecursionError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        unit, project_type, token = key
+        entry = next(
+            (
+                entry
+                for entry in recorded.get(project_type) or []
+                if entry["name"] == token and (entry.get("unit") or "") == unit
+            ),
+            {},
+        )
+        # The run for the files outside every project is not a project.
+        if entry.get("kind") == "outside-projects":
+            continue
+        relative = entry.get("path", token)
+        label = "at the scan root" if relative == "." else relative
+        namespaces = projects.setdefault(key, (label, {}))[1]
+        for name, purls in composer_namespaces(document, aliases).items():
+            namespaces.setdefault(name, set()).update(purls)
+    return projects, lambda record: key_of(record.source)
 
 
 def layout_place(path: str, scan_dir: Optional[str] = None, workspace: Optional[bool] = None):

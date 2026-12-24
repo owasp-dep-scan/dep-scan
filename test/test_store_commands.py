@@ -624,3 +624,134 @@ def test_a_rebuild_joins_php_file_level_usage_the_way_the_scan_does(tmp_path):
         file for file, reached in PHP_SCRIPTS.items() if reached
     }
     assert not any("record-skipped" == caveat.kind for caveat in scanned.caveats)
+
+
+DOMPDF = "pkg:composer/dompdf/dompdf@v3.1.4"
+PROCESS = "pkg:composer/symfony/process@v5.4.0"
+
+
+def _write_two_project_php_scan(scan_dir, src):
+    """A recorded per-project PHP scan: ``inc`` declares Dompdf and a
+    require-dev Process; ``tools`` declares neither, its application code
+    calls Dompdf and its test code calls Process."""
+
+    def component(purl, namespace, **extra):
+        properties = [{"name": "internal:Namespaces", "value": namespace}]
+        return {"type": "library", "name": purl, "purl": purl, "properties": properties, **extra}
+
+    def usage(file, call, **extra):
+        node = {"name": "c", "resolvedMethod": call, "isExternal": True, "lineNumber": 3}
+        return {
+            "fileName": file,
+            "fullName": "C->f",
+            "lineNumber": 2,
+            "usages": [{"targetObj": node}],
+            **extra,
+        }
+
+    boms = {
+        "inc": [
+            component(DOMPDF, "Dompdf\\"),
+            component(PROCESS, "Symfony\\Component\\Process\\", scope="optional"),
+        ],
+        "tools": [],
+    }
+    slices = {
+        "inc": [usage("tests/ATest.php", "Symfony\\Component\\Process\\Process->mustRun")],
+        "tools": [
+            usage("report.php", "Dompdf\\Dompdf->loadHtml"),
+            usage("tests/ATest.php", "Symfony\\Component\\Process\\Process->mustRun"),
+        ],
+    }
+    files = []
+    for token, components in boms.items():
+        for usage_entry in slices[token]:
+            source = src / token / usage_entry["fileName"]
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text("<?php\n", encoding="utf-8")
+        documents = {
+            "bom": (
+                f"boms/php/{token}/sbom-php-{token}.cdx.json",
+                {"bomFormat": "CycloneDX", "specVersion": "1.6", "components": components},
+            ),
+            "slices": (
+                f"slices/php/{token}/usages.slices.json",
+                {"objectSlices": slices[token], "userDefinedTypes": []},
+            ),
+        }
+        for role, (relative, document) in documents.items():
+            path = scan_dir / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(document), encoding="utf-8")
+            files.append(
+                {"path": relative, "role": role, "projectType": "php", "projectToken": token}
+            )
+    scan_directory.write_projects(
+        str(scan_dir),
+        "php",
+        [{"name": token, "path": token, "boms": []} for token in boms],
+    )
+    (scan_dir / scan_directory.MANIFEST_FILE).write_text(
+        json.dumps({"files": files, "sourceRoot": str(src)}), encoding="utf-8"
+    )
+    return [str(scan_dir / entry["path"]) for entry in files if entry["role"] == "bom"]
+
+
+def test_a_rebuild_of_a_per_project_scan_keeps_the_project_folder_in_paths(tmp_path):
+    from depscan.lib.store_rebuild import rebuild_store
+
+    scan_dir = tmp_path / "scan"
+    src = tmp_path / "src"
+    src.mkdir()
+    _write_two_project_php_scan(scan_dir, src)
+    rebuild_store(str(scan_dir))
+
+    assert {file for _id, _purls, file in _atom_usages(_store_records(scan_dir))} == {
+        "inc/tests/ATest.php",
+        "tools/report.php",
+        "tools/tests/ATest.php",
+    }
+
+
+def test_a_rebuild_credits_another_projects_package_the_way_the_scan_does(tmp_path):
+    from depscan.lib.store_rebuild import rebuild_store
+
+    scan_dir = tmp_path / "scan"
+    src = tmp_path / "src"
+    src.mkdir()
+    args = build_parser().parse_args(
+        ["--src", str(src), "--reports-dir", str(scan_dir), "-t", "php", "--profile", "research"]
+    )
+    ctx = pipeline.build_context(args)
+    pipeline.stage_setup(ctx)
+    scan = pipeline.TypeScan(project_type="php")
+    scan.bom_dir = None
+    # Written after the stage setup, which clears an earlier scan's output.
+    scan.bom_files = _write_two_project_php_scan(scan_dir, src)
+    scan.root_results = [
+        bom_lib.ProjectRootResult(
+            root=str(src / token), safe_name=token, label=token, project_type="php"
+        )
+        for token in ("inc", "tools")
+    ]
+    scan.adapter_results["cdxgen"] = cdxgen_adapter.extract(
+        json.loads(Path(scan.bom_files[0]).read_text()),
+        source="boms/php/inc/sbom-php-inc.cdx.json",
+    )
+    options = ReachabilityAnalysisKV(
+        project_types=["php"], src_dir=str(src), bom_dir=str(scan_dir), source_root=str(src)
+    )
+    scanned = pipeline._attribute_atom_result(
+        ctx, scan, pipeline._atom_adapter_result(ctx, scan, options)
+    )
+    rebuild_store(str(scan_dir))
+
+    from_scan = _atom_usages(record.to_dict() for record in scanned.records)
+    assert _atom_usages(_store_records(scan_dir)) == from_scan
+    assert [(file, purls) for _id, purls, file in from_scan if purls] == [
+        ("tools/report.php", [DOMPDF])
+    ]
+    # The one record left unattributed for a reason is named, the credited one is not.
+    details = " ".join(caveat.detail for caveat in scanned.caveats)
+    assert "tools/tests/ATest.php" not in details
+    assert "tools/report.php" not in details
