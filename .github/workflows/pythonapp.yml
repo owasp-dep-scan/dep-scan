@@ -19,7 +19,7 @@ jobs:
     - name: Install uv
       uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
       with:
-        python-version: '3.12'
+        python-version: '3.14'
     - name: Install dependencies
       run: |
         uv sync --all-extras --all-packages --dev
@@ -49,7 +49,8 @@ jobs:
         # the same as on Ubuntu, and the macOS executable build in sea-mac.yml
         # still runs on macOS.
         os: [ubuntu-latest, windows-latest]
-        python-version: ['3.11', '3.12', '3.13', '3.14']
+        # The oldest and the newest supported Python.
+        python-version: ['3.11', '3.14']
       fail-fast: false
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -110,7 +111,7 @@ jobs:
       # --fail-severity, which a valid document can still collect, so exit
       # 3 does not fail the step; --strict makes a schema or deep failure
       # exit 2, which does, and the jq checks read the two validity fields.
-      if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
+      if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' }}
       run: |
         uv run depscan scan test/data/ci-fixture -t js --reports-dir ci-validate --no-banner
         uv run depscan vex ci-validate --write
@@ -126,7 +127,7 @@ jobs:
     - name: WordPress site scan
       # A site without a Composer file is found by cdxgen on disk, under the
       # pkg:generic purls vulnerability-db files WordPress advisories by.
-      if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
+      if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' }}
       run: |
         uv run depscan scan test/data/wordpress-fixture -t php --reports-dir ci-wordpress --no-banner
         jq -e '[.components[].purl] | sort == ["pkg:generic/wordpress/plugin/akismet@5.3", "pkg:generic/wordpress/plugin/hello-dolly@1.7.2", "pkg:generic/wordpress/theme/astra@4.6.3", "pkg:generic/wordpress/wordpress@6.4.2"]' ci-wordpress/sbom-php.cdx.json
