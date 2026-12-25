@@ -1,0 +1,25 @@
+.github/workflows/repotests.yml
+  s_2d53b50cab54e0::t_89fa18abd1408e 33-36
+.github/workflows/dockertests.yml
+  s_2d53b50cab54e0::t_f24af8520411e1 18,189
+.github/workflows/gobintests.yml
+  s_2d53b50cab54e0::t_83da6bf2fe76a2 16
+.github/workflows/pythonapp.yml
+  s_2d53b50cab54e0::t_cad9abcaf02c4f 22,52-53,114,130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e0bb8f08e2585840f1c420a64e5c47ff51cd01d0",
+  "prompts": {},
+  "sessions": {
+    "s_2d53b50cab54e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d112ed7-c65f-4d52-b35f-75a576507c4d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
