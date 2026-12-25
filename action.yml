@@ -14,8 +14,8 @@ inputs:
   image:
     description: 'The dep-scan container image to run, pinned by digest. Pass the image your workflow built to scan with it.'
     required: false
-    # The v7.0.0b3 release image (commit ca9a396d).
-    default: 'ghcr.io/owasp-dep-scan/dep-scan@sha256:81e3f1de3105cc89d872c1c14d53b4ee891a3b778b49a27ff18da93be7814d4d'
+    # The v7.0.0 release image (commit f6fadd7c).
+    default: 'ghcr.io/owasp-dep-scan/dep-scan@sha256:01d2a907d769e49f28e492839572873e54352287371f54d14ebd9a26d16d9e07'
   path:
     description: 'The project to scan, relative to the repository checkout.'
     required: false
