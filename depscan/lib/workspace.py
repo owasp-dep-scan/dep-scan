@@ -30,11 +30,11 @@ import hashlib
 import os
 import re
 import shlex
-import subprocess
 import tomllib
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
+from depscan.lib.git_cmd import run_git
 from depscan.lib.scan_directory import git_state
 
 #: Directory names whose projects are fixtures of the repository that holds
@@ -69,8 +69,6 @@ _DUPLICATE_REASON = "the same repository as {other} at the same commit {commit};
 
 #: The characters a unit name keeps; every other one becomes ``_``.
 _UNIT_NAME_UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
-
-_GIT = ["git", "-c", "core.fsmonitor=false", "--no-optional-locks"]
 
 
 @dataclass(frozen=True)
@@ -194,27 +192,11 @@ def is_git_repository(path: str) -> bool:
     return os.path.exists(os.path.join(path, ".git"))
 
 
-def _git(path: str, args: List[str], timeout: int) -> Optional[subprocess.CompletedProcess]:
-    try:
-        return subprocess.run(
-            [*_GIT, "-C", path, *args],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            shell=False,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=timeout,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-
-
 def work_tree_top(path: str, timeout: int = 10) -> str:
     """The top directory of the git work tree ``path`` sits in, as a real
     absolute path; empty when ``path`` is in no work tree or git cannot be
     asked."""
-    result = _git(path, ["rev-parse", "--show-toplevel"], timeout)
+    result = run_git(path, ["rev-parse", "--show-toplevel"], timeout)
     if result is None or result.returncode != 0:
         return ""
     top = result.stdout.strip()
@@ -242,16 +224,17 @@ def repository_files(path: str, timeout: int = 30) -> Optional[RepositoryFiles]:
     committed is still scanned, and a repository with no commit yet lists
     what it holds. git lists an untracked nested repository as one
     ``dir/`` entry and a submodule as one gitlink entry (mode 160000); both
-    are returned as nested repositories and left out of the files. The
-    invocations carry ``-c core.fsmonitor=false`` and
-    ``--no-optional-locks`` so a scanned repository's own configuration can
-    neither start a monitor process nor take index locks while the scan
-    reads it.
+    are returned as nested repositories and left out of the files. Both
+    calls go through :func:`depscan.lib.git_cmd.run_git`, which keeps the
+    scanned repository's configuration from starting a monitor process or a
+    fetch.
     """
-    listed = _git(path, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], timeout)
+    listed = run_git(
+        path, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], timeout
+    )
     if listed is None or listed.returncode != 0:
         return None
-    staged = _git(path, ["ls-files", "-z", "--stage"], timeout)
+    staged = run_git(path, ["ls-files", "-z", "--stage"], timeout)
     gitlinks: Set[str] = set()
     if staged is not None and staged.returncode == 0:
         for entry in staged.stdout.split("\0"):
@@ -283,7 +266,7 @@ def ignored_paths(path: str, timeout: int = 30) -> List[str]:
     lists them with ``--directory``: an ignored directory once, with a
     trailing ``/``, and an ignored file by its path. Empty when git cannot
     be asked."""
-    result = _git(
+    result = run_git(
         path,
         ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
         timeout,
@@ -296,7 +279,7 @@ def ignored_paths(path: str, timeout: int = 30) -> List[str]:
 def remote_url(path: str, timeout: int = 10) -> str:
     """The origin URL of the repository at ``path``, empty for one without
     an origin or whose git cannot be asked."""
-    result = _git(path, ["remote", "get-url", "origin"], timeout)
+    result = run_git(path, ["remote", "get-url", "origin"], timeout)
     if result is None or result.returncode != 0:
         return ""
     return result.stdout.strip()
@@ -307,7 +290,7 @@ def common_git_dir(path: str, timeout: int = 10) -> str:
     as a real absolute path: a worktree's own git directory is a child of
     the common one, and a plain clone's common directory is its own. Empty
     when git cannot be asked."""
-    result = _git(path, ["rev-parse", "--path-format=absolute", "--git-common-dir"], timeout)
+    result = run_git(path, ["rev-parse", "--path-format=absolute", "--git-common-dir"], timeout)
     if result is None or result.returncode != 0:
         return ""
     directory = result.stdout.strip()

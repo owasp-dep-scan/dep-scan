@@ -23,6 +23,7 @@ never changes a finding: triage decisions are applied to findings by
 the findings document with their triage state.
 """
 
+import difflib
 import hashlib
 import json
 import os
@@ -34,6 +35,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib import crypto_versions
+from analysis_lib.config import LANG_PKG_TYPES
 from analysis_lib.findings.fingerprint import normalise_purl, normalise_rule
 from analysis_lib.findings.placement import (
     Placement,
@@ -416,6 +418,54 @@ def require_id(capability: str, project_type: Optional[str] = None) -> str:
     return f"require-{capability}-{project_type}" if project_type else f"require-{capability}"
 
 
+#: Project type names dep-scan and cdxgen are known to accept, without
+#: trailing version digits, beside the keys of
+#: :data:`analysis_lib.config.LANG_PKG_TYPES`. cdxgen owns the full list and
+#: extends it between releases, so a name missing here is a reason to warn,
+#: never to refuse a file.
+_OTHER_PROJECT_TYPES = """
+    aab actions agentic agentic-cli ai-authorship ai-cli ai-codegen ai-provenance
+    ai-skill ai-tools aicode android apk asar bazel binary blint bom bom-dir bun
+    bundler c c++ cabal cargo cargo-cache cargo-index carton caxa charts
+    chrome-extension chrome-extensions chromium-extension chromium-extensions clj
+    cloudbuild cmake cocoa cocoapods collider composer conan conda container
+    containerfile cpan cpanfile cran crystal csproj darwin deno docker
+    docker-compose dockerfile dotnet-framework dune dynamic ear edn electron
+    electron-asar elm erlang f# flake flutter fs fsharp fsproj gemspec gems
+    gleam gomod gopkg gradle gradle-cache gradle-index hardware hatch hbom helm
+    helm-index helm-repo hex hmiproj hpi ide ide-extension ide-extensions image
+    ios ipados jar java julia kt kubernetes kustomize leiningen linux lua
+    luarocks mac macos maven maven-cache maven-core maven-index mcp meson mill
+    miniconda mix mojo mvn netcore nim nimble nix nixos node objective-c ocaml
+    oci oci-dir opam openshift opentofu openvsx operator os osquery pdm perl
+    pip pixi plcproj pnpm podman poetry pub py pyenv pypi quarkus r rb rebar
+    renv rootfs rs rubygems rush rust-lang rye sbt sbt-cache sbt-index
+    scala-cli shards skaffold skill skills sln spack stack stackage svelte
+    sveltekit swarm swift swiftpm tekton terraform tf trace ts tsproj tsx tvos
+    twincat typescript universal uv vb vbnet vbproj vcpkg visionos
+    visualbasic vscode vscode-extension vscode-extensions vsix war watchos
+    windows wordpress yaml-manifest yarn zig zon
+""".split()
+
+_KNOWN_PROJECT_TYPES = frozenset(LANG_PKG_TYPES) | frozenset(_OTHER_PROJECT_TYPES)
+
+
+def unknown_project_type_note(project_type: Optional[str]) -> Optional[str]:
+    """What to say about a ``project_type`` no known name matches, with the
+    closest known names, or None for a known one. A trailing version, as in
+    ``java21`` or ``dotnet9``, is read as part of a known name."""
+    if project_type is None:
+        return None
+    name = str(project_type)
+    if name in _KNOWN_PROJECT_TYPES or name.rstrip("0123456789.") in _KNOWN_PROJECT_TYPES:
+        return None
+    close = difflib.get_close_matches(name.lower(), sorted(_KNOWN_PROJECT_TYPES), n=3)
+    note = f"'{name}' is not a project type dep-scan knows"
+    if close:
+        note += f"; the closest known names are {', '.join(close)}"
+    return note
+
+
 def entry_handle(entry: TriageEntry) -> str:
     """The stable handle of a triage entry: ``tr-`` and the first ten hex
     digits of the SHA-256 of its canonical selector, with ``proposed_by``
@@ -468,6 +518,9 @@ class Decisions:
     #: one. ``expect = []`` is how a file says it has no gate and does not
     #: want the scan profile's default either.
     gate_declared: bool = False
+    #: What the reader should know about the file that does not refuse it,
+    #: such as a ``project_type`` that no known name matches.
+    warnings: List[str] = field(default_factory=list)
 
     @property
     def replaces_default_gate(self) -> bool:
@@ -898,6 +951,11 @@ def decisions_from_document(document: Dict[str, Any], *, path: Optional[str] = N
         baseline=baseline,
         path=path,
         gate_declared="expect" in document or "require" in document,
+        warnings=[
+            f"requirement {entry.id}: {note}"
+            for entry in requires
+            if (note := unknown_project_type_note(entry.project_type))
+        ],
     )
 
 
@@ -1914,6 +1972,7 @@ class GateEvaluation:
     suppressed: int = 0
     new: int = 0
     existing: int = 0
+    warnings: List[str] = field(default_factory=list)
 
     @property
     def exit_code(self) -> int:
@@ -1948,7 +2007,7 @@ class GateEvaluation:
 
     def to_document(self, *, evaluated_utc: str, source: str) -> Dict[str, Any]:
         """The full ``depscan-expectations`` document."""
-        return {
+        document: Dict[str, Any] = {
             "schemaVersion": "1",
             "evaluatedUtc": evaluated_utc,
             "source": source,
@@ -1958,6 +2017,9 @@ class GateEvaluation:
             "results": [result.to_document() for result in self.results],
             "triage": self.triage.to_document(),
         }
+        if self.warnings:
+            document["warnings"] = list(self.warnings)
+        return document
 
 
 def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> ExpectationResult:
@@ -2032,6 +2094,8 @@ def _require_result(entry: RequireEntry, stages: Sequence[Dict[str, Any]]) -> Ex
     ):
         result.status = "not_evaluated"
         result.reason = f"no stage ran for project type '{entry.project_type}'"
+        if unknown := unknown_project_type_note(entry.project_type):
+            result.reason += f"; {unknown}"
         return result
     if not relevant and not analyzer_entries:
         result.status = "fail"
@@ -2173,6 +2237,7 @@ def evaluate_gate(
         suppressed=application.suppressed if suppressed is None else suppressed,
         new=new,
         existing=existing,
+        warnings=list(decisions.warnings),
     )
     has_usage = scan_has_usage_data(findings)
     for entry in [*decisions.expects, *cli_expects]:

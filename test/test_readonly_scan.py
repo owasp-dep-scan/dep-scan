@@ -551,7 +551,8 @@ def test_the_build_state_removal_spares_units_reports_and_existing_directories(
 
 
 def _excludes_of(argv):
-    return [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == "--exclude"]
+    """The patterns dep-scan passes, each bound to its --exclude."""
+    return [arg.removeprefix("--exclude=") for arg in argv if arg.startswith("--exclude=")]
 
 
 def test_a_universal_workspace_scan_runs_each_unit_from_its_root(

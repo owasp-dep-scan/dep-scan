@@ -642,7 +642,7 @@ def test_a_found_project_config_cannot_redirect_cdxgen(
     if patterns:
         options += ["--internal-package-prefix", "acme-"]
     args = cli_options.build_parser().parse_args(options)
-    if named or not patterns:
+    if named:
         assert args.cdxgen_server == "http://x.test:9090"
     else:
         assert args.cdxgen_server is None

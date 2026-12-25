@@ -35,8 +35,9 @@ import io
 import json
 import os
 import re
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+from analysis_lib.terminal import markup_safe
 from analysis_lib import crypto_versions
 from analysis_lib.findings.assets import asset_handle
 from analysis_lib.findings.decisions import due_has_passed
@@ -2760,7 +2761,7 @@ def documents_for_scan(
     stamps, is not read as an input of itself. A document that cannot be
     read is skipped; the view's caller states the gap from the records
     instead."""
-    from depscan.lib.scan_directory import CBOM_FILE, output_path
+    from depscan.lib.scan_directory import CBOM_FILE, open_confined, output_path
 
     documents: List[Dict[str, Any]] = []
     seen = set()
@@ -2782,7 +2783,7 @@ def documents_for_scan(
         except (ValueError, TypeError):
             continue
         try:
-            with open(path, encoding="utf-8") as handle:
+            with open_confined(path) as handle:
                 document = json.load(handle)
         except (OSError, ValueError):
             continue
@@ -2791,14 +2792,30 @@ def documents_for_scan(
     return documents
 
 
-def apply_current_decisions(result: Any) -> List[str]:
+def _check_store(scan_dir: Any) -> None:
+    """Run a confined request's check on the evidence store right before it is
+    opened. SQLite opens it by name, so a link swapped in between the check and
+    the open is still followed."""
+    from depscan.lib.scan_directory import EVIDENCE_DB_FILE, check_read
+
+    if scan_dir:
+        check_read(os.path.join(str(scan_dir), EVIDENCE_DB_FILE))
+
+
+def apply_current_decisions(
+    result: Any, *, confine: Optional[Callable[[str], Any]] = None
+) -> List[str]:
     """Apply the decisions that stand for a saved scan to its findings in
     place before the view is built, as ``depscan report`` does, and return
     any warnings. A scan whose recorded decisions cannot be used keeps the
-    findings the scan saved, and a scan with no decisions changes nothing."""
+    findings the scan saved, and a scan with no decisions changes nothing.
+
+    ``confine`` raises :class:`ValueError` for a path that may not be read; a
+    decisions file, VEX document or baseline it refuses is not read, and the
+    view states the decisions as not assessed. A server passes its root check."""
     from depscan.lib import decisions as decisions_lib
     from depscan.lib import placement as placement_lib
-    from depscan.lib.scan_directory import EXPECTATIONS_FILE, gate_entries
+    from depscan.lib.scan_directory import EXPECTATIONS_FILE, gate_entries, open_confined
 
     from analysis_lib.findings import decisions as decision_lib
 
@@ -2809,7 +2826,7 @@ def apply_current_decisions(result: Any) -> List[str]:
     expectations_file = os.path.join(str(scan_dir), EXPECTATIONS_FILE)
     if os.path.isfile(expectations_file):
         try:
-            with open(expectations_file, encoding="utf-8") as handle:
+            with open_confined(expectations_file) as handle:
                 loaded = json.load(handle)
             if isinstance(loaded, dict):
                 saved = loaded
@@ -2818,7 +2835,7 @@ def apply_current_decisions(result: Any) -> List[str]:
     try:
         options = decisions_lib.parse_options(verb="crypto")
         run = decisions_lib.load_for_saved_scan(
-            options, getattr(result, "manifest", None), str(scan_dir), saved
+            options, getattr(result, "manifest", None), str(scan_dir), saved, confine=confine
         )
         if run.saved is not None:
             return list(run.warnings)
@@ -2835,6 +2852,7 @@ def apply_current_decisions(result: Any) -> List[str]:
                 source="crypto",
                 scan_dir=str(scan_dir),
                 placement=lambda: placement_lib.from_store(str(scan_dir)),
+                confine=confine,
             )
         return list(run.warnings)
     except (
@@ -2866,6 +2884,7 @@ def crypto_facts(
     """The crypto view of a saved scan directory, from its evidence
     store, its BOM documents, its findings and its manifest: the HTML
     report, the JSON export and the MCP tool read the same facts."""
+    _check_store(scan_dir)
     records, problem = load_records(scan_dir)
     documents = documents_for_scan(scan_dir, manifest) if scan_dir else []
     if source_root is None and scan_dir:
@@ -2903,6 +2922,7 @@ def view_for_result(
     scan_dir = getattr(result, "reports_dir", None)
     evidence_problem = None
     if records is None:
+        _check_store(scan_dir)
         records, evidence_problem = load_records(scan_dir)
     if documents is None:
         documents = documents_for_scan(scan_dir, getattr(result, "manifest", None))
@@ -3154,7 +3174,7 @@ def print_short_form(document: Dict[str, Any], console: Any, cap: int = SHORT_IT
     for section in short_rows(document, cap):
         if not section["count"]:
             continue
-        console.print(f"{section['title']}: {section['count']} item(s)")
+        console.print(f"{markup_safe(section['title'])}: {section['count']} item(s)")
         for line in section["rows"]:
             console.print(f"  - {escape(line)}")
         if section["truncated"]:
@@ -3199,7 +3219,7 @@ def print_tables(document: Dict[str, Any], console: Any, limit: Optional[int] = 
             continue
         shown = items[:limit] if limit else items
         table = Table(
-            title=str(action.get("title") or action.get("id") or ""),
+            title=markup_safe(action.get("title") or action.get("id") or ""),
             box=box.DOUBLE_EDGE,
             header_style="bold magenta",
             show_lines=True,

@@ -6,6 +6,7 @@ import sys
 import threading
 from typing import NamedTuple
 
+from analysis_lib.terminal import clean
 from rich._emoji_codes import EMOJI as _RICH_EMOJI_CODES
 from rich.console import Console
 from rich.highlighter import RegexHighlighter
@@ -143,11 +144,6 @@ def strip_emoji_codes(text):
     return _EMOJI_CODE.sub(replace, text)
 
 
-#: Control characters other than the tab and the line feed. An escape sequence
-#: without its first character is plain text.
-_UNPRINTABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-
-
 class _PlainEmojiConsole(Console):
     """A console that never prints a literal emoji shortcode.
 
@@ -162,7 +158,7 @@ class _PlainEmojiConsole(Console):
             text = strip_emoji_codes(text)
         if isinstance(text, str):
             # Names from a scanned project reach the console through here.
-            text = _UNPRINTABLE.sub("", text)
+            text = clean(text)
         return super().render_str(text, *args, emoji=emoji, **kwargs)
 
 
@@ -419,7 +415,7 @@ class _PlainFormatter(logging.Formatter):
     """
 
     def format(self, record):
-        message = record.getMessage()
+        message = clean(record.getMessage())
         if record.levelno > logging.DEBUG:
             message = " | ".join(part for part in message.splitlines() if part.strip()) or message
         text = f"{record.levelname} {message}"
@@ -446,6 +442,13 @@ class _PlainHandler(logging.Handler):
             self.handleError(record)
 
 
+class _CleanRichHandler(RichHandler):
+    """A rich log handler whose messages carry no control characters."""
+
+    def render_message(self, record, message):
+        return super().render_message(record, clean(message))
+
+
 class _DispatchHandler(logging.Handler):
     """Logs through rich on an interactive run and as plain lines otherwise.
 
@@ -459,7 +462,7 @@ class _DispatchHandler(logging.Handler):
 
     def __init__(self):
         super().__init__()
-        self._rich = RichHandler(
+        self._rich = _CleanRichHandler(
             console=log_console,
             markup=False,
             show_time=False,

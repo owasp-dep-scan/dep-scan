@@ -18,15 +18,15 @@ hold a secret are recorded as ``<redacted>``.
 """
 
 import contextlib
+import contextvars
 import fnmatch
 import hashlib
 import json
 import os
 import re
-import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.evidence.adapters import path_below
@@ -34,6 +34,7 @@ from analysis_lib.findings import handles
 from custom_json_diff.lib.utils import json_load
 
 from depscan.lib.doctor import DoctorReport
+from depscan.lib.git_cmd import filter_overrides, run_git
 
 #: The scan directory layout this version writes. A reader never refuses a
 #: directory because of the version the manifest names: a directory is read
@@ -253,39 +254,41 @@ def redact_options(options: Dict[str, Any]) -> Dict[str, Any]:
 def git_state(path: str, timeout: int = 10) -> Optional[Dict[str, Any]]:
     """The git commit and dirty flag of a work tree, or None.
 
-    Runs ``git rev-parse HEAD`` and ``git status --porcelain`` in ``path``
-    with a timeout, and never runs anything else in the scanned project. The
-    two invocations carry ``-c core.fsmonitor=false`` and
-    ``--no-optional-locks`` so a scanned repository's own configuration can
-    neither start a monitor process nor take index locks while the scan
-    reads it. Any failure, including a directory that is not a work tree,
-    leaves no git information behind.
+    Runs ``git rev-parse HEAD`` and ``git status`` on ``path`` through
+    :func:`depscan.lib.git_cmd.run_git`, with every content filter switched
+    off, so the scanned repository's configuration cannot name a command for
+    git to run. None means that no commit could be read, as for a directory
+    that is not a work tree.
+
+    ``dirty`` covers staged, unstaged and untracked changes and a submodule
+    at another commit; changes inside a submodule's work tree are not looked
+    at. Because filters are off, a filtered file that git has to read again
+    (a git-lfs file whose timestamps changed, for example) counts as changed.
+    A tree git could not compare never counts as clean: when ``git status``
+    is not run, does not finish or fails, ``dirty`` is True.
     """
-    argv = ["git", "-c", "core.fsmonitor=false", "--no-optional-locks"]
-
-    def run(args: List[str]) -> Optional[subprocess.CompletedProcess]:
-        try:
-            return subprocess.run(
-                [*argv, *args],
-                cwd=path,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                shell=False,
-                encoding="utf-8",
-                errors="replace",
-                check=False,
-                timeout=timeout,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
-
-    commit = run(["rev-parse", "HEAD"])
+    commit = run_git(path, ["rev-parse", "HEAD"], timeout)
     if commit is None or commit.returncode != 0:
         return None
-    status = run(["status", "--porcelain"])
-    if status is None:
-        return None
-    return {"commit": commit.stdout.strip(), "dirty": bool(status.stdout.strip())}
+    dirty = True
+    overrides = filter_overrides(path, timeout)
+    if overrides is not None:
+        status = run_git(
+            path,
+            [
+                *overrides,
+                "-c",
+                "status.submoduleSummary=false",
+                "status",
+                "--porcelain",
+                "--untracked-files=normal",
+                "--ignore-submodules=dirty",
+            ],
+            timeout,
+        )
+        if status is not None and status.returncode == 0:
+            dirty = bool(status.stdout.strip())
+    return {"commit": commit.stdout.strip(), "dirty": dirty}
 
 
 def input_entries(options: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -507,8 +510,9 @@ def read_workspace(scan_dir: str) -> Dict[str, Any]:
     """The workspace section of a scan directory's projects file: the
     repositories, duplicates and excluded directories of a scan that ran
     over a workspace; empty for every other scan."""
-    document = _read_projects_document(scan_dir)
-    workspace = document.get("workspace")
+    path = os.path.join(scan_dir, PROJECTS_FILE)
+    document = load_json(path) if os.path.isfile(path) else {}
+    workspace = document.get("workspace") if isinstance(document, dict) else None
     return workspace if isinstance(workspace, dict) else {}
 
 
@@ -1285,41 +1289,135 @@ def write_findings(
     return document
 
 
-#: What a scan writes at the top of its reports directory.
-_WRITTEN_NAMES = (
+#: The files a scan, or a tool it runs, writes at the top of its reports
+#: directory, as patterns. BOM files (``*.cdx.json``) are apart, because in a
+#: BOM directory scan they are the input.
+_WRITTEN_FILES = (
     "depscan*",
     "scan.log",
     "evidence.*",
     "csaf*",
+    "*.csaf.json",
     "*.vdr.json",
-    ANALYSIS_DIR,
-    BOMS_DIR,
-    SLICES_DIR,
+    "*.introspection.json",
+    "*.introspection.md",
+    "*.slices*.json",
+    "*-openapi.json",
+    "findings.json",
+    "reviews.json",
+    "analysis-coverage.json",
+    "binary-facts.json",
+    "*-memory-safety.json",
+    "rusi.json",
+    "golem.json",
+    "kosi.json",
+    "dotnet-dataflows.json",
+    "dotnet-methods.json",
+    "dotnet-crypto.json",
+    "cdx-audit-*",
+    "flowsummary-*",
+    "*.atom",
 )
 
+#: The directories a scan and the MCP server write into below the reports
+#: directory. ``binaries`` holds blint's review of a multi project scan.
+_WRITTEN_DIRS = (ANALYSIS_DIR, BOMS_DIR, SLICES_DIR, "binaries", "mcp")
 
-def linked_outputs(reports_dir: str, holds_input: bool) -> List[str]:
-    """The names in ``reports_dir`` that a scan writes and that are links to a
-    place outside it.
+_WRITTEN_NAMES = (*_WRITTEN_FILES, *_WRITTEN_DIRS)
+
+
+def _matches(name: str, patterns) -> bool:
+    # Case is folded because macOS and Windows file systems ignore it.
+    folded = name.lower()
+    return any(fnmatch.fnmatch(folded, pattern.lower()) for pattern in patterns)
+
+
+def _below(path: str, root: str) -> bool:
+    """Whether the real path of ``path`` is ``root``, a real path, or below it."""
+    resolved = os.path.normcase(os.path.realpath(path))
+    root = os.path.normcase(root)
+    return resolved == root or resolved.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def leaves_source(reports_dir: str, source_dir: str) -> bool:
+    """Whether ``reports_dir``, as given, lies below ``source_dir`` while its
+    real path does not.
+
+    A project can carry a link as its reports directory, or as a parent of it,
+    and every report would follow it. Links above ``source_dir``, such as
+    ``/tmp`` on macOS, are not the project's and do not count.
+    """
+    root = os.path.realpath(source_dir)
+    ancestor = os.path.abspath(reports_dir)
+    inside = False
+    while not inside:
+        parent = os.path.dirname(ancestor)
+        if parent == ancestor:
+            break
+        ancestor = parent
+        inside = os.path.normcase(os.path.realpath(ancestor)) == os.path.normcase(root)
+        if not inside:
+            with contextlib.suppress(OSError):
+                inside = os.path.samefile(ancestor, root)
+    return inside and not _below(reports_dir, root)
+
+
+def linked_outputs(
+    reports_dir: str, holds_input: bool, extra_names: Iterable[str] = ()
+) -> List[str]:
+    """The paths in ``reports_dir`` that a scan writes and that are links to a
+    place outside it, relative to it.
 
     The default reports directory sits in the scanned project, which could
     bring such links along and have the scan overwrite any file its user can.
+    The directories a scan writes into are checked at any depth.
     ``holds_input`` says that the directory is the scanned BOM directory, whose
-    BOM files are only read.
+    BOM files are only read. ``extra_names`` adds names at the top, such as
+    the custom report's.
     """
+    from depscan.lib.workspace import is_link
+
+    extra = set(extra_names)
     patterns = _WRITTEN_NAMES if holds_input else (*_WRITTEN_NAMES, "*.cdx.json")
+    default_vdr = os.getenv("DEPSCAN_DEFAULT_VDR_FILE")
+    if default_vdr:
+        extra.add(os.path.basename(default_vdr))
     try:
         names = sorted(os.listdir(reports_dir))
     except OSError:
         return []
-    root = os.path.realpath(reports_dir).rstrip(os.sep) + os.sep
-    return [
-        name
-        for name in names
-        if any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
-        and os.path.islink(os.path.join(reports_dir, name))
-        and not os.path.realpath(os.path.join(reports_dir, name)).startswith(root)
-    ]
+    root = os.path.realpath(reports_dir)
+    linked: List[str] = []
+    pending: List[str] = []
+    for name in names:
+        if not (name in extra or _matches(name, patterns)):
+            continue
+        path = os.path.join(reports_dir, name)
+        if is_link(path) and not _below(path, root):
+            linked.append(name)
+        elif _matches(name, _WRITTEN_DIRS) and os.path.isdir(path):
+            pending.append(path)
+    seen: Set[str] = set()
+    while pending:
+        directory = pending.pop()
+        real = os.path.realpath(directory)
+        if real in seen:
+            continue
+        seen.add(real)
+        try:
+            entries = os.listdir(directory)
+        except OSError:
+            continue
+        for name in entries:
+            path = os.path.join(directory, name)
+            link = is_link(path)
+            if link and not _below(path, root):
+                if not (holds_input and name.endswith(".cdx.json") and not os.path.isdir(path)):
+                    linked.append(os.path.relpath(path, reports_dir).replace(os.sep, "/"))
+            elif os.path.isdir(path):
+                # A link that stays inside is followed here, once.
+                pending.append(path)
+    return sorted(linked)
 
 
 def output_path(reports_dir: str, relative: str) -> str:
@@ -1342,6 +1440,102 @@ def output_path(reports_dir: str, relative: str) -> str:
     return path
 
 
+#: The check the shared readers run on a file as they open it, set for the
+#: duration of one request by a server that answers other clients. None, the
+#: command line's case, reads files as they are.
+_READ_CONFINE: contextvars.ContextVar[Optional[Callable[[str], str]]] = contextvars.ContextVar(
+    "depscan_read_confine", default=None
+)
+
+#: Set while a real scan runs inside a request: the tree it scans is one the
+#: scan fetched itself, which may lie outside the roots (a git checkout).
+_SCANNING_TARGET: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "depscan_scanning_target", default=False
+)
+
+
+class FileSwappedError(ValueError):
+    """The file that was opened is not the file its path names now."""
+
+
+@contextlib.contextmanager
+def confined_reads(confine: Optional[Callable[[str], str]]):
+    """Run a block with ``confine`` checking every file the shared readers
+    open. ``confine`` returns the real path of a path it allows and raises
+    :class:`ValueError` for one it does not."""
+    token = _READ_CONFINE.set(confine)
+    try:
+        yield
+    finally:
+        _READ_CONFINE.reset(token)
+
+
+@contextlib.contextmanager
+def scanning_target():
+    """Mark the block as a real scan, see :func:`scanning`."""
+    token = _SCANNING_TARGET.set(True)
+    try:
+        yield
+    finally:
+        _SCANNING_TARGET.reset(token)
+
+
+def scanning() -> bool:
+    """Whether a real scan is running inside this request."""
+    return _SCANNING_TARGET.get()
+
+
+def read_confine() -> Optional[Callable[[str], str]]:
+    """The check of the request being served, or None."""
+    return _READ_CONFINE.get()
+
+
+def check_read(path: str) -> None:
+    """Run the request's check on ``path``, for a reader that cannot open
+    through :func:`open_confined` (SQLite opens a store by its name)."""
+    confine = _READ_CONFINE.get()
+    if confine is not None:
+        confine(path)
+
+
+def open_confined(path: str, mode: str = "r"):
+    """Open ``path`` for reading, as text in UTF-8 unless ``mode`` is binary.
+
+    Under :func:`confined_reads` the handle is checked after it is open: the
+    real path of ``path`` must be allowed, and must name the very file the
+    handle holds (the same device and inode). A link swapped in before the
+    open is therefore refused or harmless, and everything read afterwards
+    comes from the checked handle.
+    """
+    handle = open(path, mode, encoding=None if "b" in mode else "utf-8")
+    confine = _READ_CONFINE.get()
+    if confine is None:
+        return handle
+    try:
+        resolved = confine(path)
+        opened = os.fstat(handle.fileno())
+        named = os.stat(resolved)
+        if (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
+            raise FileSwappedError(f"refusing {path}: the file changed while it was being opened")
+    except BaseException:
+        handle.close()
+        raise
+    return handle
+
+
+def load_json(path: str) -> Any:
+    """``json_load``, through :func:`open_confined` under a confined request.
+    A file that cannot be read or parsed gives ``{}`` in both cases; a
+    refused one raises."""
+    if _READ_CONFINE.get() is None:
+        return json_load(path)
+    try:
+        with open_confined(path) as handle:
+            return json.load(handle)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+
+
 def read_manifest(reports_dir: str) -> Optional[Dict[str, Any]]:
     """The manifest of a scan directory, or None when there is none.
 
@@ -1352,7 +1546,7 @@ def read_manifest(reports_dir: str) -> Optional[Dict[str, Any]]:
     path = os.path.join(str(reports_dir), MANIFEST_FILE)
     if not os.path.isfile(path):
         return None
-    document = json_load(path)
+    document = load_json(path)
     if not isinstance(document, dict):
         raise ValueError(f"The manifest at '{path}' is not a JSON object.")
     return document
@@ -1369,7 +1563,7 @@ def read_findings(reports_dir: str) -> Optional[Dict[str, Any]]:
     if not os.path.isfile(path):
         return None
     try:
-        with open(path, encoding="utf-8") as fp:
+        with open_confined(path) as fp:
             document = json.load(fp)
     except json.JSONDecodeError as exc:
         raise ValueError(

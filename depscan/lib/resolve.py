@@ -782,6 +782,7 @@ def _unchecked_components(
     for entry in coverage.get("uncoveredTypes") or []:
         if isinstance(entry, dict):
             purls.extend(c for c in entry.get("components") or [] if isinstance(c, str))
+    purls.extend(c for c in coverage.get("versionlessComponents") or [] if isinstance(c, str))
     found: Dict[str, str] = {}
     for purl in purls:
         comparable = comparable_purl(purl)

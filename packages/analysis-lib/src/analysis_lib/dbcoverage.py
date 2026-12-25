@@ -52,6 +52,8 @@ VERSION_NOT_COMPARABLE = "version-not-comparable"
 #: A component no advisory source describes, whatever the database holds: an
 #: Android app's own code and native libraries.
 NO_ADVISORY_SOURCE = "no-advisory-source"
+#: A package whose purl carries no version, which the search leaves out.
+NO_VERSION = "no-version"
 
 #: What each not-assessed reason means, in the words the manifest, the
 #: console, ``depscan why`` and the HTML report share. The tokens are the
@@ -69,6 +71,7 @@ NOT_ASSESSED_REASONS = {
         "no advisory source describes an app's own code or its bundled native "
         "libraries; the Android rows a database can hold are for the platform"
     ),
+    NO_VERSION: "the component's purl has no version to match against advisory ranges",
 }
 
 #: The vdb ``lookup_coverage`` status a complete database answers with, and
@@ -169,6 +172,11 @@ class DatabaseCoverage:
     #: than a package version, by ``internal:version_source`` value. They
     #: are never matched against advisories, so each reads as not assessed.
     not_package_version: Dict[str, Set[str]] = field(default_factory=dict)
+    #: The packages the search left out because their purl has no version,
+    #: by BOM purl. Held apart from ``not_assessed``: they are counted and
+    #: listed as not checked, and they do not mark the database stage, so
+    #: no requirement or exit code depends on them.
+    versionless: Set[str] = field(default_factory=set)
     #: The components a complete database says it cannot check, by BOM purl,
     #: with their reason token: a type it holds no rows for
     #: (:data:`DATA_MISSING`), a recipe its identity mapping does not know
@@ -336,6 +344,14 @@ class DatabaseCoverage:
                 continue
             label = str(component.get("purl") or component.get("name") or "unnamed")
             self.not_package_version.setdefault(source, set()).add(label)
+
+    def note_versionless_components(self, components: Iterable[Any]) -> None:
+        """Record the packages whose purl has no version, which the search
+        does not match."""
+        for component in components or []:
+            purl = component.get("purl") if isinstance(component, dict) else None
+            if isinstance(purl, str) and purl.startswith("pkg:"):
+                self.versionless.add(purl)
 
     def note_not_assessed(self, purl: str, token: str) -> None:
         """Record one component the database said it cannot check, with the
@@ -557,7 +573,7 @@ class DatabaseCoverage:
         holds no data for and those a complete database said it cannot
         check, by BOM purl. ``purls`` limits the answer to the components
         of one package list."""
-        unchecked = set(self.not_assessed)
+        unchecked = set(self.not_assessed) | self.versionless
         for components in self.uncovered.values():
             unchecked.update(components)
         if purls is not None:
@@ -627,6 +643,8 @@ class DatabaseCoverage:
                 {"versionSource": source, "components": sorted(components)}
                 for source, components in not_package
             ]
+        if self.versionless:
+            document["versionlessComponents"] = sorted(self.versionless)
         return document
 
     def missing_lines(self) -> List[str]:
@@ -746,6 +764,11 @@ class DatabaseCoverage:
                 f"package version ({sources}); they were not matched against advisories and "
                 "are not assessed as clean."
             )
+        if self.versionless:
+            lines.append(
+                f"Not matched: {len(self.versionless)} component(s) have no version to match; "
+                "they are not assessed as clean."
+            )
         return lines
 
 
@@ -761,6 +784,7 @@ def unchecked_component_count(coverage: Any) -> int:
     for entry in coverage.get("notAssessedComponents") or []:
         if isinstance(entry, dict) and isinstance(entry.get("purl"), str):
             purls.add(entry["purl"])
+    purls.update(c for c in coverage.get("versionlessComponents") or [] if isinstance(c, str))
     return len(purls)
 
 
@@ -814,6 +838,7 @@ __all__ = [
     "IDENTITY_UNKNOWN",
     "VERSION_NOT_COMPARABLE",
     "NO_ADVISORY_SOURCE",
+    "NO_VERSION",
     "NOT_ASSESSED_REASONS",
     "DatabaseCoverage",
     "MATCHING_CAPABILITY",

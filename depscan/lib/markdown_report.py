@@ -29,8 +29,9 @@ import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
+from analysis_lib.terminal import clean, clean_document
 from depscan.lib import focus_render
-from depscan.lib.verdict_words import EXCLUSION_WORDS
+from depscan.lib.verdict_words import EXCLUSION_WORDS, unevaluated_words
 
 #: Hard character limit for GitHub PR comments (65,536 minus safety headroom).
 MAX_MARKDOWN_CHARS = 65_000
@@ -69,7 +70,7 @@ def _defang(text: str) -> str:
 
 def _clip(value: Any, limit: Optional[int]) -> str:
     """``value`` on one line, shortened to ``limit`` characters with "..."."""
-    text = _WHITESPACE_RE.sub(" ", "" if value is None else str(value)).strip()
+    text = clean(_WHITESPACE_RE.sub(" ", "" if value is None else str(value))).strip()
     if limit is None or len(text) <= limit:
         return text
     if limit <= 3:
@@ -661,7 +662,9 @@ def _detail_gate(
     if not gate.get("ran"):
         return None
     entries = _gate_entries(expectations)
-    status = "passed" if not _gate_failed(focus_doc) else "failed"
+    status = "failed" if _gate_failed(focus_doc) else "passed"
+    if status == "passed" and (skipped := unevaluated_words(expectations)):
+        status += f" with {skipped}"
     lines = [f"**Policy gate** {status}."]
     shown = entries[: caps.gate]
     if shown:
@@ -847,6 +850,9 @@ def render_markdown_report(
     item's rule, grade and reachability. ``audience`` orders the details,
     and ``preset`` says the level is the audience's default.
     """
+    focus_doc = clean_document(focus_doc)
+    expectations = clean_document(expectations)
+    diff_doc = clean_document(diff_doc)
     safe_link = _safe_url(report_url) if report_url else None
     order = focus_render._section_order(level, audience, preset=preset)
     raw_new = diff_doc.get("newFindingIds") if isinstance(diff_doc, Mapping) else None

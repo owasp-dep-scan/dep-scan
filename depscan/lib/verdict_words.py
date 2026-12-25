@@ -60,19 +60,42 @@ def coverage_sentence(verdict: Mapping[str, Any]) -> str:
     return text[0].upper() + text[1:] + "."
 
 
-def gate_sentence(gate: Mapping[str, Any]) -> str:
+def unevaluated_words(expectations: Any) -> str:
+    """``1 requirement and 2 expectations not evaluated`` from a
+    ``depscan-expectations`` document, or an empty string when every entry
+    was evaluated."""
+    if not isinstance(expectations, Mapping):
+        return ""
+    results = expectations.get("results")
+    kinds = [
+        str(result.get("kind"))
+        for result in (results if isinstance(results, list) else [])
+        if isinstance(result, Mapping) and result.get("status") == "not_evaluated"
+    ]
+    parts = [
+        _count(kinds.count(kind), noun)
+        for kind, noun in (("require", "requirement"), ("expect", "expectation"))
+        if kind in kinds
+    ]
+    return f"{' and '.join(parts)} not evaluated" if parts else ""
+
+
+def gate_sentence(gate: Mapping[str, Any], unevaluated: str = "") -> str:
     """The policy gate's result in one sentence, or an empty string when no
-    gate ran."""
+    gate ran. ``unevaluated`` is :func:`unevaluated_words` of the gate
+    result; a gate that passed says it."""
     if not gate.get("ran"):
         return ""
     status = gate.get("status")
     exit_code = gate.get("exitCode")
     code = f" (exit code {exit_code})" if isinstance(exit_code, int) and exit_code else ""
     if status == "pass":
-        return f"The policy gate passed{code}."
+        skipped = f" with {unevaluated}" if unevaluated else ""
+        return f"The policy gate passed{skipped}{code}."
     if status == "warn":
         warned = int(gate.get("warned") or 0)
-        return f"The policy gate passed with {_count(warned, 'warning')}{code}."
+        skipped = f" and {unevaluated}" if unevaluated else ""
+        return f"The policy gate passed with {_count(warned, 'warning')}{skipped}{code}."
     if status == "not-assessed":
         missing = int(gate.get("requireFailed") or 0)
         noun = "requirement" if missing == 1 else "requirements"
@@ -86,7 +109,7 @@ def gate_sentence(gate: Mapping[str, Any]) -> str:
     return f"The policy gate ended with status {status}{code}."
 
 
-def verdict_sentence(verdict: Mapping[str, Any]) -> str:
+def verdict_sentence(verdict: Mapping[str, Any], unevaluated: str = "") -> str:
     """Build the deterministic verdict sentence from counts alone.
 
     The sentence states the number of findings that need attention, even
@@ -119,7 +142,7 @@ def verdict_sentence(verdict: Mapping[str, Any]) -> str:
         else:
             parts.append(f"{focus_count:,} of {_count(total, 'finding')} {verb} your attention.")
 
-    gate_text = gate_sentence(gate)
+    gate_text = gate_sentence(gate, unevaluated)
     if gate_text:
         parts.append(gate_text)
     if baseline.get("used"):

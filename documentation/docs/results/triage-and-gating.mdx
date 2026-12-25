@@ -221,7 +221,15 @@ entry with status `completed` meets a requirement; `not-applicable` and
 dep-scan does not assess them yet. `project_type` restricts a requirement to the project type the
 manifest's stages record: `js` for a scan run with `-t js`, `java` for one
 with `-t java`, and `universal` for a scan without `-t`. A type no stage ran
-for leaves the requirement `not_evaluated`. The database stage runs once for
+for leaves the requirement `not_evaluated`, which does not change the exit code,
+because one gate file serves many repositories and a requirement for `js` does
+not apply to a repository without JavaScript. The verdict says so, for example
+`The policy gate passed with 1 requirement not evaluated.`, and the console
+and the reports name the requirement and the reason. A misspelled type would
+leave its requirement unevaluated on every scan, so a `project_type` that
+matches no name dep-scan knows is reported as a warning with the closest known
+names. The file is still accepted, because cdxgen adds type names between
+releases. The database stage runs once for
 the whole scan: when components of a purl type the vulnerability database has
 no data for were in the scan, it is recorded as not assessed with the project
 types those components came from, and a `vulnerabilities` requirement fails on

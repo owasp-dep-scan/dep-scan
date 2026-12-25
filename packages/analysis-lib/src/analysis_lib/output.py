@@ -6,6 +6,7 @@ from analysis_lib import VdrAnalysisKV
 from analysis_lib.config import max_distro_vulnerabilities
 from analysis_lib.findings.exploitability import GRADE_PROPERTY, RULE_PROPERTY
 from analysis_lib.helpers import is_malware_vuln, max_version
+from analysis_lib.terminal import markup_safe
 from custom_json_diff.lib.utils import file_write
 from rich import box
 from rich.markdown import Markdown
@@ -38,7 +39,7 @@ def get_pkg_display(tree_pkg, current_pkg, extra_text=None):
                     full_pkg_display = f"""{purl_obj.get("name")}@{version_used}"""
     if extra_text and highlightable:
         full_pkg_display = f"{full_pkg_display} {extra_text}"
-    return full_pkg_display
+    return markup_safe(full_pkg_display)
 
 
 def get_tree_style(purl, p):
@@ -272,8 +273,8 @@ def generate_console_output(
                 }
             )
         rating = (vdr.get("ratings") or [{}])[0]
-        severity = f"""{"[bright_red]" if rating.get("severity", "").upper() == "CRITICAL" else ""}{rating.get("severity", "").upper()}"""
-        score = f"""{"[bright_red]" if rating.get("severity", "").upper() == "CRITICAL" else ""}{rating.get("score", "")}"""
+        severity = f"""{"[bright_red]" if rating.get("severity", "").upper() == "CRITICAL" else ""}{markup_safe(rating.get("severity", "").upper())}"""
+        score = f"""{"[bright_red]" if rating.get("severity", "").upper() == "CRITICAL" else ""}{markup_safe(rating.get("score", ""))}"""
         for purl_prefix, p_rich_tree, per_ref_fix, ref in _expanded_vuln_rows(
             vdr, bom_dependency_tree
         ):
@@ -299,7 +300,7 @@ def generate_console_output(
     if len(table_rows) != len(pkg_vulnerabilities):
         caption += f" ({len(pkg_vulnerabilities)} unique)"
     table = Table(
-        title=f"Dependency Scan Results ({options.project_type.upper()})",
+        title=f"Dependency Scan Results ({markup_safe(options.project_type.upper())})",
         box=box.DOUBLE_EDGE,
         header_style="bold magenta",
         show_lines=False,
@@ -347,10 +348,10 @@ def generate_console_output(
             table.add_row(
                 arow[2],
                 "\n".join(insights),
-                f"[bold]{group_fix}[/bold]" if i == 0 else "",
+                f"[bold]{markup_safe(group_fix)}[/bold]" if i == 0 else "",
                 arow[5],
                 arow[6],
-                arow[7],
+                markup_safe(arow[7]),
                 end_section=(i == len(row_indices) - 1),
                 style=Style(dim=True) if not arow[3] or arow[5] in dimmable_severities else None,
             )
@@ -506,7 +507,7 @@ def find_next_steps(
     # Package has a number of CVEs.
     elif len(cve_list) > 5:
         if fix_version:
-            next_step_str = f"With [magenta]{len(cve_list)}[/magenta] vulnerabilities, identify the challenges involved in updating this package to version '{fix_version}'."
+            next_step_str = f"With [magenta]{len(cve_list)}[/magenta] vulnerabilities, identify the challenges involved in updating this package to version '{markup_safe(fix_version)}'."
         else:
             next_step_str = f"With [magenta]{len(cve_list)}[/magenta] vulnerabilities, identify the challenges involved in updating this package. Carefully implement any necessary workarounds and validations to mitigate the issues."
         if has_exploits:
@@ -524,7 +525,7 @@ def find_next_steps(
                     "Consider hardening the container image by removing unnecessary OS libraries."
                 )
             if fix_version:
-                next_step_str = f"{next_step_str} This is in addition to updating the package to version '{fix_version}'."
+                next_step_str = f"{next_step_str} This is in addition to updating the package to version '{markup_safe(fix_version)}'."
         elif is_endpoint_reachable:
             next_step_str = "Try to make the CVEs unreachable by applying the necessary workarounds and validations. Check the framework documentation for any built-in support."
             if not fix_version:
@@ -535,9 +536,9 @@ def find_next_steps(
                 next_step_str = f"{next_step_str} Check alternative vulnerability databases for potential upgrade versions."
         elif fix_version:
             if has_exploits:
-                next_step_str = f"Test with the available exploit payload, then repeat the tests after patching to version [bold]{fix_version}[/bold]."
+                next_step_str = f"Test with the available exploit payload, then repeat the tests after patching to version [bold]{markup_safe(fix_version)}[/bold]."
             else:
-                next_step_str = f"Exploits are known for these CVEs, but depscan did not find a reachable flow to them. Update to version [bold]{fix_version}[/bold]."
+                next_step_str = f"Exploits are known for these CVEs, but depscan did not find a reachable flow to them. Update to version [bold]{markup_safe(fix_version)}[/bold]."
         else:
             next_step_str = (
                 "Check the package’s issue tracker for available patches and workarounds."
@@ -550,9 +551,9 @@ def find_next_steps(
     elif is_flagged_cwe:
         if fix_version:
             if is_endpoint_reachable:
-                next_step_str = f"Update to version '{fix_version}'. Review the framework’s validation options used in the project to make the CVE unreachable."
+                next_step_str = f"Update to version '{markup_safe(fix_version)}'. Review the framework’s validation options used in the project to make the CVE unreachable."
             elif is_reachable:
-                next_step_str = f"Update to version '{fix_version}'."
+                next_step_str = f"Update to version '{markup_safe(fix_version)}'."
             else:
                 next_step_str = "Ignore this vulnerability if this CWE category is not relevant."
         elif possible_reachable_service:
@@ -561,18 +562,14 @@ def find_next_steps(
             next_step_str = "Consider replacing this package with a well-maintained alternative."
     elif fix_version:
         if possible_reachable_service:
-            next_step_str = f"Coordinate with the library’s publisher or community to plan an update to version ‘{fix_version}’ at your convenience."
+            next_step_str = f"Coordinate with the library’s publisher or community to plan an update to version ‘{markup_safe(fix_version)}’ at your convenience."
         else:
-            next_step_str = (
-                f"Update to version '{fix_version}' and test for any functional defects."
-            )
+            next_step_str = f"Update to version '{markup_safe(fix_version)}' and test for any functional defects."
     else:
         next_step_str = "depscan is unable to determine a fixed version. Refer to the project’s documentation and issue tracker for possible upgrade options."
     if not is_binary_detection and src_files:
         src_label = "Manifest locations" if len(src_files) > 1 else "Manifest file"
-        next_step_str = (
-            f"""{next_step_str}\n\n[bold]{src_label}:[/bold]\n{NEWLINE.join(src_files)}"""
-        )
+        next_step_str = f"""{next_step_str}\n\n[bold]{src_label}:[/bold]\n{NEWLINE.join(markup_safe(f) for f in src_files)}"""
     return {
         "next_step_str": next_step_str,
         "is_malware": is_malware,
@@ -605,7 +602,7 @@ def summarize_priority_actions(
     matched_by_purls=None,
 ):
     utable = Table(
-        title=f"Top Priority ({project_type.upper()})",
+        title=f"Top Priority ({markup_safe(project_type.upper())})",
         box=box.DOUBLE_EDGE,
         header_style="bold magenta",
         show_lines=True,
@@ -657,9 +654,9 @@ def summarize_priority_actions(
         ):
             continue
         utable.add_row(
-            k,
-            "\n".join(sorted(v, reverse=True)),
-            f"[bold]{matched_by_fixes.get(k) or ''}[/bold]",
+            markup_safe(k),
+            markup_safe("\n".join(sorted(v, reverse=True))),
+            f"[bold]{markup_safe(matched_by_fixes.get(k) or '')}[/bold]",
             next_step_analysis_obj["next_step_str"],
         )
     return utable
@@ -1024,7 +1021,7 @@ def licenses_risk_table(project_type, licenses_results, license_report_file=None
             file_write(license_report_file, "[]")
         return None
     table = Table(
-        title=f"License Scan Summary ({project_type})",
+        title=f"License Scan Summary ({markup_safe(project_type)})",
         box=box.DOUBLE_EDGE,
         header_style="bold magenta",
         min_width=150,
@@ -1038,7 +1035,7 @@ def licenses_risk_table(project_type, licenses_results, license_report_file=None
         for lic in ll:
             if not lic:
                 data = [*pkg_ver, "Unknown license"]
-                table.add_row(*data)
+                table.add_row(*(markup_safe(cell) for cell in data))
                 report_data.append(dict(zip(headers, data)))
             elif lic["condition_flag"]:
                 conditions_str = ", ".join(lic["conditions"])
@@ -1058,9 +1055,13 @@ def licenses_risk_table(project_type, licenses_results, license_report_file=None
                         or "WTFPL" in license_id
                         else ""
                     ),
-                    license_id,
+                    markup_safe(license_id),
                 )
-                table.add_row(*pkg_ver, display_id, conditions_str)
+                table.add_row(
+                    *(markup_safe(cell) for cell in pkg_ver),
+                    display_id,
+                    markup_safe(conditions_str),
+                )
                 report_data.append(dict(zip(headers, [*pkg_ver, license_id, conditions_str])))
     # Write the report whenever the analysis ran: empty when no package
     # matched, so an assessed-clean license scan is distinguishable from one
@@ -1099,6 +1100,7 @@ Below are the top reachable packages identified by depscan. Set up alerts and no
         rtable.add_column(header=h, vertical="top")
     for k, v in sorted_reached_dict.items():
         rtable.add_row(
-            k, "[italic]Predicted[/italic]" if v < 5 else f"[magenta]{str(v)}[/magenta]"
+            markup_safe(k),
+            "[italic]Predicted[/italic]" if v < 5 else f"[magenta]{str(v)}[/magenta]",
         )
     return rsection, rtable

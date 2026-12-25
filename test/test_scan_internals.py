@@ -166,8 +166,9 @@ def test_an_excluded_os_type_never_reaches_a_stage_or_cdxgen(scan_stubs, tmp_pat
     assert len(scan_stubs["matching"]) == 1, "the matching stage never ran"
     assert scan_stubs["database"], "the database guard never ran"
     args = scan_stubs["cdxgen"][0]
-    assert args[args.index("-t") + 1] == "python"
-    assert args[args.index("--exclude-type") + 1] == "os"
+    assert [a for a in args if a.startswith("--type=")] == ["--type=python"]
+    assert "-t" not in args
+    assert [a for a in args if a.startswith("--exclude-type")] == ["--exclude-type=os"]
 
 
 def test_an_excluded_docker_type_leaves_no_docker_scan(scan_stubs, tmp_path):
@@ -183,13 +184,11 @@ def test_an_excluded_docker_type_leaves_no_docker_scan(scan_stubs, tmp_path):
     assert result.project_types == ["python"]
     assert len(scan_stubs["cdxgen"]) == 1, "cdxgen must run once, for python"
     args = scan_stubs["cdxgen"][0]
-    assert args[args.index("-t") + 1] == "python"
-    assert args[args.index("--exclude-type") + 1] == "docker"
+    assert [a for a in args if a.startswith("--type=")] == ["--type=python"]
+    assert "-t" not in args
+    assert [a for a in args if a.startswith("--exclude-type")] == ["--exclude-type=docker"]
     # The docker inventory itself never ran.
-    assert all(
-        "-t" not in invocation or invocation[invocation.index("-t") + 1] != "docker"
-        for invocation in scan_stubs["cdxgen"]
-    )
+    assert all("--type=docker" not in invocation for invocation in scan_stubs["cdxgen"])
 
 
 def test_a_scan_with_every_type_excluded_stops(scan_stubs, tmp_path):
@@ -205,20 +204,16 @@ def test_a_scan_with_every_type_excluded_stops(scan_stubs, tmp_path):
 
 
 def test_the_container_run_command_carries_the_excluded_types(tmp_path):
-    """The image-based generator appends one --exclude-type pair per excluded
-    type to the docker run command it builds."""
+    """The image-based generator appends one --exclude-type argument per
+    excluded type to the docker run command it builds."""
     gen = cdxgen_mod.CdxgenImageBasedGenerator(
         str(tmp_path),
         str(tmp_path / "bom.cdx.json"),
         options={"project_type": ["python"], "exclude_types": ["os", "docker"]},
     )
     _, run_command_args = gen._container_run_cmd()
-    excluded = [
-        run_command_args[i + 1]
-        for i, arg in enumerate(run_command_args)
-        if arg == "--exclude-type"
-    ]
-    assert excluded == ["os", "docker"]
+    excluded = [arg for arg in run_command_args if arg.startswith("--exclude-type")]
+    assert excluded == ["--exclude-type=os", "--exclude-type=docker"]
 
 
 def _env_values(run_command_args):

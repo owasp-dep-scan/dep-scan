@@ -785,21 +785,14 @@ def register(subparsers) -> None:
 
 
 def internal_argv(args: argparse.Namespace) -> list:
-    """The argv the internal parser gets: ``--config`` and the internal
-    package names when given, because a config file found in the scanned
-    directory is trusted with less once there are names to protect.
+    """The argv the internal parser gets: ``--config`` when given.
 
     Without it the internal parser falls back to its own default config path
     (``DEPSCAN_CONFIG`` or ``$PWD/.config/depscan.toml``), exactly as a v6
     scan did.
     """
     config = getattr(args, "config", None)
-    argv = ["--config", config] if config else []
-    for dest in (*tomlparse.UNITED_KEYS, *tomlparse.ALSO_UNITED_KEYS):
-        values = getattr(args, dest, None) or []
-        for value in values if isinstance(values, list) else [values]:
-            argv.append(f"--{dest.replace('_', '-')}={value}")
-    return argv
+    return ["--config", config] if config else []
 
 
 def apply_scan_options(args: argparse.Namespace, internal) -> set:
@@ -1706,11 +1699,13 @@ def _scan_one(options, resolution, doctor_report, *, decisions=None):
     fail-action expectation matched, and 0 otherwise. A scan without
     decisions work keeps the exit code it always had. A scan that stopped
     early reports the manifest the pipeline still wrote on the way out and
-    no findings, and its code wins over the gate's. ``scanDir`` carries the
+    no findings, and its code wins over the gate's; one that stopped before it
+    wrote a manifest is a refused entry. ``scanDir`` carries the
     absolute, slash-separated form; the manifest and the findings keep the
     scan-directory-relative paths their schemas define, with ``scanDir`` as
     their root.
     """
+    earlier = manifest_stamp(options.reports_dir)
     try:
         result = api.scan(
             options,
@@ -1718,8 +1713,10 @@ def _scan_one(options, resolution, doctor_report, *, decisions=None):
             checks_not_assessed=resolution.not_assessed or None,
             decisions=decisions,
         )
-    except api.ScanError:
+    except api.ScanError as exc:
         # The stage already logged why the scan stopped.
+        if manifest_stamp(options.reports_dir) in (None, earlier):
+            return 1, {"kind": None, "error": str(exc)}
         return (
             1,
             {
@@ -1763,6 +1760,17 @@ def _print_json_outcomes(outcomes, stream) -> None:
         json.dumps({"scans": [entry for _, entry in outcomes]}, indent=2),
         file=stream,
     )
+
+
+def manifest_stamp(reports_dir: str):
+    """What tells one written manifest in ``reports_dir`` from the next, or
+    None without one. A scan refused before it wrote anything leaves the
+    manifest of an earlier scan, which must not be reported as its own."""
+    try:
+        found = os.stat(os.path.join(str(reports_dir), "depscan.manifest.json"))
+    except (OSError, ValueError):
+        return None
+    return found.st_mtime_ns, found.st_ino, found.st_size
 
 
 def _read_manifest(reports_dir: str):

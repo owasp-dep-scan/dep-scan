@@ -3,8 +3,8 @@ version: '3.7'
 services:
   cdxgen:
     image: ghcr.io/cdxgen/cdxgen:latest
-    ports:
-      - "9090:9090"
+    # The cdxgen server has no authentication, so it publishes no port. The
+    # depscan service reaches it on the network the two services share.
     volumes:
       - /mnt/work:/app # Set this to your directory containing sources
       - /tmp:/tmp
@@ -19,7 +19,7 @@ services:
       - /tmp:/tmp
     entrypoint: depscan serve --server-host 0.0.0.0 --server-port 7070 --cdxgen-server http://cdxgen:9090
     environment:
-      DEPSCAN_SERVER_API_KEY: ${DEPSCAN_SERVER_API_KEY:-dev-only-change-me}
+      DEPSCAN_SERVER_API_KEY: ${DEPSCAN_SERVER_API_KEY:?Set DEPSCAN_SERVER_API_KEY to a secret of your own}
       VDB_HOME: /app/vdb
     links:
       - "cdxgen:cdxgen"

@@ -396,7 +396,7 @@ def _openapi(ctx: Context, scope: Scope) -> Dict[str, Any]:
     for row in rows[:MAX_OPENAPI_READ]:
         try:
             path = scan_directory.output_path(ctx.reports_dir, row["path"])
-            with open(path, encoding="utf-8") as handle:
+            with scan_directory.open_confined(path) as handle:
                 document = json.load(handle)
         except (OSError, ValueError):
             unreadable += 1
@@ -444,7 +444,7 @@ def _executables(ctx: Context, scope: Scope) -> Dict[str, Any]:
     for row in projects[:MAX_BOMS_READ]:
         try:
             path = scan_directory.output_path(ctx.reports_dir, row["bom"])
-            with open(path, encoding="utf-8") as handle:
+            with scan_directory.open_confined(path) as handle:
                 document = json.load(handle)
         except (OSError, ValueError):
             continue

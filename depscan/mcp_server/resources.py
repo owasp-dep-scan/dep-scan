@@ -297,10 +297,13 @@ async def handle_read_resource(ctx, params) -> types.ReadResourceResult:
             ),
         )
     try:
-        document = _document(scan_root, parsed)
+        with scan_directory.confined_reads(lambda path: confinement.confine(path, roots)):
+            document = _document(scan_root, parsed)
         text = json.dumps(document, indent=2, sort_keys=True)
     except MCPError:
         raise
+    except confinement.PathOutsideRootsError as exc:
+        raise _refused_error(exc) from exc
     except Exception as exc:  # noqa: BLE001 - an unexpected failure still names itself
         raise MCPError(
             code=types.INTERNAL_ERROR,

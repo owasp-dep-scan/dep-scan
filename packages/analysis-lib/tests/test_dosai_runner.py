@@ -243,9 +243,10 @@ def test_build_args_pass_each_exclude_glob_to_both_commands():
         args = _build_dosai_args(
             "/tmp/src", "/tmp/out.json", command, exclude=["test/**", "**/*.Designer.cs"]
         )
-        pairs = [args[i + 1] for i, a in enumerate(args) if a == "--exclude"]
-        assert pairs == ["test/**", "**/*.Designer.cs"]
-    assert "--exclude" not in _build_dosai_args("/tmp/src", "/tmp/out.json", DOSAI_METHODS_COMMAND)
+        excluded = [a for a in args if a.startswith("--exclude")]
+        assert excluded == ["--exclude=test/**", "--exclude=**/*.Designer.cs"]
+    args = _build_dosai_args("/tmp/src", "/tmp/out.json", DOSAI_METHODS_COMMAND)
+    assert not any(a.startswith("--exclude") for a in args)
 
 
 def test_build_args_methods_omits_pattern_packs():

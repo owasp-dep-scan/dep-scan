@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from depscan.lib.atom_coverage import source_languages
 from depscan.lib.logger import LOG
 from xbom_lib.events import clean_line
+from xbom_lib.process import build_command, find_executable, tool_env
 
 #: How much of a build file is read for a declared Java version.
 _MAX_BUILD_FILE_BYTES = 1024 * 1024
@@ -105,19 +106,18 @@ def active_java() -> Dict[str, Optional[str]]:
     home = os.environ.get("JAVA_HOME")
     if home:
         source = "JAVA_HOME"
-        path = (
-            shutil.which("java", path=os.path.join(home, "bin")) if os.path.isabs(home) else None
-        )
+        path = find_executable(os.path.join(home, "bin", "java")) if os.path.isabs(home) else None
         missing = "JAVA_HOME does not point at a JDK"
     else:
         source = "PATH"
-        path = shutil.which("java")
+        path = find_executable("java")
         missing = "there is no java on PATH and JAVA_HOME is not set"
     if not path or not os.path.isabs(path):
         return {"version": None, "source": source, "reason": missing}
     try:
         done = subprocess.run(
-            [path, "-version"],
+            build_command([path, "-version"]),
+            env=tool_env(),
             capture_output=True,
             text=True,
             errors="replace",
