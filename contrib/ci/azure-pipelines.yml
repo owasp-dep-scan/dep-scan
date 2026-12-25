@@ -11,8 +11,8 @@
 # tells a failed gate (exit 3 or 4) from a scan that could not run (exit 1,
 # 2 or any other code).
 #
-# The image default is the same digest the GitHub Action pins: the v7.0.0b3
-# release image (commit ca9a396d).
+# The image default is the same digest the GitHub Action pins: the v7.0.0
+# release image (commit f6fadd7c).
 #
 # The steps run inside the container, so the scan's files are written in
 # the checkout the artifact tasks publish. `--user 0:0` starts the
@@ -43,7 +43,7 @@ pool:
   vmImage: ubuntu-latest
 
 container:
-  image: ghcr.io/owasp-dep-scan/dep-scan@sha256:81e3f1de3105cc89d872c1c14d53b4ee891a3b778b49a27ff18da93be7814d4d
+  image: ghcr.io/owasp-dep-scan/dep-scan@sha256:01d2a907d769e49f28e492839572873e54352287371f54d14ebd9a26d16d9e07
   options: >-
     --user 0:0
     --env HOME=/tmp
