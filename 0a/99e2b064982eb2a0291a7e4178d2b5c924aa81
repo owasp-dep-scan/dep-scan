@@ -1,0 +1,20 @@
+test/test_mcp_confined_reads.py
+  s_5dbb6d0c3d9051::t_62570f9725a94e 10,186-188,206-219
+  s_5dbb6d0c3d9051::t_566328788dc213 220-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0a99e2b064982eb2a0291a7e4178d2b5c924aa81",
+  "prompts": {},
+  "sessions": {
+    "s_5dbb6d0c3d9051": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6ceb8c74-645b-4e2c-96b3-0d2e0570624e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
