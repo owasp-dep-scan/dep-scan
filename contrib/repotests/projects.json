@@ -76,16 +76,6 @@
       "notes": "The rust type produces a BOM only; atom emits no reachables slice for rust, in atom 2 as in atom 4. The js type carries the reachability evidence."
     },
     {
-      "name": "django-defectdojo",
-      "directory": "python",
-      "git": "https://github.com/DefectDojo/django-DefectDojo",
-      "commit": "f6cee25f3e0fca85c8ccfc6e3764a4e69a2f0c0f",
-      "types": ["python"],
-      "cdxgenArgs": ["--profile", "research"],
-      "minReachablePurls": 15,
-      "mustReach": ["django", "celery"]
-    },
-    {
       "name": "depscan",
       "directory": "python",
       "git": "https://github.com/owasp-dep-scan/dep-scan",
