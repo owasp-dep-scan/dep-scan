@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import shutil
+import sys
 
 import pytest
 from analysis_lib.findings import decisions as decision_lib
@@ -182,6 +183,9 @@ def test_a_resource_read_does_not_follow_a_link_swapped_in(tmp_path, open_sessio
     assert SECRET not in message
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows refuses to replace a file that is open"
+)
 def test_a_file_replaced_between_the_open_and_the_check_is_refused(tmp_path):
     path = tmp_path / "a.json"
     path.write_text("{}", encoding="utf-8")
@@ -197,6 +201,22 @@ def test_a_file_replaced_between_the_open_and_the_check_is_refused(tmp_path):
             scan_directory.open_confined(str(path))
     with scan_directory.open_confined(str(path)) as handle:
         assert handle.read() == "{}"
+
+
+def test_a_path_that_names_another_file_after_the_open_is_refused(tmp_path):
+    path = tmp_path / "a.json"
+    path.write_text("{}", encoding="utf-8")
+    other = tmp_path / "b.json"
+    other.write_text("{}", encoding="utf-8")
+
+    # The check resolves the path to another allowed file, as it would for a
+    # link that was pointed elsewhere after the open.
+    with scan_directory.confined_reads(lambda _checked: os.path.realpath(other)):
+        with pytest.raises(scan_directory.FileSwappedError):
+            scan_directory.open_confined(str(path))
+    with scan_directory.confined_reads(os.path.realpath):
+        with scan_directory.open_confined(str(path)) as handle:
+            assert handle.read() == "{}"
 
 
 def test_a_directory_that_cannot_be_listed_refuses_the_scan(tmp_path, monkeypatch):
