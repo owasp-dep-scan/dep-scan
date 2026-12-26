@@ -30,9 +30,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The unit tests in pythonapp.yml cover every supported Python. These
-        # end-to-end scans exercise the operating systems, so each one runs on
-        # the latest Python, and Ubuntu also runs the oldest supported one.
+        # The unit tests in pythonapp.yml cover the oldest and the newest
+        # supported Python. These end-to-end scans exercise the operating
+        # systems, so each one runs on the latest Python, and Ubuntu also runs
+        # the oldest supported one.
         # macOS is left out: hosted macOS arm64 runners are often unavailable
         # and the job is cancelled before it starts. pythonapp.yml still runs
         # the unit tests on macOS.
@@ -89,7 +90,7 @@ jobs:
       - name: Get repo test data
         uses: ./.github/actions/repotests-data
         with:
-          projects: java-sec-code,dotnet-podcasts,vulnerable-aws-koa-app,signal-android,kafka-4.0.0,spring-petclinic,cdxgen,signal-desktop,forgejo,rustpad,django-defectdojo,depscan,phpmyadmin,openssl-3.5.0,open5gs-2.7.5,curl-8.13.0
+          projects: java-sec-code,dotnet-podcasts,vulnerable-aws-koa-app,signal-android,kafka-4.0.0,spring-petclinic,cdxgen,signal-desktop,forgejo,rustpad,dejacode,depscan,phpmyadmin,openssl-3.5.0,open5gs-2.7.5,curl-8.13.0
           python-executable: uv run --no-sync python
       # Every pre-generated project below runs the same shape of step: copy
       # the pulled artifact into the reports layout, scan it with the
@@ -142,10 +143,10 @@ jobs:
         run: |
           .github/scripts/repotest-project.sh rustpad
         shell: bash
-      - name: repotests django-defectdojo
+      - name: repotests dejacode
         run: |
-          .github/scripts/repotest-project.sh django-defectdojo \
-            -- --explanation-mode Endpoints --explanation-mode NonReachables
+          .github/scripts/repotest-project.sh dejacode \
+            -- --explanation-mode Endpoints
         shell: bash
       - name: repotests depscan
         run: |

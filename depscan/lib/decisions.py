@@ -18,7 +18,7 @@ import hashlib
 import json
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
@@ -34,7 +34,14 @@ from analysis_lib.findings.decisions import (
 )
 
 from depscan.lib.logger import LOG
-from depscan.lib.scan_directory import EXPECTATIONS_FILE, recorded_path
+from depscan.lib.scan_directory import (
+    EXPECTATIONS_FILE,
+    FINDINGS_FILE,
+    open_confined,
+    read_confine,
+    recorded_path,
+    scanning,
+)
 from depscan.lib.tomlparse import user_config_path
 
 #: The environment variable that names a decisions file.
@@ -42,6 +49,9 @@ DECISIONS_ENV = "DEPSCAN_DECISIONS"
 
 #: The decisions file of a project, relative to its root.
 DEFAULT_DECISIONS_FILE = os.path.join(".depscan", "decisions.toml")
+
+#: A check that raises ValueError for a path that may not be read.
+Confine = Callable[[str], Any]
 
 
 class DecisionsUsageError(ValueError):
@@ -136,7 +146,9 @@ def resolve_recorded(file: str, scan_dir: str) -> str:
     return os.path.normpath(os.path.join(os.path.abspath(scan_dir), *file.split("/")))
 
 
-def manifest_source_root(manifest: Optional[Dict[str, Any]], scan_dir: str) -> Optional[str]:
+def manifest_source_root(
+    manifest: Optional[Dict[str, Any]], scan_dir: str, confine: Optional[Confine] = None
+) -> Optional[str]:
     """The scanned source directory, absolute, or None when the scan read a
     BOM, a BOM directory or a purl instead.
 
@@ -144,7 +156,18 @@ def manifest_source_root(manifest: Optional[Dict[str, Any]], scan_dir: str) -> O
     resolves against it. A manifest without it names the directory only in
     its inputs, as the user gave it; a relative input there is relative to
     a working directory nobody recorded, so it is not used.
+
+    A request that is confined gets None for a directory it may not read,
+    so nothing walks or lists it. A real scan running inside a request reads
+    the tree it just scanned.
     """
+    root = _recorded_source_root(manifest, scan_dir)
+    if root is None or (confine is None and scanning()):
+        return root
+    return None if _refusal(root, confine) else root
+
+
+def _recorded_source_root(manifest: Optional[Dict[str, Any]], scan_dir: str) -> Optional[str]:
     manifest = manifest or {}
     if isinstance(manifest.get("sourceRoot"), str) and manifest["sourceRoot"]:
         return resolve_recorded(manifest["sourceRoot"], scan_dir)
@@ -158,12 +181,29 @@ def manifest_source_root(manifest: Optional[Dict[str, Any]], scan_dir: str) -> O
     return None
 
 
+def _refusal(path: str, confine: Optional[Confine]) -> Optional[str]:
+    """The rule that keeps ``path`` from being read, or None when it may be.
+
+    ``confine`` defaults to the check of the request being served. Only the
+    rule is returned, never where the path resolves, and nothing has looked
+    for the file, so a refusal says nothing about what is there.
+    """
+    confine = confine or read_confine()
+    if confine is None:
+        return None
+    try:
+        confine(path)
+    except ValueError as exc:
+        return str(getattr(exc, "rule", "it lies outside the directories this server may read"))
+    return None
+
+
 def file_digest(path: str) -> Optional[str]:
     """The SHA-256 hex digest of a file, None when it cannot be read."""
     try:
-        with open(path, "rb") as handle:
+        with open_confined(path, "rb") as handle:
             return hashlib.sha256(handle.read()).hexdigest()
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 
@@ -171,21 +211,28 @@ def file_digest(path: str) -> Optional[str]:
 class RecordedFile:
     """A file a scan recorded, located on this machine: the path as the
     manifest records it, where it resolves, whether it exists there, and
-    whether its digest still matches the record."""
+    whether its digest still matches the record. ``refused`` names the rule
+    of a path that may not be read; such a file is not looked for."""
 
     file: str
     path: str
     sha256: Optional[str] = None
     exists: bool = False
     digest_matches: bool = False
+    refused: Optional[str] = None
 
 
-def locate_recorded(entry: Dict[str, Any], scan_dir: str) -> RecordedFile:
+def locate_recorded(
+    entry: Dict[str, Any], scan_dir: str, confine: Optional[Confine] = None
+) -> RecordedFile:
     """Locate one recorded file (the decisions file or a VEX document)
     against the scan directory; see :func:`resolve_recorded`."""
     file = str(entry.get("file"))
     path = resolve_recorded(file, scan_dir)
     located = RecordedFile(file=file, path=path, sha256=entry.get("sha256"))
+    located.refused = _refusal(path, confine)
+    if located.refused:
+        return located
     if os.path.isfile(path):
         located.exists = True
         located.digest_matches = not located.sha256 or file_digest(path) == located.sha256
@@ -200,7 +247,7 @@ def manifest_record(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, An
 
 
 def locate_recorded_file(
-    manifest: Optional[Dict[str, Any]], scan_dir: str
+    manifest: Optional[Dict[str, Any]], scan_dir: str, confine: Optional[Confine] = None
 ) -> Tuple[Optional[Dict[str, Any]], Optional[RecordedFile]]:
     """The decisions file a scan recorded, located against the scan
     directory.
@@ -212,7 +259,7 @@ def locate_recorded_file(
     record = manifest_record(manifest)
     if record is None or not isinstance(record.get("file"), str):
         return record, None
-    return record, locate_recorded(record, scan_dir)
+    return record, locate_recorded(record, scan_dir, confine)
 
 
 def _same_file(first: str, second: str) -> bool:
@@ -227,7 +274,8 @@ class SavedScanFile:
     ``recorded`` is the file the scan recorded, located against the scan
     directory, None when it read none; ``missing`` is set when the file the
     scan recorded is the one that applies and cannot be found. ``warnings``
-    say how the file differs from the one the scan read.
+    say how the file differs from the one the scan read. ``refused`` says
+    why the file that applies may not be read; ``path`` is then None.
     """
 
     path: Optional[str] = None
@@ -236,6 +284,7 @@ class SavedScanFile:
     recorded: Optional[RecordedFile] = None
     missing: bool = False
     warnings: List[str] = field(default_factory=list)
+    refused: Optional[str] = None
 
 
 def resolve_for_saved_scan(
@@ -244,6 +293,7 @@ def resolve_for_saved_scan(
     *,
     option: Optional[str] = None,
     config: Optional[str] = None,
+    confine: Optional[Confine] = None,
 ) -> SavedScanFile:
     """Which decisions file applies to a saved scan, the one resolution
     ``depscan report`` and the server's decisions tools share.
@@ -254,12 +304,27 @@ def resolve_for_saved_scan(
     only: a scan never picks up a file because of the working directory a
     report runs from. A recorded file whose digest changed is applied as it
     is now, with a warning; one that cannot be found sets ``missing``.
+
+    ``confine`` (default: the check of the request being served) is run on
+    the file that applies before anything looks for it, whichever way it was
+    named. A refused file sets ``refused``.
     """
-    record, recorded = locate_recorded_file(manifest, scan_dir)
+    record, recorded = locate_recorded_file(manifest, scan_dir, confine)
     resolved = SavedScanFile(record=record, recorded=recorded)
     path, selected_by = resolve_decisions_path(option, None, config=config)
     if path:
+        rule = _refusal(path, confine)
+        if rule:
+            resolved.selected_by = selected_by
+            resolved.refused = (
+                f"the decisions file {path} (selected by {selected_by}) is not readable "
+                f"here: {rule}"
+            )
+            resolved.warnings.append(resolved.refused)
+            return resolved
         resolved.path, resolved.selected_by = path, selected_by
+        if recorded is not None and recorded.refused:
+            return resolved
         if recorded is not None and not _same_file(path, recorded.path):
             resolved.warnings.append(
                 f"this run evaluates the decisions file {path} (selected by {selected_by}); "
@@ -274,6 +339,13 @@ def resolve_for_saved_scan(
     if recorded is None or record is None:
         return resolved
     resolved.selected_by = str(record.get("selectedBy") or "default")
+    if recorded.refused:
+        resolved.refused = (
+            f"the decisions file the scan recorded ({recorded.file}, as the manifest records "
+            f"it) is not readable here: {recorded.refused}"
+        )
+        resolved.warnings.append(resolved.refused)
+        return resolved
     if not recorded.exists:
         resolved.missing = True
         resolved.warnings.append(
@@ -296,6 +368,11 @@ def resolve_for_saved_scan(
 class GateUnavailableError(RuntimeError):
     """The scan recorded a gate that a report cannot evaluate: the files it
     read are gone and it saved no gate result. The verb exits 1."""
+
+
+class DecisionsOutsideRootsError(GateUnavailableError):
+    """A file the saved scan's decisions name may not be read by the request
+    being served, so they are not assessed."""
 
 
 @dataclass
@@ -481,16 +558,8 @@ def _run_decisions(
         )
     )
     if loaded is not None:
-        run.decisions = Decisions(
-            triage=list(loaded.triage),
-            expects=list(loaded.expects),
-            requires=list(loaded.requires),
-            baseline=loaded.baseline,
-            path=loaded.path,
-            digest=loaded.digest,
-            selected_by=loaded.selected_by,
-            gate_declared=loaded.gate_declared,
-        )
+        # A copy, because the VEX statements are added to it below.
+        run.decisions = replace(loaded, triage=list(loaded.triage))
     if vex_entries:
         if run.decisions is None:
             run.decisions = Decisions()
@@ -531,7 +600,10 @@ def load_for_target(
 
 
 def _recorded_vex(
-    record: Optional[Dict[str, Any]], scan_dir: str, verb: str
+    record: Optional[Dict[str, Any]],
+    scan_dir: str,
+    verb: str,
+    confine: Optional[Confine] = None,
 ) -> Tuple[List[TriageEntry], List[Tuple[str, str]], List[str], bool]:
     """The VEX documents a saved scan recorded, read again: the entries,
     the files with their digests, the warnings, and whether one is
@@ -543,7 +615,12 @@ def _recorded_vex(
     for item in (record or {}).get("vex") or []:
         if not isinstance(item, dict) or not isinstance(item.get("file"), str):
             continue
-        located = locate_recorded(item, scan_dir)
+        located = locate_recorded(item, scan_dir, confine)
+        if located.refused:
+            raise DecisionsOutsideRootsError(
+                f"the VEX document the scan recorded ({located.file}, as the manifest records "
+                f"it) is not readable here: {located.refused}"
+            )
         if not located.exists:
             missing = True
             warnings.append(
@@ -572,6 +649,7 @@ def load_for_saved_scan(
     saved: Optional[Dict[str, Any]] = None,
     *,
     verb: str = "report",
+    confine: Optional[Confine] = None,
 ) -> RunDecisions:
     """The decisions a re-evaluation of a saved scan applies.
 
@@ -584,15 +662,23 @@ def load_for_saved_scan(
     saved is kept in ``saved``, whole: the report shows that result and
     exits with its code.
 
+    ``confine`` (default: the check of the request being served) is run on
+    the decisions file, each VEX document and the baseline before anything
+    looks for them.
+
     :raises DecisionsUsageError: When a file cannot be read or breaks its
         schema.
     :raises GateUnavailableError: When a file the scan recorded cannot be
         found and the scan saved no gate result either, so the gate the scan
         recorded cannot be evaluated.
+    :raises DecisionsOutsideRootsError: When ``confine`` refuses one of the
+        files.
     """
     resolution = resolve_for_saved_scan(
-        manifest, scan_dir, option=options.decisions, config=options.config
+        manifest, scan_dir, option=options.decisions, config=options.config, confine=confine
     )
+    if resolution.refused:
+        raise DecisionsOutsideRootsError(resolution.refused)
     record = resolution.record
     warnings = list(resolution.warnings)
     missing = resolution.missing
@@ -601,7 +687,7 @@ def load_for_saved_scan(
         loaded = _load(resolution.path, resolution.selected_by, verb)
     vex = None
     if not options.vex_entries:
-        entries, files, vex_warnings, vex_missing = _recorded_vex(record, scan_dir, verb)
+        entries, files, vex_warnings, vex_missing = _recorded_vex(record, scan_dir, verb, confine)
         vex, missing = (entries, files), missing or vex_missing
         warnings.extend(vex_warnings)
     cli_expects = fail_on = None
@@ -656,6 +742,10 @@ def load_for_saved_scan(
     run = _run_decisions(
         options, loaded, cli_expects=cli_expects, fail_on=fail_on, vex=vex, default_gate=False
     )
+    if run.baseline is not None:
+        refused = _baseline_refusal(run.baseline, run.baseline_dir, confine)
+        if refused:
+            raise DecisionsOutsideRootsError(refused)
     if default_expressions:
         run.default_gate = default_expressions
         run.default_gate_profile = default_profile
@@ -698,11 +788,15 @@ def read_vex_document(path: str) -> Tuple[List[TriageEntry], str]:
     no finding this tool can read is reported as stale when the decisions
     are applied, and never silently dropped.
 
+    A statement with an ``expires`` that is not a date is not applied: read as
+    no expiry it would suppress its finding for good. A ``due`` or creation
+    date that is not one is left out. Both are counted in one warning.
+
     :returns: The entries and the SHA-256 hex digest of the bytes read.
     :raises DecisionsError: When the file cannot be read as either format.
     """
     try:
-        with open(path, "rb") as handle:
+        with open_confined(path, "rb") as handle:
             raw = handle.read()
         document = json.loads(raw.decode("utf-8-sig"))
     except (OSError, ValueError) as exc:
@@ -711,12 +805,13 @@ def read_vex_document(path: str) -> Tuple[List[TriageEntry], str]:
         raise DecisionsError(f"the VEX document '{path}' is not a JSON object")
     name = f"VEX document {os.path.basename(path)}"
     generated = 0
+    dates = _BadDates()
     if document.get("bomFormat") == "CycloneDX" or (
         isinstance(document.get("$schema"), str) and "cyclonedx" in document["$schema"].lower()
     ):
-        statements, generated = _cyclonedx_statements(document)
+        statements, generated = _cyclonedx_statements(document, dates)
     elif isinstance(document.get("statements"), list):
-        statements, generated = _openvex_statements(document)
+        statements, generated = _openvex_statements(document, dates)
     else:
         raise DecisionsError(
             f"the VEX document '{path}' is neither a CycloneDX document nor an "
@@ -729,11 +824,59 @@ def read_vex_document(path: str) -> Tuple[List[TriageEntry], str]:
             generated,
             os.path.basename(path),
         )
+    dates.log(os.path.basename(path))
     entries = [
         TriageEntry(index=index, author=name, source=name, **statement)
         for index, statement in enumerate(statements, start=1)
     ]
     return entries, hashlib.sha256(raw).hexdigest()
+
+
+def _blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+@dataclass
+class _BadDates:
+    """The dates of one VEX document that could not be read."""
+
+    dropped: int = 0
+    first_expiry: Any = None
+    ignored: int = 0
+    first_date: Any = None
+
+    def bad_expiry(self, value: Any) -> bool:
+        """Whether ``value`` states an expiry that is not a date."""
+        return not _blank(value) and to_utc_timestamp(value) is None
+
+    def drop(self, value: Any) -> None:
+        if not self.dropped:
+            self.first_expiry = value
+        self.dropped += 1
+
+    def date(self, value: Any) -> Optional[str]:
+        """A ``due`` or creation date, None when there is none to read."""
+        parsed = to_utc_timestamp(value)
+        if parsed is None and not _blank(value):
+            if not self.ignored:
+                self.first_date = value
+            self.ignored += 1
+        return parsed
+
+    def log(self, name: str) -> None:
+        parts = []
+        if self.dropped:
+            parts.append(
+                f"{self.dropped} statement(s) were not applied because their expires is not "
+                f"a date, the first being {repr(self.first_expiry)[:80]}"
+            )
+        if self.ignored:
+            parts.append(
+                f"{self.ignored} due or creation date(s) were left out because they are not "
+                f"dates, the first being {repr(self.first_date)[:80]}"
+            )
+        if parts:
+            LOG.warning("In the VEX document %s, %s", name, "; ".join(parts))
 
 
 def _cyclonedx_component_purls(document: Dict[str, Any]) -> Dict[str, str]:
@@ -771,12 +914,20 @@ def _is_generated_entry(vuln: Dict[str, Any]) -> bool:
 
 
 def _cyclonedx_statement(
-    analysis: Dict[str, Any], advisory: Optional[str], ref: str, refs: Dict[str, str]
-) -> Dict[str, Any]:
+    analysis: Dict[str, Any],
+    advisory: Optional[str],
+    ref: str,
+    refs: Dict[str, str],
+    dates: _BadDates,
+) -> Optional[Dict[str, Any]]:
     """One statement from a CycloneDX analysis object about one affected
     component. ``firstIssued`` is when the decision was made, kept as the
     entry's date so a rewritten statement names the same date; every date
-    is read as RFC 3339 UTC with ``Z``."""
+    is read as RFC 3339 UTC with ``Z``. None when the object's ``expires``
+    is not a date."""
+    if dates.bad_expiry(analysis.get("expires")):
+        dates.drop(analysis.get("expires"))
+        return None
     justification = analysis.get("justification")
     detail = analysis.get("detail")
     return {
@@ -790,15 +941,17 @@ def _cyclonedx_statement(
             if value in decision_lib.RESPONSES
         ],
         "detail": str(detail) if detail else None,
-        "created": to_utc_timestamp(analysis.get("firstIssued")),
+        "created": dates.date(analysis.get("firstIssued")),
         "expires": to_utc_timestamp(analysis.get("expires")),
         "owner": str(analysis["owner"]) if analysis.get("owner") else None,
         "mitigation": str(analysis["mitigation"]) if analysis.get("mitigation") else None,
-        "due": to_utc_timestamp(analysis.get("due")),
+        "due": dates.date(analysis.get("due")),
     }
 
 
-def _cyclonedx_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], int]:
+def _cyclonedx_statements(
+    document: Dict[str, Any], dates: _BadDates
+) -> Tuple[List[Dict[str, Any]], int]:
     """The statements of a CycloneDX VEX document, one per affected
     component. The analysis values are the CycloneDX vocabulary already; the
     component is named by a bom-ref the component tree resolves to a purl.
@@ -840,7 +993,7 @@ def _cyclonedx_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
             for affect in vuln.get("affects") or []
             if isinstance(affect, dict) and isinstance(affect.get("ref"), str)
         ]
-        expires = None
+        expires = bad_expiry = None
         owner = mitigation = due = None
         for prop in vuln.get("properties") or []:
             if not isinstance(prop, dict):
@@ -848,21 +1001,30 @@ def _cyclonedx_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
             prefix = f"{decision_lib.TRIAGE_PROPERTY_PREFIX}"
             if prop.get("name") == f"{prefix}expires":
                 expires = to_utc_timestamp(prop.get("value"))
+                if dates.bad_expiry(prop.get("value")):
+                    bad_expiry = prop.get("value")
             elif prop.get("name") == f"{prefix}owner":
                 owner = str(prop.get("value") or "") or None
             elif prop.get("name") == f"{prefix}mitigation":
                 mitigation = str(prop.get("value") or "") or None
             elif prop.get("name") == f"{prefix}due":
-                due = to_utc_timestamp(prop.get("value"))
+                due = dates.date(prop.get("value"))
         for ref in affects or [""]:
             if ref in per_component:
-                statement = _cyclonedx_statement(per_component[ref], advisory, ref, refs)
+                statement = _cyclonedx_statement(per_component[ref], advisory, ref, refs, dates)
+                if statement is None:
+                    continue
                 statement["owner"] = statement.get("owner") or owner
                 statement["mitigation"] = statement.get("mitigation") or mitigation
                 statement["due"] = statement.get("due") or due
                 statements.append(statement)
             elif analysis is not None:
-                statement = _cyclonedx_statement(analysis, advisory, ref, refs)
+                if bad_expiry is not None:
+                    dates.drop(bad_expiry)
+                    continue
+                statement = _cyclonedx_statement(analysis, advisory, ref, refs, dates)
+                if statement is None:
+                    continue
                 statement["expires"] = statement["expires"] or expires
                 statement["owner"] = statement.get("owner") or owner
                 statement["mitigation"] = statement.get("mitigation") or mitigation
@@ -889,7 +1051,9 @@ _OPENVEX_JUSTIFICATION = {
 }
 
 
-def _openvex_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], int]:
+def _openvex_statements(
+    document: Dict[str, Any], dates: _BadDates
+) -> Tuple[List[Dict[str, Any]], int]:
     """The statements of an OpenVEX document, one per product. A product
     that names no purl still becomes an entry, whose selector matches
     nothing and which the application reports as stale. The statements the
@@ -927,6 +1091,10 @@ def _openvex_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]],
                 part for part in detail.split("; ") if not part.startswith(marker)
             ).strip("; ")
         timestamp, expires = statement.get("timestamp"), statement.get("expires")
+        if dates.bad_expiry(expires):
+            dates.drop(expires)
+            continue
+        created = dates.date(timestamp)
         products = statement.get("products") or []
         for product in [products] if isinstance(products, str) else products:
             if isinstance(product, dict):
@@ -946,7 +1114,7 @@ def _openvex_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]],
                     # The statement's own timestamp is when it was made; a
                     # statement without one has no date of its own, and the
                     # document's generation time is not when anyone decided.
-                    "created": to_utc_timestamp(timestamp),
+                    "created": created,
                     "expires": to_utc_timestamp(expires),
                 }
             )
@@ -954,6 +1122,25 @@ def _openvex_statements(document: Dict[str, Any]) -> Tuple[List[Dict[str, Any]],
 
 
 # --- applying --------------------------------------------------------------------
+
+
+def _baseline_refusal(
+    spec: BaselineSpec, base_dir: Optional[str], confine: Optional[Confine]
+) -> Optional[str]:
+    """Why the baseline may not be read, or None. The path is resolved as
+    :func:`analysis_lib.findings.decisions.read_baseline` resolves it, and
+    checked before anything asks whether it is a directory."""
+    scan = str(spec.scan).replace("\\", "/")
+    if os.path.isabs(scan) or re.match(r"^[A-Za-z]:/", scan) or not base_dir:
+        path = scan
+    else:
+        path = os.path.join(base_dir, *scan.split("/"))
+    rule = _refusal(path, confine)
+    if not rule and os.path.isdir(path):
+        rule = _refusal(os.path.join(path, FINDINGS_FILE), confine)
+    if not rule:
+        return None
+    return f"the baseline {spec.scan} is not readable here: {rule}"
 
 
 def apply_run_decisions(
@@ -965,6 +1152,7 @@ def apply_run_decisions(
     source: str,
     scan_dir: str,
     placement: Union[Placement, Callable[[], Optional[Placement]], None] = None,
+    confine: Optional[Confine] = None,
 ) -> Dict[str, Any]:
     """Apply the decisions to plain finding documents and evaluate the gate.
 
@@ -979,7 +1167,8 @@ def apply_run_decisions(
     selectors; it may be a function that builds it, called only when an
     expectation selects on one of them, so a scan whose gate never asks
     does not read the BOMs for it. An expectation that asks and finds none
-    is reported as not evaluated.
+    is reported as not evaluated. ``confine`` (default: the check of the
+    request being served) is run on the baseline before it is read.
 
     :returns: The ``depscan.expectations.json`` document.
     :raises analysis_lib.findings.decisions.BaselineError: When the baseline
@@ -990,6 +1179,9 @@ def apply_run_decisions(
     baseline_ids = None
     baseline_document = None
     if run.baseline is not None:
+        refused = _baseline_refusal(run.baseline, run.baseline_dir, confine)
+        if refused:
+            raise decision_lib.BaselineError(refused)
         baseline_ids = decision_lib.read_baseline(run.baseline, base_dir=run.baseline_dir)
         baseline_document = {
             "scan": run.baseline.scan,
@@ -1025,7 +1217,7 @@ def apply_run_decisions(
         source=source,
     )
     if run.warnings:
-        document["warnings"] = list(run.warnings)
+        document["warnings"] = [*document.get("warnings", []), *run.warnings]
     return document
 
 

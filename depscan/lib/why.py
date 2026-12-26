@@ -643,7 +643,7 @@ def _expectations(ctx: Context) -> Optional[Dict[str, Any]]:
     if not os.path.isfile(path):
         return None
     try:
-        with open(path, encoding="utf-8") as handle:
+        with scan_directory.open_confined(path) as handle:
             document = json.load(handle)
     except (OSError, ValueError):
         ctx.note("the gate result", f"{scan_directory.EXPECTATIONS_FILE} cannot be read")
@@ -1074,7 +1074,7 @@ def _note_not_assessed_component(ctx: Context, coverage: Dict[str, Any], compara
     identity mapping does not know, or a snapshot version it cannot
     compare. The manifest's ``notAssessedComponents`` entries carry the
     reason token; the words are the shared ones."""
-    from analysis_lib.dbcoverage import not_assessed_reason_text
+    from analysis_lib.dbcoverage import NO_VERSION, not_assessed_reason_text
 
     for entry in coverage.get("notAssessedComponents") or []:
         if not isinstance(entry, dict):
@@ -1084,6 +1084,14 @@ def _note_not_assessed_component(ctx: Context, coverage: Dict[str, Any], compara
         ctx.note(
             "whether the component has known vulnerabilities",
             f"the database could not check it ({not_assessed_reason_text(str(entry.get('reason')))}); "
+            "it was not assessed",
+        )
+    for purl in coverage.get("versionlessComponents") or []:
+        if comparable != handles_comparable(str(purl)):
+            continue
+        ctx.note(
+            "whether the component has known vulnerabilities",
+            f"the database could not check it ({not_assessed_reason_text(NO_VERSION)}); "
             "it was not assessed",
         )
 

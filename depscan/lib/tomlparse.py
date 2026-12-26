@@ -10,11 +10,10 @@ arguments in a TOML file, in addition to the command line.
 # MIT license
 import argparse
 import os
+import re
 import sys
 import tomllib
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple, TypeVar, Union
-
-from xbom_lib.internal_packages import PREFIX_ENV, PREFIX_FILE_ENV
 
 from depscan.lib.logger import LOG
 
@@ -68,21 +67,29 @@ USER_ONLY_KEYS = {
 
 #: Keys that the depscan.toml found in the directory the scan starts in cannot
 #: set, with the reason. That file often belongs to the scanned project, and
-#: these keys run the project's code. The user's own file, a file named with
+#: these keys run the project's code, write a file the project chooses or
+#: decide what the scan reports. The user's own file, a file named with
 #: ``--config`` or ``DEPSCAN_CONFIG``, the environment and the command line can
 #: set them. The ``[tools]`` table of a found file is ignored for the same reason.
 NOT_FROM_PROJECT_KEYS = {
     "install_deps": "installing the project's packages runs their code",
     "cdxgen_args": "the arguments can make cdxgen run code of the project",
+    "src_dir_image": "it chooses what is scanned in place of the project",
+    "report_template": "the template is text of the project's choosing that a scan writes out",
+    "report_name": "it names the file a custom report is written to",
+    "vdb_image": "it chooses where the vulnerability data comes from",
+    "cdxgen_server": "the server receives the project and returns the BOM the scan reports on",
 }
 
-#: Keys that the same file cannot set while the user names internal packages.
-NOT_FROM_PROJECT_WITH_NAMES_KEYS = {
-    "cdxgen_server": (
-        "the server receives the project and the internal package patterns, so a "
-        "file found in the scanned directory cannot choose it"
-    ),
-}
+#: Settings that a found depscan.toml cannot turn off once the user's own file
+#: has turned them on, although the project's file otherwise outranks it.
+GUARANTEE_KEYS = ("offline", "vdb_offline")
+
+#: The options whose values name project types, and what a name looks like.
+#: Each one follows ``--type`` or ``--exclude-type`` on the cdxgen command
+#: line, so it must not start with a dash. ``#`` is there for ``f#``.
+PROJECT_TYPE_DESTS = ("project_type", "exclude_types")
+PROJECT_TYPE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+#-]*")
 
 #: What to do with a setting that a found depscan.toml cannot carry.
 NAME_THE_FILE = (
@@ -397,22 +404,77 @@ def is_found_project_config(path: str) -> bool:
     )
 
 
-def names_internal_packages(args: argparse.Namespace, *files: Dict[str, Any]) -> bool:
-    """Whether the command line, the environment or one of the parsed config
-    files names internal packages."""
-    keys = (*UNITED_KEYS, *ALSO_UNITED_KEYS)
-    if any(getattr(args, key, None) for key in keys):
-        return True
-    if os.environ.get(PREFIX_ENV) or os.environ.get(PREFIX_FILE_ENV):
-        return True
-    return any(
-        value
-        for data in files
-        for table in (data, data.get("scan"))
-        if isinstance(table, dict)
-        for key, value in table.items()
-        if str(key).replace("-", "_") in keys
-    )
+def option_values(data: Dict[str, Any]) -> Dict[str, Any]:
+    """The option values one parsed depscan.toml carries, as the loader reads
+    them: flat keys first, then the sections, which win."""
+    tables: List[Tuple[Optional[str], Dict[str, Any]]] = [(None, data)]
+    tables += [(name, data[name]) for name in CONFIG_SECTIONS if isinstance(data.get(name), dict)]
+    return {
+        str(key).replace("-", "_"): value
+        for table, values in tables
+        for key, value in values.items()
+        if not isinstance(value, dict) and key_status(key, table)[0] in ("applied", "flat")
+    }
+
+
+def guarantees_on(user_data: Dict[str, Any]) -> Set[str]:
+    """The settings of :data:`GUARANTEE_KEYS` the user's own file turns on."""
+    values = option_values(user_data)
+    return {key for key in GUARANTEE_KEYS if values.get(key)}
+
+
+def _inside_start_directory(path: Any) -> bool:
+    """Whether ``path`` resolves to the directory the scan starts in or below it."""
+    if not isinstance(path, str):
+        return False
+    try:
+        start = os.path.realpath(os.getcwd())
+        resolved = os.path.realpath(os.path.join(start, path))
+        return os.path.commonpath([start, resolved]) == start
+    except ValueError:
+        return False
+
+
+def found_file_refusal(dest: str, value: Any, protected: Set[str]) -> Optional[str]:
+    """Why the depscan.toml found in the directory the scan starts in cannot
+    give ``dest`` this value, or None when it can.
+
+    ``protected`` holds the guarantees the user's own file turned on. The
+    loader, ``config show`` and ``config validate`` all ask here.
+    """
+    if value and dest in NOT_FROM_PROJECT_KEYS:
+        return f"{NOT_FROM_PROJECT_KEYS[dest]}; {NAME_THE_FILE}"
+    if dest in protected and not value:
+        return (
+            "your own depscan.toml turns it on, and a file found in the scanned directory "
+            "cannot turn it off; name that file with --config if you trust it"
+        )
+    if dest == "reports_dir" and value and not _inside_start_directory(value):
+        return (
+            "it resolves outside the directory the scan starts in; pass --reports-dir, "
+            f"or {NAME_THE_FILE}"
+        )
+    return None
+
+
+def _project_type_names(value: Any) -> Tuple[List[str], List[str]]:
+    """The project type names in ``value``, a string or a list, each comma
+    separated, and what is wrong with the entries that are not names."""
+    names: List[str] = []
+    problems: List[str] = []
+    for item in value if isinstance(value, list) else [value]:
+        if not isinstance(item, str):
+            problems.append(f"{item!r} is not a project type name")
+            continue
+        for name in filter(None, (part.strip() for part in item.split(","))):
+            if PROJECT_TYPE_NAME.fullmatch(name):
+                names.append(name)
+            else:
+                problems.append(
+                    f"{name!r} is not a project type name; a name starts with a "
+                    "letter or a digit and holds letters, digits and . _ + # -"
+                )
+    return names, problems
 
 
 class RepeatableOption(argparse.Action):
@@ -593,7 +655,7 @@ class ArgumentParser(argparse.ArgumentParser):
         user's per key, the environment wins over both, and the command line
         wins over everything. Every sectioned file also still loads a 6.x
         flat key, with one warning naming the section the key moved to."""
-        _, sys_args = self.extract_args(args, namespace)
+        default_args, sys_args = self.extract_args(args, namespace)
         changed_args = self.find_changed_args(args)
         project_data: Dict[str, Any] = {}
         project_path = sys_args.config
@@ -601,14 +663,11 @@ class ArgumentParser(argparse.ArgumentParser):
             project_data = self.load_toml(project_path)
         user_data = self.load_user_toml()
         if not project_data and not user_data:
+            self._check_project_types(sys_args)
             return sys_args
-        refused: Dict[str, str] = {}
+        protected: Optional[Set[str]] = None
         if "config" not in changed_args and project_path and is_found_project_config(project_path):
-            refused = {
-                key: f"{reason}; {NAME_THE_FILE}" for key, reason in NOT_FROM_PROJECT_KEYS.items()
-            }
-            if names_internal_packages(sys_args, user_data, project_data):
-                refused.update(NOT_FROM_PROJECT_WITH_NAMES_KEYS)
+            protected = guarantees_on(user_data)
             if project_data.pop(TOOLS_TABLE, None):
                 warn_once(
                     project_path,
@@ -616,7 +675,9 @@ class ArgumentParser(argparse.ArgumentParser):
                     f"variables can run code of the project; {NAME_THE_FILE}.",
                 )
         self._apply_options(user_data, user_config_path(), sys_args, changed_args)
-        self._apply_options(project_data, project_path, sys_args, changed_args, refused)
+        self._apply_options(
+            project_data, project_path, sys_args, changed_args, protected, default_args
+        )
         for table in (TOOLS_TABLE, CRYPTO_TABLE):
             levels = [
                 data[table]
@@ -626,7 +687,49 @@ class ArgumentParser(argparse.ArgumentParser):
             merged = merge_tables(levels, per_tool=table == TOOLS_TABLE)
             if merged:
                 setattr(sys_args, table, merged)
+        self._check_project_types(sys_args)
         return sys_args
+
+    def _check_project_types(self, sys_args: argparse.Namespace) -> None:
+        """Refuse an unusable project type from the command line or the
+        environment. The ones from a file were left out by :meth:`_checked_value`."""
+        for dest in PROJECT_TYPE_DESTS:
+            option = f"--{dest.replace('_', '-').rstrip('s')}"
+            for problem in _project_type_names(getattr(sys_args, dest, None) or [])[1]:
+                self.error(f"{option}: {problem}")
+
+    def _checked_value(self, dest: str, value: Any) -> Tuple[Any, List[str]]:
+        """A file's value for ``dest``, held to the rules of the command line,
+        which a value from a file does not pass through: what is usable of it,
+        None when nothing is, and what is wrong with the rest."""
+        if dest in PROJECT_TYPE_DESTS:
+            names, problems = _project_type_names(value)
+            return (names if names or not problems else None), problems
+        action = next(
+            (a for a in self._actions if a.dest == dest and a.option_strings and a.choices), None
+        )
+        if action is None:
+            return value, []
+        choices = list(action.choices or ())
+        many = isinstance(action, ListOption) or action.nargs in ("+", "*")
+        items = value if many and isinstance(value, list) else [value]
+        checked: List[Any] = []
+        problems = []
+        for item in items:
+            # A number or a string is converted as the command line converts it.
+            if action.type is int and isinstance(item, str) and item.strip().isdigit():
+                item = int(item)
+            elif isinstance(item, float) and all(isinstance(c, str) for c in choices):
+                item = str(item)
+            if not isinstance(item, (str, int)) or item not in choices:
+                problems.append(
+                    f"{item!r} is not one of {', '.join(repr(choice) for choice in choices)}"
+                )
+                continue
+            checked.append(item)
+        if problems and not checked:
+            return None, problems
+        return (checked if many else checked[0]), problems
 
     def _apply_options(
         self,
@@ -634,12 +737,16 @@ class ArgumentParser(argparse.ArgumentParser):
         path: str,
         sys_args: argparse.Namespace,
         changed_args: List[str],
-        refused: Optional[Dict[str, str]] = None,
+        protected: Optional[Set[str]] = None,
+        defaults: Optional[argparse.Namespace] = None,
     ) -> None:
         """Apply one file's option values onto the parsed namespace.
 
-        The keys in ``refused`` are left out with a warning that gives the
-        reason beside each, unless the value turns the option off.
+        ``protected`` is None for a file the user chose. For the file found in
+        the directory the scan starts in it holds the guarantees the user's
+        file turned on, and the values :func:`found_file_refusal` names are
+        left out with a warning. A refused key that only repeats the option's
+        default is left out without one.
 
         Only the dests this parser owns are set, and only when the command
         line and the environment left them free. The sectioned form reads a
@@ -653,10 +760,12 @@ class ArgumentParser(argparse.ArgumentParser):
         # The flat keys first, then the sectioned ones, so a file that
         # carries both spellings of one dest reads as its sectioned form.
         for key, value in flat.items():
-            self._apply_one(key, value, path, sys_args, changed_args, None, refused)
+            self._apply_one(key, value, path, sys_args, changed_args, None, protected, defaults)
         for section, values in sections.items():
             for key, value in values.items():
-                self._apply_one(key, value, path, sys_args, changed_args, section, refused)
+                self._apply_one(
+                    key, value, path, sys_args, changed_args, section, protected, defaults
+                )
 
     def _apply_one(
         self,
@@ -666,7 +775,8 @@ class ArgumentParser(argparse.ArgumentParser):
         sys_args: argparse.Namespace,
         changed_args: List[str],
         table: Optional[str],
-        refused: Optional[Dict[str, str]] = None,
+        protected: Optional[Set[str]] = None,
+        defaults: Optional[argparse.Namespace] = None,
     ) -> None:
         status, text = key_status(key, table)
         place = f"'{key}' in {path}" if table is None else f"'{key}' in [{table}] of {path}"
@@ -684,9 +794,12 @@ class ArgumentParser(argparse.ArgumentParser):
         if dest in USER_ONLY_KEYS and not _is_user_config(path):
             warn_once(path, f"The key {place} is ignored: {USER_ONLY_KEYS[dest]}.")
             return
-        if refused and value and dest in refused:
-            warn_once(path, f"The key {place} is ignored: {refused[dest]}.")
-            return
+        if protected is not None:
+            reason = found_file_refusal(dest, value, protected)
+            if reason:
+                if not (dest in NOT_FROM_PROJECT_KEYS and value == getattr(defaults, dest, None)):
+                    warn_once(path, f"The key {place} is ignored: {reason}.")
+                return
         if dest in UNITED_KEYS or dest in ALSO_UNITED_KEYS:
             self._collect_patterns(dest, value, path, sys_args)
             if dest in UNITED_KEYS:
@@ -705,7 +818,12 @@ class ArgumentParser(argparse.ArgumentParser):
             return
         if dest in CONFIG_RELATIVE_PATHS and isinstance(value, str) and value:
             value = os.path.join(os.path.dirname(os.path.abspath(path)), value)
-        setattr(sys_args, dest, value)
+        value, problems = self._checked_value(dest, value)
+        for problem in problems:
+            # A mistake in a file must not keep the scan from running.
+            warn_once(path, f"A value of the key {place} is ignored: {problem}.")
+        if not problems or value is not None:
+            setattr(sys_args, dest, value)
 
     def _collect_patterns(
         self, dest: str, value: Any, path: str, sys_args: argparse.Namespace

@@ -29,10 +29,10 @@ import os
 from collections import defaultdict
 from typing import List, Optional
 
+from analysis_lib.terminal import markup_safe
 from custom_json_diff.lib.utils import json_load
 from rich import box
 from rich.markdown import Markdown
-from rich.markup import escape
 from rich.table import Table
 from rich.tree import Tree
 
@@ -300,7 +300,11 @@ def print_endpoints(ospec, header_section=None):
         v.sort()
         sorted_areas = list(pattern_usage_targets[k])
         sorted_areas.sort()
-        rtable.add_row(k, ("\n".join(v)).upper(), "\n".join(sorted_areas))
+        rtable.add_row(
+            markup_safe(k),
+            markup_safe(("\n".join(v)).upper()),
+            markup_safe("\n".join(sorted_areas)),
+        )
     if pattern_methods:
         # Print the header section
         if header_section:
@@ -375,9 +379,9 @@ def _path_rows(record) -> List[str]:
         label = method or ""
         if symbol and not symbol.startswith("<") and symbol != method:
             label = f"{label} ({symbol})" if label else symbol
-        label = escape(label)
+        label = markup_safe(label)
         row = (
-            f"[gray37]{escape(location)}    [/gray37]{label}".strip()
+            f"[gray37]{markup_safe(location)}    [/gray37]{label}".strip()
             if location
             else label.strip()
         )
@@ -418,6 +422,7 @@ def _record_locations_tree(record, rows: List[str]) -> Tree:
         location = record.locations[0]
         place = f"{location.file}#{location.line if location.line else ''}"
         label = f"{label} at {place.strip()}"
+    label = markup_safe(label)
     return Tree(label if not purls else f"{label}: {len(purls)} package(s)")
 
 
@@ -497,9 +502,10 @@ def _record_comment(record, purl_vuln_map):
             max_sev, vulns = get_vulns_for_purls([p], purl_vuln_map)
             if max_sev:
                 style = SEVERITY_COLORS.get(max_sev, "white")
-                purls_display.append(f"[{style}]{p} ({', '.join(vulns)})[/{style}]")
+                text = markup_safe(f"{p} ({', '.join(vulns)})")
+                purls_display.append(f"[{style}]{text}[/{style}]")
             else:
-                purls_display.append(p)
+                purls_display.append(markup_safe(p))
         label = "Non-Reachable Packages:" if negative else "Reachable Packages:"
         comments.append(f"[info]{label}[/info]\n" + "\n".join(purls_display))
     return "\n".join(comments)
@@ -605,11 +611,12 @@ def explain_records(
         if record.kind == "sanitizer":
             flags["sanitizer"] = True
         max_severity, vuln_ids = get_vulns_for_purls(record.subject.purls, purl_vuln_map)
-        desc = _record_description(record, vdr_result, purl_vuln_map)
+        desc = markup_safe(_record_description(record, vdr_result, purl_vuln_map))
         title_style = "bold"
         if max_severity and max_severity in SEVERITY_COLORS:
             title_style = SEVERITY_COLORS[max_severity]
-            desc = f"[{title_style}][{max_severity} {', '.join(vuln_ids)}][/{title_style}] {desc}"
+            ids = markup_safe(", ".join(vuln_ids))
+            desc = f"[{title_style}][{max_severity} {ids}][/{title_style}] {desc}"
         rtable = Table(
             box=box.DOUBLE_EDGE,
             show_lines=True,
@@ -617,7 +624,7 @@ def explain_records(
             show_header=False,
             title=(
                 f"[bold]#{reachable_explanations + 1}[/bold] "
-                f"{record.producer.name} {record.kind}: {desc}"
+                f"{markup_safe(record.producer.name)} {markup_safe(record.kind)}: {desc}"
             ),
             title_justify="left",
             min_width=150,

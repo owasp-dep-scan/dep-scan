@@ -17,9 +17,30 @@ The file's keys live in sections: `[scan]`, `[checks]`, `[vdb]`, `[report]` and 
 
 ### What a file found in the current directory cannot set
 
-The `.config/depscan.toml` of the current directory often belongs to the project being scanned, and dep-scan reads it without being asked. Three settings that can run the project's code are therefore ignored in it, with a warning: every `[tools.<name>]` table, `install_deps = true` and `cdxgen_args`. `install_deps = false` still applies.
+The `.config/depscan.toml` of the current directory often belongs to the project being scanned, and dep-scan reads it without being asked. The settings below are therefore ignored in it, with a warning. Set them in your own file, in a file named with `--config` or `DEPSCAN_CONFIG`, in the environment or on the command line. To keep using a file you trust, name it: `depscan scan . --config .config/depscan.toml`. `depscan config validate` and `depscan config show` tell what is ignored.
 
-They work in your own file, in a file named with `--config` or `DEPSCAN_CONFIG`, in the environment (`CDXGEN_ARGS`) and on the command line. To keep using a file you trust, name it: `depscan scan . --config .config/depscan.toml`. `depscan config validate` and `depscan config show` tell what is ignored.
+| Key | Why a found file cannot set it | Other ways to set it |
+| --- | --- | --- |
+| `[tools.<name>]` tables | Their arguments and variables can run the project's code. | Your own or a named file. |
+| `install_deps = true` | Installing the project's packages runs their code. | `--install-deps` |
+| `cdxgen_args` | The arguments can make cdxgen run the project's code. | `--cdxgen-args`, `CDXGEN_ARGS` |
+| `src_dir_image` | It chooses what is scanned in place of the project. | The scan's target, `DEPSCAN_SOURCE_DIR_IMAGE` |
+| `report_template` | The template is text of the project's choosing that a scan writes out. | `--report-template` |
+| `report_name` | It names the file the custom report is written to. | `--report-name` |
+| `vdb_image` | It chooses where the vulnerability data comes from. The published `vdb_flavor` values still apply. | `--vdb-image`, `VDB_DATABASE_URL` |
+| `cdxgen_server` | The server receives the project and returns the BOM the scan reports on. | `--cdxgen-server`, `CDXGEN_SERVER_URL` |
+
+Two more rules apply to that file only. When your own file sets `offline = true` or `vdb_offline = true`, a `false` in the found file is ignored. A `reports_dir` in the found file has to resolve, links included, to the directory the scan starts in or a directory below it; to write anywhere else, pass `--reports-dir`, set `DEPSCAN_REPORTS_DIR` or set the key in your own or a named file. `install_deps = false` and `probe_public_registries_for_internal = false` still apply.
+
+### Values are checked like options
+
+A value from a configuration file is held to the same choices as its command line option. A value that is not one of them, such as `severity = "urgent"`, is ignored with a warning and the scan goes on. A project type in `project_type` or `exclude_types` starts with a letter or a digit and holds only letters, digits and `.`, `_`, `+`, `#` and `-`. Any other is left out of a file's list with a warning, and is a usage error on the command line and in `DEPSCAN_PROJECT_TYPE`.
+
+### The custom report and links in the reports directory
+
+`report_name` is relative to the reports directory. A name inside that directory which is a link leading out of it is refused before the scan starts.
+
+The default reports directory lies in the scanned project, which can carry links. A scan stops before it removes or writes anything when the reports directory is below the scanned directory and a link takes it outside, or when a file or directory dep-scan writes in it is a link that leads out of it. To write through such a link of your own, pass the real path with `--reports-dir`.
 
 ### Writing a file
 
@@ -32,7 +53,7 @@ vdb_flavor = "app-only"
 vdb_compression = "zst"
 ```
 
-The database options (`vdb_flavor`, `vdb_compression`, `vdb_image`) and the check and analyzer options are the ones most often persisted. A 6.x flat file still loads: each top-level key is applied with one warning naming its new section, so nothing breaks until the file is rewritten. The `offline = true` key carries the [offline guarantee](../start/offline) on whatever profile the file names, exactly as `--offline` does on the command line, and a file that also sets `cdxgen_server`, `install_deps = true` or a server or image `bom_engine` stops the scan with a usage error, because those reach the network. The offline settings are applied after the `[tools.cdxgen]` environment, so a table cannot turn a fetch back on. Rule-table overrides (`exploitability_rules` and `focus_rules`) accept paths; a relative path in `depscan.toml` resolves against the directory holding `depscan.toml`. `focus_limit` sets the focus cap (5 to 12) and `report_level` sets the default console level (0 to 3). Two keys have no command-line option: `source_image` and `build_dir`, the lifecycle inputs, are set in the `[scan]` section or through the `DEPSCAN_SOURCE_IMAGE` and `DEPSCAN_BUILD_DIR` variables, and for these two the environment variable wins over the file key. The `serve` verb takes no `--config`; its options come from the command line and environment only.
+The database options (`vdb_flavor`, `vdb_compression`) and the check and analyzer options are the ones most often persisted. A 6.x flat file still loads: each top-level key is applied with one warning naming its new section, so nothing breaks until the file is rewritten. The `offline = true` key carries the [offline guarantee](../start/offline) on whatever profile the file names, exactly as `--offline` does on the command line, and a file that also sets `cdxgen_server`, `install_deps = true` or a server or image `bom_engine` stops the scan with a usage error, because those reach the network. The offline settings are applied after the `[tools.cdxgen]` environment, so a table cannot turn a fetch back on. Rule-table overrides (`exploitability_rules` and `focus_rules`) accept paths; a relative path in `depscan.toml` resolves against the directory holding `depscan.toml`. `focus_limit` sets the focus cap (5 to 12) and `report_level` sets the default console level (0 to 3). Two keys have no command-line option: `source_image` and `build_dir`, the lifecycle inputs, are set in the `[scan]` section or through the `DEPSCAN_SOURCE_IMAGE` and `DEPSCAN_BUILD_DIR` variables, and for these two the environment variable wins over the file key. The `serve` verb takes no `--config`; its options come from the command line and environment only.
 
 ### Memory-safety keys
 
@@ -69,8 +90,6 @@ internal_package_prefix_file = "internal-packages.txt"
 ```
 
 Internal packages are not sent to public registries by the supply-chain audit; see [internal packages](../targets/supply-chain#internal-packages). The `[scan]` key `probe_public_registries_for_internal`, which sends them, is read only from your own `depscan.toml`: in any other file it is ignored with a warning, and it has no environment variable.
-
-When a scan has internal package patterns, the `depscan.toml` found in the directory the scan starts in, which often belongs to the scanned project, cannot set `cdxgen_server` either. Your own file, a file named with `--config` or `DEPSCAN_CONFIG`, the environment and the command line can set them.
 
 An invalid pattern, or a pattern file that cannot be read, stops the scan with exit code 2 before any tool runs. The message gives the position of the entry and a code, not its text. The patterns are confidential: `depscan.manifest.json` records their number, and it and `depscan.toml.sample` leave out the patterns, the file paths and the `private_ns` value. The sample also leaves out `cdxgen_args`, `cdxgen_server` and `vdb_image`, which can hold a key or a password. `depscan config show` prints them, and `depscan config init` does not write them into the new file.
 
@@ -196,6 +215,8 @@ The database selection lives on the `depscan vdb` command for downloads and on `
 | `DEPSCAN_PORT` | Alternative to `depscan serve --server-port`. |
 | `DEPSCAN_SERVER_API_KEY` | API key required for all requests when authentication is on. Sent as `X-API-Key` or `Authorization: Bearer <key>`. |
 | `DEPSCAN_SERVER_ALLOW_UNAUTHENTICATED_BIND` | `true` binds the server to a non-local address without authentication. Set it only for a trusted, short-lived setup. |
+| `DEPSCAN_SERVER_ALLOWED_HOSTS` | Comma-separated client addresses the server accepts requests from. `--server-allowed-hosts` wins over it. Unset or empty accepts any client. |
+| `DEPSCAN_SERVER_ALLOWED_PATHS` | Comma-separated directories a `path` request may name. `--server-allowed-paths` wins over it. Unset or empty sets no restriction. |
 | `DEPSCAN_SERVER_ALLOWED_GIT_SCHEMES` | Comma-separated URL schemes the server may scan. Defaults to `http,https,git,git+http,git+https`. |
 | `DEPSCAN_SERVER_ALLOW_PRIVATE_URLS` | `true` allows URL scans that resolve to private, loopback or link-local addresses. Leave unset for the safer default. |
 | `DEPSCAN_SERVER_TRUSTED_HOST_NAMES` | Comma-separated host names a client may use in the `Host` header against an unauthenticated server; `localhost`, `*.localhost` and IP addresses are always accepted, and other names are refused to stop DNS rebinding. Not needed when an API key is set. |

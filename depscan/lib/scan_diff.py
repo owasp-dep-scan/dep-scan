@@ -195,7 +195,7 @@ def _read_expectations(
     if not os.path.isfile(path):
         return None, "the scan ran no gate: it recorded no depscan.expectations.json"
     try:
-        with open(path, encoding="utf-8") as handle:
+        with scan_directory.open_confined(path) as handle:
             document = json.load(handle)
     except (OSError, ValueError) as exc:
         return None, f"depscan.expectations.json cannot be read ({exc})"

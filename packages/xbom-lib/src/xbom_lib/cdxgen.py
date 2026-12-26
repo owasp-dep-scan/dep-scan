@@ -300,6 +300,40 @@ def deep_enabled(options: Dict) -> bool:
     return str(deep).strip().lower() in ("true", "1")
 
 
+#: What a value of an option that names something may look like: a project
+#: type ("c++", "f#", "netcore2.1"), a technique, a profile or a lifecycle.
+_OPTION_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+#-]*")
+
+
+def _option_values_problem(options: Dict) -> Optional[str]:
+    """Why these options cannot go on the cdxgen command line, or None.
+
+    The values can come from a caller or a config file, so each project type,
+    excluded type, technique, profile and lifecycle has to be a plain name.
+    Exclude patterns are globs and are not checked here.
+    """
+    profile = options.get("profile")
+    for label, values in (
+        ("project type", options.get("project_type")),
+        ("excluded type", options.get("exclude_types")),
+        ("technique", options.get("techniques")),
+        ("profile", [profile] if profile else []),
+        ("lifecycle", options.get("lifecycles")),
+    ):
+        for value in values or []:
+            if not _OPTION_TOKEN_RE.fullmatch(str(value)):
+                return (
+                    f"cdxgen was not run: the {label} {str(value)!r} is not a plain name "
+                    "(letters, digits and . _ + # -, starting with a letter or digit)."
+                )
+    return None
+
+
+def _path_argument(path: str) -> str:
+    """``path`` in a form cdxgen cannot read as an option."""
+    return os.path.abspath(path) if path.startswith("-") else path
+
+
 def cdxgen_user_args(options: Dict) -> List[str]:
     """The arguments the user adds to a cdxgen run.
 
@@ -728,6 +762,8 @@ class CdxgenGenerator(XBOMGenerator):
         Generate the BOM using the cdxgen tool.
         """
         options = self.options
+        if problem := _option_values_problem(options):
+            return BOMResult(success=False, command_output=problem)
         project_type_list = self.options.get("project_type", [])
         techniques = self.options.get("techniques", []) or []
         lifecycles = self.options.get("lifecycles", []) or []
@@ -750,22 +786,21 @@ class CdxgenGenerator(XBOMGenerator):
             cdxgen_cmd = find_cdxgen_cmd(False, logger=self.logger)
         if not cdxgen_cmd:
             cdxgen_cmd = "cdxgen"
-        project_type_args: list[str] = [f"-t {item}" for item in project_type_list]
-        technique_args: list[str] = [f"--technique {item}" for item in techniques]
+        # A value bound to its option with "=" stays that option's value,
+        # even when it starts with "-" or holds spaces. Given as a separate
+        # argument, cdxgen reads a value that starts with "-" as an option.
         args: list[str] = as_command_list(cdxgen_cmd)
-        args = args + (" ".join(project_type_args).split())
+        args += [f"--type={item}" for item in project_type_list]
         # The excluded types were removed from the types depscan scans; cdxgen
         # filters the BOM contents the same way.
-        for excluded_type in options.get("exclude_types") or []:
-            args += ["--exclude-type", str(excluded_type)]
+        args += [f"--exclude-type={item}" for item in options.get("exclude_types") or []]
         # The slices directory the caller passes is where the slices files
         # and the OpenAPI document land, at their final places in the scan
         # directory; the BOM is written to the path the caller named.
         slices_dir = options.get("slices_dir") or os.path.dirname(self.bom_file)
         os.makedirs(slices_dir, exist_ok=True)
-        args = args + ["-o", self.bom_file]
-        if technique_args:
-            args = args + (" ".join(technique_args).split())
+        args += ["-o", _path_argument(self.bom_file)]
+        args += [f"--technique={item}" for item in techniques]
         if deep_enabled(options):
             args.append("--deep")
         if options.get("fail_on_error"):
@@ -781,10 +816,9 @@ class CdxgenGenerator(XBOMGenerator):
             # dosai reports carry the crypto sections the crypto stage reads.
             args.append("--include-crypto")
         if options.get("profile"):
-            args.append("--profile")
-            args.append(options.get("profile", ""))
+            args.append(f"--profile={options['profile']}")
             if options.get("slices", True):
-                set_slices_args(project_type_list, args, slices_dir)
+                set_slices_args(project_type_list, args, _path_argument(slices_dir))
             if options.get("profile") not in ("generic",):
                 # This is what puts the OpenAPI document in the slices
                 # directory, beside the slices it was converted from.
@@ -809,17 +843,27 @@ class CdxgenGenerator(XBOMGenerator):
         args.append("--install-deps" if options.get("install_deps") else "--no-install-deps")
         # The paths dep-scan keeps out of the walk (fixture projects, ignored
         # paths, nested repositories), relative to the scanned directory.
-        for pattern in options.get("cdxgen_excludes") or []:
-            args += ["--exclude", str(pattern)]
+        args += [f"--exclude={pattern}" for pattern in options.get("cdxgen_excludes") or []]
         args += cdxgen_user_args(options)
         # Build introspection: the JSON report is named after the BOM so it
         # lands next to it, and every lifecycle stage keeps its own report.
-        args += ["--introspect", "--introspect-json", f"{self.bom_file}.introspection.json"]
+        args += [
+            "--introspect",
+            "--introspect-json",
+            _path_argument(f"{self.bom_file}.introspection.json"),
+        ]
         if len(lifecycles) == 1:
-            args = args + ["--lifecycle", lifecycles[0]]
+            args.append(f"--lifecycle={lifecycles[0]}")
         # The source directory is None when the scan works from a url.
         if self.source_dir:
-            args.append(cdxgen_source_arg(self.source_dir))
+            source = cdxgen_source_arg(self.source_dir)
+            # The source is positional, so it has no bound form.
+            if source.startswith("-"):
+                return BOMResult(
+                    success=False,
+                    command_output=f"cdxgen was not run: the source {source!r} starts with '-'.",
+                )
+            args.append(source)
         # Setup cdxgen thought logging
         if self.options.get("explain"):
             env["CDXGEN_THINK_MODE"] = "true"
@@ -1212,8 +1256,6 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
                 "-v",
                 f"{os.path.realpath(self.source_dir)}:{app_input_dir}:rw",
             ]
-        else:
-            run_command_args.append(self.source_dir)
         # The temp directory is mounted at /tmp, so the environment the
         # container sees must name /tmp: the host path cannot resolve inside
         # the container, and the image's cdxgen creates its temp directory
@@ -1240,17 +1282,14 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         # output file mapped inside the image, at its place in the layout
         run_command_args += ["-o", image_path(self.bom_file)]
         # cdxgen args
-        technique_args = [f"--technique {item}" for item in techniques]
-        if technique_args:
-            run_command_args += " ".join(technique_args).split()
-        project_type_args = [f"-t {item}" for item in project_type_list]
-        if project_type_args:
-            run_command_args += " ".join(project_type_args).split()
-        for excluded_type in self.options.get("exclude_types") or []:
-            run_command_args += ["--exclude-type", str(excluded_type)]
+        # Bound with "=", as in the local generator.
+        run_command_args += [f"--technique={item}" for item in techniques]
+        run_command_args += [f"--type={item}" for item in project_type_list]
+        run_command_args += [
+            f"--exclude-type={item}" for item in self.options.get("exclude_types") or []
+        ]
         if self.options.get("profile"):
-            run_command_args.append("--profile")
-            run_command_args.append(self.options.get("profile", ""))
+            run_command_args.append(f"--profile={self.options['profile']}")
             if self.options.get("slices", True):
                 set_slices_args(
                     project_type_list,
@@ -1266,7 +1305,7 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
             f"{image_path(self.bom_file)}.introspection.json",
         ]
         if len(lifecycles) == 1:
-            run_command_args += ["--lifecycle", lifecycles[0]]
+            run_command_args.append(f"--lifecycle={lifecycles[0]}")
         if deep_enabled(self.options):
             run_command_args.append("--deep")
         if self.options.get("fail_on_error"):
@@ -1280,9 +1319,15 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         run_command_args.append(
             "--install-deps" if self.options.get("install_deps") else "--no-install-deps"
         )
-        for pattern in self.options.get("cdxgen_excludes") or []:
-            run_command_args += ["--exclude", str(pattern)]
+        run_command_args += [
+            f"--exclude={pattern}" for pattern in self.options.get("cdxgen_excludes") or []
+        ]
         run_command_args += cdxgen_user_args(self.options)
+        # A source that is not a directory, such as an image reference or a
+        # URL, is an argument of cdxgen. Ahead of the image name, the container
+        # engine would take it for the image to run.
+        if self.source_dir and not os.path.isdir(self.source_dir):
+            run_command_args.append(self.source_dir)
         return image_name, run_command_args
 
     def _container_env(self) -> Dict[str, str]:
@@ -1298,6 +1343,13 @@ class CdxgenImageBasedGenerator(CdxgenGenerator):
         """
         Generate the BOM with official container images.
         """
+        if problem := _option_values_problem(self.options):
+            return BOMResult(success=False, command_output=problem)
+        if (self.source_dir or "").startswith("-") and not os.path.isdir(self.source_dir):
+            return BOMResult(
+                success=False,
+                command_output=f"cdxgen was not run: the source {self.source_dir!r} starts with '-'.",
+            )
         container_command = get_env_options_value(self.options, "DOCKER_CMD", "docker")
         if not find_executable(container_command):
             return BOMResult(

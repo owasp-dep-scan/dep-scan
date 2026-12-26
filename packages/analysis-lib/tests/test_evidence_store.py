@@ -10,6 +10,7 @@ per-producer adapters share.
 
 import hashlib
 import json
+import sqlite3
 from typing import Any, Dict
 
 import pytest
@@ -651,3 +652,76 @@ def test_the_content_discriminator_hashes_the_object_it_was_given():
     reordered = {"nodes": [{"line": 3, "file": "a.js"}], "purls": ["pkg:npm/lodash@4.17.21"]}
     assert adapters.content_discriminator(obj) == expected
     assert adapters.content_discriminator(reordered) == expected
+
+
+# --- shared reads ----------------------------------------------------------------
+
+
+@pytest.fixture
+def decoded_stores(monkeypatch):
+    """The paths whose records were decoded, one entry per full read."""
+    paths = []
+    original = store.iter_records
+
+    def counting(path):
+        paths.append(path)
+        return original(path)
+
+    monkeypatch.setattr(store, "iter_records", counting)
+    return paths
+
+
+def test_shared_reads_decode_an_unchanged_store_once(tmp_path, decoded_stores):
+    path = str(tmp_path / "evidence.db")
+    store.build(path, [_record("flow-1"), _record("flow-2")])
+    with store.shared_reads():
+        first = store.read(path)
+        with store.shared_reads():
+            second = store.read(path)
+        first.clear()
+        third = store.read(path)
+    assert len(decoded_stores) == 1
+    assert second == third
+    assert len(third) == 2
+
+
+def test_shared_reads_read_a_rebuilt_store_again(tmp_path):
+    path = str(tmp_path / "evidence.db")
+    store.build(path, [_record("flow-1")])
+    with store.shared_reads():
+        assert len(store.read(path)) == 1
+        store.build(path, [_record("flow-1"), _record("flow-2")])
+        assert len(store.read(path)) == 2
+
+
+def test_reads_are_not_shared_outside_the_block(tmp_path, decoded_stores):
+    path = str(tmp_path / "evidence.db")
+    store.build(path, [_record("flow-1")])
+    with pytest.raises(RuntimeError), store.shared_reads():
+        store.read(path)
+        raise RuntimeError("a report section failed")
+    assert store.read(path)[0] is not store.read(path)[0]
+    assert len(decoded_stores) == 3
+
+
+def test_a_missing_store_still_fails_inside_the_block(tmp_path):
+    with store.shared_reads(), pytest.raises(sqlite3.OperationalError):
+        store.read(str(tmp_path / "evidence.db"))
+
+
+# --- decoding --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"surprise": 1}, "unknown properties for Evidence: surprise"),
+        ({"producer": {"name": "atom"}}, "missing required properties for EvidenceProducer"),
+        ({"locations": "a.py"}, "Evidence.locations expects an array, got str"),
+        ({"caveats": ["cut"]}, "EvidenceCaveat expects a JSON object, got str"),
+    ],
+)
+def test_a_malformed_record_is_named_precisely(change, message):
+    document = {**_record("flow-1").to_dict(), **change}
+    with pytest.raises(ValueError, match=message):
+        Evidence.from_dict(document)

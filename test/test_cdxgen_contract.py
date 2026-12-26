@@ -174,11 +174,10 @@ def _expected_argv(src, reports, profile, types, lifecycles, bom_name):
     """The argument list depscan hands cdxgen, after the command itself."""
     bom_file = str(reports / bom_name)
     args = []
-    for t in types:
-        args += ["-t", t]
+    args += [f"--type={t}" for t in types]
     args += ["-o", bom_file]
     if profile:
-        args += ["--profile", profile]
+        args.append(f"--profile={profile}")
         if len(types) == 1:
             # The slices files live in the type's slices directory, under the
             # token root, named after their kind alone.
@@ -197,7 +196,7 @@ def _expected_argv(src, reports, profile, types, lifecycles, bom_name):
     args.append("--no-install-deps")
     args += ["--introspect", "--introspect-json", f"{bom_file}.introspection.json"]
     if len(lifecycles) == 1:
-        args += ["--lifecycle", lifecycles[0]]
+        args.append(f"--lifecycle={lifecycles[0]}")
     args.append(str(src))
     return args
 

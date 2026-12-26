@@ -256,8 +256,9 @@ def cdxgen_run(monkeypatch, tmp_path, options):
     cdxgen_mod.CdxgenGenerator(
         str(tmp_path), str(tmp_path / "bom.cdx.json"), options=options
     ).generate()
+    assert "--exclude" not in captured["args"]
     excludes = [
-        captured["args"][i + 1] for i, arg in enumerate(captured["args"]) if arg == "--exclude"
+        arg.removeprefix("--exclude=") for arg in captured["args"] if arg.startswith("--exclude=")
     ]
     return excludes, captured["env"]
 

@@ -51,7 +51,7 @@ from analysis_lib.purls import comparable_purl
 from depscan.lib import placement as placement_lib
 from depscan.lib import resolve as resolve_lib
 from depscan.lib import scan_directory, scan_facts
-from depscan.lib.verdict_words import verdict_sentence
+from depscan.lib.verdict_words import unevaluated_words, verdict_sentence
 
 SCHEMA_VERSION = "1"
 
@@ -971,7 +971,7 @@ def build_focus(
         "baseline": _baseline_summary(scoped_findings, expectations),
         "sentence": "",
     }
-    verdict["sentence"] = verdict_sentence(verdict)
+    verdict["sentence"] = verdict_sentence(verdict, unevaluated_words(expectations))
 
     recorded_path = (
         scan_directory.recorded_path(active_rules.path, reports_dir)
@@ -1123,7 +1123,7 @@ def read_cached_focus(reports_dir: Optional[str]) -> Optional[Dict[str, Any]]:
         return None
     path = os.path.join(reports_dir, scan_directory.FOCUS_FILE)
     try:
-        with open(path, encoding="utf-8") as handle:
+        with scan_directory.open_confined(path) as handle:
             document = json.load(handle)
     except (OSError, ValueError):
         return None
@@ -1324,7 +1324,7 @@ def _read_saved_expectations(reports_dir: Optional[str]) -> Optional[Dict[str, A
         return None
     path = os.path.join(reports_dir, scan_directory.EXPECTATIONS_FILE)
     try:
-        with open(path, encoding="utf-8") as handle:
+        with scan_directory.open_confined(path) as handle:
             document = json.load(handle)
     except (OSError, ValueError):
         return None

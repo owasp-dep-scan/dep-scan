@@ -1446,3 +1446,177 @@ async def test_go_scan_request_runs_golem_with_cgo_disabled(client, monkeypatch,
     assert response.status_code == 200
     assert captured["env"]["CGO_ENABLED"] == "0"
     assert "CGO_CFLAGS_ALLOW" not in captured["env"]
+
+
+SIMPLE_BOM = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}
+
+
+@pytest.fixture
+def run_server_without_listening(client, monkeypatch):
+    """Run ``run_server`` for its configuration only."""
+    monkeypatch.setattr(app, "run", lambda **kwargs: None)
+    monkeypatch.delenv("DEPSCAN_SERVER_MAX_CONTENT_LENGTH", raising=False)
+
+    def start(**options):
+        run_server(ServerOptions(server_host="127.0.0.1", server_port=7070, **options))
+
+    yield start
+    app.config["MAX_CONTENT_LENGTH"] = None
+
+
+@pytest.mark.parametrize("configured", ["/srv/a,/srv/b", " /srv/a , /srv/b ,"])
+def test_run_server_splits_a_string_allowlist_of_paths(run_server_without_listening, configured):
+    app.config["ALLOWED_PATHS"] = configured
+    run_server_without_listening()
+    assert app.config["ALLOWED_PATHS"] == [os.path.realpath(p) for p in ("/srv/a", "/srv/b")]
+    assert not simple_module._revalidate_scan_path("/etc/hosts")
+    assert simple_module._revalidate_scan_path("/srv/b/project")
+
+
+@pytest.mark.asyncio
+async def test_host_allowlist_from_a_string_matches_whole_addresses(
+    client: QuartClient, run_server_without_listening
+):
+    app.config["ALLOWED_HOSTS"] = "10.0.0.1,10.0.0.2"
+    run_server_without_listening()
+    allowed = await client.get("/", headers={"X-Test-Remote-Addr": "10.0.0.2"})
+    substring = await client.get("/", headers={"X-Test-Remote-Addr": "0.0.0.2"})
+    assert (allowed.status_code, substring.status_code) == (200, 403)
+
+
+def test_command_line_allowlists_win_over_the_environment(run_server_without_listening):
+    app.config["ALLOWED_PATHS"] = "/from-environment"
+    app.config["ALLOWED_HOSTS"] = "192.0.2.1"
+    run_server_without_listening(allowed_paths=["/from-cli"], allowed_hosts=["192.0.2.2"])
+    assert app.config["ALLOWED_PATHS"] == [os.path.realpath("/from-cli")]
+    assert app.config["ALLOWED_HOSTS"] == ["192.0.2.2"]
+
+
+def test_an_empty_allowlist_string_is_not_set(run_server_without_listening):
+    app.config["ALLOWED_PATHS"] = ""
+    app.config["ALLOWED_HOSTS"] = ""
+    run_server_without_listening()
+    assert "ALLOWED_PATHS" not in app.config
+    assert "ALLOWED_HOSTS" not in app.config
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configured", [5, True, {"/": 1}, ["/", 1], "/"])
+async def test_an_unreadable_allowlist_refuses_everything(client: QuartClient, configured):
+    """Without ``run_server`` even a string is unreadable."""
+    app.config["ALLOWED_PATHS"] = configured
+    assert not simple_module._revalidate_scan_path("/etc/hosts")
+    response = await client.get("/scan?type=js&path=/etc/hosts")
+    assert response.status_code == 403
+    app.config.pop("ALLOWED_PATHS")
+    app.config["ALLOWED_HOSTS"] = configured
+    response = await client.get("/", headers={"X-Test-Remote-Addr": "/"})
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_a_failing_create_bom_returns_a_json_error(client: QuartClient, tmp_path):
+    def create_bom(_bom_file, _source_dir, _options):
+        raise RuntimeError("secret-marker")
+
+    app.config["create_bom"] = create_bom
+    response = await client.get("/scan", query_string={"type": "js", "path": str(tmp_path)})
+    assert response.status_code == 500
+    assert response.content_type == "application/json"
+    assert "secret-marker" not in await response.get_data(as_text=True)
+    assert (await response.get_json())["error"] == "true"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_files_written_beside_a_generated_bom_are_removed(
+    client: QuartClient, tmp_path, monkeypatch, fails
+):
+    written = []
+
+    def create_bom(bom_file, _source_dir, _options):
+        directory = os.path.dirname(bom_file)
+        os.makedirs(os.path.join(directory, "analysis"))
+        for path in (bom_file, f"{bom_file}.introspection.json", f"{directory}/analysis/a.json"):
+            Path(path).write_text(json.dumps(SIMPLE_BOM), encoding="utf-8")
+        written.append(directory)
+        if fails:
+            raise RuntimeError("stopped")
+        return type("BOMStatus", (), {"success": True, "primary": bom_file})()
+
+    app.config["create_bom"] = create_bom
+    inject_scanner(monkeypatch)
+    for _ in range(2):
+        response = await client.get("/scan", query_string={"type": "js", "path": str(tmp_path)})
+        assert response.status_code == (500 if fails else 200)
+    assert len(set(written)) == 2
+    for directory in written:
+        assert os.path.dirname(directory) == simple_module._get_server_temp_dir()
+        assert not os.path.exists(directory)
+
+
+def test_server_temp_dir_is_removed_at_exit(monkeypatch):
+    registered = []
+    monkeypatch.setattr(
+        simple_module.atexit, "register", lambda *a, **k: registered.append((a, k))
+    )
+    monkeypatch.delitem(app.config, "SERVER_TEMP_DIR", raising=False)
+    temp_dir = simple_module._get_server_temp_dir()
+    ((function, path), kwargs), *_ = registered
+    function(path, **kwargs)
+    assert path == temp_dir
+    assert not os.path.exists(temp_dir)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "100.64.0.1",
+        "100.127.255.254",
+        "10.0.0.1",
+        "::1",
+        "::ffff:100.64.0.1",
+        "::ffff:127.0.0.1",
+        "64:ff9b::a00:1",
+        "64:ff9b::6440:1",
+        "64:ff9b::808:808",
+        "2002:a00:1::",
+        "2002:6440:1::",
+        "224.0.0.1",
+    ],
+)
+def test_restricted_addresses(address):
+    assert simple_module._is_private_or_local_ip(address)
+
+
+@pytest.mark.parametrize(
+    "address", ["8.8.8.8", "100.63.255.255", "100.128.0.1", "2606:4700::1111"]
+)
+def test_public_addresses(address):
+    assert not simple_module._is_private_or_local_ip(address)
+
+
+@pytest.mark.parametrize("configured", [None, 16 * 1024 * 1024, "not-a-number"])
+def test_upload_limit_defaults_to_the_documented_value(run_server_without_listening, configured):
+    app.config["MAX_CONTENT_LENGTH"] = configured
+    run_server_without_listening(max_content_length=None)
+    assert app.config["MAX_CONTENT_LENGTH"] == 104857600
+
+
+@pytest.mark.parametrize("configured", [1024, 16 * 1024 * 1024])
+def test_upload_limit_from_the_environment_is_kept(
+    run_server_without_listening, monkeypatch, configured
+):
+    monkeypatch.setenv("DEPSCAN_SERVER_MAX_CONTENT_LENGTH", str(configured))
+    app.config["MAX_CONTENT_LENGTH"] = configured
+    run_server_without_listening(max_content_length=None)
+    assert app.config["MAX_CONTENT_LENGTH"] == configured
+
+
+@pytest.mark.parametrize("key", ["0", "12345", "1e5", "true", "null", "plain-key"])
+def test_run_server_keeps_the_api_key_as_written(run_server_without_listening, monkeypatch, key):
+    monkeypatch.setenv("DEPSCAN_SERVER_API_KEY", key)
+    monkeypatch.setitem(app.config, "API_KEY", None)
+    app.config.from_prefixed_env(prefix="DEPSCAN_SERVER")
+    run_server_without_listening()
+    assert app.config["API_KEY"] == key

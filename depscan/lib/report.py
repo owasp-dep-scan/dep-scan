@@ -27,6 +27,7 @@ import os
 import sys
 from typing import List, Optional, Tuple
 
+from analysis_lib.terminal import clean, markup_safe
 from analysis_lib import VdrAnalysisKV
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.output import (
@@ -227,7 +228,9 @@ def _table_entry(vuln):
     for prop in entry.get("properties") or []:
         if isinstance(prop, dict) and prop.get("name") == INSIGHTS_PROPERTY:
             insights.extend(
-                part for part in str(prop.get("value") or "").split(INSIGHTS_SEPARATOR) if part
+                markup_safe(part)
+                for part in str(prop.get("value") or "").split(INSIGHTS_SEPARATOR)
+                if part
             )
     entry["insights"] = insights
     affects = [
@@ -318,20 +321,24 @@ def _render_results(tscan, findings=None) -> None:
     if stats:
         console.print(
             "Summary for project type '{}': {}".format(
-                tscan.project_type,
-                ", ".join(f"{name.lower()}: {count}" for name, count in stats.items() if count),
+                markup_safe(tscan.project_type),
+                markup_safe(
+                    ", ".join(f"{name.lower()}: {count}" for name, count in stats.items() if count)
+                ),
             )
         )
     grade_stats = exploitability_grade_stats(graded)
     if grade_stats:
         console.print(
             "Exploitability grades for project type '{}': {}".format(
-                tscan.project_type,
-                ", ".join(f"{name}: {count}" for name, count in grade_stats.items()),
+                markup_safe(tscan.project_type),
+                markup_safe(", ".join(f"{name}: {count}" for name, count in grade_stats.items())),
             )
         )
     if not tscan.vulnerabilities:
-        console.print(f"No vulnerabilities found for project type '{tscan.project_type}'.")
+        console.print(
+            f"No vulnerabilities found for project type '{markup_safe(tscan.project_type)}'."
+        )
 
 
 def _render_binary_review(result) -> None:
@@ -930,7 +937,9 @@ def run_report_args(args: argparse.Namespace) -> int:
         except api.ScanError as exc:
             print(f"depscan report: {exc}", file=sys.stderr)
             return EXIT_FAILURE
-        console.print(text)
+        # The explanation is rendered text already, so a bracket in it is
+        # not markup.
+        console.print(clean(text), markup=False)
     return gate_exit_code
 
 

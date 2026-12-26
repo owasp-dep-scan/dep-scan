@@ -30,7 +30,12 @@ from analysis_lib import analyzers as analyzers_lib
 from analysis_lib import matchbasis
 from analysis_lib.evidence.service_facts import redact_credentials
 from depscan.lib import action_plan, markdown_report, reach_view
-from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
+from depscan.lib.verdict_words import (
+    EXCLUSION_WORDS,
+    coverage_sentence,
+    exclusion_summary,
+    unevaluated_words,
+)
 
 #: Template directory of this module, and the one page template.
 _TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "html_report_templates")
@@ -606,7 +611,7 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
         )
     # The components a complete database said it cannot check, with the
     # shared sentence for their reason token.
-    from analysis_lib.dbcoverage import not_assessed_reason_text
+    from analysis_lib.dbcoverage import NO_VERSION, not_assessed_reason_text
 
     not_assessed = []
     for entry in _l(coverage.get("notAssessedComponents")):
@@ -616,6 +621,14 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
                 "purl": _s(doc.get("purl")) or "-",
                 "reason": _s(doc.get("reason")) or "-",
                 "reason_text": not_assessed_reason_text(_s(doc.get("reason")) or ""),
+            }
+        )
+    for purl in _l(coverage.get("versionlessComponents")):
+        not_assessed.append(
+            {
+                "purl": _s(purl) or "-",
+                "reason": NO_VERSION,
+                "reason_text": not_assessed_reason_text(NO_VERSION),
             }
         )
     return {
@@ -716,6 +729,7 @@ def _gate_view(expectations: Any, focus: Any) -> Dict[str, Any]:
         "verdict_gate": {
             "ran": bool(verdict_gate.get("ran")),
             "status": _s(verdict_gate.get("status")),
+            "unevaluated": unevaluated_words(doc),
             "exit_code": verdict_gate.get("exitCode")
             if isinstance(verdict_gate.get("exitCode"), int)
             else None,

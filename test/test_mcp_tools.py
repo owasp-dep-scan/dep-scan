@@ -211,8 +211,7 @@ def scan_stubs(monkeypatch):
             # docker fails it the same way.
             return cdxgen_mod.BOMResult(success=False, command_output="pull failed")
         bom_file = args[args.index("-o") + 1]
-        asked = [str(args[i + 1]) for i, arg in enumerate(args[:-1]) if arg == "-t"]
-        document = AI_BOM_DOCUMENT if "ai" in asked else BOM_DOCUMENT
+        document = AI_BOM_DOCUMENT if "--type=ai" in map(str, args) else BOM_DOCUMENT
         Path(bom_file).write_text(json.dumps(document), encoding="utf-8")
         return cdxgen_mod.BOMResult(success=True, command_output="BOM saved")
 
@@ -2557,7 +2556,8 @@ def test_a_scan_with_the_ai_and_services_checks_writes_a_manifest_the_tools_load
         call["args"] for call in scan_stubs["calls"]["cdxgen"] if "sbom-ai" in str(call["args"])
     ]
     assert len(asked) == 1
-    assert "--deep" not in asked[0] and "--profile" not in asked[0]
+    assert "--deep" not in asked[0]
+    assert not any(str(arg).startswith("--profile") for arg in asked[0])
     # The ai check alone audits the AI inventory BOM with the AI packs, once,
     # and gives the package BOM no run (cdx-audit reads no category list as
     # every pack).

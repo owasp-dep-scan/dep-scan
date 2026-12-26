@@ -76,14 +76,16 @@ from depscan.lib.tomlparse import (  # noqa: F401 - DEST_TO_ENV re-exported for 
     MOVED_TABLES,
     NAME_THE_FILE,
     NOT_FROM_PROJECT_KEYS,
-    NOT_FROM_PROJECT_WITH_NAMES_KEYS,
     SECTION_OF_DEST,
     SEVEN_ONLY_KEYS,
     TOOLS_TABLE,
     UNITED_KEYS,
     USER_ONLY_KEYS,
+    found_file_refusal,
+    guarantees_on,
     is_found_project_config,
     key_status,
+    option_values,
     user_config_path,
 )
 
@@ -167,25 +169,36 @@ def _internal_dests() -> list:
     ]
 
 
-def _file_dests(path, refused=()) -> set:
-    """The option dests one depscan.toml sets, in sectioned or flat form,
-    without the ``refused`` ones that it turns on."""
+def _file_data(path) -> dict:
+    """One depscan.toml as a table, empty when it is missing or unreadable."""
     if not path or not os.path.isfile(path):
-        return set()
+        return {}
     try:
         with open(path, "rb") as fp:
-            data = tomllib.load(fp)
+            return tomllib.load(fp)
     except (OSError, tomllib.TOMLDecodeError):
-        return set()
+        return {}
+
+
+def _file_dests(path, protected: Optional[set] = None) -> set:
+    """The option dests one depscan.toml sets, in sectioned or flat form.
+
+    ``protected`` is given for the file found in the directory the scan starts
+    in, and leaves out the values the loader ignores there."""
+    data = _file_data(path)
     tables = [data, *(data[name] for name in CONFIG_SECTIONS if isinstance(data.get(name), dict))]
     dests = {
-        dest
+        str(key).replace("-", "_")
         for table in tables
         for key, value in table.items()
         if not isinstance(value, dict)
-        for dest in [str(key).replace("-", "_")]
-        if not (value and dest in refused)
     }
+    if protected is not None:
+        dests -= {
+            dest
+            for dest, value in option_values(data).items()
+            if found_file_refusal(dest, value, protected)
+        }
     return dests & set(SECTION_OF_DEST)
 
 
@@ -240,7 +253,8 @@ def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
     environment, the project's depscan.toml, the user's depscan.toml and
     the defaults."""
     found = not getattr(args, "config", None) and is_found_project_config(internal.config or "")
-    project_dests = _file_dests(internal.config, NOT_FROM_PROJECT_KEYS if found else ())
+    protected = guarantees_on(_file_data(user_config_path())) if found else None
+    project_dests = _file_dests(internal.config, protected)
     user_dests = _file_dests(user_config_path()) - project_dests
     entries = {}
     for dest in _internal_dests():
@@ -261,9 +275,7 @@ def _option_sources(args: argparse.Namespace, internal, set_by: dict) -> dict:
             # A project's file cannot set it.
             own = getattr(internal, dest) and dest in _file_dests(user_config_path())
             source = SOURCE_USER_FILE if own else SOURCE_DEFAULT
-        elif dest in project_dests and not (
-            dest in NOT_FROM_PROJECT_WITH_NAMES_KEYS and getattr(internal, dest) is None
-        ):
+        elif dest in project_dests:
             source = SOURCE_CONFIG_FILE
         elif dest in user_dests:
             source = SOURCE_USER_FILE
@@ -591,20 +603,17 @@ def _validate_document(data: dict, key_lines: dict, path: str) -> Tuple[List[str
                 f"the table [{TOOLS_TABLE}] is ignored when a scan finds this file by itself: "
                 f"it can run code of the project; {NAME_THE_FILE}"
             )
-        for table in (data, data.get("scan"), data.get("server")):
+        protected = guarantees_on(_file_data(user_config_path()))
+        sections = [data.get(name) for name in CONFIG_SECTIONS]
+        for table in (data, *sections):
             for key, value in table.items() if isinstance(table, dict) else ():
-                dest = str(key).replace("-", "_")
-                if not value:
+                if isinstance(value, dict):
                     continue
-                if dest in NOT_FROM_PROJECT_KEYS:
+                reason = found_file_refusal(str(key).replace("-", "_"), value, protected)
+                if reason:
                     warnings.append(
                         f"the key '{key}' is ignored when a scan finds this file by itself: "
-                        f"{NOT_FROM_PROJECT_KEYS[dest]}; {NAME_THE_FILE}"
-                    )
-                elif dest in NOT_FROM_PROJECT_WITH_NAMES_KEYS:
-                    warnings.append(
-                        f"the key '{key}' is ignored in this file when a scan has internal "
-                        f"package patterns: {NOT_FROM_PROJECT_WITH_NAMES_KEYS[dest]}"
+                        f"{reason}"
                     )
     for key, value in data.items():
         where = _line_note(key_lines, (str(key),))

@@ -87,6 +87,7 @@ from vdb.lib import config, search
 from vdb.lib.utils import parse_purl
 from xbom_lib import tool_settings
 from xbom_lib.cdxgen import remove_stale_slices
+from xbom_lib.events import clean_line
 from xbom_lib.internal_packages import (
     INTERNAL_PROPERTY,
     InternalPackageSettings,
@@ -116,7 +117,7 @@ from depscan.lib import html_report
 from depscan.lib import reach_view
 from depscan.lib import logger as logger_lib
 from depscan.lib import decisions as decisions_mod
-from depscan.lib import scan_directory, vdb_setup
+from depscan.lib import scan_directory, tomlparse, vdb_setup
 from depscan.lib.bom import (
     ScanFailureError,
     absent_build_state_dirs,
@@ -895,7 +896,103 @@ def validate_scan_inputs(args):
             for bom_file in get_all_bom_files(args.bom_dir):
                 if bom_error := bom_spec_version_error(bom_file, " in `--bom-dir`"):
                     errors.append(bom_error)
+    errors.extend(_project_type_errors(args))
+    if getattr(args, "report_template", None) and (reports_dir := _reports_dir_of(args)):
+        if problem := custom_report_problem(args.report_name, reports_dir):
+            errors.append(problem)
     return errors
+
+
+def _project_type_errors(args) -> List[str]:
+    """The project types that are not names. Each one follows an option on the
+    cdxgen command line, so a value such as ``--server`` would be an option."""
+    errors = []
+    for dest, option in (("project_type", "--type"), ("exclude_types", "--exclude-type")):
+        values = getattr(args, dest, None) or []
+        for value in values if isinstance(values, list) else [values]:
+            for name in (part.strip() for part in str(value).split(",")):
+                if name and not tomlparse.PROJECT_TYPE_NAME.fullmatch(name):
+                    errors.append(
+                        f"{name!r} given with `{option}` is not a project type name; a name "
+                        "starts with a letter or a digit and holds letters, digits and . _ + # -"
+                    )
+    return errors
+
+
+def _reports_dir_of(args) -> Optional[str]:
+    """The absolute reports directory of a scan of ``args``."""
+    reports_dir = getattr(args, "reports_dir", None)
+    # User has not provided an explicit reports_dir. Reuse the bom_dir
+    if not reports_dir and getattr(args, "bom_dir", None):
+        reports_dir = os.path.realpath(args.bom_dir)
+    return os.path.abspath(reports_dir) if reports_dir else None
+
+
+def custom_report_problem(report_name, reports_dir: str) -> Optional[str]:
+    """Why a custom report cannot be written as ``report_name``, or None.
+
+    Only the user can choose the name, so a name that leads out of the
+    reports directory by itself is theirs to give. A name inside it must not
+    reach another place through a link, which a scanned project can carry.
+    """
+    if not report_name or not isinstance(report_name, str):
+        return f"--report-name {report_name!r} is not a file name."
+    directory = os.path.abspath(reports_dir)
+    path = os.path.abspath(os.path.join(directory, report_name))
+    if os.path.isdir(path):
+        return f"--report-name {report_name!r} names a directory, not a file."
+    root = os.path.realpath(directory).rstrip(os.sep) + os.sep
+    if path.startswith(directory.rstrip(os.sep) + os.sep) and not os.path.realpath(
+        path
+    ).startswith(root):
+        return (
+            f"--report-name {report_name!r} is a link, or lies below one, that leads outside the "
+            f"reports directory {reports_dir}. Remove the link or choose another name."
+        )
+    return None
+
+
+def _refuse_linked_outputs(ctx) -> None:
+    """Stop a scan whose reports would be written through links, before
+    anything in the reports directory is deleted or written."""
+    reports_dir = str(ctx.reports_dir or "")
+    if not reports_dir:
+        return
+    args = ctx.args
+    src_dir = getattr(ctx, "src_dir", None)
+    source = _root_directory(src_dir) if src_dir and os.path.exists(src_dir) else None
+    sources = [source] if source else []
+    # A scan of part of a checkout, such as one of several targets, started at
+    # its top, reads that checkout.
+    cwd = os.getcwd()
+    if source and os.path.exists(os.path.join(cwd, ".git")):
+        real_cwd = os.path.realpath(cwd)
+        if os.path.realpath(source).startswith(real_cwd.rstrip(os.sep) + os.sep):
+            sources.append(cwd)
+    message = None
+    for root in sources:
+        if scan_directory.leaves_source(reports_dir, root):
+            real = os.path.realpath(reports_dir)
+            message = (
+                f"The reports directory {reports_dir} is a link, or lies below one, that leads "
+                f"out of {root}, which the scan reads. To write there, pass the real path: "
+                f"--reports-dir {real}"
+            )
+            break
+    if message is None:
+        bom_dir = getattr(args, "bom_dir", None)
+        holds_input = bool(bom_dir) and os.path.realpath(bom_dir) == os.path.realpath(reports_dir)
+        custom = [args.report_name] if getattr(args, "report_template", None) else []
+        linked = scan_directory.linked_outputs(reports_dir, holds_input, custom)
+        if linked:
+            message = (
+                f"The reports directory {reports_dir} has links that lead out of it where the "
+                f"scan writes its files: {', '.join(clean_line(name) for name in linked)}. "
+                "Remove them, or choose another directory with --reports-dir."
+            )
+    if message:
+        LOG.error("%s", clean_line(message))
+        raise ScanStageError(clean_line(message))
 
 
 def _bom_format_error(bom_path):
@@ -1038,17 +1135,15 @@ def stage_setup(ctx):
         else:
             src_dir = os.getcwd()
     ctx.src_dir = src_dir
-    reports_dir = args.reports_dir
-    # User has not provided an explicit reports_dir. Reuse the bom_dir
-    if not reports_dir and args.bom_dir:
-        reports_dir = os.path.realpath(args.bom_dir)
     # A relative value resolves against this process's working directory for
     # dep-scan's own writes, but the BOM path rides into the cdxgen argument
     # list, and cdxgen resolves it against the directory it analyses, which
     # puts the BOM inside the scanned tree. A scan must not write into the
     # project it scans, so the reports directory is absolute from here on.
-    reports_dir = os.path.abspath(reports_dir)
+    reports_dir = _reports_dir_of(args) or os.getcwd()
     ctx.reports_dir = reports_dir
+    # Before the first removal or write in that directory.
+    _refuse_linked_outputs(ctx)
     # Are we running for a BOM directory the *user* supplied? This must be
     # captured before the lifecycle branch in stage_inventory repurposes the
     # bom dir as an output directory, otherwise the two modes become
@@ -1114,7 +1209,8 @@ def stage_setup(ctx):
     if focus_rules_path:
         focus_rules_path = os.path.abspath(os.path.expanduser(str(focus_rules_path)))
     try:
-        ctx.focus_limit = validate_focus_limit(ctx.depscan_options.get("focus_limit"))
+        focus_limit: Any = ctx.depscan_options.get("focus_limit")
+        ctx.focus_limit = validate_focus_limit(focus_limit)
         ctx.focus_rules = load_focus_rules(focus_rules_path)
     except ValueError as e:
         raise ScanStageError(str(e)) from e
@@ -1744,27 +1840,31 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
     if not target:
         return
     try:
-        services, ai_inventory = html_report.service_ai_facts(str(ctx.reports_dir), findings)
-        memory_safety = memory_safety_review.memory_safety_facts(
-            str(ctx.reports_dir), findings, manifest
-        )
-        crypto_doc = crypto_view.crypto_facts(str(ctx.reports_dir), findings, manifest)
-        html_report.render_documents(
-            findings=findings,
-            focus=focus_doc,
-            expectations=getattr(ctx, "expectations", None),
-            manifest=manifest,
-            out_path=target,
-            diff=_baseline_diff(ctx, manifest, findings),
-            dependencies=html_report.dependency_facts(
-                str(ctx.reports_dir), findings, manifest=manifest
-            ),
-            services=services,
-            ai_inventory=ai_inventory,
-            memory_safety=memory_safety,
-            crypto=crypto_doc,
-            evidence=reach_view.evidence_facts(str(ctx.reports_dir), findings, manifest=manifest),
-        )
+        # The sections below read the same finished evidence store.
+        with evidence_store.shared_reads():
+            services, ai_inventory = html_report.service_ai_facts(str(ctx.reports_dir), findings)
+            memory_safety = memory_safety_review.memory_safety_facts(
+                str(ctx.reports_dir), findings, manifest
+            )
+            crypto_doc = crypto_view.crypto_facts(str(ctx.reports_dir), findings, manifest)
+            html_report.render_documents(
+                findings=findings,
+                focus=focus_doc,
+                expectations=getattr(ctx, "expectations", None),
+                manifest=manifest,
+                out_path=target,
+                diff=_baseline_diff(ctx, manifest, findings),
+                dependencies=html_report.dependency_facts(
+                    str(ctx.reports_dir), findings, manifest=manifest
+                ),
+                services=services,
+                ai_inventory=ai_inventory,
+                memory_safety=memory_safety,
+                crypto=crypto_doc,
+                evidence=reach_view.evidence_facts(
+                    str(ctx.reports_dir), findings, manifest=manifest
+                ),
+            )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
         for stage in reversed(ctx.scan_dir.stages):
@@ -10115,6 +10215,10 @@ def stage_render_reports(ctx):
     # This logic needs refactoring
     # render report into template if wished
     if args.report_template and os.path.isfile(args.report_template):
+        # Checked again here, because the scan's own tools have run since.
+        if problem := custom_report_problem(args.report_name, str(ctx.reports_dir)):
+            LOG.error("%s", problem)
+            raise ScanStageError(problem)
         utils.render_template_report(
             vdr_file=ctx.vdr_file,
             bom_file=ctx.bom_file,

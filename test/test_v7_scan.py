@@ -286,7 +286,8 @@ def test_scan_runs_a_source_directory(scan_stubs, monkeypatch, tmp_path):
     # Positive controls: the cdxgen process, the matching stage and the
     # database guard all ran, once, for the python type only.
     assert len(scan_stubs["cdxgen"]) == 1, "the cdxgen process never ran"
-    assert scan_stubs["cdxgen"][0][scan_stubs["cdxgen"][0].index("-t") + 1] == "python"
+    types = [a for a in scan_stubs["cdxgen"][0] if a.startswith("--type=")]
+    assert types == ["--type=python"]
     assert len(scan_stubs["matching"]) == 1, "the matching stage never ran"
     assert scan_stubs["database"], "the database guard never ran"
 
@@ -2240,8 +2241,9 @@ def test_exclude_type_through_the_cli_leaves_no_os_scan(scan_stubs, monkeypatch,
     # type filtered the same way.
     assert len(scan_stubs["cdxgen"]) == 1, "cdxgen must run once, for python"
     args = scan_stubs["cdxgen"][0]
-    assert args[args.index("-t") + 1] == "python"
-    assert args[args.index("--exclude-type") + 1] == "os"
+    assert [a for a in args if a.startswith("--type=")] == ["--type=python"]
+    assert "-t" not in args
+    assert [a for a in args if a.startswith("--exclude-type")] == ["--exclude-type=os"]
 
 
 # ---------------------------------------------------------------------------

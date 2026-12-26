@@ -59,7 +59,7 @@
   <li><a href="#actions"{% if verdict.present and verdict.focus_count %} class="tile-warn"{% endif %}><span class="tile-value">{{ verdict.focus_count if verdict.present else "n/a" }}</span><span class="tile-label">need attention</span></a></li>
   <li><a href="#findings"><span class="tile-value">{{ counts.total }}</span><span class="tile-label">total findings</span></a></li>
   <li><a href="#clusters"><span class="tile-value">{{ upgrade_count if verdict.present else "n/a" }}</span><span class="tile-label">upgrades available</span></a></li>
-  <li><a href="#policy"{% if actions.gate_failed %} class="tile-bad"{% endif %}><span class="tile-value">{{ gate.verdict_gate.status if gate.verdict_gate.status else "not run" }}</span><span class="tile-label">policy gate</span></a></li>
+  <li><a href="#policy"{% if actions.gate_failed %} class="tile-bad"{% endif %}><span class="tile-value">{{ gate.verdict_gate.status if gate.verdict_gate.status else "not run" }}{% if gate.verdict_gate.unevaluated and gate.verdict_gate.status in ("pass", "warn") %}, {{ gate.verdict_gate.unevaluated }}{% endif %}</span><span class="tile-label">policy gate</span></a></li>
   <li><a href="#coverage"{% if actions.gaps.total %} class="tile-warn"{% endif %}><span class="tile-value">{{ actions.gaps.total if actions.gaps.known else "n/a" }}</span><span class="tile-label">coverage gaps</span></a></li>
 </ul>
 </div>
@@ -80,7 +80,7 @@
 {% if not verdict.present %}
 <p class="muted">Without a focus document the findings that need attention are not known.{% if actions.steps %} The steps below cover the findings that fail the policy gate.{% endif %}</p>
 {% elif not actions.steps %}
-<p class="muted">No finding is in focus{% if gate.verdict_gate.ran and not actions.gate_failed %}, and the policy gate did not fail{% endif %}.</p>
+<p class="muted">No finding is in focus{% if gate.verdict_gate.ran and not actions.gate_failed %}, and the policy gate did not fail{% if gate.verdict_gate.unevaluated %}, with {{ gate.verdict_gate.unevaluated }}{% endif %}{% endif %}.</p>
 {% endif %}
 {% if actions.steps %}
 <ol class="focus-list">
@@ -564,7 +564,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
 <h2>Policy result</h2>
 {% if gate.present %}
   <p><span class="badge gate-{{ gate.verdict_gate.status or 'not-assessed' }}">{{ gate.verdict_gate.status or "no gate" }}</span>
-  Gate status {{ gate.verdict_gate.status or "did not run" }}{% if gate.verdict_gate.exit_code is not none %}, exit code {{ gate.verdict_gate.exit_code }}{% endif %}.
+  Gate status {{ gate.verdict_gate.status or "did not run" }}{% if gate.verdict_gate.exit_code is not none %}, exit code {{ gate.verdict_gate.exit_code }}{% endif %}{% if gate.verdict_gate.unevaluated %}, {{ gate.verdict_gate.unevaluated }}{% endif %}.
   {% if gate.evaluated_utc %}Evaluated {{ gate.evaluated_utc }} by the {{ gate.source }} run.{% endif %}</p>
   {% if gate.decisions_file %}<p>Decisions file: <code>{{ gate.decisions_file }}</code>.</p>{% endif %}
   {% if gate.baseline_scan %}<p>Baseline scan: <code>{{ gate.baseline_scan }}</code>.</p>{% endif %}

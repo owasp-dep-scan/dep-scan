@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Union
 
+from analysis_lib.terminal import UNSAFE_CHARS, clean
 from analysis_lib import matchbasis
 
 
@@ -39,9 +40,7 @@ class Section:
 #: Whitespace, control characters (escape sequences start with one), the
 #: Unicode line and paragraph separators and the bidirectional controls:
 #: none belongs in a line of console output.
-_UNSAFE = re.compile(
-    "[\\s\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069]+"
-)
+_UNSAFE = re.compile(f"[\\s{UNSAFE_CHARS}]+")
 
 #: The characters that give Markdown meaning inside a line.
 _MD_SPECIAL = re.compile(r"([\\`*_\[\]<>&|~])")
@@ -919,7 +918,7 @@ def text_of(head: str, parts: Sequence[Section]) -> str:
                 out.extend("  " + row for row in _table_text(line))
             else:
                 out.append("  " + line)
-    return "\n".join(out) + "\n"
+    return clean("\n".join(out)) + "\n"
 
 
 def render_text(document: Dict[str, Any]) -> str:
@@ -963,7 +962,7 @@ def markdown_of(head: str, parts: Sequence[Section]) -> str:
                     f"- {text.strip()}" if not line.startswith("  ") else f"  - {text.strip()}"
                 )
         out.extend(bullets)
-    return "\n".join(out).rstrip() + "\n"
+    return clean("\n".join(out)).rstrip() + "\n"
 
 
 def render_markdown(document: Dict[str, Any]) -> str:

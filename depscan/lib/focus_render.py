@@ -16,6 +16,7 @@ import re
 import textwrap
 from typing import Any, List, Mapping, Optional
 
+from analysis_lib.terminal import clean, clean_document
 from depscan.lib import rich_views
 from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
 from depscan.lib.why_render import Section, Table
@@ -449,6 +450,7 @@ def render_focus_text(
     preset: bool = False,
 ) -> str:
     """Render ``doc`` as plain text within ``width`` columns (no ANSI codes)."""
+    doc = clean_document(doc)
     order = _section_order(level, audience, preset=preset)
     titles = {
         "verdict": "Verdict",
@@ -495,6 +497,7 @@ def _rich_sections(
     with a 69-character finding id cannot fit 100 columns and would fall
     back to one stacked block per row.
     """
+    doc = clean_document(doc)
     order = _section_order(level, audience, preset=preset)
     width = max(40, min(int(width), MAX_LINE_WIDTH))
     titles = {
@@ -548,12 +551,12 @@ def print_focus(
 
         width = getattr(console or default_console, "width", MAX_LINE_WIDTH) or MAX_LINE_WIDTH
         sections = _rich_sections(doc, level=level, audience=audience, width=width, preset=preset)
-        rich_views.print_sections(head or "dep-scan summary", sections, console=console)
+        rich_views.print_sections(clean(head or "dep-scan summary"), sections, console=console)
         return
     import sys
 
     text = render_focus_text(doc, level=level, audience=audience, preset=preset)
     if head:
-        text = f"{head}\n\n{text}"
+        text = f"{clean(head)}\n\n{text}"
     sys.stdout.write(text)
     sys.stdout.flush()

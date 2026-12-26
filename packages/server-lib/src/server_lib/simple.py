@@ -1,3 +1,4 @@
+import atexit
 import contextlib
 import ipaddress
 import json
@@ -86,6 +87,50 @@ def _is_local_host(host: str | None) -> bool:
         return False
 
 
+def _is_string_collection(value) -> bool:
+    return isinstance(value, (list, tuple, set)) and all(isinstance(item, str) for item in value)
+
+
+def _allowlist(key: str) -> list[str] | None:
+    """The configured allowlist ``key``, or None when none is configured.
+
+    A value that is not a list, tuple or set of strings allows nothing. A
+    string would otherwise be read one character at a time, and the path "/"
+    allows every file.
+    """
+    value = app.config.get(key)
+    if value is None or value == "":
+        return None
+    return list(value) if _is_string_collection(value) else []
+
+
+def _configure_allowlist(key: str, cli_value, logger=None) -> None:
+    """Store the allowlist ``key`` as a list of strings.
+
+    The command line value wins over DEPSCAN_SERVER_``key``. A string, which
+    the environment and depscan.toml can supply, is split at commas, and an
+    empty string means no allowlist. Paths are resolved.
+    """
+    value = cli_value or app.config.get(key)
+    if value is None or value == "":
+        app.config.pop(key, None)
+        return
+    if isinstance(value, str):
+        value = [item.strip() for item in value.split(",")]
+    if not _is_string_collection(value):
+        if logger:
+            logger.error(
+                "DEPSCAN_SERVER_%s is not a comma-separated list, so every request it "
+                "restricts is refused.",
+                key,
+            )
+        value = []
+    if key == "ALLOWED_PATHS":
+        app.config[key] = [os.path.realpath(item) for item in value if item]
+    else:
+        app.config[key] = [item.strip() for item in value if item.strip()]
+
+
 def _is_allowed_scan_path(path: str, allowed_paths: list[str]) -> bool:
     try:
         real_path = os.path.realpath(path)
@@ -129,7 +174,7 @@ def _revalidate_scan_path(path: str | None) -> bool:
     symlink that appears inside an allowed directory after the initial check
     from redirecting the scan outside the allowlist.
     """
-    allowed_paths = app.config.get("ALLOWED_PATHS")
+    allowed_paths = _allowlist("ALLOWED_PATHS")
     if allowed_paths is None or not path:
         return True
     return _is_allowed_scan_path(path, allowed_paths)
@@ -141,7 +186,8 @@ def _get_server_temp_dir() -> str:
 
     The directory is created once per process with ``0o700`` permissions so
     uploaded and generated BOMs are not exposed to other users or to sibling
-    containers that happen to share the system temporary directory.
+    containers that happen to share the system temporary directory. It is
+    removed when the process exits.
     """
     temp_dir = app.config.get("SERVER_TEMP_DIR")
     if temp_dir and os.path.isdir(temp_dir):
@@ -150,6 +196,7 @@ def _get_server_temp_dir() -> str:
         prefix=SERVER_TEMP_DIR_PREFIX, dir=os.getenv("DEPSCAN_TEMP_DIR") or None
     )
     os.chmod(temp_dir, 0o700)
+    atexit.register(shutil.rmtree, temp_dir, ignore_errors=True)
     app.config["SERVER_TEMP_DIR"] = temp_dir
     return temp_dir
 
@@ -167,17 +214,34 @@ def _get_config_int(config, *keys: str, default: int, logger=None) -> int:
     return default
 
 
+#: The well-known NAT64 prefix (RFC 6052). The last 32 bits are an IPv4 address.
+NAT64_NETWORK = ipaddress.ip_network("64:ff9b::/96")
+
+
+def _embedded_ipv4(address) -> ipaddress.IPv4Address | None:
+    """The IPv4 address an IPv6 address leads to: IPv4-mapped, NAT64 or 6to4."""
+    if not isinstance(address, ipaddress.IPv6Address):
+        return None
+    if address in NAT64_NETWORK:
+        return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+    return address.ipv4_mapped or address.sixtofour
+
+
 def _is_private_or_local_ip(ip_text: str) -> bool:
     ip_obj = ipaddress.ip_address(ip_text)
+    embedded = _embedded_ipv4(ip_obj)
+    # ``is_global`` is false for the shared range 100.64.0.0/10, which
+    # ``is_private`` does not cover.
     return any(
-        (
-            ip_obj.is_private,
-            ip_obj.is_loopback,
-            ip_obj.is_link_local,
-            ip_obj.is_multicast,
-            ip_obj.is_reserved,
-            ip_obj.is_unspecified,
-        )
+        not address.is_global
+        or address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+        or address.is_unspecified
+        for address in (ip_obj, embedded)
+        if address is not None
     )
 
 
@@ -450,7 +514,7 @@ async def enforce_allowlists():
         client_host = request.headers.get("X-Test-Remote-Addr")
     else:
         client_host = request.remote_addr
-    allowed_hosts = app.config.get("ALLOWED_HOSTS")
+    allowed_hosts = _allowlist("ALLOWED_HOSTS")
     if allowed_hosts is not None:
         if not client_host or client_host not in allowed_hosts:
             if logger_instance:
@@ -478,7 +542,7 @@ async def enforce_allowlists():
         # Checked before any file system access, including the allowlist below.
         if path and sys.platform == "win32" and _is_windows_remote_or_device_path(path):
             return {"error": "true", "message": PATH_NOT_ALLOWED_MESSAGE}, 403
-        allowed_paths = app.config.get("ALLOWED_PATHS")
+        allowed_paths = _allowlist("ALLOWED_PATHS")
         if allowed_paths is not None:
             if path:
                 if not _is_allowed_scan_path(path, allowed_paths):
@@ -684,29 +748,45 @@ async def run_scan():
                     400,
                     {"Content-Type": "application/json"},
                 )
-            server_temp_dir = _get_server_temp_dir()
+            # The generator writes reports beside the BOM, so each request
+            # gets a directory of its own, which is removed as a whole.
+            request_dir = tempfile.mkdtemp(prefix="depscan-bom-", dir=_get_server_temp_dir())
+            temp_paths.append(request_dir)
             with tempfile.NamedTemporaryFile(
-                delete=False, suffix=".bom.json", dir=server_temp_dir
+                delete=False, suffix=".bom.json", dir=request_dir
             ) as bfp:
-                temp_paths.append(bfp.name)
                 operator_settings = {}
                 if app.config.get("internal_packages") is not None:
                     operator_settings["internal_packages"] = app.config["internal_packages"]
                 if create_bom:
-                    bom_status = create_bom(
-                        bfp.name,
-                        path,
-                        {
-                            "url": url,
-                            "path": path,
-                            "project_type": project_type_list,
-                            "multiProject": multi_project,
-                            "cdxgen_server": cdxgen_server,
-                            "profile": profile,
-                            "deep": deep,
-                            **operator_settings,
-                        },
-                    )
+                    try:
+                        bom_status = create_bom(
+                            bfp.name,
+                            path,
+                            {
+                                "url": url,
+                                "path": path,
+                                "project_type": project_type_list,
+                                "multiProject": multi_project,
+                                "cdxgen_server": cdxgen_server,
+                                "profile": profile,
+                                "deep": deep,
+                                **operator_settings,
+                            },
+                        )
+                    except Exception as exc:  # noqa: BLE001 - the request fails, not the server
+                        if logger_instance:
+                            logger_instance.warning(
+                                "BOM generation failed for %s %s: %s", url, path, exc
+                            )
+                        return (
+                            {
+                                "error": "true",
+                                "message": "Unable to generate SBOM. Check the server logs.",
+                            },
+                            500,
+                            {"Content-Type": "application/json"},
+                        )
                     # Use the path the generator says it wrote. The temp file
                     # above always exists, so `os.path.exists` proves nothing
                     # here and only the returned path is trustworthy.
@@ -715,7 +795,7 @@ async def run_scan():
                         # directory created for this request. Refusing anything
                         # else keeps the response from returning the contents of
                         # an unrelated file.
-                        if not _is_path_within(bom_status.primary, server_temp_dir):
+                        if not _is_path_within(bom_status.primary, request_dir):
                             if logger_instance:
                                 logger_instance.warning(
                                     "Discarding BOM written outside the server temporary "
@@ -824,7 +904,7 @@ def cleanup_temp(*temp_files):
             continue
         with contextlib.suppress(FileNotFoundError, OSError, TypeError):
             if os.path.isdir(candidate):
-                # A scan's reports directory holds everything the scan wrote.
+                # A request's directories hold everything written for it.
                 shutil.rmtree(candidate, ignore_errors=True)
             else:
                 os.remove(candidate)
@@ -833,19 +913,28 @@ def cleanup_temp(*temp_files):
 def run_server(options: ServerOptions):
     app.config["CDXGEN_SERVER_URL"] = options.cdxgen_server
     app.config["LOGGER_INSTANCE"] = options.logger
-    app.config.setdefault("API_KEY", os.getenv("DEPSCAN_SERVER_API_KEY"))
+    # from_prefixed_env decodes values as JSON, which turns a key such as 12345
+    # or 1e5 into a number and 0 into no key at all.
+    app.config["API_KEY"] = os.getenv("DEPSCAN_SERVER_API_KEY") or app.config.get("API_KEY")
     app.config.setdefault("ALLOW_PRIVATE_URLS", os.getenv("DEPSCAN_SERVER_ALLOW_PRIVATE_URLS"))
     app.config.setdefault("TRUSTED_HOST_NAMES", os.getenv("DEPSCAN_SERVER_TRUSTED_HOST_NAMES"))
     app.config.setdefault(
         "ALLOW_UNAUTHENTICATED_BIND",
         os.getenv("DEPSCAN_SERVER_ALLOW_UNAUTHENTICATED_BIND"),
     )
-    if options.allowed_hosts:
-        app.config["ALLOWED_HOSTS"] = [h.strip() for h in options.allowed_hosts if h]
-    if options.allowed_paths:
-        app.config["ALLOWED_PATHS"] = [os.path.realpath(p) for p in options.allowed_paths if p]
+    _configure_allowlist("ALLOWED_HOSTS", options.allowed_hosts, options.logger)
+    _configure_allowlist("ALLOWED_PATHS", options.allowed_paths, options.logger)
     if options.max_content_length:
         app.config["MAX_CONTENT_LENGTH"] = options.max_content_length
+    else:
+        # Quart has a default of its own (16 MiB), which stands only when the
+        # environment asks for that number.
+        current = app.config.get("MAX_CONTENT_LENGTH")
+        if not isinstance(current, int) or (
+            current == Quart.default_config["MAX_CONTENT_LENGTH"]
+            and not os.getenv("DEPSCAN_SERVER_MAX_CONTENT_LENGTH")
+        ):
+            app.config["MAX_CONTENT_LENGTH"] = DEFAULT_MAX_BOM_FILE_SIZE
     # Dirty hack to get access to the create_bom function
     # Always assigned: from_prefixed_env lets DEPSCAN_SERVER_* variables put
     # strings into the configuration.

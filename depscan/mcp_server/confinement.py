@@ -23,6 +23,7 @@ from typing import Iterable, List, Tuple
 RULE_DOTDOT = "a '..' segment that escapes the allowed roots"
 RULE_SYMLINK = "a symlink that resolves outside the allowed roots"
 RULE_OUTSIDE = "an absolute path outside every allowed root"
+RULE_UNLISTABLE = "a directory that cannot be listed, so its links cannot be checked"
 
 
 class PathOutsideRootsError(ValueError):
@@ -30,8 +31,13 @@ class PathOutsideRootsError(ValueError):
 
     The message names the rule that refused the path and lists the roots,
     so the client sees which confinement rule caught it and what is
-    allowed.
+    allowed. ``rule`` is the rule alone, for a caller that must not repeat
+    where the path resolves.
     """
+
+    def __init__(self, message: str, rule: str = RULE_OUTSIDE):
+        super().__init__(message)
+        self.rule = rule
 
 
 def _normcase(path: str) -> str:
@@ -134,7 +140,8 @@ def confine(path: str, roots: Iterable[str]) -> str:
     rule = _refusal_rule(str(path), lexically_normed, roots_tuple)
     raise PathOutsideRootsError(
         f"refusing {path}: {rule} "
-        f"(it resolves to {resolved}; allowed roots: {', '.join(roots_tuple)})"
+        f"(it resolves to {resolved}; allowed roots: {', '.join(roots_tuple)})",
+        rule,
     )
 
 
@@ -146,10 +153,25 @@ def confine_contents(scan_dir: str, roots: Iterable[str]) -> None:
     a symlink to a file anywhere, and every reader would follow it. Each
     symlink below ``scan_dir`` (files and directories, without following
     any) must itself resolve inside the roots; one that does not raises
-    :class:`PathOutsideRootsError` with the symlink rule.
+    :class:`PathOutsideRootsError` with the symlink rule. A directory that
+    cannot be listed is refused too, because nothing below it was checked.
+
+    This walk sees the directory as it is at one moment. A link swapped in
+    afterwards is caught where the file is opened, by
+    :func:`depscan.lib.scan_directory.open_confined`.
     """
     roots_tuple = tuple(roots)
-    for current, dirnames, filenames in os.walk(scan_dir, followlinks=False):
+    if not os.path.isdir(scan_dir):
+        # The reader that follows says what is missing.
+        return
+
+    def unlistable(error: OSError) -> None:
+        raise PathOutsideRootsError(
+            f"refusing {error.filename}: {RULE_UNLISTABLE} ({error.strerror})",
+            RULE_UNLISTABLE,
+        ) from error
+
+    for current, dirnames, filenames in os.walk(scan_dir, onerror=unlistable, followlinks=False):
         for name in [*dirnames, *filenames]:
             entry = os.path.join(current, name)
             if os.path.islink(entry) or _is_junction(entry):

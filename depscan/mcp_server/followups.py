@@ -30,7 +30,12 @@ from analysis_lib.findings import handles
 
 from depscan.commands.output import json_path
 from depscan.lib import resolve as resolve_lib
-from depscan.lib.scan_directory import FINDINGS_FILE
+from depscan.lib.scan_directory import (
+    EVIDENCE_DB_FILE,
+    FINDINGS_FILE,
+    check_read,
+    open_confined,
+)
 from depscan.lib.scan_query import rank_key
 
 #: How many ids a grounding block lists.
@@ -102,8 +107,9 @@ def _store_usable(scan_dir: Optional[str]) -> bool:
     if not scan_dir:
         return False
     try:
+        check_read(os.path.join(scan_dir, EVIDENCE_DB_FILE))
         conn = resolve_lib.open_store(scan_dir)
-    except resolve_lib.StoreUnavailable:
+    except (resolve_lib.StoreUnavailable, ValueError):
         return False
     conn.close()
     return True
@@ -116,7 +122,7 @@ def _shared_finding_ids(scan_dir: Optional[str]) -> Set[str]:
     if not scan_dir:
         return set()
     try:
-        with open(os.path.join(scan_dir, FINDINGS_FILE), encoding="utf-8") as fp:
+        with open_confined(os.path.join(scan_dir, FINDINGS_FILE)) as fp:
             document = json.load(fp)
     except (OSError, ValueError):
         return set()

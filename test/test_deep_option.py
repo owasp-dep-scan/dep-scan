@@ -151,8 +151,8 @@ def test_lifecycle_prebuild_omits_deep_build_keeps_it(tmp_path, monkeypatch):
         "profile": "research",
     }
     bom_mod.create_lifecycle_boms(cdxgen_mod.CdxgenGenerator, str(tmp_path), options)
-    build_invocations = [a for a in invocations if "build" in a]
-    prebuild_invocations = [a for a in invocations if "pre-build" in a]
+    build_invocations = [a for a in invocations if "--lifecycle=build" in a]
+    prebuild_invocations = [a for a in invocations if "--lifecycle=pre-build" in a]
     assert build_invocations, "expected a build lifecycle invocation"
     assert prebuild_invocations, "expected a pre-build lifecycle invocation"
     assert all("--deep" in a for a in build_invocations)
@@ -184,7 +184,7 @@ def test_lifecycle_container_stage_is_neither_deep_nor_sliced(tmp_path, monkeypa
     }
     bom_mod.create_lifecycle_boms(cdxgen_mod.CdxgenGenerator, str(tmp_path), options)
     container = [a for a in invocations if "example/image:tag" in a]
-    build = [a for a in invocations if "build" in a]
+    build = [a for a in invocations if "--lifecycle=build" in a]
     assert len(container) == 1
     assert "--deep" not in container[0]
     assert not any(arg.endswith("-slices-file") for arg in container[0])

@@ -23,6 +23,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from analysis_lib.terminal import clean
 from analysis_lib.findings import handles
 from analysis_lib.findings.decisions import (
     GRADE_ORDER,
@@ -603,7 +604,7 @@ def _cell(row: Dict[str, Any], column: str) -> str:
 
 def render_table(document: Dict[str, Any]) -> str:
     rows = [
-        [" ".join(clean_line(_cell(row, c)).split()) for c in COLUMNS]
+        [" ".join(clean(clean_line(_cell(row, c))).split()) for c in COLUMNS]
         for row in document["findings"]
     ]
     out: List[str] = []
@@ -616,7 +617,7 @@ def render_table(document: Dict[str, Any]) -> str:
         summary += f" ({document['returned']} shown from offset {document['offset']})"
     out.append(summary)
     for item in document["notAssessed"]:
-        out.append(f"not assessed ({item['selector']}): {item['reason']}")
+        out.append(clean(f"not assessed ({item['selector']}): {item['reason']}"))
     return "\n".join(out) + "\n"
 
 

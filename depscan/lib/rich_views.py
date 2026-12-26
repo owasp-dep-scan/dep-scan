@@ -14,6 +14,7 @@ from __future__ import annotations
 import sys
 from typing import Any, Dict, List, Optional, Sequence
 
+from analysis_lib.terminal import clean
 from rich.cells import cell_len
 
 from depscan.lib import logger as logger_lib
@@ -124,7 +125,7 @@ def _rich_table(
     from rich.text import Text
 
     console = console or logger_lib.console
-    texts = [[cell(value) for value in row] for row in rows]
+    texts = [[clean(cell(value)) for value in row] for row in rows]
     keep = [i for i in range(len(headers)) if any(str(r[i]).strip() for r in texts if i < len(r))]
     keep = keep or list(range(len(headers)))
     table = RichTable(box=box.SIMPLE_HEAD, header_style="bold", pad_edge=False, expand=False)
@@ -189,7 +190,7 @@ def print_sections(head: str, parts: Sequence[Section], console=None) -> None:
     from rich.text import Text
 
     console = console or logger_lib.console
-    console.print(Text(head, style="bold"))
+    console.print(Text(clean(head), style="bold"))
     for section in parts:
         console.print()
         console.print(Text(section.title, style="bold cyan"))
@@ -200,7 +201,7 @@ def print_sections(head: str, parts: Sequence[Section], console=None) -> None:
                 )
                 console.print(Padding(table, (0, 0, 0, 2)))
             else:
-                console.print(Padding(Text(str(line)), (0, 0, 0, 2)))
+                console.print(Padding(Text(clean(line)), (0, 0, 0, 2)))
 
 
 def print_query(document: Dict[str, Any], columns: Sequence[str], console=None) -> None:
@@ -224,4 +225,5 @@ def print_query(document: Dict[str, Any], columns: Sequence[str], console=None) 
         summary += f" ({document['returned']} shown from offset {document['offset']})"
     console.print(Text(summary, style="bold"))
     for item in document["notAssessed"]:
-        console.print(Text(f"not assessed ({item['selector']}): {item['reason']}", style="yellow"))
+        line = clean(f"not assessed ({item['selector']}): {item['reason']}")
+        console.print(Text(line, style="yellow"))

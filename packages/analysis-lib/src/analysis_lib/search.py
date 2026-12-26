@@ -313,6 +313,31 @@ def version_source_not_package(pkg: Dict[str, Any]) -> bool:
     return non_package_version_source(pkg) is not None
 
 
+#: The component types a vulnerability database describes by version. A
+#: component with no type counts as a library.
+_PACKAGE_COMPONENT_TYPES = ("", "library", "framework")
+_WORKSPACE_MEMBER_PROPERTIES = ("internal:is_workspace", "cdx:npm:isWorkspace")
+
+
+def versionless_package(pkg: Dict[str, Any]) -> bool:
+    """Whether the component is a third-party package whose purl has no
+    version, so the search leaves it unchecked. Applications, files,
+    cryptographic assets and other non-package components are not, and
+    neither are the project's own workspace members."""
+    purl = pkg.get("purl")
+    if not isinstance(purl, str) or not purl.startswith("pkg:") or pkg.get("version"):
+        return False
+    if str(pkg.get("type") or "") not in _PACKAGE_COMPONENT_TYPES:
+        return False
+    properties = pkg.get("properties")
+    return not any(
+        isinstance(prop, dict)
+        and prop.get("name") in _WORKSPACE_MEMBER_PROPERTIES
+        and str(prop.get("value")).lower() == "true"
+        for prop in (properties if isinstance(properties, list) else [])
+    )
+
+
 def find_vulns(
     project_type: str | None,
     pkg_list: List[Dict[str, Any]],
@@ -339,6 +364,8 @@ def find_vulns(
     version are not searched: their version cannot match an advisory
     range, and a name-only match would flood. The skip is recorded on
     ``coverage_sink`` when there is one, and logged as a warning otherwise.
+    Without fuzzy search, a purl with no version is not searched either; a
+    package skipped for that reason is recorded on ``coverage_sink``.
 
     :returns: raw_results, pkg_aliases, purl_aliases
     """
@@ -373,6 +400,8 @@ def find_vulns(
             purl_aliases |= tmp_purl_aliases
     else:
         expanded_list = pkg_list
+        if coverage_sink is not None:
+            coverage_sink.note_versionless_components(filter(versionless_package, pkg_list))
     # The batched path pushes the per-package search loop down into vdb's
     # search_packages_batched, doing a lightweight with_data=False first pass
     # and hydrating only matched components. It is the default for the default

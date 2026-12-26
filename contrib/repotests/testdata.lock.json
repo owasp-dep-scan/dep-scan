@@ -56,20 +56,6 @@
       },
       "tag": "depscan-cdxgen13.8.0-20261116"
     },
-    "django-defectdojo": {
-      "generated": "2026-11-16T23:51:46Z",
-      "generators": {
-        "atom": "4.0.2",
-        "cdxgen": "13.8.0",
-        "cdxgenPlugins": "4.3.1"
-      },
-      "manifestDigest": "sha256:49519261e9b1401055ba13ab1922124f76f698f6d9a10de6af64d00344e628c9",
-      "source": {
-        "commit": "f6cee25f3e0fca85c8ccfc6e3764a4e69a2f0c0f",
-        "git": "https://github.com/DefectDojo/django-DefectDojo"
-      },
-      "tag": "django-defectdojo-cdxgen13.8.0-20261116"
-    },
     "dotnet-podcasts": {
       "generated": "2026-11-18T23:44:27Z",
       "generators": {

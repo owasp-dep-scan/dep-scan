@@ -338,15 +338,15 @@ def _build_dosai_args(
 
     Mirrors cdxgen's ``runDosaiCommand``: ``[<command>, "--path", <src>, "--o",
     <out>]`` plus ``--pattern-packs <packs>`` ONLY for the ``dataflows``
-    command (the ``methods`` command does not accept it -- see module
+    command (the ``methods`` command does not accept it, see the module
     docstring). Run with ``shell=False``, ``cwd=<src>``. Each ``exclude``
-    glob becomes one ``--exclude <glob>`` (dosai matches it relative to
-    ``--path``, both commands accept it). ``extra_args`` (the ``args`` of
+    glob becomes one ``--exclude=<glob>`` (dosai matches it relative to
+    ``--path``, both commands accept it). The glob is bound with ``=`` so that
+    one starting with ``-`` is not read as an option. ``extra_args`` (the ``args`` of
     ``[tools.dosai]``) follow the rest and go to both commands.
     """
     args = [command, "--path", os.path.abspath(src_dir), "--o", os.path.abspath(out_path)]
-    for pattern in exclude:
-        args.extend(["--exclude", pattern])
+    args.extend(f"--exclude={pattern}" for pattern in exclude)
     if command == DOSAI_DATAFLOWS_COMMAND and pattern_packs:
         args.extend(["--pattern-packs", pattern_packs])
     args.extend(extra_args)

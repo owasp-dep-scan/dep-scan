@@ -24,6 +24,7 @@ import argparse
 import os
 import sys
 
+from analysis_lib.terminal import markup_safe
 from analysis_lib.findings.decisions import TRIAGE_STATES
 
 from depscan import api
@@ -227,8 +228,6 @@ def _print_listing(document, json_output: bool) -> None:
     if json_output:
         print_json_document(document)
         return
-    from rich.markup import escape
-
     from depscan.lib.logger import console
 
     for entry in document["entries"]:
@@ -237,10 +236,7 @@ def _print_listing(document, json_output: bool) -> None:
             for key, value in entry.items()
             if key in ("finding", "advisory", "purl", "versionRange")
         )
-        line = (
-            f"{entry['handle']}: {escape(selector)} state {entry['state']} "
-            f"status {entry['status']}"
-        )
+        line = f"{entry['handle']}: {selector} state {entry['state']} status {entry['status']}"
         if entry.get("author"):
             line += f" author {entry['author']}"
         if entry.get("approver"):
@@ -253,9 +249,9 @@ def _print_listing(document, json_output: bool) -> None:
             line += f" owner {entry['owner']}"
         if entry.get("due"):
             line += f" due {entry['due']}"
-        console.print(line)
+        console.print(markup_safe(line))
         if entry.get("mitigation"):
-            console.print(f"    mitigation: {escape(str(entry['mitigation']))}")
+            console.print(f"    mitigation: {markup_safe(entry['mitigation'])}")
         if document.get("scanDir") and "matches" in entry:
             if entry["status"] == "shadowed":
                 console.print(
@@ -279,8 +275,6 @@ def _print_result(document, json_output: bool) -> None:
     if json_output:
         print_json_document(document)
         return
-    from rich.markup import escape
-
     from depscan.lib.logger import console
 
     entry = document["entry"]
@@ -290,15 +284,19 @@ def _print_result(document, json_output: bool) -> None:
         if key in ("finding", "advisory", "purl", "versionRange")
     )
     console.print(
-        f"{document['result']}: entry {entry['handle']} ({escape(selector)}) "
-        f"in {document['decisionsFile']}"
+        markup_safe(
+            f"{document['result']}: entry {entry['handle']} ({selector}) "
+            f"in {document['decisionsFile']}"
+        )
     )
     replaced = document.get("replaced")
     if replaced:
         by = replaced.get("author") or replaced.get("approver") or "no author"
         console.print(
-            f"replaced: the earlier decision {replaced['handle']} ({replaced['state']}, "
-            f"by {escape(str(by))}) with the same selector"
+            markup_safe(
+                f"replaced: the earlier decision {replaced['handle']} ({replaced['state']}, "
+                f"by {by}) with the same selector"
+            )
         )
 
 

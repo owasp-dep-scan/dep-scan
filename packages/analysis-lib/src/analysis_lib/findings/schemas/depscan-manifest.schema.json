@@ -436,10 +436,10 @@
         },
         "dirty": {
           "type": "boolean",
-          "description": "True when git status --porcelain reported uncommitted changes."
+          "description": "True when the work tree has uncommitted changes, or when git could not compare it."
         }
       },
-      "description": "Read only for a directory input that is a git work tree, with git rev-parse and git status --porcelain alone. Absent when the directory is not a work tree or git could not be run."
+      "description": "Read only for a directory input that is a git work tree, with git rev-parse, git config and git status alone. Absent when the directory is not a work tree or git could not be run."
     },
     "database": {
       "type": "object",
@@ -547,6 +547,13 @@
                     "description": "The model or dataset purls of this group, as the BOM spells them, that the scan carried and did not match."
                   }
                 }
+              }
+            },
+            "versionlessComponents": {
+              "type": "array",
+              "description": "The purls, as the BOM spells them, of packages that carry no version. There is no version to match against advisory ranges, so they were not matched and are not assessed as clean.",
+              "items": {
+                "type": "string"
               }
             },
             "notPackageVersion": {

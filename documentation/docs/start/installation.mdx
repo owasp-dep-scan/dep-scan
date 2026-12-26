@@ -92,7 +92,7 @@ The release workflow attests what it builds, and the GitHub CLI checks those att
 `gh attestation verify` checks build provenance unless `--predicate-type` names another kind, and `--source-ref` limits the result to what was built from the release tag:
 
 ```bash
-VERSION=7.0.0
+VERSION=7.0.1
 
 # A standalone binary downloaded from the release, and its SBOM attestation
 gh attestation verify depscan-linux-amd64 --repo owasp-dep-scan/dep-scan \

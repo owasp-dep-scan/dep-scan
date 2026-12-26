@@ -55,8 +55,10 @@ import argparse
 import base64
 import contextlib
 import hashlib
+import io
 import json
 import os
+import sys
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
@@ -79,6 +81,7 @@ from depscan.commands.scan import (
     _resolve_targets,
     add_scan_options,
     internal_packages_of,
+    manifest_stamp,
     offline_requested,
     resolved_namespace,
     scan_namespace,
@@ -181,6 +184,20 @@ def _confined(args: Dict[str, Any], roots: Tuple[str, ...], key: str) -> str:
     return confinement.confine(str(args[key]), roots)
 
 
+def _check_store(scan_dir: str) -> None:
+    """Check the scan's evidence store against the roots right before it is
+    opened.
+
+    SQLite opens a database by its name and follows a link there, so the store
+    cannot be read through a checked handle as the JSON documents are. A link
+    swapped in between this check and the open inside the call that follows
+    is still followed. That needs a local process writing into the scan
+    directory during the request, and yields only what a file that is a
+    store of this version holds.
+    """
+    scan_directory.check_read(os.path.join(scan_dir, scan_directory.EVIDENCE_DB_FILE))
+
+
 def _component_argument(scan_dir: str, value: str) -> str:
     """The package a ``purl`` argument names. A ``cmp-`` handle is looked up
     in the scan's evidence store, with SQL, and answers the comparable purl it
@@ -197,6 +214,7 @@ def _component_argument(scan_dir: str, value: str) -> str:
             f"{handles.HANDLE_DIGEST_LENGTH} hex digits, as the answers of resolve, "
             "list_components and why carry them"
         )
+    _check_store(scan_dir)
     try:
         conn = resolve_lib.open_store(scan_dir)
     except resolve_lib.StoreUnavailable as exc:
@@ -409,6 +427,7 @@ def scan_summary_tool(args, roots, allow_scans=False, allow_propose=False):
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
     findings = [finding for finding in result.findings if isinstance(finding, dict)]
+    _check_store(scan_dir)
     try:
         focus_doc = api.focus(result, confine=_root_check(roots))
     except (api.ScanError, ValueError) as exc:
@@ -436,6 +455,7 @@ def get_focus_tool(args, roots, allow_scans=False, allow_propose=False):
     limit = args.get("limit")
     unit = _unit_argument(args.get("unit"))
     project = args.get("project")
+    _check_store(scan_dir)
     try:
         focus_doc = api.focus(
             result,
@@ -655,6 +675,7 @@ def explain_finding_tool(args, roots, allow_scans=False, allow_propose=False):
     except api.ScanError as exc:
         raise ToolError(str(exc)) from exc
     handle = (handles.finding_component_handles(finding) or [None])[0]
+    _check_store(scan_dir)
     why = api.why(
         result,
         str(finding["id"]),
@@ -834,7 +855,7 @@ def _bom_components(
     seen = set()
     for bom_file in _bom_files(scan_dir, result):
         try:
-            with open(bom_file, encoding="utf-8") as fp:
+            with scan_directory.open_confined(bom_file) as fp:
                 data = json.load(fp)
         except json.JSONDecodeError as exc:
             raise ToolError(
@@ -892,6 +913,7 @@ def list_services_tool(args, roots, allow_scans=False, allow_propose=False):
     result = _loaded_scan(scan_dir, roots)
     from depscan.lib import service_ai_review
 
+    _check_store(scan_dir)
     records = service_ai_review.records_for_scan(scan_dir)
     rows = service_ai_review.service_rows(records, result.findings)
     entries = [
@@ -927,6 +949,7 @@ def list_ai_components_tool(args, roots, allow_scans=False, allow_propose=False)
     result = _loaded_scan(scan_dir, roots)
     from depscan.lib import service_ai_review
 
+    _check_store(scan_dir)
     records = service_ai_review.records_for_scan(scan_dir)
     inventory = service_ai_review.ai_inventory_rows(records)
     entries: List[Dict[str, Any]] = []
@@ -978,6 +1001,7 @@ def list_memory_safety_tool(args, roots, allow_scans=False, allow_propose=False)
     result = _loaded_scan(scan_dir, roots)
     from depscan.lib import memory_safety_review
 
+    _check_store(scan_dir)
     posture = memory_safety_review.memory_safety_facts(scan_dir, result.findings, result.manifest)
     lists = {
         "components": posture["components"],
@@ -1024,7 +1048,8 @@ def list_crypto_tool(args, roots, allow_scans=False, allow_propose=False):
     result = _loaded_scan(scan_dir, roots)
     from depscan.lib import crypto_view
 
-    crypto_view.apply_current_decisions(result)
+    _check_store(scan_dir)
+    crypto_view.apply_current_decisions(result, confine=_root_check(roots))
     policy = str(args.get("policy") or crypto_view.DEFAULT_POLICY)
     if policy not in crypto_view.POLICIES:
         raise ToolError(f"the policy {policy!r} is not one of {', '.join(crypto_view.POLICIES)}")
@@ -1145,6 +1170,7 @@ def crypto_plan_tool(args, roots, allow_scans=False, allow_propose=False):
     policy = str(args.get("policy") or crypto_view.DEFAULT_POLICY)
     if policy not in crypto_view.POLICIES:
         raise ToolError(f"the policy {policy!r} is not one of {', '.join(crypto_view.POLICIES)}")
+    _check_store(scan_dir)
     try:
         plan = api.crypto_plan(result, policy=policy)
     except api.ScanError as exc:
@@ -1206,6 +1232,7 @@ def list_projects_tool(args, roots, allow_scans=False, allow_propose=False):
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
+    _check_store(scan_dir)
     try:
         document = api.projects(result)
     except api.ScanError as exc:
@@ -1290,6 +1317,7 @@ def _record_page_limit(args: Dict[str, Any]) -> int:
 def _record_page(result: api.ScanResult, args: Dict[str, Any], **selectors) -> Dict[str, Any]:
     """One page of evidence records, read in SQL after the cursor's id."""
     after = _decode_record_cursor(str(args["cursor"])) if "cursor" in args else None
+    _check_store(str(result.reports_dir))
     try:
         answer = api.evidence(result, limit=_record_page_limit(args), after=after, **selectors)
     except api.ScanError as exc:
@@ -1357,6 +1385,7 @@ def get_slices_tool(args, roots, allow_scans=False, allow_propose=False):
     project = _project_arguments(args)
     answer = _record_page(result, args, slice_kind=slice_kind, project=project)
     page = answer["records"]
+    _check_store(scan_dir)
     try:
         files = api._evidence_artifacts(
             result,
@@ -1396,6 +1425,8 @@ def diff_scans_tool(args, roots, allow_scans=False, allow_propose=False):
     new_scan_dir = _confined(args, roots, "new_scan_dir")
     old_result = _loaded_scan(old_scan_dir, roots)
     new_result = _loaded_scan(new_scan_dir, roots)
+    _check_store(old_scan_dir)
+    _check_store(new_scan_dir)
     try:
         diff = api.diff(old_result, new_result)
     except api.ScanError as exc:
@@ -1466,6 +1497,7 @@ def resolve_tool(args, roots, allow_scans=False, allow_propose=False):
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
+    _check_store(scan_dir)
     try:
         document = api.resolve(
             result,
@@ -1496,6 +1528,7 @@ def why_tool(args, roots, allow_scans=False, allow_propose=False):
     del allow_scans, allow_propose
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
+    _check_store(scan_dir)
     try:
         document = api.why(
             result,
@@ -1568,11 +1601,34 @@ def _parsed_scan_args(argv: List[str]) -> argparse.Namespace:
     return parser.parse_args(argv[2:])
 
 
+@contextlib.contextmanager
+def _option_errors():
+    """Turn a refusal of the option parser into a tool error.
+
+    The parser answers a value ``depscan.toml`` or the environment may not set
+    by printing why and raising :class:`SystemExit`, which would end the
+    server. The message is taken from what it printed; anything else printed
+    on stderr meanwhile is passed on.
+    """
+    printed = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(printed):
+            yield
+    except SystemExit as exc:
+        reason = printed.getvalue().strip().split(": error: ", 1)[-1]
+        raise ToolError(
+            f"the scan options from the environment or depscan.toml are invalid: {reason}"
+        ) from exc
+    finally:
+        sys.stderr.write(printed.getvalue())
+
+
 def _options_document(scan_args: argparse.Namespace) -> Dict[str, Any]:
     """The effective options, as ``depscan config show --format json`` writes them."""
-    resolution = checks_table.resolve(scan_args)
-    internal, set_by = resolved_namespace(scan_args, resolution)
-    options = _option_sources(scan_args, internal, set_by)
+    with _option_errors():
+        resolution = checks_table.resolve(scan_args)
+        internal, set_by = resolved_namespace(scan_args, resolution)
+        options = _option_sources(scan_args, internal, set_by)
     # The answer goes to an assistant, so the names stay out of it, and so do
     # the cdxgen arguments, which can carry the names or an API key.
     for dest in (*CONFIDENTIAL_OPTIONS, "cdxgen_args"):
@@ -1643,16 +1699,21 @@ def _scan_entry(
     namespace the config show machinery resolved, and never runs a project's
     install or build steps: it does no more than ``depscan scan`` does. A
     scan that stopped early leaves its manifest on disk and reports the
-    entry with no findings; an unexpected error reports the refused entry
-    with the error message, the way the scans document does.
+    entry with no findings; one that stopped before it wrote a manifest and
+    an unexpected error report the refused entry with the error message, the
+    way the scans document does.
     """
+    earlier = manifest_stamp(internal.reports_dir)
     try:
-        result = api.scan(
-            internal,
-            checks_not_assessed=resolution.not_assessed or None,
-        )
-    except api.ScanError:
+        with scan_directory.scanning_target():
+            result = api.scan(
+                internal,
+                checks_not_assessed=resolution.not_assessed or None,
+            )
+    except api.ScanError as exc:
         reports_dir = str(internal.reports_dir)
+        if manifest_stamp(reports_dir) in (None, earlier):
+            return {"target": _json_target(target), "kind": None, "error": str(exc)}
         return {
             "target": _json_target(target),
             "kind": kind,
@@ -1695,9 +1756,10 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
         # is offline; an option that would reach the network refuses it
         # before anything runs, as the scan verb does.
         conflicts: List[str] = []
-        offline_internal, _set_by = resolved_namespace(
-            scan_args, checks_table.resolve(scan_args, expand=False), conflicts
-        )
+        with _option_errors():
+            offline_internal, _set_by = resolved_namespace(
+                scan_args, checks_table.resolve(scan_args, expand=False), conflicts
+            )
         if conflicts:
             raise ToolError(" ".join(conflicts))
         offline = offline_requested(scan_args, offline_internal)
@@ -1723,7 +1785,8 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
         # restored afterwards, so one run's flags never leak into the next
         # call. The dry run below stops before any of this.
         with _run_environment("license" in resolution.checks, offline=offline):
-            internal = scan_namespace(scan_args, resolution=resolution)
+            with _option_errors():
+                internal = scan_namespace(scan_args, resolution=resolution)
             internal.internal_packages, message = internal_packages_of(internal, "run_scan")
             if message is not None:
                 raise ToolError(message)
@@ -1731,8 +1794,12 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
             # The scan directory the run will write must resolve inside the
             # roots, whether the caller named it or the default chose it
             # (<cwd>/reports, or DEPSCAN_REPORTS_DIR): a real run never
-            # writes outside them.
-            internal.reports_dir = confinement.confine(str(internal.reports_dir), roots)
+            # writes outside them. The scan is given the path as it was
+            # named, not its real path, so that its own check still sees a
+            # link that leads out of the scanned project.
+            confinement.confine(str(internal.reports_dir), roots)
+            internal.reports_dir = os.path.abspath(str(internal.reports_dir))
+            confinement.confine(internal.reports_dir, roots)
             entry = _scan_entry(given_target, kind, internal, resolution)
         spill_dir = entry.get("scanDir")
         if spill_dir:
@@ -1775,7 +1842,11 @@ def get_decisions_tool(args, roots, allow_scans=False, allow_propose=False):
 
     scan_dir = _confined(args, roots, "scan_dir")
     result = _loaded_scan(scan_dir, roots)
-    resolution = decisions_lib.resolve_for_saved_scan(result.manifest, scan_dir)
+    resolution = decisions_lib.resolve_for_saved_scan(
+        result.manifest, scan_dir, confine=_root_check(roots)
+    )
+    if resolution.refused:
+        raise ToolError(resolution.refused)
     document = {
         "scanDir": json_path(scan_dir),
         "scan": result.handle,
@@ -1803,7 +1874,7 @@ def _read_gate(scan_dir: str):
     gate_path = os.path.join(scan_dir, scan_directory.EXPECTATIONS_FILE)
     if not os.path.isfile(gate_path):
         return None
-    with open(gate_path, encoding="utf-8") as handle:
+    with scan_directory.open_confined(gate_path) as handle:
         return json.load(handle)
 
 
@@ -1823,13 +1894,19 @@ def _proposal_file(scan_root: str, roots) -> Tuple[str, bool]:
     from depscan.lib import decisions as decisions_lib
 
     manifest = scan_directory.read_manifest(scan_root) or {}
-    resolution = decisions_lib.resolve_for_saved_scan(manifest, scan_root)
+    resolution = decisions_lib.resolve_for_saved_scan(
+        manifest, scan_root, confine=_root_check(roots)
+    )
+    if resolution.refused:
+        raise ToolError(resolution.refused)
     if resolution.missing:
         raise ToolError(
             f"{resolution.warnings[0]}, so the proposal has nowhere to go; ask the person "
             "running the server to restore it"
         )
-    source_root = decisions_lib.manifest_source_root(manifest, scan_root)
+    # The default below is confined before anything looks at it, so the
+    # recorded source root is taken as it stands here.
+    source_root = decisions_lib.manifest_source_root(manifest, scan_root, confine=str)
     default = (
         os.path.join(source_root, decisions_lib.DEFAULT_DECISIONS_FILE) if source_root else None
     )
@@ -2225,13 +2302,25 @@ async def handle_call_tool(ctx, params) -> types.CallToolResult:
         ) from exc
     state = ctx.lifespan_context
     startup_roots = tuple(state.get("startup_roots") or ())
-    allow_scans = bool(state.get("allow_scans"))
-    allow_propose = bool(state.get("allow_propose"))
     roots = await server_mod.effective_roots_for(ctx, startup_roots)
     args, from_session = _with_session_scan(ctx, spec, args)
-    document, items, spill_dir = spec.run(
-        args, roots, allow_scans=allow_scans, allow_propose=allow_propose
-    )
+    # Every file the shared readers open while this call runs is checked
+    # against the roots as it is opened.
+    with scan_directory.confined_reads(_root_check(roots)):
+        return _serve_call(ctx, spec, params.name, args, roots, from_session, state)
+
+
+def _serve_call(ctx, spec, name, args, roots, from_session, state) -> types.CallToolResult:
+    """Run one validated tool call and shape its result."""
+    allow_scans = bool(state.get("allow_scans"))
+    allow_propose = bool(state.get("allow_propose"))
+    try:
+        document, items, spill_dir = spec.run(
+            args, roots, allow_scans=allow_scans, allow_propose=allow_propose
+        )
+    except SystemExit as exc:
+        # No tool call may end the server.
+        raise ToolError(f"{spec.name} stopped on options it cannot use") from exc
     if spec.name == "use_scan":
         previous = _chosen_scan(ctx)
         document["previous"] = json_path(previous) if previous else None
@@ -2252,7 +2341,7 @@ async def handle_call_tool(ctx, params) -> types.CallToolResult:
         ) from exc
     if spec.name == "use_scan":
         ctx.lifespan_context["session_scan"] = str(args["scan_dir"])
-    return _document_result(params.name, args, document, items, spill_dir, roots)
+    return _document_result(name, args, document, items, spill_dir, roots)
 
 
 def _within_budget(document: Dict[str, Any]) -> bool:
