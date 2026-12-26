@@ -53,8 +53,9 @@ import os
 import sqlite3
 import tempfile
 import urllib.parse
+from contextvars import ContextVar
 from dataclasses import replace
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import Evidence, EvidenceCaveat
 
@@ -716,9 +717,51 @@ def iter_records(path: str) -> Iterator[Evidence]:
         conn.close()
 
 
+#: The stores already read inside :func:`shared_reads`, by path and file
+#: identity, or None outside of it.
+_SHARED_READS: ContextVar[Optional[Dict[Tuple[Any, ...], List[Evidence]]]] = ContextVar(
+    "evidence_store_shared_reads", default=None
+)
+
+
+@contextlib.contextmanager
+def shared_reads() -> Iterator[None]:
+    """Let every :func:`read` of an unchanged store inside the block share
+    one set of records.
+
+    Several report sections read the same finished store, and decoding a
+    large one takes many seconds. The records are shared, not copied, so
+    code inside the block must not change them. A store that was rebuilt in
+    the meantime is read again, and the records are released when the
+    outermost block ends.
+    """
+    if _SHARED_READS.get() is not None:
+        yield
+        return
+    token = _SHARED_READS.set({})
+    try:
+        yield
+    finally:
+        _SHARED_READS.reset(token)
+
+
 def read(path: str) -> List[Evidence]:
-    """Every record of the store, in id order."""
-    return list(iter_records(path))
+    """Every record of the store, in id order.
+
+    The list belongs to the caller. Inside :func:`shared_reads` the records
+    in it are shared with the other readers.
+    """
+    shared = _SHARED_READS.get()
+    if shared is None:
+        return list(iter_records(path))
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return list(iter_records(path))
+    key = (os.path.abspath(path), stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    if key not in shared:
+        shared[key] = list(iter_records(path))
+    return list(shared[key])
 
 
 def export(db_path: str, out_path: str) -> int:

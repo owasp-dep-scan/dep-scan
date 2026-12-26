@@ -1840,27 +1840,31 @@ def _write_html_report(ctx, manifest, findings, focus_doc) -> None:
     if not target:
         return
     try:
-        services, ai_inventory = html_report.service_ai_facts(str(ctx.reports_dir), findings)
-        memory_safety = memory_safety_review.memory_safety_facts(
-            str(ctx.reports_dir), findings, manifest
-        )
-        crypto_doc = crypto_view.crypto_facts(str(ctx.reports_dir), findings, manifest)
-        html_report.render_documents(
-            findings=findings,
-            focus=focus_doc,
-            expectations=getattr(ctx, "expectations", None),
-            manifest=manifest,
-            out_path=target,
-            diff=_baseline_diff(ctx, manifest, findings),
-            dependencies=html_report.dependency_facts(
-                str(ctx.reports_dir), findings, manifest=manifest
-            ),
-            services=services,
-            ai_inventory=ai_inventory,
-            memory_safety=memory_safety,
-            crypto=crypto_doc,
-            evidence=reach_view.evidence_facts(str(ctx.reports_dir), findings, manifest=manifest),
-        )
+        # The sections below read the same finished evidence store.
+        with evidence_store.shared_reads():
+            services, ai_inventory = html_report.service_ai_facts(str(ctx.reports_dir), findings)
+            memory_safety = memory_safety_review.memory_safety_facts(
+                str(ctx.reports_dir), findings, manifest
+            )
+            crypto_doc = crypto_view.crypto_facts(str(ctx.reports_dir), findings, manifest)
+            html_report.render_documents(
+                findings=findings,
+                focus=focus_doc,
+                expectations=getattr(ctx, "expectations", None),
+                manifest=manifest,
+                out_path=target,
+                diff=_baseline_diff(ctx, manifest, findings),
+                dependencies=html_report.dependency_facts(
+                    str(ctx.reports_dir), findings, manifest=manifest
+                ),
+                services=services,
+                ai_inventory=ai_inventory,
+                memory_safety=memory_safety,
+                crypto=crypto_doc,
+                evidence=reach_view.evidence_facts(
+                    str(ctx.reports_dir), findings, manifest=manifest
+                ),
+            )
     except Exception as exc:  # noqa: BLE001 - any failure stops the scan with its reason
         reason = f"the HTML report could not be written to {target}: {exc}"
         for stage in reversed(ctx.scan_dir.stages):

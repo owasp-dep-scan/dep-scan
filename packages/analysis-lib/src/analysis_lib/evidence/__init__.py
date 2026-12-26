@@ -49,6 +49,7 @@ That rule is deterministic and documented in ``store.py``; the schema's id
 pattern accepts the suffix.
 """
 
+import functools
 import hashlib
 import json
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass
@@ -58,9 +59,12 @@ from typing import (
     Dict,
     Iterable,
     List,
+    NamedTuple,
     Optional,
     Self,
     Sequence,
+    Tuple,
+    Type,
     Union,
     get_args,
     get_origin,
@@ -159,15 +163,58 @@ def _unwrap_optional(hint: Any) -> Any:
     return hint
 
 
-def _decode(value: Any, hint: Any, where: str) -> Any:
-    inner = _unwrap_optional(hint)
-    if get_origin(inner) is list:
+class _FieldPlan(NamedTuple):
+    """How :meth:`_RecordObject.from_dict` reads one field of a record."""
+
+    name: str
+    json_key: str
+    required: bool
+    where: str
+    is_list: bool
+    record_class: Optional[Type["_RecordObject"]]
+
+
+@functools.cache
+def _field_plans(cls: Type["_RecordObject"]) -> Tuple[_FieldPlan, ...]:
+    """The plans of every field of ``cls`` that reaches the JSON, in field
+    order.
+
+    Resolving the type hints of a class takes far longer than decoding one
+    record, and a store can hold hundreds of thousands of records, so the
+    hints are resolved once per class.
+    """
+    hints = get_type_hints(cls)
+    plans = []
+    for field_ in fields(cls):
+        if field_.name in cls._TRANSIENT:
+            continue
+        inner = _unwrap_optional(hints[field_.name])
+        is_list = get_origin(inner) is list
+        if is_list:
+            inner = get_args(inner)[0]
+        is_record = isinstance(inner, type) and issubclass(inner, _RecordObject)
+        plans.append(
+            _FieldPlan(
+                name=field_.name,
+                json_key=cls._KEYS.get(field_.name, field_.name),
+                required=field_.default is MISSING and field_.default_factory is MISSING,
+                where=f"{cls.__name__}.{field_.name}",
+                is_list=is_list,
+                record_class=inner if is_record else None,
+            )
+        )
+    return tuple(plans)
+
+
+def _decode(value: Any, plan: _FieldPlan) -> Any:
+    if plan.is_list:
         if not isinstance(value, list):
-            raise ValueError(f"{where} expects an array, got {type(value).__name__}")
-        item_hint = get_args(inner)[0]
-        return [_decode(item, item_hint, where) for item in value]
-    if isinstance(inner, type) and issubclass(inner, _RecordObject):
-        return inner.from_dict(value)
+            raise ValueError(f"{plan.where} expects an array, got {type(value).__name__}")
+        if plan.record_class is None:
+            return list(value)
+        return [plan.record_class.from_dict(item) for item in value]
+    if plan.record_class is not None:
+        return plan.record_class.from_dict(value)
     return value
 
 
@@ -205,36 +252,22 @@ class _RecordObject:
     def from_dict(cls, data: Dict[str, Any]) -> Self:
         if not isinstance(data, dict):
             raise ValueError(f"{cls.__name__} expects a JSON object, got {type(data).__name__}")
-        keys = {
-            cls._KEYS.get(field_.name, field_.name)
-            for field_ in fields(cls)
-            if field_.name not in cls._TRANSIENT
-        }
-        unknown = sorted(set(data) - keys)
+        plans = _field_plans(cls)
+        unknown = sorted(set(data).difference(plan.json_key for plan in plans))
         if unknown:
             raise ValueError(f"unknown properties for {cls.__name__}: {', '.join(unknown)}")
-        required = sorted(
-            cls._KEYS.get(field_.name, field_.name)
-            for field_ in fields(cls)
-            if field_.default is MISSING
-            and field_.default_factory is MISSING
-            and field_.name not in cls._TRANSIENT
+        missing = sorted(
+            plan.json_key for plan in plans if plan.required and plan.json_key not in data
         )
-        missing = sorted(name for name in required if name not in data)
         if missing:
             raise ValueError(
                 f"missing required properties for {cls.__name__}: {', '.join(missing)}"
             )
-        kwargs: Dict[str, Any] = {}
-        hints = get_type_hints(cls)
-        for field_ in fields(cls):
-            if field_.name in cls._TRANSIENT:
-                continue
-            json_key = cls._KEYS.get(field_.name, field_.name)
-            if json_key in data:
-                kwargs[field_.name] = _decode(
-                    data[json_key], hints[field_.name], f"{cls.__name__}.{field_.name}"
-                )
+        kwargs = {
+            plan.name: _decode(data[plan.json_key], plan)
+            for plan in plans
+            if plan.json_key in data
+        }
         return cls(**kwargs)
 
 
