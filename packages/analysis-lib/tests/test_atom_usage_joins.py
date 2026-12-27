@@ -398,6 +398,11 @@ def _joined_files(records, *occurrences):
         "templates/pdf.ctp",
         "bin/pdf",
         "v2.0/bin/pdf",
+        "admin/test_smtp.php",
+        "install/cli_test.php",
+        "admin/Test_Mail.PHP",
+        "modules/test_mail.module",
+        "SpeedTest.php",
     ],
 )
 def test_php_file_level_calls_join_in_every_php_file(file):
@@ -422,6 +427,9 @@ def test_a_php_import_without_a_call_is_not_joined():
         "Tests/object-manager.php",
         "examples/pdf.inc",
         "test/bin/console",
+        "plugins/mysql.test.php",
+        "Admin/TESTS/SmtpTest.php",
+        "unittests/php/test_config.php",
     ],
 )
 def test_php_file_level_code_of_tests_and_examples_is_no_reach(file):

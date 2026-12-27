@@ -7610,7 +7610,7 @@ def _mark_named_elsewhere(ctx, scan, result) -> None:
     for reach."""
     from analysis_lib.reachability import counts_as_reached, longest_covering_namespace
     from analysis_lib.purls import comparable_purl
-    from analysis_lib.source_files import test_or_example_path
+    from analysis_lib.source_files import php_test_or_example_path
     from depscan.lib.atom_coverage import php_files, php_names
 
     if (
@@ -7657,7 +7657,7 @@ def _mark_named_elsewhere(ctx, scan, result) -> None:
         for relative in files:
             path = os.path.join(root_result.root, relative)
             shown = os.path.relpath(path, ctx.src_dir).replace(os.sep, "/")
-            if test_or_example_path(shown) is not None:
+            if php_test_or_example_path(shown) is not None:
                 continue
             names, classes = php_names(path)
             defined.update((unit, name) for name in classes)

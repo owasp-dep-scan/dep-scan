@@ -45,24 +45,49 @@ PHP_SOURCE_EXTENSIONS = PHP_ONLY_EXTENSIONS + PHP_SHARED_EXTENSIONS
 #: root, with forward slashes.
 _TEST_DIRS = frozenset({"test", "tests", "__tests__", "spec", "specs", "e2e", "testdata"})
 _EXAMPLE_DIRS = frozenset({"example", "examples", "samples", "sample"})
+#: PHP projects also keep their tests in ``unittests``.
+_PHP_TEST_DIRS = _TEST_DIRS | {"unittests"}
 _TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.[^/]+$|(^|/)[^/]*\.(test|spec)\.[^.]+$")
 _TEST_TREE = re.compile(r"(^|/)src/test/")
+#: The dotted test file names alone, such as ``mysql.test.php``.
+_DOTTED_TEST_FILE = re.compile(r"(^|/)[^/]*\.(test|spec)\.[^.]+$")
 
 
 def test_or_example_path(relative_file: str) -> Optional[str]:
     """``test path`` or ``example path`` when the source-root-relative file
-    sits in test or example code, else ``None``.
+    sits in test or example code, else ``None``. A file with an extension
+    only PHP uses is judged by :func:`php_test_or_example_path`.
 
     The forward-slash form is the only form a record location carries, so
     the rule reads one spelling on every platform.
     """
+    if str(relative_file or "").lower().endswith(PHP_ONLY_EXTENSIONS):
+        return php_test_or_example_path(relative_file)
+    return _test_or_example_path(relative_file, _TEST_DIRS, _TEST_FILE)
+
+
+def php_test_or_example_path(relative_file: str) -> Optional[str]:
+    """:func:`test_or_example_path` for a file known to be PHP.
+
+    A folder or a dotted name such as ``mysql.test.php`` makes a test. A name
+    like ``test_smtp.php``, ``cli_test.php`` or ``SpeedTest.php`` does not: a
+    web server serves such a page like any other, and calling it a test hides
+    what it reaches. A test kept outside every test folder is counted as
+    application code.
+    """
+    return _test_or_example_path(relative_file, _PHP_TEST_DIRS, _DOTTED_TEST_FILE)
+
+
+def _test_or_example_path(
+    relative_file: str, test_dirs: frozenset, test_file: re.Pattern
+) -> Optional[str]:
     path = str(relative_file or "").replace(os.sep, "/")
     if not path:
         return None
     if _TEST_TREE.search(path):
         return "test path"
     parts = path.lower().split("/")
-    if any(part in _TEST_DIRS for part in parts[:-1]) or _TEST_FILE.search(path):
+    if any(part in test_dirs for part in parts[:-1]) or test_file.search(path):
         return "test path"
     if any(part in _EXAMPLE_DIRS for part in parts[:-1]):
         return "example path"

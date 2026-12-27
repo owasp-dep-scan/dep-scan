@@ -518,6 +518,23 @@ def test_example_path_sets_presence_unlikely():
     assert _attrs_of(record)[crypto_reach.PRESENCE_ATTR] == "unlikely"
 
 
+@pytest.mark.parametrize(
+    "file, presence",
+    [
+        ("admin/test_smtp.php", None),
+        ("admin/Smtp_test.PHTML", None),
+        ("tests/smtp.php", "unlikely"),
+        ("admin/smtp.test.php", "unlikely"),
+        ("admin/test_smtp.py", "unlikely"),
+        ("pkg/smtp_test.go", "unlikely"),
+    ],
+)
+def test_a_php_page_named_like_a_test_is_not_test_code(file, presence):
+    record = _record("cdxgen", "occurrence", file=file, line=3)
+    crypto_reach.attach_crypto_reach([record])
+    assert _attrs_of(record).get(crypto_reach.PRESENCE_ATTR) == presence
+
+
 def test_a_dead_verdict_beats_a_test_path_neither_hides():
     """The dead answer and the test path both write their own evidence;
     presence stays unlikely once either wrote it."""

@@ -35,7 +35,7 @@ from analysis_lib.evidence import (
 from analysis_lib.evidence.adapters import SourcePaths, as_list, build_record, path_below
 from analysis_lib.evidence.store import iter_records as stream_evidence
 from analysis_lib.purls import comparable_purl
-from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS, test_or_example_path
+from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS, php_test_or_example_path
 from custom_json_diff.lib.utils import json_load
 from collections import defaultdict
 from typing import Any, Callable, Dict, Iterable, Mapping, NamedTuple, Optional, Set, Tuple
@@ -621,7 +621,7 @@ def _php_file_scope_in_test(record: Evidence) -> bool:
     return (
         (anchor.method or "").endswith(":<global>")
         and _is_php_record_file(anchor.file)
-        and test_or_example_path(anchor.file) is not None
+        and php_test_or_example_path(anchor.file) is not None
     )
 
 
@@ -840,7 +840,7 @@ def attribute_atom_usages_namespace(
             if not types_read:
                 types_read = True
                 for unit, file_name, type_name in declared_types():
-                    in_tests = test_or_example_path(file_name) is not None
+                    in_tests = php_test_or_example_path(file_name) is not None
                     (defined_in_tests if in_tests else defined).add((unit, type_name.casefold()))
             own_class = (place[0], folded)
             if own_class in defined or (in_test and own_class in defined_in_tests):
@@ -932,7 +932,7 @@ def _registering_framework(record: Evidence) -> Optional[_Framework]:
         return None
     file_name = location.file.replace("\\", "/")
     parts = tuple(file_name.lower().split("/"))
-    if "vendor" in parts[:-1] or test_or_example_path(file_name) is not None:
+    if "vendor" in parts[:-1] or php_test_or_example_path(file_name) is not None:
         return None
     short_name = str(attributes.get("resolvedMethod") or "").rsplit("\\", 1)[-1]
     for framework in _PHP_FRAMEWORKS:
@@ -1095,7 +1095,7 @@ def in_php_test_code(record: Evidence) -> bool:
     if not record.locations:
         return False
     file_name = record.locations[0].file
-    return _is_php_record_file(file_name) and test_or_example_path(file_name) is not None
+    return _is_php_record_file(file_name) and php_test_or_example_path(file_name) is not None
 
 
 def leave_out_test_use_of_dev_packages(records: Iterable[Evidence], dev_only: Set[str]) -> list:
