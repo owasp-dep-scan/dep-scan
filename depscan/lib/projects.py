@@ -408,6 +408,49 @@ def outside_project_runs(
     return runs
 
 
+def tree_inventory_runs(
+    src_dir: str,
+    exclusions: ExclusionSet,
+    scanned: Sequence[ProjectRoot],
+    fixtures: Sequence[ProjectRoot] = (),
+    workspace=None,
+    include_fixtures: bool = False,
+    libraries: Sequence[str] = (),
+) -> List[ProjectRoot]:
+    """The runs that list the packages of a per-project scan: the whole tree,
+    or each repository of a workspace with a ``scanned`` project, with the
+    excludes a single run of it would get.
+
+    A project's own run starts in its folder, so what is recognised only from
+    above it (a WordPress plugin with its own ``composer.json``) or sits in no
+    project at all is not in any project's BOM. ``fixtures`` are the projects
+    the scan leaves out, which a run of one repository names; a workspace
+    finds its own unless ``include_fixtures`` asks for them."""
+    if workspace is None:
+        top = ProjectRoot(
+            root=os.path.abspath(src_dir),
+            token="root",
+            recursive=True,
+            excludes=unit_walk_excludes(
+                src_dir, src_dir, exclusions, [fixture.root for fixture in fixtures]
+            ),
+        )
+        return [leave_out_libraries(top, src_dir, exclusions, libraries)]
+    tops, _fixtures = per_unit_roots(
+        src_dir,
+        workspace,
+        exclusions,
+        include_fixtures=include_fixtures,
+        libraries=libraries,
+    )
+    units = {root.unit for root in scanned}
+    return [
+        leave_out_libraries(top, src_dir, exclusions, libraries)
+        for top in tops
+        if top.unit in units
+    ]
+
+
 def leave_out_libraries(
     pair: ProjectRoot, scan_root: str, exclusions: ExclusionSet, paths: Iterable[str]
 ) -> ProjectRoot:

@@ -33,6 +33,7 @@ into the same exit code. Stages never call ``sys.exit`` themselves.
 """
 
 import contextlib
+import dataclasses
 import glob
 import json
 import os
@@ -127,6 +128,7 @@ from depscan.lib.bom import (
     clear_tool_outputs,
     create_bom,
     create_boms_per_root,
+    create_tree_inventory_boms,
     create_empty_vdr,
     discover_reachability_reports,
     export_bom,
@@ -304,6 +306,10 @@ class TypeScan:
     #: and therefore graded nothing; the matching stage's manifest entry
     #: carries the count as a not-assessed line.
     ungraded_usage_records: int = 0
+    #: A per-project PHP scan also lists the packages of the whole tree: the
+    #: runs to make and the documents they wrote, by repository.
+    inventory_trees: List[Any] = field(default_factory=list)
+    inventory_boms: Dict[Optional[str], str] = field(default_factory=dict)
     #: The BOM documents cdxgen wrote with an introspection score below its
     #: gate (exit status 4); their fidelity tier is logged from the
     #: introspection records.
@@ -2766,7 +2772,18 @@ def _record_projects(ctx, scan) -> None:
             }
         )
     try:
-        write_projects(ctx.reports_dir, scan.project_type, entries)
+        write_projects(
+            ctx.reports_dir,
+            scan.project_type,
+            entries,
+            inventories=[
+                {
+                    **({"unit": tree.unit} if tree.unit else {}),
+                    "assessed": tree.unit in scan.inventory_boms,
+                }
+                for tree in getattr(scan, "inventory_trees", None) or []
+            ],
+        )
     except OSError as e:
         LOG.warning("Could not record the %s projects: %s", scan.project_type, e)
 
@@ -2877,6 +2894,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
     args = ctx.args
     scan.cdxgen_excludes = []
     scan.composer_libraries = []
+    scan.inventory_trees = []
     if not _is_source_scan(args) or scan.project_type in _TREELESS_TYPES:
         return []
     if not ctx.src_dir or not os.path.isdir(ctx.src_dir):
@@ -2888,6 +2906,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
         outside_project_runs,
         per_project_roots,
         per_unit_roots,
+        tree_inventory_runs,
         unit_walk_excludes,
     )
 
@@ -2971,7 +2990,18 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
             scan.project_type,
         )
     runs = [leave_out_libraries(root, ctx.src_dir, exclusions, libraries) for root in scanned]
-    if scan.project_type != "php" or getattr(args, "reachability_analyzer", None) in (None, "off"):
+    if scan.project_type != "php":
+        return runs
+    scan.inventory_trees = tree_inventory_runs(
+        ctx.src_dir,
+        exclusions,
+        scanned,
+        fixtures=scan.fixture_roots,
+        workspace=workspace,
+        include_fixtures=include_fixtures,
+        libraries=libraries,
+    )
+    if getattr(args, "reachability_analyzer", None) in (None, "off"):
         return runs
     outside = outside_project_runs(
         ctx.src_dir,
@@ -3064,6 +3094,19 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
             gapped.append((root_result, purls))
         else:
             clean |= purls
+    inventory_boms = getattr(scan, "inventory_boms", None)
+    if inventory_boms and _atom_gap_applies(ctx.args):
+        # No run looked for a use of a library that only the inventory of the
+        # tree lists, so a finding on it is not assessed rather than unused.
+        unread = _bom_purls(inventory_boms.values()) - _bom_purls(
+            path for r in scan.root_results for path in r.bom_files
+        )
+        _mark_reach_gap(
+            ctx,
+            scan,
+            [purl for purl in unread if purl.startswith("pkg:composer/")],
+            "no project lists the package, so no run looked for a use of it",
+        )
     for root_result, purls in gapped:
         detail = root_result.not_assessed[0]
         for purl in sorted(purls - clean):
@@ -3728,6 +3771,18 @@ def _produce_boms(ctx, scan):
                 ctx.src_dir, roots, ctx.reports_dir, per_root_options
             )
             scan.root_results = list(bom_result.root_results)
+            trees = getattr(scan, "inventory_trees", None)
+            if bom_result.success and trees:
+                scan.inventory_boms, gaps = create_tree_inventory_boms(
+                    trees, ctx.reports_dir, per_root_options
+                )
+                # Last, so that a package a project lists is loaded from
+                # that project's document.
+                bom_result = dataclasses.replace(
+                    bom_result,
+                    bom_files=[*bom_result.bom_files, *scan.inventory_boms.values()],
+                    not_assessed=[*bom_result.not_assessed, *gaps],
+                )
             _record_projects(ctx, scan)
             _mark_root_usage_gaps(ctx, scan)
         else:
@@ -3989,11 +4044,18 @@ def _unit_package_keys(scan) -> Dict[str, Set[str]]:
     from depscan.lib.license import license_lookup_key
 
     units: Dict[str, Set[str]] = {}
-    for root_result in getattr(scan, "root_results", None) or []:
-        if not root_result.unit:
+    documents = [
+        (root_result.unit, root_result.bom_files)
+        for root_result in getattr(scan, "root_results", None) or []
+    ]
+    documents += [
+        (unit, [path]) for unit, path in (getattr(scan, "inventory_boms", None) or {}).items()
+    ]
+    for unit, bom_files in documents:
+        if not unit:
             continue
-        keys = units.setdefault(root_result.unit, set())
-        for bom_file in root_result.bom_files:
+        keys = units.setdefault(unit, set())
+        for bom_file in bom_files:
             packages, _ = get_pkg_list(bom_file)
             for package in packages:
                 key = license_lookup_key(package)

@@ -395,6 +395,7 @@ def test_the_projects_file_marks_the_extra_run_and_reads_it_back(tmp_path):
         ("web/r.php", "<?php $name = '\\\\Dompdf\\\\Dompdf';", True),
         ("web/r.php", "<?php use DompdfPro\\Dompdf;", False),
         ("tests/r.php", "<?php class Z extends \\Dompdf\\Dompdf {}", False),
+        ("web/test_r.php", "<?php class Z extends \\Dompdf\\Dompdf {}", True),
         ("inc/r.php", "<?php class Z extends \\Dompdf\\Dompdf {}", False),
         ("web/r.php", "<?php // see \\Dompdf\\Dompdf", False),
         (
@@ -409,6 +410,7 @@ def test_the_projects_file_marks_the_extra_run_and_reads_it_back(tmp_path):
         "string",
         "other-namespace",
         "test-file",
+        "test-named-page",
         "own-project",
         "comment",
         "own-class",
@@ -429,7 +431,7 @@ def test_a_class_named_outside_its_project_without_a_call_is_a_gap(tmp_path, pat
 
     assert list(scan.reach_gaps) == ([DOMPDF] if gap else [])
     if gap:
-        assert "web/r.php names " in scan.reach_gaps[DOMPDF]
+        assert f"{path} names " in scan.reach_gaps[DOMPDF]
 
 
 def _extra_run(tmp_path, monkeypatch, src, options=None):
