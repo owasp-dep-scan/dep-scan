@@ -255,6 +255,7 @@ def test_a_finding_the_failed_inventory_would_list_is_never_called_fixed(
         ctx, scan = _context(tmp_path / label, src, *SEMANTIC)
         if workspace:
             ctx.workspace = discover(str(src))
+            assert ctx.workspace is not None
             scan_directory.write_workspace(str(ctx.reports_dir), ctx.workspace.to_dict())
         assert pipeline.stage_inventory(ctx, scan)
         side = _finished(ctx, scan)
@@ -263,17 +264,21 @@ def test_a_finding_the_failed_inventory_would_list_is_never_called_fixed(
     old, new = sides
 
     if workspace:
+        assert old.placement is not None
         assert old.placement.of({"components": [PLUGIN]}).units == {"site"}
     comparison = scan_diff._Comparison(old, new)
     diff = comparison.run()
 
     assert diff.fixed == []
-    assert {e.old["components"][0] for e in diff.not_scanned} == {CORE, PLUGIN, TWIG}
-    assert all("could not list the php packages" in e.reason["detail"] for e in diff.not_scanned)
+    assert {e.old["components"][0] for e in diff.not_scanned if e.old} == {CORE, PLUGIN, TWIG}
+    assert all(
+        e.reason and "could not list the php packages" in e.reason["detail"]
+        for e in diff.not_scanned
+    )
     assert [w["kind"] for w in comparison.warnings] == ["projects"]
     # The other way round the finding is new because nothing listed it before.
     old.label, new.label = "new", "old"
     reverse = scan_diff._Comparison(new, old).run()
-    assert {e.reason["code"] for e in reverse.new} == {"coverage-added"}
+    assert {e.reason["code"] for e in reverse.new if e.reason} == {"coverage-added"}
     # Two scans that both failed looked at the same things.
     assert scan_diff._Comparison(new, new).warnings == []
