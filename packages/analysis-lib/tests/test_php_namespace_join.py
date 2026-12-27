@@ -152,6 +152,14 @@ def test_the_file_level_code_of_a_test_file_credits_nothing(tmp_path):
     assert _join(records, inc=_bom(d=(DOMPDF, "Dompdf\\"))) == ([], [])
 
 
+def test_a_page_named_like_a_test_is_application_code(tmp_path):
+    file = "admin/test_smtp.php"
+    records = _records(tmp_path, ["Dompdf\\Dompdf->loadHtml"], file, f"{file}:<global>")
+    joined, _ = _join(records, inc=_bom(d=(DOMPDF, "Dompdf\\")))
+    assert [r.subject.purls for r in joined] == [[DOMPDF]]
+    assert leave_out_test_use_of_dev_packages(joined, {DOMPDF}) == joined
+
+
 def test_code_outside_every_project_declares_nothing_of_its_own(tmp_path):
     records = _records(tmp_path, ["Dompdf\\Dompdf->loadHtml"])
     projects = {("", "php", "inc"): ("inc", composer_namespaces(_bom(d=(DOMPDF, "Dompdf\\"))))}

@@ -1,3 +1,4 @@
+import contextlib
 import glob
 import inspect
 import os
@@ -1310,6 +1311,83 @@ def create_boms_per_root(
         review_not_assessed=review_not_assessed,
         root_results=[root_result for root_result, _results in per_root],
     )
+
+
+def create_tree_inventory_boms(
+    trees: List["ProjectRoot"], bom_dir: str, options: Dict[str, Any]
+) -> Tuple[Dict[Optional[str], str], List[str]]:
+    """Write the document that lists the packages of each tree of a
+    per-project scan, ``sbom-<type>.cdx.json`` as a single run would name it,
+    at the top of the scan directory or in the repository's directory.
+
+    The projects' own runs read the code, so these read none. They add to
+    what the projects give: a run that fails leaves no document and is
+    returned as a gap, and never fails the scan.
+
+    :return: the documents written, by repository (None outside a workspace),
+        and the gaps.
+    """
+    from depscan.lib.scan_directory import BOMS_DIR
+
+    project_type = (options.get("project_type") or ["project"])[0]
+    documents: Dict[Optional[str], str] = {}
+    gaps: List[str] = []
+    uses_server = bool(options.get("cdxgen_server")) or (
+        options.get("bom_engine") == "CdxgenServerGenerator"
+    )
+    for tree in trees:
+        directory = os.path.join(bom_dir, BOMS_DIR, tree.unit) if tree.unit else bom_dir
+        bom_file = os.path.join(directory, f"sbom-{project_type}.cdx.json")
+        tree_options = {
+            **options,
+            "bom_file": bom_file,
+            "no_recurse": False,
+            "cdxgen_excludes": list(tree.excludes),
+            "composer_libraries": list(tree.libraries),
+            "project_unit": tree.unit,
+            "reachability_analyzer": "off",
+            "profile": "generic",
+            "slices": False,
+            "deep": False,
+            "install_deps": False,
+            "lifecycle_analysis_mode": False,
+            "lifecycles": [],
+            "skip_blint_review": True,
+        }
+        for key in (
+            "prebuild_bom_file",
+            "build_bom_file",
+            "postbuild_bom_file",
+            "container_bom_file",
+            "operations_bom_file",
+        ):
+            tree_options.pop(key, None)
+        try:
+            if uses_server and tree.excludes:
+                raise RuntimeError("a cdxgen server is not told which folders to leave out")
+            os.makedirs(directory, exist_ok=True)
+            result = create_bom(bom_file, tree.root, options=tree_options)
+            why = None if result.success and result.bom_files else result.failure_reason
+        except Exception as e:  # noqa: BLE001 - the projects' documents stand
+            LOG.debug("The inventory of %s failed", tree.root, exc_info=True)
+            why = f"{type(e).__name__}: {e}"
+            result = BomResult(success=False)
+        if result.success and result.bom_files:
+            documents[tree.unit] = result.bom_files[0]
+            continue
+        # A part written document would be read back with the scan directory.
+        for stale in (bom_file, f"{bom_file}.introspection.json"):
+            with contextlib.suppress(OSError):
+                os.remove(stale)
+        where = f"the repository {tree.unit}" if tree.unit else "the whole tree"
+        gap = (
+            f"the packages of {where} were not listed, so one that no project's own run "
+            "can see (a WordPress plugin with its own composer.json, for one) is missing: "
+            f"{why or 'cdxgen wrote no BOM'}"
+        )
+        LOG.warning("Not assessed: %s.", gap)
+        gaps.append(gap)
+    return documents, gaps
 
 
 def _introspection_coverage_gaps(introspection_file: str) -> List[str]:

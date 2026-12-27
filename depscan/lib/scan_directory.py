@@ -498,6 +498,20 @@ def read_projects(scan_dir: str) -> Dict[str, List[Dict[str, Any]]]:
     return projects
 
 
+def read_tree_inventories(scan_dir: str) -> List[Dict[str, Any]]:
+    """The runs that listed the packages of a whole tree beside its
+    projects' own runs, with ``projectType``, ``unit`` in a workspace and
+    whether the run gave a document (``assessed``)."""
+    entries = _read_projects_document(scan_dir).get("treeInventories")
+    return [
+        entry
+        for entry in (entries if isinstance(entries, list) else [])
+        if isinstance(entry, dict)
+        and isinstance(entry.get("projectType"), str)
+        and isinstance(entry.get("assessed"), bool)
+    ]
+
+
 def _read_projects_document(scan_dir: str) -> Dict[str, Any]:
     path = os.path.join(scan_dir, PROJECTS_FILE)
     if not os.path.isfile(path):
@@ -530,14 +544,22 @@ def write_workspace(scan_dir: str, workspace: Dict[str, Any]) -> None:
             "projectTypes": document.get("projectTypes")
             if isinstance(document.get("projectTypes"), dict)
             else {},
-            **({"workspace": document["workspace"]} if document.get("workspace") else {}),
+            **{
+                key: document[key] for key in ("treeInventories", "workspace") if document.get(key)
+            },
         },
     )
 
 
-def write_projects(scan_dir: str, project_type: str, entries: List[Dict[str, Any]]) -> None:
-    """Record one type's per-project entries, keeping the other types' and
-    the workspace section."""
+def write_projects(
+    scan_dir: str,
+    project_type: str,
+    entries: List[Dict[str, Any]],
+    inventories: Iterable[Dict[str, Any]] = (),
+) -> None:
+    """Record one type's per-project entries and the runs that listed the
+    packages of its whole tree (see :func:`read_tree_inventories`), keeping
+    the other types' and the workspace section."""
     document = _read_projects_document(scan_dir)
     types = document.get("projectTypes")
     projects = types if isinstance(types, dict) else {}
@@ -546,6 +568,11 @@ def write_projects(scan_dir: str, project_type: str, entries: List[Dict[str, Any
         "schemaVersion": PROJECTS_SCHEMA_VERSION,
         "projectTypes": {key: projects[key] for key in sorted(projects)},
     }
+    trees = [
+        entry for entry in read_tree_inventories(scan_dir) if entry["projectType"] != project_type
+    ] + [{"projectType": project_type, **entry} for entry in inventories]
+    if trees:
+        out["treeInventories"] = trees
     if document.get("workspace"):
         out["workspace"] = document["workspace"]
     atomic_write_json(os.path.join(scan_dir, PROJECTS_FILE), out)
@@ -621,6 +648,10 @@ def _classify_file(
         if unit:
             entry["projectUnit"] = unit
         return entry
+    if workspace and parts[0] == BOMS_DIR and len(parts) == 3:
+        # The document that lists a whole repository's packages lies in the
+        # repository's directory, above its projects.
+        entry["projectUnit"] = parts[1]
     if name == FINDINGS_FILE:
         entry.update(role="findings", producer="dep-scan")
         return entry

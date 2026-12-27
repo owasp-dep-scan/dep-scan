@@ -752,6 +752,20 @@ def _projects_by_assessment(side: Side) -> Dict[bool, Set[Tuple[str, str, str]]]
     return out
 
 
+def _trees_by_assessment(side: Side) -> Dict[bool, Set[Tuple[str, str, str]]]:
+    """The placement of the packages of every whole tree a scan tried to
+    list beside its projects, under whether it could."""
+    out: Dict[bool, Set[Tuple[str, str, str]]] = {True: set(), False: set()}
+    for entry in scan_directory.read_tree_inventories(side.reports_dir or ""):
+        out[entry["assessed"]].add((str(entry.get("unit") or ""), entry["projectType"], "root"))
+    return out
+
+
+def _tree_label(key: Tuple[str, str, str]) -> str:
+    unit, project_type, _token = key
+    return f"the {project_type} packages of the whole {'repository ' + unit if unit else 'tree'}"
+
+
 class _Comparison:
     """The facts a diff reads on the way: both sides, the components each
     scan declares, the units that were added or removed and what the two
@@ -776,6 +790,9 @@ class _Comparison:
         self.new_unassessed = new_projects[False]
         self.assessed_only_old = old_projects[True] & new_projects[False]
         self.assessed_only_new = new_projects[True] & old_projects[False]
+        old_trees, new_trees = _trees_by_assessment(old), _trees_by_assessment(new)
+        self.trees_only_old = old_trees[True] & new_trees[False]
+        self.trees_only_new = new_trees[True] & old_trees[False]
         self.notes: List[Dict[str, str]] = []
         self.warnings: List[Dict[str, Any]] = []
         self._warn_about_units()
@@ -942,7 +959,8 @@ class _Comparison:
         )
 
     def _warn_about_projects(self) -> None:
-        if not (self.assessed_only_old or self.assessed_only_new):
+        trees_differ = self.trees_only_old or self.trees_only_new
+        if not (self.assessed_only_old or self.assessed_only_new or trees_differ):
             return
 
         def listed(keys: Set[Tuple[str, str, str]]) -> List[str]:
@@ -961,14 +979,19 @@ class _Comparison:
                 parts.append(
                     f"only the {which} scan assessed {shown}, which the {other} scan listed"
                 )
+        for trees, which in ((self.trees_only_old, "old"), (self.trees_only_new, "new")):
+            if trees:
+                parts.append(
+                    f"only the {which} scan listed {_names([_tree_label(t) for t in sorted(trees)])}"
+                )
         self._warn(
             "projects",
             "The two scans assessed different projects: "
             + "; ".join(parts)
             + ". The findings of a project one scan did not assess are not counted as fixed or "
             "new for that reason.",
-            listed(self.assessed_only_old),
-            listed(self.assessed_only_new),
+            listed(self.assessed_only_old) + [_tree_label(t) for t in sorted(self.trees_only_old)],
+            listed(self.assessed_only_new) + [_tree_label(t) for t in sorted(self.trees_only_new)],
         )
 
     def coverage_gap(self, finding: Dict[str, Any], holder: Side, other: Side) -> Optional[str]:
@@ -976,7 +999,8 @@ class _Comparison:
         reports, when one of the scans says so: the finding's packages are
         of a type ``other`` did not inventory and match, or every project
         that declares them in ``holder`` is one ``other`` listed and did not
-        assess. None when ``other`` covered it."""
+        assess, or only the run over the whole tree declares them and that
+        run failed in ``other``. None when ``other`` covered it."""
         holder_types = self.old_types if holder is self.old else self.new_types
         other_types = self.new_types if holder is self.old else self.old_types
         purls = _component_purls(finding)
@@ -999,8 +1023,13 @@ class _Comparison:
                     names = _names(sorted(producers))
                     return f"the {other.label} scan did not inventory and match {names} projects"
         unassessed = self.new_unassessed if holder is self.old else self.old_unassessed
-        if holder.placement is not None and unassessed:
+        trees = self.trees_only_old if holder is self.old else self.trees_only_new
+        if holder.placement is not None and (unassessed or trees):
             projects = holder.placement.of(finding).projects
+            missed = trees & set(projects)
+            if missed and set(projects) <= unassessed | trees:
+                listed = _names([_tree_label(t) for t in sorted(missed)])
+                return f"the {other.label} scan could not list {listed}"
             if projects and set(projects) <= unassessed:
                 listed = _names(
                     sorted(handles.project_handle(u or None, t, k) for u, t, k in projects)
