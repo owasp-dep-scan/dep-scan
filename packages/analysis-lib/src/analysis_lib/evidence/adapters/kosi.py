@@ -19,6 +19,8 @@ Four kinds of evidence become records:
    The resolved tier at the ``static`` call-graph mode keeps only workspace
    functions as nodes, so this is empty there and appears when a mode or
    dependency view brings dependency functions into the graph.
+   An edge whose caller kosi marks unreached from every root becomes no
+   record and is counted as skipped.
 4. API endpoints (``apiEndpoints[]``) become ``entry-point`` records that
    name no package: the endpoint's purl is the workspace module that
    declares it, kept as the ``modulePurl`` attribute, so a route kosi found
@@ -38,8 +40,8 @@ Every usage that attributes to a BOM package is its own record, so each
 call site keeps its location. A call into the workspace or the standard
 library is not dependency evidence and makes no record. Every other report
 object that makes no record (a slice, usage or edge that names only
-packages the BOM does not carry, a slice without frames, an entry that is
-not a JSON object) is counted in one ``record-skipped`` caveat per reason.
+packages the BOM does not carry, an edge from an unreached caller, a slice
+without frames, an entry that is not a JSON object) is counted in one ``record-skipped`` caveat per reason.
 
 File paths are relative to the working directory kosi names
 (``runtime.workingDirectory``) or the caller's source root; a file in a
@@ -698,13 +700,24 @@ def extract(
                 "and became no record"
             )
             continue
+        # With dependency detail ``full`` the static, cha and sealed graphs
+        # publish the calls of code no root reaches, and mark the caller.
+        # Such a call shows nothing the application does. A caller without a
+        # mark keeps its edge.
+        source_id = as_hashable_str(source_node.get("id"))
+        caller_reach = by_reach.get(source_id) if source_id else None
+        if caller_reach is not None and caller_reach.get("reached") is False:
+            skipped.add(
+                "callGraph.edges entries start in a function kosi marked unreached from "
+                "every root and became no record"
+            )
+            continue
         callee = as_str(target.get("canonicalName"))
         caller = as_str(source_node.get("canonicalName"))
         where = _Locations(paths)
         file = where.file(source_node.get("filePath"))
         line = as_line(edge.get("line"))
-        source_id = as_hashable_str(source_node.get("id"))
-        attributes = _reach_fields(by_reach.get(source_id) if source_id else None)
+        attributes = _reach_fields(caller_reach)
         collapsed = {
             key: edge[key]
             for key in ("collapsedHops", "collapsedPackages")

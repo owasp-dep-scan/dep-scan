@@ -31,6 +31,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from analysis_lib.evidence.adapters import dosai
+from analysis_lib.findings.exploitability import dosai_package_index
 from analysis_lib.findings.schemas import load_schema
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data", "dosai")
@@ -1577,3 +1578,121 @@ def test_a_weakness_section_of_the_wrong_type_is_not_assessed(section):
     result = _extract(report)
     assert result.status == "not-assessed"
     assert section in (result.reason or "")
+
+
+# --- slices scoped to dependency code ----------------------------------------------
+
+NEWTONSOFT = "pkg:nuget/Newtonsoft.Json@13.0.3"
+
+
+def _slices_report(scopes: Dict[str, Any], chains: bool = False) -> Dict[str, Any]:
+    """The 5.0.0 recording cut down to its slices and their nodes, with the
+    given ``Scope`` set on the slices named by id, and with the exploit
+    chains when asked for."""
+    report = _load(V5_REACHABLE)
+    recorded = report["dataflows"]
+    for sl in recorded["Slices"]:
+        if sl["Id"] in scopes:
+            sl["Scope"] = scopes[sl["Id"]]
+    dataflows = {"Nodes": recorded["Nodes"], "Slices": recorded["Slices"]}
+    if chains:
+        dataflows["ExploitChains"] = recorded["ExploitChains"]
+    return {"Metadata": report["Metadata"], "methods": {}, "dataflows": dataflows}
+
+
+def _every_slice(scope: Any) -> Dict[str, Any]:
+    return {sl["Id"]: scope for sl in _load(V5_REACHABLE)["dataflows"]["Slices"]}
+
+
+def test_slices_inside_dependency_code_are_kept_without_counting():
+    """Such a slice shows what a package does inside, not that the
+    application uses the package (dep-scan issue 839)."""
+    control = _extract(_slices_report({}))
+    assert NEWTONSOFT in _reached_purls(control)
+    assert any("servicePurls" in (r.attributes or {}) for r in control.records)
+
+    result = _extract(_slices_report(_every_slice("dependency")))
+    assert result.status == "completed"
+    assert _reached_purls(result) == set()
+    assert {r.kind for r in result.records} == {"dependency"}
+    assert len(result.records) == len(control.records)
+    for record, counted in zip(result.records, control.records):
+        assert _attrs(record)["scope"] == "dependency"
+        assert "servicePurls" not in _attrs(record)
+        assert "scope" not in (counted.attributes or {})
+        assert record.path
+        assert record.path == counted.path
+        assert record.locations == counted.locations
+        assert record.confidence == counted.confidence
+        assert record.subject.purls == counted.subject.purls
+    validator = Draft202012Validator(load_schema("depscan-evidence"))
+    for record in result.records:
+        assert not list(validator.iter_errors(record.to_dict()))
+
+
+def test_an_unscoped_slice_beside_a_dependency_slice_still_counts():
+    control = _extract(_slices_report({}))
+    result = _extract(_slices_report({"dfs1": "dependency"}))
+    # Only the scoped slice's record differs; the others keep their ids.
+    assert [r.kind for r in result.records].count("dependency") == 1
+    assert result.records[0].kind == "dependency"
+    assert [r.to_dict() for r in result.records[1:]] == [r.to_dict() for r in control.records[1:]]
+    assert NEWTONSOFT in _reached_purls(result)
+
+
+@pytest.mark.parametrize(
+    "scope, kind",
+    [
+        ("Dependency", "dependency"),
+        (" DEPENDENCY ", "dependency"),
+        ("application", "reached-flow"),
+        ("", "reached-flow"),
+        (None, "reached-flow"),
+        (1, "reached-flow"),
+        (["dependency"], "reached-flow"),
+        ({"dependency": True}, "reached-flow"),
+    ],
+)
+def test_the_slice_scope_is_read_without_case_and_tolerates_other_types(scope, kind):
+    result = _extract(_slices_report(_every_slice(scope)))
+    assert result.status == "completed"
+    assert result.records
+    assert {r.kind for r in result.records} == {kind}
+
+
+@pytest.mark.parametrize("confidence, reached", [("High", {NEWTONSOFT}), ("Low", set())])
+def test_a_package_with_dependency_slices_is_reached_by_its_own_entry(confidence, reached):
+    """dosai's verdict in the PackageReachability entry decides, whatever
+    dependency-scoped slices the package also has."""
+    report = _slices_report(_every_slice("dependency"))
+    report["dataflows"]["PackageReachability"] = [
+        {
+            "Purl": NEWTONSOFT,
+            "Reachable": True,
+            "ReachabilityKind": "DataFlowNode",
+            "Confidence": confidence,
+            "SliceIds": ["dfs1"],
+        }
+    ]
+    result = _extract(report)
+    assert NEWTONSOFT in _purls_of(result, "dependency")
+    assert _reached_purls(result) == reached
+
+
+def test_a_chain_over_a_dependency_slice_lends_no_exposure():
+    """The exposure of a chain record is read whether or not the package is
+    reached, so the chain keeps its slice id and names no package."""
+    control = _extract(_slices_report({}, chains=True))
+    chains = [r for r in control.records if r.kind == "exploit-chain"]
+    # The chain records alone lend the exposure in the control.
+    assert dosai_package_index(chains)[NEWTONSOFT.lower()]["exposure"] == "cli"
+
+    result = _extract(_slices_report(_every_slice("dependency"), chains=True))
+    scoped_chains = [r for r in result.records if r.kind == "exploit-chain"]
+    assert [_attrs(r) for r in scoped_chains] == [_attrs(r) for r in chains]
+    assert any(_attrs(r)["sliceId"] == "dfs1" for r in scoped_chains)
+    assert all(r.subject.purls == [] for r in scoped_chains)
+    assert dosai_package_index(result.records) == {}
+    # The slice record keeps the chain facts as its annotation.
+    dfs1 = next(r for r in result.records if r.kind == "dependency" and "sliceId" in _attrs(r))
+    assert _attrs(dfs1)["exploitChains"]
