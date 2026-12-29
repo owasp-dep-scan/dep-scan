@@ -1,0 +1,36 @@
+test/test_dotnet_tree_inventory.py
+  s_82382dcedd2a4e::t_1a9e415183f35c 1-107,111-127,129-212,214-252
+  s_82382dcedd2a4e::t_8039f7df59ff84 108-110,128,213
+depscan/lib/bom.py
+  s_82382dcedd2a4e::t_d8047cfc16922c 1330,1334,1387
+depscan/lib/pipeline.py
+  s_82382dcedd2a4e::t_1b8490e5588900 309-310,2904,2994,3005,3085,3100-3112,3119-3120
+depscan/lib/projects.py
+  s_82382dcedd2a4e::t_a32670dd5b542e 32-33,357-392,461-463
+depscan/lib/utils.py
+  s_82382dcedd2a4e::t_01957df31b2fb1 134
+documentation/docs/results/scan-directory.mdx
+  s_82382dcedd2a4e::t_b118089dd55bce 77
+documentation/docs/results/triage-and-gating.mdx
+  s_82382dcedd2a4e::t_b16416de83ed87 476
+documentation/docs/targets/dotnet.mdx
+  s_82382dcedd2a4e::t_178742691b4cff 24-28
+documentation/docs/targets/source-repositories.mdx
+  s_82382dcedd2a4e::t_f7ef4cf1d75725 105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f416a811afb62fb7ad91effb9746dd99e44f58d2",
+  "prompts": {},
+  "sessions": {
+    "s_82382dcedd2a4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae8644f2-24a4-458f-a9ca-e78f7be7f8e4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
