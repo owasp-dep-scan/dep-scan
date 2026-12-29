@@ -131,7 +131,7 @@ def detect_project_type(src_dir):
         project_types.append("rust")
     if find_files(src_dir, "composer.json", quick=True):
         project_types.append("php")
-    if find_files(src_dir, ".csproj", quick=True):
+    if any(find_files(src_dir, ext, quick=True) for ext in (".csproj", ".vbproj", ".fsproj")):
         project_types.append("dotnet")
     if find_files(src_dir, "Gemfile", quick=True) or find_files(
         src_dir, "Gemfile.lock", quick=True

@@ -29,8 +29,8 @@ Some shapes are not plain manifest walks:
   the file uses is its own root, and ``go`` finds the workspace from there.
 - ``.sln`` directories are not roots. A ``--no-recurse`` cdxgen run at a
   solution root produces no language components (its introspection names the
-  ecosystem absent), so the ``*.csproj`` directories are the roots a scan
-  starts from.
+  ecosystem absent), so the ``*.csproj``, ``*.vbproj`` and ``*.fsproj``
+  directories are the roots a scan starts from.
 """
 
 import hashlib
@@ -354,6 +354,42 @@ class ProjectRoot:
     outside_files: Tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class TreeInventory:
+    """What a per-project scan of one type does with the run that lists the
+    packages of the whole tree (see :func:`tree_inventory_runs`)."""
+
+    #: The packages of the type whose reach the projects' runs answer for.
+    purl_prefix: str
+    #: A package no project's own run lists, named when the run fails.
+    missed_example: str
+    #: Why a package only this run lists has no reach.
+    unread_reason: str
+    #: True when atom gives the type its reach, so the gap is stated only by a
+    #: scan that asked for atom. Otherwise any reachability analysis states it.
+    atom_reach: bool
+
+
+#: The project types whose per-project scan also lists the whole tree.
+TREE_INVENTORIES: Dict[str, TreeInventory] = {
+    "php": TreeInventory(
+        purl_prefix="pkg:composer/",
+        missed_example="a WordPress plugin with its own composer.json",
+        unread_reason="no project lists the package, so no run looked for a use of it",
+        atom_reach=True,
+    ),
+    "dotnet": TreeInventory(
+        purl_prefix="pkg:nuget/",
+        missed_example="a package recorded only in a paket.lock at the solution root",
+        unread_reason=(
+            "no project's BOM lists this version of the package, so the projects' own runs "
+            "do not answer for its use"
+        ),
+        atom_reach=False,
+    ),
+}
+
+
 #: The token of the run over the files outside every project, and the ``kind``
 #: of its entry in the projects file.
 OUTSIDE_PROJECTS = "outside-projects"
@@ -422,8 +458,9 @@ def tree_inventory_runs(
     excludes a single run of it would get.
 
     A project's own run starts in its folder, so what is recognised only from
-    above it (a WordPress plugin with its own ``composer.json``) or sits in no
-    project at all is not in any project's BOM. ``fixtures`` are the projects
+    above it (a WordPress plugin with its own ``composer.json``) or recorded
+    outside every project folder (a ``paket.lock`` at a solution root, the .NET
+    SDK's ``artifacts/obj``) is not in any project's BOM. ``fixtures`` are the projects
     the scan leaves out, which a run of one repository names; a workspace
     finds its own unless ``include_fixtures`` asks for them."""
     if workspace is None:

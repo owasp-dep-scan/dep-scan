@@ -1327,9 +1327,11 @@ def create_tree_inventory_boms(
     :return: the documents written, by repository (None outside a workspace),
         and the gaps.
     """
+    from depscan.lib.projects import TREE_INVENTORIES
     from depscan.lib.scan_directory import BOMS_DIR
 
     project_type = (options.get("project_type") or ["project"])[0]
+    missed_example = TREE_INVENTORIES[project_type].missed_example
     documents: Dict[Optional[str], str] = {}
     gaps: List[str] = []
     uses_server = bool(options.get("cdxgen_server")) or (
@@ -1382,7 +1384,7 @@ def create_tree_inventory_boms(
         where = f"the repository {tree.unit}" if tree.unit else "the whole tree"
         gap = (
             f"the packages of {where} were not listed, so one that no project's own run "
-            "can see (a WordPress plugin with its own composer.json, for one) is missing: "
+            f"can see ({missed_example}, for one) is missing: "
             f"{why or 'cdxgen wrote no BOM'}"
         )
         LOG.warning("Not assessed: %s.", gap)
