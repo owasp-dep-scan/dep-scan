@@ -222,6 +222,48 @@ def test_call_graph_edge_into_a_dependency_becomes_a_reached_flow():
     assert edges[0].locations[0].line == 20
 
 
+@pytest.mark.parametrize(
+    "mark, kept",
+    [
+        ({"reached": False, "distance": -1, "roots": []}, False),
+        ({"reached": True, "distance": 0, "roots": ["main"]}, True),
+        ({"distance": -1}, True),
+        (None, True),
+    ],
+)
+def test_an_edge_from_a_caller_marked_unreached_is_no_reach(mark, kept):
+    """With dependency detail ``full`` kosi publishes the calls of code no
+    root reaches and marks the caller. Only that mark drops the edge: a caller
+    kosi states nothing about keeps it."""
+    report = _report("kosi-resolved-report.json")
+    graph = report["callGraph"]
+    package = "pkg:maven/com.squareup.okhttp3/okhttp@4.12.0"
+    for node_id, name, external, purl in (
+        ("node-caller", "com.example.never", False, ""),
+        ("node-callee", "okhttp3.Call.execute", True, package),
+    ):
+        graph["nodes"].append(
+            {
+                "id": node_id,
+                "name": name.rsplit(".", 1)[-1],
+                "canonicalName": name,
+                "external": external,
+                "stdlib": False,
+                "filePath": "",
+                "purl": purl,
+            }
+        )
+    graph["edges"].append({"id": "e1", "sourceId": "node-caller", "targetId": "node-callee"})
+    if mark is not None:
+        graph["reachability"].append({"nodeId": "node-caller", **mark})
+    result = extract(report, source=SOURCE, producer_version="4.3.1", bom_components=[OKHTTP, KT2])
+    assert result.status == STATUS_COMPLETED
+    edges = [r for r in result.records if r.path and r.path[0].method == "com.example.never"]
+    assert len(edges) == (1 if kept else 0)
+    told = any("marked unreached from every root" in c.detail for c in result.caveats)
+    assert told is not kept
+
+
 @pytest.mark.parametrize("version", ["kosi/1.1", "kosi/latest", None])
 def test_every_schema_version_is_read_and_recorded(version):
     """The report is read whatever schema version it names, or none: the
