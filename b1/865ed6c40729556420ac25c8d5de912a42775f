@@ -1,0 +1,32 @@
+test/test_api.py
+  s_51174a42d25a74::t_032a51ec4a9e55 763-791
+depscan/api.py
+  s_51174a42d25a74::t_c32f3ea35a3081 2019-2022,2024,2026-2029,2032,2035
+depscan/lib/pipeline.py
+  s_51174a42d25a74::t_c32f3ea35a3081 2691,2693
+test/test_bom_per_root.py
+  s_51174a42d25a74::t_032a51ec4a9e55 640-668
+depscan/lib/scan_directory.py
+  s_51174a42d25a74::t_c32f3ea35a3081 482-486,504-510,512-520,917,980-983,1006
+  s_51174a42d25a74::t_032a51ec4a9e55 511
+documentation/docs/results/scan-directory.mdx
+  s_51174a42d25a74::t_d4d74bc2d83426 77
+test/test_php_registrations.py
+  s_51174a42d25a74::t_032a51ec4a9e55 6,37-42,44-45,79-81,98,100-103,105-117,120,135,170-286
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b1865ed6c40729556420ac25c8d5de912a42775f",
+  "prompts": {},
+  "sessions": {
+    "s_51174a42d25a74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ca4c011-4bac-4199-ae54-02588ec64c28",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
