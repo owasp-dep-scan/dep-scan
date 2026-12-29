@@ -1,0 +1,24 @@
+documentation/docs/targets/dotnet.mdx
+  s_610955f4a4e8da::t_76aa7a88780e9b 65
+  s_610955f4a4e8da::t_e36638324a0887 9,59,140-143,154
+packages/analysis-lib/src/analysis_lib/evidence/adapters/dosai.py
+  s_610955f4a4e8da::t_bb28c845fd0877 20-25,44-46,68-70,430-435,657-660,665,939-947,982-984,986,1001,1176-1177
+packages/analysis-lib/tests/test_evidence_dosai.py
+  s_610955f4a4e8da::t_a214ae0ebc7278 34,1581-1698
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d453d1903ac78a52e1bc6c5f4230b34aaa64810c",
+  "prompts": {},
+  "sessions": {
+    "s_610955f4a4e8da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33d23a04-bfed-45e5-8c87-749d22ced75a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
