@@ -306,8 +306,8 @@ class TypeScan:
     #: and therefore graded nothing; the matching stage's manifest entry
     #: carries the count as a not-assessed line.
     ungraded_usage_records: int = 0
-    #: A per-project PHP scan also lists the packages of the whole tree: the
-    #: runs to make and the documents they wrote, by repository.
+    #: A per-project PHP or .NET scan also lists the packages of the whole
+    #: tree: the runs to make and the documents they wrote, by repository.
     inventory_trees: List[Any] = field(default_factory=list)
     inventory_boms: Dict[Optional[str], str] = field(default_factory=dict)
     #: The BOM documents cdxgen wrote with an introspection score below its
@@ -2901,6 +2901,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
         return []
     from depscan.lib.exclusions import ExclusionSet
     from depscan.lib.projects import (
+        TREE_INVENTORIES,
         fixture_roots_of_any_type,
         leave_out_libraries,
         outside_project_runs,
@@ -2990,7 +2991,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
             scan.project_type,
         )
     runs = [leave_out_libraries(root, ctx.src_dir, exclusions, libraries) for root in scanned]
-    if scan.project_type != "php":
+    if scan.project_type not in TREE_INVENTORIES:
         return runs
     scan.inventory_trees = tree_inventory_runs(
         ctx.src_dir,
@@ -3001,7 +3002,7 @@ def _per_project_roots(ctx, scan) -> List["ProjectRoot"]:
         include_fixtures=include_fixtures,
         libraries=libraries,
     )
-    if getattr(args, "reachability_analyzer", None) in (None, "off"):
+    if scan.project_type != "php" or getattr(args, "reachability_analyzer", None) in (None, "off"):
         return runs
     outside = outside_project_runs(
         ctx.src_dir,
@@ -3081,6 +3082,7 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
     reason instead.
     """
     from depscan.lib.bom import ATOM_TIMEOUT_REASON
+    from depscan.lib.projects import TREE_INVENTORIES
 
     root_results = [r for r in getattr(scan, "root_results", None) or [] if r.success]
     clean: Set[str] = set()
@@ -3095,17 +3097,27 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
         else:
             clean |= purls
     inventory_boms = getattr(scan, "inventory_boms", None)
-    if inventory_boms and _atom_gap_applies(ctx.args):
-        # No run looked for a use of a library that only the inventory of the
-        # tree lists, so a finding on it is not assessed rather than unused.
+    inventory = TREE_INVENTORIES.get(scan.project_type)
+    if (
+        inventory
+        and inventory_boms
+        and (
+            _atom_gap_applies(ctx.args)
+            if inventory.atom_reach
+            else getattr(ctx.args, "reachability_analyzer", None) not in (None, "off")
+        )
+    ):
+        # No project's run answers for a library that only the inventory of
+        # the tree lists, so a finding on it is not assessed rather than
+        # unused. A reach an analyzer did record for it stands.
         unread = _bom_purls(inventory_boms.values()) - _bom_purls(
             path for r in scan.root_results for path in r.bom_files
         )
         _mark_reach_gap(
             ctx,
             scan,
-            [purl for purl in unread if purl.startswith("pkg:composer/")],
-            "no project lists the package, so no run looked for a use of it",
+            [purl for purl in unread if purl.startswith(inventory.purl_prefix)],
+            inventory.unread_reason,
         )
     for root_result, purls in gapped:
         detail = root_result.not_assessed[0]
