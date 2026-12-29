@@ -23,6 +23,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from analysis_lib.evidence.store import comparable_of
 from analysis_lib.findings.handles import HANDLE_DIGEST_LENGTH
+from analysis_lib.reachability import UNCOUNTED_CONFIDENCE
 
 #: How many bound parameters one statement carries; SQLite's default limit is
 #: 32766 since 3.32, and older builds allow 999.
@@ -396,6 +397,14 @@ REACH_KINDS = ("reached-flow", "usage", "callsite")
 #: The kinds dosai attributes exposure and barrier evidence through.
 EXPOSURE_KINDS = ("reached-flow", "entry-point", "exploit-chain")
 
+#: The kinds of :data:`EXPOSURE_KINDS` that lend their exposure only when
+#: the record counts as reached; an exploit chain lends it either way.
+EXPOSURE_COUNTED_KINDS = ("reached-flow", "entry-point")
+
+#: The ASCII whitespace SQLite's ``trim`` removes, which on its own removes
+#: spaces only.
+_WHITESPACE = " \t\n\r\v\f"
+
 
 def _marks(values: Sequence[Any]) -> str:
     return ", ".join("?" * len(values))
@@ -407,6 +416,7 @@ def component_records(
     *,
     kinds: Optional[Sequence[str]] = None,
     producers: Optional[Sequence[str]] = None,
+    counted: Optional[Sequence[str]] = None,
     located: bool = False,
     limit: int = 10,
 ) -> Tuple[int, List[Dict[str, Any]]]:
@@ -414,6 +424,10 @@ def component_records(
 
     Each row carries the record's id, kind, producer, polarity, its first
     location and its project. ``located`` keeps only records with a location.
+    ``counted`` names the kinds whose records are kept only when they meet the
+    polarity and confidence rule of
+    :func:`analysis_lib.reachability.counts_as_reached`: positive, and not
+    stated at Low confidence. Records of other kinds are kept either way.
     The count is taken in SQL over the same selection, so it names the whole
     answer however many rows are returned.
     """
@@ -425,6 +439,12 @@ def component_records(
     if producers:
         where.append(f"e.producer IN ({_marks(producers)})")
         params += list(producers)
+    if counted:
+        where.append(
+            f"(e.kind NOT IN ({_marks(counted)}) OR (e.polarity = 'positive' "
+            "AND lower(trim(COALESCE(e.confidence, ''), ?)) <> ?))"
+        )
+        params += [*counted, _WHITESPACE, UNCOUNTED_CONFIDENCE]
     # CROSS JOIN keeps the component's subjects as the outer table. SQLite
     # otherwise starts from the producer or kind index, which reads every
     # record of an analyzer once for each component asked about.

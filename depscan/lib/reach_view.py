@@ -439,16 +439,20 @@ def _collect(
                 "sources": _d(exploitability.get("sources")),
                 "witness": _s(exploitability.get("witness")),
             }
+            category = _s(finding.get("category"))
             documents = why.axis_documents(
                 ctx,
-                {"components": components, "exploitability": exploitability},
+                {
+                    "category": category,
+                    "components": components,
+                    "exploitability": exploitability,
+                },
                 [why.handles_comparable(c) for c in components],
                 memo=memo,
             )
             # Records are looked up by package, so a finding that names none has
             # no count to state, which is not the same as a count of zero.
             readable = ctx.conn is not None and bool(components)
-            category = _s(finding.get("category"))
             axes = [_axis_view(places, axis, documents[axis], readable, category) for axis in AXES]
             reach = axes[AXES.index("reach")]
             witness = _s(exploitability.get("witness"))

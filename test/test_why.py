@@ -19,7 +19,7 @@ import pytest
 from analysis_lib.findings import handles
 from analysis_lib.findings.schemas import validate
 from depscan import api, cli
-from depscan.lib import why_render
+from depscan.lib import why, why_render
 
 from test.scan_fixtures import (
     BABEL,
@@ -148,6 +148,102 @@ def test_a_reached_finding_names_its_rule_its_axes_and_the_witness_path(workspac
     }
     assert all(d["direct"] is True and d["phases"] == ["pre-build"] for d in declared["items"])
     _views_agree(document)
+
+
+NUGET = "pkg:nuget/Newtonsoft.Json@12.0.1"
+
+#: Records that set no axis of a package finding, and the control: records
+#: that do, one for each way a confidence can be stated or left out.
+UNCOUNTED = [("positive", "Low"), ("positive", " LOW\n"), ("negative", "High"), ("negative", None)]
+COUNTED = [("positive", "Medium"), ("positive", "High"), ("positive", None)]
+
+
+def _reach_records_scan(tmp_path, kind):
+    """A NuGet package with one occurrence at Low confidence and one ``kind``
+    record of dosai for each entry of UNCOUNTED and COUNTED. Returns the scan,
+    the occurrence's id and the ids of the two groups."""
+    fixture = ScanFixture(tmp_path / "scan")
+    project = fixture.project(
+        Project(unit=None, project_type="dotnet", token="app", root="app", components=[Dep(NUGET)])
+    )
+    source = fixture.slices_rel(project)
+    occurrence = fixture.record(
+        evidence_record("occurrence", [NUGET], "A.cs", 1, source=source, confidence="Low")
+    )
+    groups = [
+        [
+            fixture.record(
+                evidence_record(
+                    kind,
+                    [NUGET],
+                    f"{name}.cs",
+                    line,
+                    producer="dosai",
+                    source=source,
+                    polarity=polarity,
+                    confidence=confidence,
+                )
+            ).id
+            for line, (polarity, confidence) in enumerate(entries, start=1)
+        ]
+        for name, entries in (("B", UNCOUNTED), ("C", COUNTED))
+    ]
+    fixture.advisory("CVE-2024-21907", NUGET)
+    fixture.grade(
+        "CVE-2024-21907",
+        NUGET,
+        axes={"presence": "proven", "reach": "likely", "exposure": "likely"},
+        sources={
+            "presence": ["vdb", "cdxgen", "dosai"],
+            "reach": ["dosai"],
+            "exposure": ["dosai"],
+        },
+    )
+    return api.load_scan(str(fixture.write())), occurrence.id, groups[0], groups[1]
+
+
+@pytest.mark.parametrize("limit", [10, 1])
+def test_the_evidence_of_an_axis_leaves_out_the_records_that_do_not_count(tmp_path, limit):
+    """A negative or Low confidence reached flow sets neither presence, reach
+    nor exposure, so none is listed or counted behind them, also when the list
+    is cut. An occurrence proves presence at any confidence."""
+    scan, occurrence, _uncounted, counted = _reach_records_scan(tmp_path, "reached-flow")
+    axes = _why(scan, "CVE-2024-21907", limit=limit)["axes"]
+    for axis, expected in (
+        ("presence", [occurrence, *counted]),
+        ("reach", counted),
+        ("exposure", counted),
+    ):
+        evidence = axes[axis]["evidence"]
+        assert evidence["total"] == len(expected), axis
+        assert [item["id"] for item in evidence["items"]] == expected[:limit], axis
+        assert "only when positive and not of Low confidence" in evidence["from"], axis
+
+
+def test_an_exploit_chain_is_exposure_evidence_at_any_confidence(tmp_path):
+    scan, _occurrence, uncounted, counted = _reach_records_scan(tmp_path, "exploit-chain")
+    evidence = _why(scan, "CVE-2024-21907")["axes"]["exposure"]["evidence"]
+    assert [item["id"] for item in evidence["items"]] == uncounted + counted
+    assert "(reached-flow, entry-point only when positive" in evidence["from"]
+
+
+def test_a_memory_safety_finding_keeps_the_low_confidence_flows_it_is_graded_on(tmp_path):
+    """The memory-safety grader reads a Low confidence flow as a likely reach.
+    The findings of one package share a memo, which keeps the two apart."""
+    scan, _occurrence, uncounted, counted = _reach_records_scan(tmp_path, "reached-flow")
+    package = next(f for f in scan.findings if f["rule"] == "CVE-2024-21907")
+    ctx = why.Context(scan, None)
+    memo = {}
+    try:
+        totals = [
+            why.axis_documents(
+                ctx, {**package, "category": category}, [why.handles_comparable(NUGET)], memo=memo
+            )["reach"]["evidence"]["total"]
+            for category in ("vulnerability", "memory-safety")
+        ]
+    finally:
+        ctx.close()
+    assert totals == [len(counted), len(uncounted) + len(counted)]
 
 
 def test_an_unreached_finding_says_what_the_analyzer_did_not_observe(workspace):

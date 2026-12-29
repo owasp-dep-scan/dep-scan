@@ -292,6 +292,20 @@ def test_the_axes_table_and_grade_sentence_state_the_records(tmp_path):
     assert facts["grade"] in html
 
 
+def test_the_axes_table_leaves_out_flows_that_do_not_count(tmp_path):
+    """A Low confidence flow sets no axis of a package finding, so the table
+    does not count it. A memory-safety finding is graded on such flows."""
+    counted, low = _record(_steps(3)), _record(_steps(2), confidence="Low")
+    reports = _scan(tmp_path, [counted, low])
+    findings = [_finding(counted.id), _finding(counted.id, number=2, category="memory-safety")]
+    facts = reach_view.evidence_facts(str(reports), findings)["findings"]
+    counts = [
+        next(axis["count"] for axis in facts[index]["axes"] if axis["name"] == "reach")
+        for index in (0, 1)
+    ]
+    assert counts == [1, 2]
+
+
 @pytest.mark.parametrize("findings", [None, 3, "text", {}, [None, 1, "x", [], {}]])
 def test_wrong_types_for_findings_are_tolerated(tmp_path, findings):
     reports = _scan(tmp_path, [_record(_steps(2))])

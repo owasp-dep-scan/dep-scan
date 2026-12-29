@@ -64,6 +64,11 @@ _FIXED_RULES = {
     "migration-cap": "a migration finding never grades critical on its own",
 }
 
+#: The categories graded as package findings, whose reach, and the exposure
+#: that rests on it, only a record that counts as reached sets. A
+#: memory-safety finding is graded on Low confidence flows too.
+_PACKAGE_CATEGORIES = ("vulnerability", "malware")
+
 _SEVERITY_ORDER = ("critical", "high", "medium", "low", "info", "unknown")
 
 
@@ -374,43 +379,63 @@ def _evidence_items(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def axis_evidence(
-    ctx: Context, axis: str, comparables: Sequence[str], sources: Sequence[str]
+    ctx: Context,
+    axis: str,
+    comparables: Sequence[str],
+    sources: Sequence[str],
+    *,
+    counted: bool = False,
 ) -> Dict[str, Any]:
     """The records behind one axis of a finding: the ids that set its value,
     capped, with how many there are. Presence rests on the BOM producer's
     occurrence and call-stack records and, when an analyzer reached the
-    package, on that analyzer's reached-counted records too (a reach proves
-    the package is there); reach rests on the reached-counted records of the
-    covering analyzers, exposure and barrier on dosai's."""
+    package, on that analyzer's reach records too (a reach proves the package
+    is there); reach rests on the reach records of the covering analyzers,
+    exposure and barrier on dosai's. ``counted`` leaves out the reach records
+    that are negative or of Low confidence, which set no axis of a package
+    finding; an exploit chain lends its exposure at any confidence."""
     if ctx.conn is None:
         return listing([], 0, "the evidence store, which this scan does not carry")
-    queries: List[Tuple[Sequence[str], Optional[List[str]]]]
+    # The kinds to read, the producers to read them from, and the kinds among
+    # them whose records must count.
+    queries: List[Tuple[Sequence[str], Optional[List[str]], Sequence[str]]]
+    reach_counted = lookup.REACH_KINDS if counted else ()
     if axis == "presence":
-        queries = [(lookup.PRESENCE_KINDS, None)]
+        queries = [(lookup.PRESENCE_KINDS, None, ())]
         analyzers = [name for name in sources if name not in ("vdb", "cdxgen")]
         if analyzers:
-            queries.append((lookup.REACH_KINDS, analyzers))
+            queries.append((lookup.REACH_KINDS, analyzers, reach_counted))
     elif axis == "reach":
         if not sources:
             return listing([], 0, "no analyzer covers the package, so no record is read")
-        queries = [(lookup.REACH_KINDS, list(sources))]
+        queries = [(lookup.REACH_KINDS, list(sources), reach_counted)]
     else:
-        queries = [(lookup.EXPOSURE_KINDS, ["dosai"])]
+        exposure_counted = lookup.EXPOSURE_COUNTED_KINDS if counted else ()
+        queries = [(lookup.EXPOSURE_KINDS, ["dosai"], exposure_counted)]
     total = 0
     items: List[Dict[str, Any]] = []
-    for kinds, producers in queries:
+    for kinds, producers, counted_kinds in queries:
         for comparable in comparables:
             count, rows = lookup.component_records(
-                ctx.conn, comparable, kinds=kinds, producers=producers, limit=ctx.limit
+                ctx.conn,
+                comparable,
+                kinds=kinds,
+                producers=producers,
+                counted=counted_kinds,
+                limit=ctx.limit,
             )
             total += count
             items.extend(_evidence_items(rows))
     items = items[: ctx.limit]
     parts = []
-    for kinds, producers in queries:
+    for kinds, producers, counted_kinds in queries:
         part = f"of kind {', '.join(kinds)}"
         if producers:
             part += f" from {', '.join(producers)}"
+        if counted_kinds:
+            # A part that filters only some of its kinds names them.
+            named = "" if set(counted_kinds) == set(kinds) else f"{', '.join(counted_kinds)} "
+            part += f" ({named}only when positive and not of Low confidence)"
         parts.append(part)
     where = f"evidence.db: records about {', '.join(comparables)} " + "; and ".join(parts)
     return listing(items, total, where)
@@ -517,6 +542,7 @@ def axis_documents(
     axes = as_dict(exploitability.get("axes"))
     sources = as_dict(exploitability.get("sources"))
     memo = {} if memo is None else memo
+    counted = finding.get("category") in _PACKAGE_CATEGORIES
     ecosystem = ""
     components = [c for c in finding.get("components") or [] if isinstance(c, str)]
     if components:
@@ -529,9 +555,9 @@ def axis_documents(
             memo[reason_key] = _axis_reason(ctx, axis, finding, str(value))
         reason = memo[reason_key]
         named = [x for x in as_list(sources.get(axis)) if isinstance(x, str)]
-        key = ("evidence", axis, tuple(comparables), tuple(named))
+        key = ("evidence", axis, tuple(comparables), tuple(named), counted)
         if key not in memo:
-            memo[key] = axis_evidence(ctx, axis, comparables, named)
+            memo[key] = axis_evidence(ctx, axis, comparables, named, counted=counted)
         entry: Dict[str, Any] = {"value": value, "sources": list(named), "evidence": memo[key]}
         if reason:
             entry["notAssessed"] = reason
