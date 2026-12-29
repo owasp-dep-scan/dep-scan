@@ -2688,9 +2688,9 @@ def _projects_from_scan_dir(ctx, scan, scan_dir: str) -> List[Any]:
     from depscan.lib.bom import ProjectRootResult
     from depscan.lib.config import UNIVERSAL_SCAN_TYPE
     from depscan.lib.projects import OUTSIDE_PROJECTS
-    from depscan.lib.scan_directory import read_projects
+    from depscan.lib.scan_directory import read_scanned_projects
 
-    recorded = read_projects(scan_dir)
+    recorded = read_scanned_projects(scan_dir)
     if scan.project_type in recorded:
         recorded = {scan.project_type: recorded[scan.project_type]}
     elif scan.project_type not in ("bom", UNIVERSAL_SCAN_TYPE):
@@ -2698,11 +2698,6 @@ def _projects_from_scan_dir(ctx, scan, scan_dir: str) -> List[Any]:
     projects = []
     for project_type, entries in sorted(recorded.items()):
         for entry in entries:
-            fixture_only = entry.get("scope") == "fixture" and not (entry.get("boms"))
-            if fixture_only:
-                # A fixture project the scan listed and never ran wrote no
-                # documents, so a read of the directory has nothing for it.
-                continue
             rel = entry["path"]
             root = (
                 _tree_root(ctx) if rel == "." else os.path.join(_tree_root(ctx), *rel.split("/"))

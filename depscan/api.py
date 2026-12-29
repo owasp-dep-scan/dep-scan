@@ -2016,18 +2016,23 @@ def _inventory_projects(result: ScanResult, rows: List[Dict[str, Any]]) -> List[
     the entry its unit and token, and a BOM whose unit, type and token a
     project row already carries adds nothing. A BOM outside the layout (the
     flat ``sbom-<type>.cdx.json`` of a single-BOM run) cannot be matched to
-    a project, so it is listed only for a type no project row names: the
-    first one of its type takes the token ``root`` and any after it the
-    BOM's file stem, so no two entries share a key.
+    a project, so it is listed only for a type the scan did not run per
+    project, whose rows, if any, are skipped fixture projects: the first one
+    of its type takes the token ``root`` and any after it the BOM's file
+    stem, so no two entries share a key.
     """
+    reports_dir = str(result.reports_dir)
     seen = {(row.get("unit"), row.get("project_type"), row.get("token")) for row in rows}
-    types_with_rows = {row.get("project_type") for row in rows}
+    fixtures_only = scan_directory.read_projects(reports_dir).keys() - (
+        scan_directory.read_scanned_projects(reports_dir).keys()
+    )
+    per_project_types = {row.get("project_type") for row in rows} - fixtures_only
     extra: List[Dict[str, Any]] = []
     for project_type, relative in scan_directory.stage_outputs(result.manifest or {}, "inventory"):
-        place = scan_directory.layout_place(relative, str(result.reports_dir))
+        place = scan_directory.layout_place(relative, reports_dir)
         if place is not None and place[0] == scan_directory.BOMS_DIR:
             unit, token = place[1], place[3]
-        elif project_type in types_with_rows:
+        elif project_type in per_project_types:
             continue
         else:
             unit = None
