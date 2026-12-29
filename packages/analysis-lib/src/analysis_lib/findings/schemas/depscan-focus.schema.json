@@ -451,14 +451,14 @@
         "targetCheck": {"$ref": "#/$defs/targetCheck"},
         "targetCheckNote": {
           "type": "string",
-          "description": "Why the targets are unverified or still affected, when every target shares the reason."
+          "description": "Why the targets moved, are unverified or are still affected, when every target shares the reason."
         }
       }
     },
     "targetCheck": {
       "type": "string",
       "enum": ["verified", "moved", "still-affected", "unverified", "not-checked"],
-      "description": "verified: the database has none of the target's advisories at the target. moved: the first target was still affected and the database's fix version replaced it. still-affected: the database still matches the target and names no newer fix. unverified: the database is missing or empty, or the lookup failed. not-checked: no database check was requested."
+      "description": "verified: the database has none of the target's advisories at the target. moved: the same holds after a later version replaced the first target, because the first was still affected or has an advisory the version in use does not have (see targetCheckNote). still-affected: the database still matches the target and names no newer fix. unverified: the database is missing or empty, or the lookup failed. not-checked: no database check was requested."
     },
     "remedyTarget": {
       "type": "object",
@@ -476,7 +476,38 @@
         "resolvesCount": {"type": "integer", "minimum": 0},
         "targetCheck": {"$ref": "#/$defs/targetCheck"},
         "targetCheckNote": {"type": ["string", "null"]},
-        "otherAdvisoriesAtTarget": {"type": "array", "items": {"type": "string"}},
+        "otherAdvisoriesAtTarget": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The advisories the database matches at the target beside the target's own, whether or not the version in use has them. Capped."
+        },
+        "newAdvisoriesAtTarget": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Those of otherAdvisoriesAtTarget that the version in use does not have. Capped."
+        },
+        "targetWarning": {
+          "type": "string",
+          "description": "The text about newAdvisoriesAtTarget and the alternative that the recommendation ends with."
+        },
+        "alternative": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A version beyond the target's major version that the database names as a fix and that adds fewer advisories than the target. It is a suggestion, never the target.",
+          "required": ["version", "newAdvisories", "hasKnownAdvisories"],
+          "properties": {
+            "version": {"type": "string", "minLength": 1},
+            "newAdvisories": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "The advisories at this version that the version in use does not have. Capped."
+            },
+            "hasKnownAdvisories": {
+              "type": "boolean",
+              "description": "False when the database matches no advisory at all at this version."
+            }
+          }
+        },
         "upgradeCommand": {
           "type": ["string", "null"],
           "description": "A shell command with quoted arguments, or null when no command applies (see upgradeNote)."

@@ -85,20 +85,23 @@ def highest_severity(vuln: Dict[str, Any]) -> str:
     return best or "unknown"
 
 
-def _fixed_versions(vuln: Dict[str, Any]) -> List[str]:
-    """The versions the matched advisory names as resolving itself.
+def _fixed_versions(vuln: Dict[str, Any], component_ref: str) -> List[str]:
+    """The versions that resolve the matched advisory for ``component_ref``.
 
-    ``fixed_location`` is the recommendation the scan searched for; the
-    ``unaffected`` versions on the affects entries repeat it, occasionally
-    with more entries when several branches are patched.
+    ``fixed_location`` is the version the scan suggests; the ``unaffected``
+    versions on the affects entries are the fixes the advisory names. An
+    entry merged from several components keeps one ``fixed_location`` for all
+    of them, so there only the component's own affects entry counts, when it
+    has one: the fix of another package or release line is no fix for it.
     """
     versions: List[str] = []
-    if fixed := vuln.get("fixed_location"):
-        if fixed not in ("*", ""):
-            versions.append(str(fixed))
-    for affect in vuln.get("affects") or []:
-        if not isinstance(affect, dict):
-            continue
+    affects = [a for a in vuln.get("affects") or [] if isinstance(a, dict)]
+    own = [a for a in affects if a.get("ref") == component_ref]
+    if own and len(affects) > len(own):
+        affects = own
+    elif (fixed := vuln.get("fixed_location")) and fixed != "*":
+        versions.append(str(fixed))
+    for affect in affects:
         for version in affect.get("versions") or []:
             if (
                 isinstance(version, dict)
@@ -262,6 +265,7 @@ def finding_from_entry(
         )
     if coverage_reasons:
         coverage.reasons = coverage_reasons
+    fixed_versions = _fixed_versions(vuln, component_ref)
     return Finding(
         id=finding_id,
         category=category,
@@ -281,7 +285,7 @@ def finding_from_entry(
         if match_basis and match_basis.get("match_via")
         else None,
         exploitability=exploitability,
-        fix=Fix(fixed_versions=_fixed_versions(vuln)) if _fixed_versions(vuln) else None,
+        fix=Fix(fixed_versions=fixed_versions) if fixed_versions else None,
         references=_references(vuln),
         properties=_properties(vuln),
     )

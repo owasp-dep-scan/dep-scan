@@ -1,22 +1,34 @@
 """Fix-version suggestions for vulnerable packages.
 
-Turns the fixed locations already present in scan results into per-purl
-suggested versions, re-checks the suggested versions against the database and
-writes the outcome into the VDR recommendations (make_version_suggestions).
+Turns the fixed locations already present in scan results into a suggested
+version for each package version in use, checks it against the database the way
+the remedy clusters check their targets and writes the outcome into the VDR
+recommendations (make_version_suggestions).
 
 It does not compute which versions are affected (the matching stage owns
 that) and does not decide priority.
 """
 
-import contextlib
-from typing import Dict, List
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Set, Tuple
 
+from analysis_lib.findings.clusters import (
+    Lookup,
+    TargetCheck,
+    check_target,
+    database_status,
+    expand_aliases,
+    find_alternative,
+    remembering_lookup,
+    same_version,
+    target_warning,
+)
+from analysis_lib.findings.decisions import _split_purl, alias_map_from_vulns
 from analysis_lib.helpers import max_version
 from analysis_lib.matchbasis import IDENTITY_TABLE, via_of
-from analysis_lib.search import find_vulns
+from analysis_lib.purls import comparable_purl, purl_type
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
-from vdb.lib.utils import parse_purl
 
 
 def _package_of(vuln: Dict) -> str:
@@ -49,100 +61,152 @@ def get_suggested_version_map(pkg_vulnerabilities: List[Dict]) -> Dict[str, str]
     return suggested_version_map
 
 
-def get_suggested_versions(pkg_list, project_type):
-    sug_version_dict = get_suggested_version_map(pkg_list)
-    pkg_aliases = {}
-    if sug_version_dict:
-        # Recheck packages
-        sug_pkg_list = []
-        for k, v in sug_version_dict.items():
-            if not v:
-                continue
-            sug, aliases = process_suggestions(k, v)
-            if sug:
-                sug_pkg_list.extend(sug)
-            if aliases:
-                pkg_aliases |= aliases
-        # We need only direct purl-based hits
-        override_results, _, _ = find_vulns(project_type, sug_pkg_list, False, "purl")
-        if override_results:
-            new_sug_dict = get_suggested_version_map(override_results)
-            for nk, nv in new_sug_dict.items():
-                sug_version_dict[nk] = nv
-    return sug_version_dict, pkg_aliases
+def _advisory_keys(vulns: List[Dict], alias_map) -> Set[str]:
+    return expand_aliases([str(v.get("id") or "") for v in vulns], alias_map)
 
 
-def make_version_suggestions(vdrs, project_type):
-    suggested_version_map, aliases = get_suggested_versions(vdrs, project_type)
-    for i, v in enumerate(vdrs):
-        if suggested_version := suggested_version_map.get(_package_of(v)):
-            if old_rec := v.get("recommendation"):
-                vdrs[i]["fixed_location"] = suggested_version
-                if suggested_version not in old_rec:
-                    old_rec = old_rec.replace("Update to version ", "").rstrip(".")
-                    vdrs[i]["recommendation"] = (
-                        f"Update to version {old_rec} to resolve "
-                        f"{v['id']} or update to version "
-                        f"{suggested_version} to resolve additional "
-                        f"vulnerabilities for this package."
-                    )
-            else:
-                vdrs[i]["recommendation"] = (
-                    f"No recommendation found for {v['id']}. Updating to "
-                    f"version {suggested_version} is recommended "
-                    f"nonetheless in order to address additional "
-                    f"vulnerabilities identified for this package."
-                )
-    return vdrs
+@dataclass
+class Suggestion:
+    """The version suggested for one package version in use, and the warning
+    that goes with it."""
+
+    check: TargetCheck
+    warning: Optional[str] = None
 
 
-def process_suggestions(k, v):
-    """
-    Processes suggestions for package information and returns a list of packages
-    along with their aliases.
+def get_suggested_versions(
+    vdrs: List[Dict], db_lookup: Optional[Lookup] = None
+) -> Dict[str, Suggestion]:
+    """The version to suggest for each package version in use, by the
+    version's comparable purl (or the package name when a row has none).
 
-    :param k: Package URL
-    :param v: Suggested version
+    The start is the newest fix the rows of that version name. It is looked up
+    in the local database with :func:`check_target`, which the remedy clusters
+    use too, so the suggestion and the cluster's target agree."""
+    lines: Dict[str, List[Dict]] = {}
+    for v in vdrs:
+        lines.setdefault(_line_of(v), []).append(v)
+    lookup: Optional[Lookup] = None
+    if db_lookup is not None or database_status() == "ready":
+        lookup = remembering_lookup(db_lookup)
+    alias_map = alias_map_from_vulns(vdrs)
+    suggested: Dict[str, Suggestion] = {}
+    for line, vulns in lines.items():
+        fixes = list(get_suggested_version_map(vulns).values())
+        if not fixes:
+            continue
+        is_purl = line.startswith("pkg:")
+        target = max_version(fixes, purl=line if is_purl else None)
+        base, current = _split_purl(line) if is_purl else (line, None)
+        if lookup is None or not current:
+            suggested[line] = Suggestion(TargetCheck(target, "not-checked"))
+            continue
+        eco = purl_type(base)
+        if eco == "golang" and target[:1].isdigit():
+            target = f"v{target}"
+        own = _advisory_keys([v for v in vulns if _own_fix(v)], alias_map)
+        known = _advisory_keys(vulns, alias_map)
+        check = check_target(
+            lookup,
+            eco,
+            base,
+            current,
+            target,
+            own=own,
+            known=known,
+            alias_map=alias_map,
+            sample_purl=line,
+        )
+        alternative = find_alternative(
+            lookup,
+            eco,
+            base,
+            check.target,
+            check.new,
+            [(current, own, known)],
+            alias_map=alias_map,
+            sample_purl=line,
+        )
+        suggested[line] = Suggestion(
+            check, target_warning(check.target, check.new, alternative, eco)
+        )
+    return suggested
 
-    :returns: A list of packages and a dict of aliases
-    :rtype: tuple[list, dict]
-    """
-    vendor = ""
-    version = v
-    pkg_list = []
-    aliases = {}
-    # Key is already a purl
-    if k.startswith("pkg:"):
-        with contextlib.suppress(Exception):
-            purl_obj = parse_purl(k)
-            vendor = purl_obj.get("namespace", purl_obj.get("type"))
-            name = purl_obj.get("name")
-            version = purl_obj.get("version")
-            pkg_list.append(
-                {
-                    "vendor": vendor,
-                    "name": name,
-                    "version": version,
-                    "purl": k,
-                }
-            )
+
+def _line_of(vuln: Dict) -> str:
+    matched_by = str(vuln.get("matched_by") or "")
+    return comparable_purl(matched_by) if matched_by.startswith("pkg:") else _package_of(vuln)
+
+
+def _own_fix(vuln: Dict) -> str:
+    """The fix the advisory itself names, or an empty string."""
+    fixed = vuln.get("fixed_location")
+    return str(fixed) if fixed and fixed not in (PLACEHOLDER_FIX_VERSION, "*") else ""
+
+
+def _recommendation(vuln: Dict, suggestion: Suggestion, alias_map) -> str:
+    """The recommendation of one advisory, given the version suggested for
+    the package."""
+    old_rec = (vuln.get("recommendation") or "").strip()
+    vid = vuln["id"]
+    check = suggestion.check
+    suggested = check.target
+    fix = _own_fix(vuln)
+    if not fix:
+        start = old_rec or f"No recommendation found for {vid}."
+        text = (
+            f"{start} Updating to version {suggested} is recommended "
+            f"nonetheless in order to address additional "
+            f"vulnerabilities identified for this package."
+        )
+    elif _advisory_keys([vuln], alias_map) & check.still_affected:
+        text = f"{old_rec} The database still lists {suggested} as affected by {vid}."
+    elif same_version(fix, suggested):
+        text = old_rec or f"Update to version {suggested}."
+    elif reason := next(
+        (why for version, why in check.passed.items() if same_version(version, fix)), None
+    ):
+        text = f"Update to version {suggested} to resolve {vid}. {reason}."
     else:
-        tmp_a = k.split(":")
-        if len(tmp_a) == 3:
-            vendor = tmp_a[0]
-            name = tmp_a[1]
-        else:
-            name = tmp_a[0]
-        # De-alias the vendor and package name
-        full_pkg = f"{vendor}:{name}:{version}"
-        full_pkg = aliases.get(full_pkg, full_pkg)
-        split_pkg = full_pkg.split(":")
-        if len(split_pkg) == 3:
-            vendor, name, version = split_pkg
-        elif split_pkg:
-            name = split_pkg[0]
-        pkg_list.append({"vendor": vendor, "name": name, "version": version})
-    return pkg_list, aliases
+        text = (
+            f"Update to version {fix} to resolve "
+            f"{vid} or update to version "
+            f"{suggested} to resolve additional "
+            f"vulnerabilities for this package."
+        )
+    return f"{text} {suggestion.warning}" if suggestion.warning else text
+
+
+def make_version_suggestions(vdrs, project_type, db_lookup: Optional[Lookup] = None):
+    """Write the suggested versions into the recommendations of ``vdrs``."""
+    suggestions = get_suggested_versions(vdrs, db_lookup)
+    alias_map = alias_map_from_vulns(vdrs)
+    # One advisory can hit several versions of a package, whose entries are
+    # merged into one later: each then names the advice for every version.
+    by_advisory: Dict[Tuple[str, str], Dict[str, str]] = {}
+    for v in vdrs:
+        line = _line_of(v)
+        suggestion = suggestions.get(line)
+        if suggestion is None:
+            continue
+        v["recommendation"] = _recommendation(v, suggestion, alias_map)
+        if _own_fix(v):
+            v["fixed_location"] = suggestion.check.target
+        if line.startswith("pkg:"):
+            base, version = _split_purl(line)
+            by_advisory.setdefault((str(v.get("id") or ""), base), {})[version or "unknown"] = v[
+                "recommendation"
+            ]
+    for v in vdrs:
+        line = _line_of(v)
+        if line not in suggestions or not line.startswith("pkg:"):
+            continue
+        advice = by_advisory[(str(v.get("id") or ""), _split_purl(line)[0])]
+        if len(set(advice.values())) > 1:
+            v["recommendation"] = " ".join(
+                f"For {version}: {text}" for version, text in advice.items()
+            )
+    return vdrs
 
 
 def get_version_range(package_issue, purl):

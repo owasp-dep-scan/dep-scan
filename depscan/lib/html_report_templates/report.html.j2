@@ -109,6 +109,7 @@
         {% if change.command %}{{ command(change.command, change.copyable) }}{% endif %}
         {% if change.note %}<p>{{ change.note }}</p>{% endif %}
         {% if change.check_words %}<p class="muted small">{{ change.check_words }}{% if change.check_note %}: {{ change.check_note }}{% endif %}</p>{% endif %}
+        {% if change.warning %}<p class="caveat">{{ change.warning }}</p>{% endif %}
         {% if change.others %}<p class="caveat">The database also matches other advisories at {{ change.to }}, which this upgrade does not clear: {% for other in change.others %}<code>{{ other }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if change.others_more %} and {{ change.others_more }} more{% endif %}.</p>{% endif %}
       </div>
       {% endfor %}
@@ -139,7 +140,7 @@
   <tbody>
   {% for row in actions.later %}
     <tr><th scope="row"><a href="#{{ row.dom_id }}">{{ row.package }}</a></th><td>{{ row.from or "-" }}</td><td>{{ row.to or "-" }}{% if row.major %} <span class="chip chip-major">major</span>{% endif %}</td>
-    <td class="how">{% if row.command %}{{ command(row.command, row.copyable) }}{% else %}{{ row.note or "-" }}{% endif %}</td></tr>
+    <td class="how">{% if row.command %}{{ command(row.command, row.copyable) }}{% else %}{{ row.note or "-" }}{% endif %}{% if row.warning %}<div class="caveat small">{{ row.warning }}</div>{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>

@@ -226,6 +226,17 @@ def _grade_counts(counts: Dict[str, int]) -> str:
 # --- one section builder per kind -------------------------------------------------------
 
 
+def fix_lines(fix: Dict[str, Any]) -> List[Line]:
+    """The fixed versions of a finding and what the scan recommends."""
+    fixed = fix.get("fixedVersions")
+    lines: List[Line] = [
+        "fixed in " + ", ".join(fixed) if fixed else "no fixed version is recorded"
+    ]
+    if fix.get("recommendation"):
+        lines.append(fix["recommendation"])
+    return lines
+
+
 def _finding(document: Dict[str, Any]) -> List[Section]:
     finding = document["finding"]
     sections: List[Section] = []
@@ -405,17 +416,7 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
         if focus.get("movedByIntelligence"):
             flines.append(f"moved by intelligence: {focus['movedByIntelligence']}")
         sections.append(Section("Focus", flines))
-    fix = document["fix"]
-    sections.append(
-        Section(
-            "Fix",
-            [
-                ("fixed in " + ", ".join(fix["fixedVersions"]))
-                if fix["fixedVersions"]
-                else "no fixed version is recorded"
-            ],
-        )
-    )
+    sections.append(Section("Fix", fix_lines(document["fix"])))
     lives = document["lives"]
     if lives.get("placed") is False:
         lines: List[Line] = ["not known: the scan carries no evidence store to place it with"]

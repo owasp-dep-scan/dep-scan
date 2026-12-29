@@ -635,7 +635,7 @@ export GITHUB_TOKEN="<PAT token>"
 
 ## Suggest mode
 
-Suggest mode is on by default and retrieves the optimal fix version for each vulnerability from the sources, so the fix version in the report is sometimes a later version than the first patched one, chosen to avoid landing on another known vulnerability. The optimal fix version may still not be the right version for your application; read it as a suggestion. Pass `--no-suggest` to disable the behaviour.
+Suggest mode is on by default. For each version of a package in use, it takes the newest fix its advisories name and looks that version up in the local database, the way [remedy clusters](../results/prioritization#remedy-clusters) check their targets. The version in the report is therefore sometimes later than the first patched one, chosen to avoid landing on an advisory the version in use does not have. When no such version exists on the same major version, the recommendation in the VDR says which advisories remain and names a later major version that has fewer, if the database names one. The suggested version may still not be the right version for your application; read it as a suggestion. Pass `--no-suggest` to disable the behaviour.
 
 ## The supply-chain audit
 

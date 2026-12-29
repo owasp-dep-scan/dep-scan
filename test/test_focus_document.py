@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 from pathlib import Path
+from typing import Any
 
 from analysis_lib.findings.schemas import validate
 from depscan import api
@@ -257,6 +258,44 @@ def test_focus_document_records_the_database_target_check(monkeypatch):
     validate("depscan-focus", unverified)
     assert unverified["clusters"][0]["targetCheck"] == "unverified"
     assert unverified["clusters"][0]["targetVersion"] == "7.5.2"
+
+
+def test_a_target_warning_reaches_every_reader_once(monkeypatch):
+    """semver 7.5.2 has an advisory 7.3.8 does not have, fixed in 8.0.1: the
+    document, the terminal, the Markdown report and the finding all say it."""
+    from analysis_lib.findings import clusters as clusters_mod
+    from depscan.lib import focus_render, markdown_report
+
+    def lookup(eco, purl):
+        if purl.endswith("@7.5.2"):
+            return [{"cve_id": "CVE-2026-1", "fix_version": "8.0.1"}]
+        return []
+
+    monkeypatch.setattr(clusters_mod, "database_status", lambda: "ready")
+    monkeypatch.setattr(clusters_mod, "_default_db_lookup", lookup)
+    finding: dict[str, Any] = _semver_finding()
+    focus_lib.apply_focus_to_findings([finding], verify_with_db=True)
+    doc = focus_lib.build_focus([finding], verify_with_db=True)
+    validate("depscan-focus", doc)
+    warning = (
+        "7.5.2 is itself affected by CVE-2026-1. "
+        "The next major version, 8.0.1, has no known advisories."
+    )
+    (target,) = doc["clusters"][0]["targets"]
+    assert target["newAdvisoriesAtTarget"] == ["CVE-2026-1"]
+    assert target["targetWarning"] == warning
+    assert target["alternative"] == {
+        "version": "8.0.1",
+        "newAdvisories": [],
+        "hasKnownAdvisories": False,
+    }
+    assert doc["clusters"][0]["recommendation"].endswith(warning)
+    assert finding["fix"]["recommendation"].endswith(warning)
+    terminal = " ".join(" ".join(focus_render._cluster_lines(doc)).split())
+    assert terminal.count(warning) == 1
+    markdown = markdown_report._section_focus(doc, None, markdown_report._ATTEMPTS[-1])
+    assert markdown is not None
+    assert markdown.count(warning.rstrip(".")) == 1
 
 
 def test_focus_items_use_the_cluster_recommendation():

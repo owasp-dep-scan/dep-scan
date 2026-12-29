@@ -19,12 +19,20 @@ Target versions are computed with :func:`analysis_lib.helpers.max_version`,
 :func:`analysis_lib.helpers.version_in_range` and ``vdb.lib.vers.vers_compare``,
 reusing the existing ecosystem comparators without introducing a new one.
 When ``verify_with_db`` is set, each target is looked up offline through
-:func:`analysis_lib.search.find_vulns`. Only database rows for the cluster's
-own advisories (or their aliases) may move a target; other advisories that
-still match the target are reported in ``otherAdvisoriesAtTarget``. Each
-target records ``targetCheck``: ``verified`` (the database has none of the
-cluster's advisories at the target), ``moved`` (the first target was still
-affected and the database's fix version, which then verified, replaced it),
+:func:`analysis_lib.search.find_vulns` and :func:`check_target` picks the
+version to recommend. A target moves while the database still matches the
+cluster's own advisories (or their aliases) and names a newer fix. Once they
+are clear, it also moves past advisories the version in use does not have,
+as long as their fixes stay on the target's major version. Advisories the
+version in use already has never move a target. ``otherAdvisoriesAtTarget``
+lists every other advisory at the final target, ``newAdvisoriesAtTarget`` the
+ones the version in use does not have, and ``targetWarning`` is the text about
+those that the recommendation ends with. ``alternative`` is a version beyond
+the target's major version, named as a fix by the database, that adds fewer
+advisories (:func:`find_alternative`); it is never the target. Each target records
+``targetCheck``: ``verified`` (the database has none of the cluster's
+advisories at the target), ``moved`` (the same holds, after a later version
+replaced the first target; ``targetCheckNote`` says why),
 ``still-affected`` (the database still matches the target and names no newer
 fix, so those findings are listed as unresolved), ``unverified`` (the
 database is missing or empty, or the lookup failed) or ``not-checked`` (the
@@ -42,6 +50,8 @@ import os
 import re
 import shlex
 import sqlite3
+from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 from urllib.parse import unquote
@@ -97,6 +107,9 @@ _CHECK_SEVERITY = {
     "verified": 4,
 }
 
+#: ``(ecosystem, purl)`` to the database rows that match the purl.
+Lookup = Callable[[str, str], List[Dict[str, Any]]]
+
 REASON_NO_FIX = "no fixed version in the database"
 REASON_OLDER_LINE = "fixed only on an older release line"
 REASON_UNATTRIBUTED = (
@@ -107,11 +120,27 @@ REASON_UNATTRIBUTED = (
 MAX_DIRECT_PARENTS = 10
 #: How many other advisories at a target are listed.
 MAX_OTHER_ADVISORIES = 10
+#: How many advisories a sentence names before "and N more".
+MAX_NAMED_ADVISORIES = 2
+#: How many lookups one search for a target may take: first until the own
+#: advisories are clear, then again to get past new ones.
+MAX_TARGET_LOOKUPS = 4
+#: How many answers of the default database lookup are kept in memory.
+MAX_REMEMBERED_LOOKUPS = 4096
 
 _LEADING_MAJOR_RE = re.compile(r"^(\d+)(?:[.\-_+~]|$)")
 _SEMVER_PARTS_RE = re.compile(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?")
 _EPOCH_RE = re.compile(r"^(\d+):(.+)$")
 _GO_MAJOR_SUFFIX_RE = re.compile(r"^(.+)/v(\d+)$")
+_PRERELEASE_RE = re.compile(
+    r"(?:^|[\d.\-_~])(?:alpha|beta|rc|cr|pre|preview|prerelease|dev|snapshot|canary|next|"
+    r"nightly|milestone)(?![a-z])",
+    re.IGNORECASE,
+)
+_SHORT_PRERELEASE_RES: Dict[str, "re.Pattern[str]"] = {
+    "pypi": re.compile(r"\d[.\-_]?[abc]\d", re.IGNORECASE),
+    "maven": re.compile(r"[.\-][abm]\d", re.IGNORECASE),
+}
 _INVALID_FIX_VERSIONS = frozenset({"", "*", PLACEHOLDER_FIX_VERSION})
 
 _SAFE_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_~-]*$")
@@ -313,6 +342,11 @@ def _safe_version(eco: str, version: str) -> bool:
 
 def _go_version(version: str) -> str:
     return f"v{version}" if version and version[0].isdigit() else version
+
+
+def same_version(left: str, right: str) -> bool:
+    """Whether two spellings name one version; Go versions may lack the ``v``."""
+    return left.strip().removeprefix("v") == right.strip().removeprefix("v")
 
 
 def _parent_text(parents: Sequence[Mapping[str, Any]], *, limit: int = 2) -> str:
@@ -532,6 +566,75 @@ def _default_db_lookup(ecosystem: str, purl: str) -> List[Dict[str, Any]]:
     return list(results or [])
 
 
+_ROW_FIELDS = ("cve_id", "id", "fixed_location", "fix_version", "is_malware")
+_remembered: Tuple[Any, Dict[Tuple[str, str], List[Dict[str, Any]]]] = (None, {})
+
+
+def _database_signature() -> Tuple[Any, ...]:
+    """What the answers of :func:`_default_db_lookup` depend on: the search
+    functions, the database and shard files, and the custom data in memory."""
+    from analysis_lib import search
+    from vdb.lib import config as vdb_config
+    from vdb.lib import search as vdb_search
+
+    paths = [getattr(vdb_config, name, None) for name in ("VDB_BIN_FILE", "VDB_BIN_INDEX")]
+    shards_dir = getattr(vdb_config, "VDB_SHARDS_DIR", None)
+    if shards_dir and os.path.isdir(shards_dir):
+        paths.extend(os.path.join(shards_dir, name) for name in sorted(os.listdir(shards_dir)))
+    files = []
+    for path in paths:
+        try:
+            info = os.stat(str(path))
+            files.append((str(path), info.st_mtime_ns, info.st_size))
+        except OSError:
+            files.append((str(path), 0, 0))
+    custom = getattr(vdb_search, "CUSTOM_DATA_CACHE", None)
+    return (
+        _default_db_lookup,
+        search.find_vulns,
+        tuple(files),
+        id(custom),
+        len(custom) if custom else 0,
+    )
+
+
+def remembering_lookup(db_lookup: Optional[Lookup] = None) -> Lookup:
+    """``db_lookup``, or the local database's own, asked once per version.
+
+    The answers of the local database are kept for the whole process, because
+    a scan builds its clusters several times; they are dropped when the
+    database changes. Those of a lookup the caller passes live only as long as
+    the returned function. A lookup that raises is asked again."""
+    global _remembered
+    lookup = db_lookup or _default_db_lookup
+    answers: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    if db_lookup is None:
+        try:
+            signature = _database_signature()
+        except OSError:
+            signature = None
+        if signature is not None:
+            if _remembered[0] != signature:
+                _remembered = (signature, {})
+            answers = _remembered[1]
+
+    def ask(eco: str, purl: str) -> List[Dict[str, Any]]:
+        key = (eco, purl)
+        rows = answers.get(key)
+        if rows is None:
+            rows = [
+                {name: row[name] for name in _ROW_FIELDS if name in row}
+                for row in lookup(eco, purl) or []
+                if isinstance(row, dict)
+            ]
+            if len(answers) >= MAX_REMEMBERED_LOOKUPS:
+                answers.clear()
+            answers[key] = rows
+        return rows
+
+    return ask
+
+
 def _row_ids(row: Mapping[str, Any]) -> Set[str]:
     ids: Set[str] = set()
     for key in ("cve_id", "id"):
@@ -734,70 +837,388 @@ def _sentence(clause: str, count: int) -> str:
     return f"{clause[0].upper()}{clause[1:]} to resolve {count} {_plural(count)}."
 
 
-def _db_check(
-    lookup_fn: Callable[[str, str], List[Dict[str, Any]]],
+def _with_warnings(sentence: str, warnings: Sequence[Optional[str]]) -> str:
+    return " ".join([sentence, *(w for w in warnings if w)])
+
+
+@dataclass(frozen=True)
+class NewAdvisory:
+    """An advisory that affects a target but not the version in use, with the
+    fix the database names above the target, if any."""
+
+    id: str
+    fix: Optional[str] = None
+    malware: bool = False
+
+
+@dataclass
+class TargetCheck:
+    """What the database says about the version an upgrade should go to."""
+
+    target: str
+    state: str
+    note: Optional[str] = None
+    #: The keys of the own advisories that still match the target.
+    still_affected: Set[str] = field(default_factory=set)
+    #: Every other advisory at the target, by display id.
+    others: List[str] = field(default_factory=list)
+    #: Those the version in use does not have, malware first.
+    new: List[NewAdvisory] = field(default_factory=list)
+    #: The keys of every advisory at the target; None when it was not looked up.
+    matched: Optional[Set[str]] = None
+    #: The versions the check moved past, each with the sentence that says why.
+    passed: Dict[str, str] = field(default_factory=dict)
+
+
+def _is_prerelease(version: str, ecosystem: str) -> bool:
+    """Whether a version is or reads as a prerelease. OS package versions carry
+    distribution suffixes instead, so they never do."""
+    if ecosystem in _OS_ECOSYSTEMS:
+        return False
+    if ecosystem in ("npm", "cargo", "golang"):
+        # Semantic versioning: whatever follows a hyphen, Go's commit
+        # versions included.
+        return "-" in version.split("+", 1)[0]
+    if _PRERELEASE_RE.search(version):
+        return True
+    short = _SHORT_PRERELEASE_RES.get(ecosystem)
+    return bool(short and short.search(version))
+
+
+def _names(ids: Sequence[str]) -> str:
+    """The first few of ``ids`` as a sentence names them, with the count of
+    the rest."""
+    shown = list(ids[:MAX_NAMED_ADVISORIES])
+    rest = len(ids) - len(shown)
+    if rest > 0:
+        return f"{', '.join(shown)} and {rest} more"
+    return " and ".join(shown)
+
+
+def _alternative_label(target: str, alternative: str, eco: str) -> str:
+    """How a sentence names a version beyond the target's compatible line."""
+    here, there = _extract_major(target, eco), _extract_major(alternative, eco)
+    if here and there and here[0] == there[0] and there[1] > here[1]:
+        return "The next major version" if there[1] == here[1] + 1 else "A later major version"
+    return "A version on a later release line"
+
+
+def target_warning(
+    target: str,
+    new: Sequence[NewAdvisory],
+    alternative: Optional[TargetCheck] = None,
+    eco: str = "",
+) -> Optional[str]:
+    """What to say about a target that has advisories of its own, and the
+    version beyond its major version that has fewer, or None."""
+    if not new:
+        return None
+    if len(new) == 1:
+        text = new[0].id
+        if not new[0].fix:
+            text += ", and the database names no fixed version"
+        elif alternative is None or not same_version(new[0].fix, alternative.target):
+            text += f", which is fixed in {new[0].fix}"
+    else:
+        text = _names([a.id + (f" (fixed in {a.fix})" if a.fix else "") for a in new])
+        if not any(a.fix for a in new):
+            text += ", and the database names no fixed version for them"
+    text = f"{target} is itself affected by {text}."
+    if alternative is None:
+        return text
+    if alternative.new:
+        rest = "adds fewer advisories: " + _names([a.id for a in alternative.new])
+    elif alternative.matched:
+        rest = "adds no advisories to those the version in use already has"
+    else:
+        rest = "has no known advisories"
+    label = _alternative_label(target, alternative.target, eco)
+    return f"{text} {label}, {alternative.target}, {rest}."
+
+
+def expand_aliases(
+    ids: Iterable[str], alias_map: Optional[Mapping[str, Set[str]]] = None
+) -> Set[str]:
+    """``ids`` as alias map keys, with the aliases the map holds for them."""
+    keys = {key for rule in ids if (key := alias_map_key(str(rule or "")))}
+    for key in list(keys):
+        keys |= (alias_map or {}).get(key, set())
+    return keys
+
+
+def _newer_fixes(row: Mapping[str, Any], eco: str, target: str, sample_purl: str) -> List[str]:
+    """The fixed versions a database row names above ``target``."""
+    fixes: List[str] = []
+    for key in ("fixed_location", "fix_version"):
+        val = row.get(key)
+        if isinstance(val, str) and val.strip() not in _INVALID_FIX_VERSIONS:
+            fix = _go_version(val.strip()) if eco == "golang" else val.strip()
+            if fix not in fixes and _is_newer(fix, target, purl=sample_purl):
+                fixes.append(fix)
+    return fixes
+
+
+def _is_release_enough(fix: str, target: str, eco: str) -> bool:
+    """Whether ``fix`` is no step from a release to a prerelease."""
+    return _is_prerelease(target, eco) or not _is_prerelease(fix, eco)
+
+
+def _keys_in_use(
+    lookup_fn: Lookup,
+    eco: str,
+    base_purl: str,
+    current: Optional[str],
+    alias_map: Optional[Mapping[str, Set[str]]],
+) -> Set[str]:
+    """The keys of the advisories the database has for the version in use.
+    A failed lookup gives none; the findings still say what is known."""
+    if not current:
+        return set()
+    try:
+        rows = lookup_fn(eco, f"{base_purl}@{current}")
+    except Exception:  # noqa: BLE001
+        return set()
+    return expand_aliases(_result_ids(rows or []), alias_map)
+
+
+def _malware_count(new: Sequence[NewAdvisory]) -> int:
+    return sum(a.malware for a in new)
+
+
+def _go_module_lookup(lookup_fn: Lookup, base_purl: str) -> Lookup:
+    """``lookup_fn`` that also asks for the ``/vN`` module a Go version from
+    major version 2 on is published under."""
+    match = _GO_MAJOR_SUFFIX_RE.match(base_purl)
+    stem = match.group(1) if match else base_purl
+
+    def ask(eco: str, purl: str) -> List[Dict[str, Any]]:
+        rows = list(lookup_fn(eco, purl) or [])
+        version = purl[len(base_purl) + 1 :]
+        major = _extract_major(version, eco)
+        if major and major[1] >= 2 and "+incompatible" not in version:
+            module = f"{stem}/v{major[1]}"
+            if module != base_purl:
+                rows.extend(lookup_fn(eco, f"{module}@{version}") or [])
+        return rows
+
+    return ask
+
+
+def find_alternative(
+    lookup_fn: Lookup,
     eco: str,
     base_purl: str,
     target: str,
-    line_fixable: Sequence[Tuple[int, Dict[str, Any], str, List[str]]],
-    alias_map: Optional[Mapping[str, Set[str]]],
-    sample_purl: str,
-) -> Tuple[str, str, Optional[str], Set[str], List[str]]:
-    """Look up ``base_purl@target`` and move it only for the line's own advisories.
+    new: Sequence[NewAdvisory],
+    lines: Sequence[Tuple[Optional[str], Set[str], Set[str]]],
+    *,
+    alias_map: Optional[Mapping[str, Set[str]]] = None,
+    sample_purl: Optional[str] = None,
+    in_range: Optional[Callable[[str], Set[int]]] = None,
+) -> Optional[TargetCheck]:
+    """A version beyond ``target``'s compat key that adds fewer advisories
+    than the ``new`` ones ``target`` has, or None.
 
-    Returns ``(target, state, note, still_affected_keys, other_advisories)``."""
-    cluster_keys: Set[str] = set()
-    for _idx, finding, _comp, _fixed in line_fixable:
-        cluster_keys |= _finding_rule_keys(finding, alias_map)
-    moved = False
-    for _attempt in range(4):
-        try:
-            db_rows = lookup_fn(eco, f"{base_purl}@{target}")
-        except Exception:  # noqa: BLE001
-            return target, "unverified", "database lookup failed", set(), []
-        relevant: List[Mapping[str, Any]] = []
-        others: Set[str] = set()
-        for row in db_rows or []:
-            if not isinstance(row, dict):
+    ``lines`` holds ``(version, own keys, known keys)`` for each version in
+    use that moves to ``target``. Only versions the database names as fixes at
+    the target are tried, the nearest major version first; each is looked up
+    and improved on its own line with :func:`check_target`. The first that adds
+    none is taken, otherwise the one that adds the fewest."""
+    key = _compat_key(target, eco)
+    if not new or key is None or not lines:
+        return None
+    sample = sample_purl or f"{base_purl}@{target}"
+    try:
+        rows = lookup_fn(eco, f"{base_purl}@{target}") or []
+    except Exception:  # noqa: BLE001
+        return None
+    starts: Dict[Tuple[int, ...], str] = {}
+    for row in rows:
+        for fix in _newer_fixes(row, eco, target, sample):
+            fix_key = _compat_key(fix, eco)
+            if fix_key in (None, key) or not _is_release_enough(fix, target, eco):
                 continue
-            if _row_ids(row) & cluster_keys:
-                relevant.append(row)
-            elif _row_display_id(row):
-                others.add(_row_display_id(row))
-        other_list = sorted(others)[:MAX_OTHER_ADVISORIES]
-        if not relevant:
-            return target, ("moved" if moved else "verified"), None, set(), other_list
-        next_fixes: List[str] = []
-        for row in relevant:
-            for key in ("fixed_location", "fix_version"):
-                val = row.get(key)
-                if isinstance(val, str) and val.strip() not in _INVALID_FIX_VERSIONS:
-                    fix = _go_version(val.strip()) if eco == "golang" else val.strip()
-                    if _is_newer(fix, target, purl=sample_purl):
-                        next_fixes.append(fix)
-        if next_fixes:
-            candidate = max_version([target, *next_fixes], purl=sample_purl)
-            if candidate and candidate != target:
-                target = candidate
-                moved = True
-                continue
-        still: Set[str] = set()
-        for row in relevant:
-            still |= _row_ids(row)
-        return (
-            target,
-            "still-affected",
-            "the database matches the target and names no newer fix",
-            still & cluster_keys,
-            other_list,
+            assert fix_key is not None
+            held = starts.get(fix_key)
+            starts[fix_key] = max_version([held, fix], purl=sample) if held else fix
+    if not starts:
+        return None
+    own: Set[str] = set().union(*(line_own for _version, line_own, _known in lines))
+    # An advisory is new when any of the versions in use does not have it.
+    known = set.intersection(
+        *(
+            line_known | _keys_in_use(lookup_fn, eco, base_purl, version, alias_map)
+            for version, _own, line_known in lines
         )
-    return (
+    )
+    ask = _go_module_lookup(lookup_fn, base_purl) if eco == "golang" else lookup_fn
+    blocked = in_range(target) if in_range is not None else set()
+    best: Optional[TargetCheck] = None
+    for start in [starts[k] for k in sorted(starts)][:MAX_TARGET_LOOKUPS]:
+        check = check_target(
+            ask,
+            eco,
+            base_purl,
+            None,
+            start,
+            own=own,
+            known=known,
+            alias_map=alias_map,
+            sample_purl=sample,
+            stay_on_line=True,
+        )
+        if check.state not in ("verified", "moved"):
+            continue
+        if in_range is not None and in_range(check.target) - blocked:
+            continue
+        limit = best.new if best is not None else new
+        if len(check.new) < len(limit) and _malware_count(check.new) <= _malware_count(new):
+            best = check
+        if best is not None and not best.new:
+            break
+    return best
+
+
+def check_target(
+    lookup_fn: Lookup,
+    eco: str,
+    base_purl: str,
+    current: Optional[str],
+    target: str,
+    *,
+    own: Set[str],
+    known: Set[str],
+    alias_map: Optional[Mapping[str, Set[str]]] = None,
+    sample_purl: Optional[str] = None,
+    in_range: Optional[Callable[[str], Set[int]]] = None,
+    stay_on_line: bool = False,
+) -> TargetCheck:
+    """Look ``base_purl@target`` up and move to a better version if there is one.
+
+    ``own`` holds the keys of the advisories the upgrade is meant to resolve
+    and ``known`` those of every advisory recorded for the version in use,
+    ``current``. The rows the database has for ``current`` are known too; they
+    are looked up only when a target has other advisories.
+
+    While an own advisory still matches, the target moves to the newest fix the
+    database names for it. Once none does, a target with advisories that are
+    not known moves to their newest fix on the same :func:`_compat_key`,
+    never from a release to a prerelease. The result is the version with the
+    fewest new advisories, malware counting first and the lowest version
+    winning a tie, among those with no own advisory. ``in_range`` names the
+    findings whose recorded affected ranges contain a version; a move that
+    adds one is not taken. With ``stay_on_line`` the own advisories move the
+    target only on its compat key too."""
+    line_key = _compat_key(target, eco) if stay_on_line else None
+    sample = sample_purl or f"{base_purl}@{current or target}"
+    best: Optional[TargetCheck] = None
+    best_rank: Tuple[int, int] = (0, 0)
+    best_blocked: Set[int] = set()
+    current_keys: Optional[Set[str]] = None
+    passed: Dict[str, str] = {}
+    lookups = 0
+
+    def new_advisories(rows: Sequence[Mapping[str, Any]], version: str) -> List[NewAdvisory]:
+        nonlocal current_keys
+        found: Dict[str, NewAdvisory] = {}
+        for row in rows:
+            keys = expand_aliases(_row_ids(row), alias_map)
+            if keys & known:
+                continue
+            if current_keys is None:
+                current_keys = _keys_in_use(lookup_fn, eco, base_purl, current, alias_map)
+            if keys & current_keys:
+                continue
+            name = _row_display_id(row)
+            fixes = _newer_fixes(row, eco, version, sample)
+            malware = bool(row.get("is_malware")) or name.upper().startswith("MAL-")
+            if name not in found or (fixes and not found[name].fix):
+                found[name] = NewAdvisory(name, fixes[0] if fixes else None, malware)
+        return sorted(found.values(), key=lambda a: (not a.malware, a.id))
+
+    def same_line(fix: str) -> bool:
+        assert best is not None
+        key = _compat_key(best.target, eco)
+        return (
+            key is not None
+            and _compat_key(fix, eco) == key
+            and _is_release_enough(fix, best.target, eco)
+        )
+
+    while lookups < MAX_TARGET_LOOKUPS:
+        lookups += 1
+        try:
+            rows = [
+                row
+                for row in lookup_fn(eco, f"{base_purl}@{target}") or []
+                if isinstance(row, dict) and _row_display_id(row)
+            ]
+        except Exception:  # noqa: BLE001
+            return best or TargetCheck(target, "unverified", "database lookup failed")
+        relevant = [row for row in rows if _row_ids(row) & own]
+        other_rows = [row for row in rows if not _row_ids(row) & own]
+        new = new_advisories(other_rows, target)
+        checked = TargetCheck(
+            target,
+            "moved" if passed else "verified",
+            "; ".join(passed.values()) or None,
+            others=sorted({_row_display_id(row) for row in other_rows}),
+            new=new,
+            matched=_result_ids(rows),
+            passed=dict(passed),
+        )
+        if not relevant:
+            blocked = in_range(target) if in_range is not None else set()
+            if best is not None and blocked - best_blocked:
+                return best
+            rank = (_malware_count(new), len(new))
+            if best is None:
+                lookups = 0
+            if best is None or rank < best_rank:
+                best, best_rank, best_blocked = checked, rank, blocked
+            moving = [a for a in new if a.fix and same_line(a.fix)]
+            fixes = [a.fix for a in moving if a.fix]
+            reason = f"{target} is affected by {_names([a.id for a in moving])}"
+        else:
+            fixes = [fix for row in relevant for fix in _newer_fixes(row, eco, target, sample)]
+            if best is not None:
+                fixes = [fix for fix in fixes if same_line(fix)]
+            elif stay_on_line:
+                fixes = [fix for fix in fixes if _compat_key(fix, eco) == line_key]
+            own_ids = sorted({_row_display_id(row) for row in relevant})
+            reason = f"{target} is still affected by {_names(own_ids)}"
+        candidate = max_version([target, *fixes], purl=sample) if fixes else target
+        if not candidate or candidate == target:
+            if best is not None:
+                return best
+            checked.state = "still-affected"
+            checked.note = "the database matches the target and names no newer fix"
+            checked.still_affected = _result_ids(relevant) & own
+            return checked
+        passed[target] = reason
+        target = candidate
+    return best or TargetCheck(
         target,
         "still-affected",
         "the database kept naming newer fixes; the check stopped after four lookups",
-        set(cluster_keys),
-        [],
+        still_affected=set(own),
+        passed=passed,
     )
+
+
+def _in_affected_range(
+    line: Sequence[Tuple[int, Dict[str, Any], str, List[str]]],
+    affected_ranges: Mapping[Tuple[str, str], Sequence[str]],
+    sample_purl: str,
+    version: str,
+) -> Set[int]:
+    """The indexes of the findings whose recorded ranges contain ``version``."""
+    found: Set[int] = set()
+    for idx, finding, comp, _upgrades in line:
+        key = (alias_map_key(str(finding.get("rule") or "")), comparable_purl(comp))
+        if _target_affected_by_ranges(version, affected_ranges.get(key, ()), purl=sample_purl):
+            found.add(idx)
+    return found
 
 
 def _worst_check(states: Iterable[str]) -> str:
@@ -815,7 +1236,7 @@ def build_remedy_clusters(
     declarations_by_comparable: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     vulns: Optional[Iterable[Dict[str, Any]]] = None,
     alias_map: Optional[Mapping[str, Set[str]]] = None,
-    db_lookup: Optional[Callable[[str, str], List[Dict[str, Any]]]] = None,
+    db_lookup: Optional[Lookup] = None,
     verify_with_db: bool = False,
     db_state: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
@@ -838,20 +1259,28 @@ def build_remedy_clusters(
     focus_pos = focus_positions or {}
     vulns_list = list(vulns or [])
     affected_ranges, unaffected_map = _vuln_version_maps(vulns_list)
-    lookup_fn: Optional[Callable[[str, str], List[Dict[str, Any]]]] = None
+    lookup_fn: Optional[Lookup] = None
     unavailable_note: Optional[str] = None
     if db_lookup is not None or verify_with_db:
         state = db_state or ("ready" if db_lookup is not None else database_status())
         if state == "ready":
-            lookup_fn = db_lookup if db_lookup is not None else _default_db_lookup
+            lookup_fn = remembering_lookup(db_lookup)
         else:
             unavailable_note = _db_unavailable_note(state)
 
     # Group active vulnerability findings by versionless comparable package identity.
     groups: Dict[str, List[Tuple[int, Dict[str, Any], str]]] = {}
+    # Every advisory recorded for a component version, suppressed ones included.
+    known_keys: Dict[str, Set[str]] = {}
     for index, finding in enumerate(findings):
         if not isinstance(finding, dict):
             continue
+        if finding.get("category") in ("vulnerability", "malware"):
+            for comp in finding.get("components") or []:
+                if isinstance(comp, str) and comp.strip():
+                    known_keys.setdefault(comparable_purl(comp), set()).update(
+                        _finding_rule_keys(finding, alias_map)
+                    )
         if finding.get("category") != "vulnerability":
             continue
         if _is_suppressed(finding):
@@ -873,24 +1302,27 @@ def build_remedy_clusters(
         short_pkg = _display_purl(base_purl)
         unresolved: List[Dict[str, Any]] = []
 
-        def _unresolved(finding: Mapping[str, Any], comp: str, reason: str) -> None:
-            unresolved.append(
-                {
-                    "id": str(finding.get("id") or ""),
-                    "rule": str(finding.get("rule") or ""),
-                    "component": comp,
-                    "reason": reason,
-                }
-            )
+        def _unresolved(finding: Mapping[str, Any], comp: str, reason: str) -> Dict[str, Any]:
+            entry = {
+                "id": str(finding.get("id") or ""),
+                "rule": str(finding.get("rule") or ""),
+                "component": comp,
+                "reason": reason,
+            }
+            unresolved.append(entry)
+            return entry
 
         # Split the findings by the version in use; each version is its own line.
         lines: Dict[str, List[Tuple[int, Dict[str, Any], str, List[str]]]] = {}
+        without_fix: List[Tuple[Dict[str, Any], Dict[str, Any], str]] = []
         for idx, finding, comp in entries:
             fixed, reason = _component_fixed_versions(finding, comp, unaffected_map)
             if eco == "golang":
                 fixed = list(dict.fromkeys(_go_version(v) for v in fixed))
             if not fixed:
-                _unresolved(finding, comp, reason or REASON_NO_FIX)
+                entry = _unresolved(finding, comp, reason or REASON_NO_FIX)
+                if entry["reason"] == REASON_NO_FIX:
+                    without_fix.append((entry, finding, comp))
                 continue
             _, cur_ver = _base_and_version(comp)
             upgrades = [v for v in fixed if _is_newer(v, cur_ver, purl=comp)]
@@ -938,16 +1370,31 @@ def build_remedy_clusters(
                     break
                 target = next_target
 
-            check_state = "not-checked"
-            check_note: Optional[str] = None
-            still_keys: Set[str] = set()
-            others: List[str] = []
+            check = TargetCheck(target, "not-checked")
+            own_keys: Set[str] = set()
+            known: Set[str] = set()
             if lookup_fn is not None:
-                target, check_state, check_note, still_keys, others = _db_check(
-                    lookup_fn, eco, base_purl, target, line_fixable, alias_map, sample_purl
+                for _idx, finding, comp, _up in line_fixable:
+                    own_keys |= _finding_rule_keys(finding, alias_map)
+                    known |= known_keys.get(comparable_purl(comp), set())
+
+                in_range = partial(_in_affected_range, line_fixable, affected_ranges, sample_purl)
+                check = check_target(
+                    lookup_fn,
+                    eco,
+                    base_purl,
+                    cur_ver,
+                    target,
+                    own=own_keys,
+                    known=known,
+                    alias_map=alias_map,
+                    sample_purl=sample_purl,
+                    in_range=in_range,
                 )
+                target = check.target
             elif unavailable_note is not None:
-                check_state, check_note = "unverified", unavailable_note
+                check = TargetCheck(target, "unverified", unavailable_note)
+            still_keys = check.still_affected
 
             resolved_entries: List[Tuple[int, Dict[str, Any], str]] = []
             for idx, finding, comp, _up in line_fixable:
@@ -977,12 +1424,32 @@ def build_remedy_clusters(
                     "from": cur_ver or "unknown",
                     "comparables": {comparable_purl(c) for _i, _f, c in resolved_entries},
                     "target": target,
-                    "state": check_state,
-                    "note": check_note,
-                    "others": others,
+                    "check": check,
+                    "own": own_keys,
+                    "known": known,
+                    "fixable": line_fixable,
                     "resolved": resolved_entries,
                 }
             )
+
+        # An advisory with no named fix stays unresolved even when the
+        # database does not match it at the target: the end of an affected
+        # range is not proof of a fix.
+        checks = {line["from"]: line["check"] for line in line_results}
+        for entry, finding, comp in without_fix:
+            line_check = checks.get(_base_and_version(comp)[1] or "unknown")
+            if line_check is None or line_check.matched is None:
+                continue
+            if _finding_rule_keys(finding, alias_map) & expand_aliases(
+                line_check.matched, alias_map
+            ):
+                continue
+            rkey = (alias_map_key(str(finding.get("rule") or "")), comparable_purl(comp))
+            if _target_affected_by_ranges(
+                line_check.target, affected_ranges.get(rkey, ()), purl=comp
+            ):
+                continue
+            entry["reason"] = f"{REASON_NO_FIX}, which lists {line_check.target} as not affected"
 
         # Collect versions in use per unit and project.
         versions_map: Dict[str, Dict[str, Any]] = {}
@@ -1043,15 +1510,20 @@ def build_remedy_clusters(
                     "states": [],
                     "notes": [],
                     "others": set(),
+                    "new": {},
+                    "lines": [],
                     "resolved": [],
                 },
             )
             slot["from"].append(line["from"])
             slot["comparables"] |= line["comparables"]
-            slot["states"].append(line["state"])
-            if line["note"] and line["note"] not in slot["notes"]:
-                slot["notes"].append(line["note"])
-            slot["others"].update(line["others"])
+            check = line["check"]
+            slot["states"].append(check.state)
+            if check.note and check.note not in slot["notes"]:
+                slot["notes"].append(check.note)
+            slot["others"].update(check.others)
+            slot["lines"].append(line)
+            slot["new"].update({advisory.id: advisory for advisory in check.new})
             slot["resolved"].extend(line["resolved"])
 
         targets: List[Dict[str, Any]] = []
@@ -1066,6 +1538,30 @@ def build_remedy_clusters(
                 base_purl, target, dependency_type=line_type, direct_parents=line_parents
             )
             clause = _line_clause(short_pkg, slot["from"], target, line_type, line_parents)
+            new = sorted(slot["new"].values(), key=lambda a: (not a.malware, a.id))
+            alternative: Optional[TargetCheck] = None
+            if new and lookup_fn is not None:
+                fixable = [entry for line in slot["lines"] for entry in line["fixable"]]
+                sample_purl = fixable[0][2]
+                alternative = find_alternative(
+                    lookup_fn,
+                    eco,
+                    base_purl,
+                    target,
+                    new,
+                    [
+                        (
+                            line["from"] if line["from"] != "unknown" else None,
+                            line["own"],
+                            line["known"],
+                        )
+                        for line in slot["lines"]
+                    ],
+                    alias_map=alias_map,
+                    sample_purl=sample_purl,
+                    in_range=partial(_in_affected_range, fixable, affected_ranges, sample_purl),
+                )
+            warning = target_warning(target, new, alternative, eco)
             targets.append(
                 {
                     "fromVersions": slot["from"],
@@ -1085,9 +1581,18 @@ def build_remedy_clusters(
                     "targetCheck": _worst_check(slot["states"]),
                     "targetCheckNote": "; ".join(slot["notes"]) or None,
                     "otherAdvisoriesAtTarget": sorted(slot["others"])[:MAX_OTHER_ADVISORIES],
+                    "newAdvisoriesAtTarget": [a.id for a in new[:MAX_OTHER_ADVISORIES]],
+                    "targetWarning": warning,
+                    "alternative": {
+                        "version": alternative.target,
+                        "newAdvisories": [a.id for a in alternative.new[:MAX_OTHER_ADVISORIES]],
+                        "hasKnownAdvisories": bool(alternative.matched),
+                    }
+                    if alternative is not None
+                    else None,
                     "upgradeCommand": command,
                     "upgradeNote": command_note,
-                    "recommendation": _sentence(clause, count),
+                    "recommendation": _with_warnings(_sentence(clause, count), [warning]),
                     "_clause": clause,
                     "_resolved": slot["resolved"],
                 }
@@ -1115,7 +1620,9 @@ def build_remedy_clusters(
                 if len(clauses) == 2
                 else "; ".join(clauses[:-1]) + "; and " + clauses[-1]
             )
-            recommendation = _sentence(joined, total_resolved)
+            recommendation = _with_warnings(
+                _sentence(joined, total_resolved), [t["targetWarning"] for t in targets]
+            )
         else:
             recommendation = (
                 f"No upgrade of {short_pkg} resolves its {len(unresolved)} "
@@ -1177,12 +1684,23 @@ def build_remedy_clusters(
     return clusters
 
 
-def finding_target(cluster: Mapping[str, Any], finding_id: str) -> Optional[Mapping[str, Any]]:
-    """The entry of ``cluster['targets']`` that resolves ``finding_id``, if any."""
-    for target in cluster.get("targets") or []:
-        if isinstance(target, Mapping) and finding_id in (target.get("resolves") or []):
+def finding_target(
+    cluster: Mapping[str, Any], finding_id: str, components: Sequence[str] = ()
+) -> Optional[Mapping[str, Any]]:
+    """The entry of ``cluster['targets']`` that resolves ``finding_id``, if any.
+
+    One advisory on two versions of a package is two findings with one id, so
+    the target that starts from the version of ``components`` comes first."""
+    targets = [
+        target
+        for target in cluster.get("targets") or []
+        if isinstance(target, Mapping) and finding_id in (target.get("resolves") or [])
+    ]
+    versions = {_base_and_version(c)[1] or "unknown" for c in components if isinstance(c, str)}
+    for target in targets:
+        if versions.intersection(target.get("fromVersions") or []):
             return target
-    return None
+    return targets[0] if targets else None
 
 
 def apply_cluster_recommendations(
@@ -1197,31 +1715,31 @@ def apply_cluster_recommendations(
     ``upgrade_path`` as ordered intermediate steps when a single bump is not
     possible.
     """
-    by_finding: Dict[str, str] = {}
+    by_finding: Dict[str, List[Mapping[str, Any]]] = {}
     for cluster in clusters:
-        for target in cluster.get("targets") or []:
-            rec = target.get("recommendation") if isinstance(target, Mapping) else None
-            if not isinstance(rec, str) or not rec:
-                continue
-            for fid in target.get("resolves") or []:
-                if isinstance(fid, str) and fid not in by_finding:
-                    by_finding[fid] = rec
+        for fid in cluster.get("resolves") or []:
+            by_finding.setdefault(str(fid), []).append(cluster)
     for finding in findings:
         if not isinstance(finding, dict):
             continue
         fid = str(finding.get("id") or "")
-        if fid not in by_finding:
-            continue
         fix = finding.get("fix")
-        if isinstance(fix, dict) and not fix.get("recommendation"):
-            fix["recommendation"] = by_finding[fid]
+        if not isinstance(fix, dict) or fix.get("recommendation"):
+            continue
+        components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+        for cluster in by_finding.get(fid, ()):
+            target = finding_target(cluster, fid, components)
+            rec = target.get("recommendation") if target is not None else None
+            if isinstance(rec, str) and rec:
+                fix["recommendation"] = rec
+                break
 
 
 def verify_clusters_offline(
     clusters: Sequence[Mapping[str, Any]],
     *,
     alias_map: Optional[Mapping[str, Set[str]]] = None,
-    db_lookup: Optional[Callable[[str, str], List[Dict[str, Any]]]] = None,
+    db_lookup: Optional[Lookup] = None,
     db_state: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Offline check: look up ``package@targetVersion`` for every target in vdb

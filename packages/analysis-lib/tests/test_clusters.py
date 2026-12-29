@@ -299,27 +299,401 @@ def _ws_rows(purl):
     return rows
 
 
-def test_database_rows_of_other_advisories_never_move_the_target():
-    """Only the cluster's own advisories may move a target; another advisory
-    still matching the target is reported, not chased (ws 8.18.0 with only
-    CVE-2026-45736 goes to 8.20.1, not 8.21.0)."""
+def _id(digit: str) -> str:
+    return "dsf1:" + digit * 64
+
+
+def _database(rows_by_version, looked_up=None):
+    """A lookup that answers ``{version: [(advisory, fix), ...]}``; a version
+    whose rows are an exception raises it."""
+
+    def lookup(eco, purl):
+        if looked_up is not None:
+            looked_up.append(purl)
+        rows = rows_by_version.get(purl.rsplit("@", 1)[1], [])
+        if isinstance(rows, Exception):
+            raise rows
+        return [{"cve_id": rule, "fix_version": fix} for rule, fix in rows]
+
+    return lookup
+
+
+def _one_target(purl, fixed, rows_by_version, *, findings=(), **kwargs):
+    """The cluster and only target of ``purl``, whose advisory CVE-OWN is
+    fixed in ``fixed``."""
+    own = _vuln_finding(_id("1"), "CVE-OWN", purl, fixed=[fixed])
+    lookup = _database(rows_by_version)
+    (cluster,) = build_remedy_clusters([own, *findings], db_lookup=lookup, **kwargs)
+    (target,) = cluster["targets"]
+    return cluster, target
+
+
+def test_a_target_moves_past_advisories_the_version_in_use_does_not_have():
+    """ws 8.18.0 with only CVE-2026-45736 as a finding goes to 8.20.1 for its
+    own advisory. CVE-2026-48779 already affects 8.18.0, so it does not move
+    the target; without it at 8.18.0 it is new, and the target is 8.21.0."""
     findings = [
-        _vuln_finding("dsf1:" + "1" * 64, "CVE-2026-45736", "pkg:npm/ws@8.18.0", fixed=["8.18.1"]),
+        _vuln_finding(_id("1"), "CVE-2026-45736", "pkg:npm/ws@8.18.0", fixed=["8.18.1"]),
     ]
+    cluster = build_remedy_clusters(findings, db_lookup=lambda eco, purl: _ws_rows(purl))[0]
+    assert cluster["targetVersion"] == "8.20.1"
+    assert cluster["targets"][0]["otherAdvisoriesAtTarget"] == ["CVE-2026-48779"]
+    assert cluster["targets"][0]["newAdvisoriesAtTarget"] == []
+    assert cluster["targets"][0]["targetWarning"] is None
+
     looked_up = []
 
     def lookup(eco, purl):
         looked_up.append(purl)
-        return _ws_rows(purl)
+        return [
+            row
+            for row in _ws_rows(purl)
+            if not (purl.endswith("@8.18.0") and row["cve_id"] == "CVE-2026-48779")
+        ]
 
     cluster = build_remedy_clusters(findings, db_lookup=lookup)[0]
     target = cluster["targets"][0]
-    assert target["targetVersion"] == "8.20.1"
+    assert target["targetVersion"] == "8.21.0"
     assert target["targetCheck"] == "moved"
-    assert target["otherAdvisoriesAtTarget"] == ["CVE-2026-48779"]
-    assert cluster["targetCheck"] == "moved"
+    assert target["targetCheckNote"] == (
+        "8.18.1 is still affected by CVE-2026-45736; 8.20.1 is affected by CVE-2026-48779"
+    )
+    assert target["otherAdvisoriesAtTarget"] == []
     assert cluster["resolvesCount"] == 1
-    assert looked_up == ["pkg:npm/ws@8.18.1", "pkg:npm/ws@8.20.1"]
+    assert looked_up == [
+        "pkg:npm/ws@8.18.1",
+        "pkg:npm/ws@8.18.0",
+        "pkg:npm/ws@8.20.1",
+        "pkg:npm/ws@8.21.0",
+    ]
+
+
+def test_tmp_goes_to_the_version_that_fixes_the_fix():
+    cluster, target = _one_target(
+        "pkg:npm/tmp@0.2.5",
+        "0.2.6",
+        {"0.2.5": [("CVE-OWN", "0.2.6")], "0.2.6": [("CVE-2026-49982", "0.2.7")]},
+    )
+    assert target["targetVersion"] == "0.2.7"
+    assert target["targetCheck"] == cluster["targetCheck"] == "moved"
+    assert cluster["targetCheckNote"] == "0.2.6 is affected by CVE-2026-49982"
+    assert cluster["recommendation"] == "Upgrade npm/tmp from 0.2.5 to 0.2.7 to resolve 1 finding."
+
+
+def test_a_clean_next_major_version_is_an_alternative_and_never_the_target():
+    cluster, target = _one_target(
+        "pkg:npm/glob@13.0.0",
+        "13.0.7",
+        {"13.0.0": [("CVE-OWN", "13.0.7")], "13.0.7": [("CVE-2026-137196", "14.0.6")]},
+    )
+    assert cluster["targetVersion"] == "13.0.7"
+    assert cluster["upgradeCommand"] == "npm install glob@13.0.7"
+    assert target["targetCheck"] == "verified"
+    assert target["newAdvisoriesAtTarget"] == ["CVE-2026-137196"]
+    assert target["alternative"] == {
+        "version": "14.0.6",
+        "newAdvisories": [],
+        "hasKnownAdvisories": False,
+    }
+    assert cluster["recommendation"] == (
+        "Upgrade npm/glob from 13.0.0 to 13.0.7 to resolve 1 finding. 13.0.7 is itself "
+        "affected by CVE-2026-137196. The next major version, 14.0.6, has no known advisories."
+    )
+
+
+@pytest.mark.parametrize(
+    "rows, version, sentence",
+    [
+        (  # its own advisory has a fix on its line
+            {"2.0.0": [("CVE-NEW", "3.0.0")], "3.0.0": [("CVE-B", "3.0.1")]},
+            "3.0.1",
+            "The next major version, 3.0.1, has no known advisories.",
+        ),
+        (  # fewer remain, and they are named
+            {
+                "2.0.0": [("CVE-NEW", "4.0.0"), ("CVE-NEW2", "4.0.0")],
+                "4.0.0": [("CVE-B", "")],
+            },
+            "4.0.0",
+            "A later major version, 4.0.0, adds fewer advisories: CVE-B.",
+        ),
+        (  # the version in use already has what is left
+            {
+                "1.0.0": [("CVE-OLD", "")],
+                "2.0.0": [("CVE-OLD", ""), ("CVE-NEW", "3.0.0")],
+                "3.0.0": [("CVE-OLD", "")],
+            },
+            "3.0.0",
+            "The next major version, 3.0.0, adds no advisories to those the version in use "
+            "already has.",
+        ),
+        (  # the nearest line is no better, the one after it is clean
+            {
+                "2.0.0": [("CVE-NEW", "3.0.0"), ("CVE-NEW2", "5.0.0")],
+                "3.0.0": [("CVE-NEW2", "5.0.0"), ("CVE-B", "")],
+            },
+            "5.0.0",
+            "A later major version, 5.0.0, has no known advisories.",
+        ),
+    ],
+)
+def test_the_alternative_is_the_nearest_version_that_adds_fewest(rows, version, sentence):
+    _cluster, target = _one_target("pkg:npm/x@1.0.0", "2.0.0", rows)
+    assert target["targetVersion"] == "2.0.0"
+    assert target["alternative"]["version"] == version
+    assert target["targetWarning"].endswith(sentence)
+
+
+@pytest.mark.parametrize(
+    "at_alternative",
+    [
+        [("CVE-B", "")],  # no fewer than the target has
+        [("CVE-B", ""), ("CVE-C", "")],
+        [("MAL-2026-1", "")],  # malware in place of an advisory
+        [("CVE-OWN", "")],  # the advisory the upgrade is for is back
+        RuntimeError("database locked"),
+    ],
+)
+def test_an_alternative_that_is_no_better_is_not_suggested(at_alternative):
+    _cluster, target = _one_target(
+        "pkg:npm/x@1.0.0",
+        "2.0.0",
+        {"2.0.0": [("CVE-NEW", "3.0.0")], "3.0.0": at_alternative},
+    )
+    assert target["alternative"] is None
+    assert target["targetWarning"] == (
+        "2.0.0 is itself affected by CVE-NEW, which is fixed in 3.0.0."
+    )
+
+
+def test_a_later_zero_minor_is_not_called_a_major_version():
+    _cluster, target = _one_target(
+        "pkg:cargo/x@0.31.1", "0.31.5", {"0.31.5": [("CVE-NEW", "0.35.5")]}
+    )
+    assert target["targetVersion"] == "0.31.5"
+    assert target["targetWarning"].endswith(
+        "A version on a later release line, 0.35.5, has no known advisories."
+    )
+
+
+@pytest.mark.parametrize("fix", ["", "99.99.9", "*", None, "3.9.0"])
+def test_a_warning_without_a_usable_fix_says_so(fix):
+    cluster, target = _one_target(
+        "pkg:composer/robrichards/xmlseclibs@3.1.5",
+        "4.0.0",
+        {"4.0.0": [("GHSA-cw72-f8pq-h4pg", fix)]},
+    )
+    assert target["targetVersion"] == "4.0.0"
+    assert target["alternative"] is None
+    assert cluster["recommendation"].endswith(
+        " 4.0.0 is itself affected by GHSA-cw72-f8pq-h4pg, and the database names no fixed version."
+    )
+
+
+def test_advisories_the_version_in_use_has_give_no_warning_and_no_alternative():
+    """orjson 3.11.4: two leftovers are findings, one is only in the database."""
+    purl = "pkg:pypi/orjson@3.11.4"
+    left = [("CVE-A", "4.0.0"), ("CVE-B", "3.12.0"), ("CVE-C", "")]
+    _cluster, target = _one_target(
+        purl,
+        "3.11.6",
+        {"3.11.4": [("CVE-OWN", "3.11.6"), ("CVE-C", "")], "3.11.6": left},
+        findings=[
+            _vuln_finding(_id("2"), "CVE-A", purl),
+            _vuln_finding(_id("3"), "CVE-B", purl, triage={"state": "not_affected"}),
+        ],
+    )
+    assert target["targetVersion"] == "3.11.6"
+    assert target["otherAdvisoriesAtTarget"] == ["CVE-A", "CVE-B", "CVE-C"]
+    assert target["newAdvisoriesAtTarget"] == []
+    assert target["targetWarning"] is None and target["alternative"] is None
+
+
+def test_an_advisory_known_under_its_alias_is_not_new():
+    purl = "pkg:npm/x@1.0.0"
+    _cluster, target = _one_target(
+        purl,
+        "1.1.0",
+        {"1.0.0": RuntimeError("locked"), "1.1.0": [("CVE-A", "1.2.0")]},
+        findings=[_vuln_finding(_id("2"), "GHSA-aaaa-bbbb-cccc", purl)],
+        alias_map={"ghsa-aaaa-bbbb-cccc": {"ghsa-aaaa-bbbb-cccc", "cve-a"}},
+    )
+    assert target["targetVersion"] == "1.1.0"
+    assert target["newAdvisoriesAtTarget"] == []
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # the own advisory comes back with no fix
+        {"1.1.0": [("CVE-NEW", "1.2.0")], "1.2.0": [("CVE-OWN", "")]},
+        # and with a fix that crosses the major version
+        {"1.1.0": [("CVE-NEW", "1.2.0")], "1.2.0": [("CVE-OWN", "2.0.0")]},
+        # the next lookup fails
+        {"1.1.0": [("CVE-NEW", "1.2.0")], "1.2.0": RuntimeError("locked")},
+        # the next version is no better, or worse
+        {"1.1.0": [("CVE-NEW", "1.2.0")], "1.2.0": [("CVE-B", "")]},
+        {"1.1.0": [("CVE-NEW", "1.2.0")], "1.2.0": [("MAL-2026-1", "")]},
+        # fixes name each other
+        {"1.1.0": [("CVE-NEW", "1.2.0")], "1.2.0": [("CVE-B", "1.1.0")]},
+        # the search for a clean version reaches its bound
+        {f"1.{n}.0": [("CVE-NEW", f"1.{n + 1}.0")] for n in range(1, 30)},
+    ],
+)
+def test_the_best_version_seen_is_kept_when_a_later_one_is_no_better(rows):
+    cluster, target = _one_target("pkg:npm/x@1.0.0", "1.1.0", rows)
+    assert target["targetVersion"] == "1.1.0"
+    assert target["targetCheck"] == "verified"
+    assert target["targetCheckNote"] is None
+    assert cluster["resolvesCount"] == 1
+    assert target["targetWarning"] == (
+        "1.1.0 is itself affected by CVE-NEW, which is fixed in 1.2.0."
+    )
+
+
+def test_a_move_never_returns_a_finding_to_its_affected_range():
+    purl = "pkg:npm/x@1.0.0"
+    ranges = [{"range": r, "status": "affected"} for r in ("vers:npm/<1.1.0", "vers:npm/1.2.0")]
+    vulns = [{"id": "CVE-OWN", "affects": [{"ref": purl, "versions": ranges}]}]
+    cluster, target = _one_target(purl, "1.1.0", {"1.1.0": [("CVE-NEW", "1.2.0")]}, vulns=vulns)
+    assert target["targetVersion"] == "1.1.0"
+    assert cluster["unresolved"] == []
+
+
+@pytest.mark.parametrize(
+    "purl, first, fix, expected",
+    [
+        ("pkg:npm/x@1.0.0", "1.1.0", "1.2.0-beta.1", "1.1.0"),
+        ("pkg:npm/x@1.0.0", "1.1.0-rc.1", "1.1.0-rc.2", "1.1.0-rc.2"),
+        ("pkg:pypi/x@1.0", "1.1", "1.2rc1", "1.1"),
+        ("pkg:maven/g/x@1.0", "1.1", "1.2-M1", "1.1"),
+        ("pkg:maven/g/x@1.0", "1.1.RELEASE", "1.2.RELEASE", "1.2.RELEASE"),
+        ("pkg:golang/example.org/x@v1.0.0", "1.1.0", "1.2.0", "v1.2.0"),
+        ("pkg:golang/example.org/x@v1.0.0", "1.1.0", "1.1.1-0.2026010101-abcdef", "v1.1.0"),
+        ("pkg:golang/example.org/x@v1.0.0", "1.1.0", "2.0.0", "v1.1.0"),
+        ("pkg:deb/debian/x@1:1.0-1", "1:1.0-2", "1:1.0-2+deb12u1", "1:1.0-2+deb12u1"),
+        ("pkg:deb/debian/x@1:1.0-1", "1:1.0-2", "2:1.0-1", "1:1.0-2"),
+        ("pkg:rpm/redhat/x@1.0-1", "1.0-2", "0:1.0-3", "0:1.0-3"),
+        ("pkg:generic/x@1.0", "1.1", "1.2", "1.1"),
+    ],
+)
+def test_a_new_advisory_moves_the_target_only_on_its_own_line(purl, first, fix, expected):
+    def lookup(eco, looked_up):
+        at_first = looked_up.rsplit("@", 1)[1].removeprefix("v") == first
+        return [{"cve_id": "CVE-NEW", "fix_version": fix}] if at_first else []
+
+    findings = [_vuln_finding(_id("1"), "CVE-OWN", purl, fixed=[first])]
+    (cluster,) = build_remedy_clusters(findings, db_lookup=lookup)
+    assert cluster["targetVersion"] == expected
+    assert bool(cluster["targets"][0]["targetWarning"]) == (expected.removeprefix("v") == first)
+
+
+def test_a_go_alternative_is_also_looked_up_under_its_module_path():
+    looked_up = []
+
+    def lookup(eco, purl):
+        looked_up.append(purl)
+        if purl == "pkg:golang/example.org/x@v1.1.0":
+            return [{"cve_id": "CVE-NEW", "fix_version": "2.0.0"}]
+        if purl == "pkg:golang/example.org/x/v2@v2.0.0":
+            return [{"cve_id": "CVE-V2", "fix_version": ""}]
+        return []
+
+    purl = "pkg:golang/example.org/x@v1.0.0"
+    findings = [_vuln_finding(_id("1"), "CVE-OWN", purl, fixed=["1.1.0"])]
+    (cluster,) = build_remedy_clusters(findings, db_lookup=lookup)
+    assert "pkg:golang/example.org/x/v2@v2.0.0" in looked_up
+    assert cluster["targets"][0]["alternative"] is None
+
+
+def test_a_target_two_versions_reach_warns_about_what_one_of_them_lacks():
+    """1.1.0 already has CVE-NEW, 1.0.0 does not."""
+    findings = [
+        _vuln_finding(_id("1"), "CVE-OWN", "pkg:npm/x@1.0.0", fixed=["2.0.0"]),
+        _vuln_finding(_id("1"), "CVE-OWN", "pkg:npm/x@1.1.0", fixed=["2.0.0"]),
+        _vuln_finding(_id("2"), "CVE-NEW", "pkg:npm/x@1.1.0"),
+    ]
+    rows = {"2.0.0": [("CVE-NEW", "3.0.0")]}
+    for ordered in (findings, findings[::-1]):
+        (cluster,) = build_remedy_clusters(ordered, db_lookup=_database(rows))
+        (target,) = cluster["targets"]
+        assert target["fromVersions"] == ["1.0.0", "1.1.0"]
+        assert target["newAdvisoriesAtTarget"] == ["CVE-NEW"]
+        assert target["alternative"]["version"] == "3.0.0"
+        assert cluster["recommendation"].count("is itself affected by") == 1
+
+
+def test_a_cluster_with_two_targets_carries_both_warnings_and_true_counts():
+    findings = [
+        _vuln_finding(_id("1"), "CVE-1", "pkg:npm/x@1.0.0", fixed=["1.1.0"]),
+        _vuln_finding(_id("2"), "CVE-2", "pkg:npm/x@2.0.0", fixed=["2.1.0"]),
+    ]
+    many = [(f"CVE-N{n:02}", "3.0.0" if n == 1 else "") for n in range(14)]
+    rows = {"1.1.0": [("CVE-A", "")], "2.1.0": [*many, ("MAL-1", "")], "3.0.0": many + many}
+    (cluster,) = build_remedy_clusters(findings, db_lookup=_database(rows))
+    assert cluster["recommendation"] == (
+        "Upgrade npm/x from 1.0.0 to 1.1.0 and upgrade npm/x from 2.0.0 to 2.1.0 to resolve "
+        "2 findings. 1.1.0 is itself affected by CVE-A, and the database names no fixed version. "
+        "2.1.0 is itself affected by MAL-1, CVE-N00 and 13 more. "
+        "The next major version, 3.0.0, adds fewer advisories: CVE-N00, CVE-N01 and 12 more."
+    )
+    assert len(cluster["targets"][1]["newAdvisoriesAtTarget"]) == 10
+
+
+def test_one_advisory_on_two_versions_gives_each_finding_its_own_target():
+    findings = [
+        _vuln_finding(_id("1"), "CVE-1", "pkg:npm/ws@7.4.6", fixed=["7.5.11"]),
+        _vuln_finding(_id("1"), "CVE-1", "pkg:npm/ws@8.18.0", fixed=["8.21.0"]),
+    ]
+    apply_cluster_recommendations(findings, build_remedy_clusters(findings))
+    assert [f["fix"]["recommendation"] for f in findings] == [
+        "Upgrade npm/ws from 7.4.6 to 7.5.11 to resolve 1 finding.",
+        "Upgrade npm/ws from 8.18.0 to 8.21.0 to resolve 1 finding.",
+    ]
+
+
+def test_a_finding_without_a_fix_says_when_the_database_clears_the_target():
+    purl = "pkg:npm/handlebars@4.7.8"
+    findings = [
+        _vuln_finding(_id("2"), "CVE-2026-106444", purl),
+        _vuln_finding(_id("3"), "CVE-STILL", purl),
+    ]
+    cluster, _target = _one_target(
+        purl, "4.7.10", {"4.7.10": [("CVE-STILL", "")]}, findings=findings
+    )
+    assert {u["rule"]: u["reason"] for u in cluster["unresolved"]} == {
+        "CVE-2026-106444": (
+            "no fixed version in the database, which lists 4.7.10 as not affected"
+        ),
+        "CVE-STILL": "no fixed version in the database",
+    }
+    (unchecked,) = build_remedy_clusters(
+        [_vuln_finding(_id("1"), "CVE-OWN", purl, fixed=["4.7.10"]), *findings]
+    )
+    assert {u["reason"] for u in unchecked["unresolved"]} == {"no fixed version in the database"}
+
+
+def test_database_answers_are_remembered_until_the_database_changes(tmp_path, monkeypatch):
+    from analysis_lib import search
+    from vdb.lib import config as vdb_config
+
+    index = tmp_path / "data.index.vdb7"
+    index.write_bytes(b"1")
+    monkeypatch.setattr(vdb_config, "VDB_BIN_INDEX", str(index))
+    asked = []
+
+    def find_vulns(ecosystem, packages, *_args):
+        asked.append((packages[0]["purl"], packages[0]["version"]))
+        return [], {}, {}
+
+    monkeypatch.setattr(search, "find_vulns", find_vulns)
+    findings = [_vuln_finding(_id("1"), "CVE-OWN", "pkg:npm/x@1.0.0", fixed=["1.1.0"])]
+    for _ in range(3):
+        build_remedy_clusters(findings, verify_with_db=True, db_state="ready")
+    assert asked == [("pkg:npm/x@1.1.0", "1.1.0")]
+    index.write_bytes(b"22")
+    build_remedy_clusters(findings, verify_with_db=True, db_state="ready")
+    assert len(asked) == 2
 
 
 def test_semver_target_still_affected_in_database_moves_to_its_fix():

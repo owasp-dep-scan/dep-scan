@@ -298,18 +298,28 @@ def _cluster_lines(
         lines.append(head)
         for target in targets:
             check = _target_value(cluster, target, "targetCheck")
+            note = _target_value(cluster, target, "targetCheckNote") or cluster.get(
+                "targetCheckNote"
+            )
+            why = f" ({note})" if check == "moved" and note else ""
             if len(targets) > 1:
                 origin = ", ".join(str(v) for v in target.get("fromVersions") or []) or "?"
                 major = _target_value(cluster, target, "crossesMajor")
                 lines.extend(
                     _wrap_indent(
-                        f"{origin} -> {target['targetVersion']} (major:{major}, check:{check})",
+                        f"{origin} -> {target['targetVersion']} (major:{major}, check:{check}){why}",
                         indent="     ",
                         width=width,
                     )
                 )
             elif check not in (None, "verified", "not-checked"):
-                lines.extend(_wrap_indent(f"target check: {check}", indent="     ", width=width))
+                lines.extend(
+                    _wrap_indent(f"target check: {check}{why}", indent="     ", width=width)
+                )
+            if target.get("targetWarning"):
+                lines.extend(
+                    _wrap_indent(str(target["targetWarning"]), indent="     ", width=width)
+                )
             command = _target_value(cluster, target, "upgradeCommand")
             if command:
                 lines.extend(_command_lines(str(command), indent="     ", width=width))

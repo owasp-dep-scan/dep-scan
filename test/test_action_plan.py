@@ -148,6 +148,47 @@ def test_a_cluster_with_several_targets_lists_each_line_that_applies():
     ]
 
 
+WARNING = "4.17.21 is itself affected by CVE-NEW. The next major version, 5.0.0, has no known advisories."
+
+
+@pytest.mark.parametrize("dependency", ["direct", "transitive"])
+def test_a_target_warning_is_said_once_in_the_step(tmp_path, dependency):
+    target = {
+        **LODASH_TARGET,
+        "otherAdvisoriesAtTarget": ["CVE-NEW", "CVE-OLD"],
+        "newAdvisoriesAtTarget": ["CVE-NEW"],
+        "targetWarning": WARNING,
+    }
+    advice = f"Upgrade npm/lodash to 4.17.21 to resolve 1 finding. {WARNING}"
+    focus = focus_doc(
+        [item("a", LODASH, "cl", target="4.17.21")],
+        [
+            cluster(
+                "cl",
+                "pkg:npm/lodash",
+                "a",
+                [target],
+                recommendation=advice,
+                dependencyType=dependency,
+            )
+        ],
+    )
+    (step,) = plan([], focus=focus)["steps"]
+    assert step["changes"][0]["others"] == ["CVE-OLD"]
+    html = render(tmp_path, [finding("a", LODASH)], focus=focus)
+    assert actions_of(html).count(WARNING) == 1
+    table = html[html.index('<section id="clusters">') :]
+    assert table.count(WARNING) == 1
+
+
+def test_a_warning_shows_on_an_upgrade_for_later_and_is_escaped(tmp_path):
+    target = {**LODASH_TARGET, "targetWarning": "<script>alert(1)</script> affects it"}
+    focus = focus_doc([], [cluster("cl", "pkg:npm/lodash", "a", [target], inFocus=False)])
+    html = render(tmp_path, [finding("a", LODASH)], focus=focus)
+    assert "&lt;script&gt;alert(1)&lt;/script&gt; affects it" in actions_of(html)
+    assert "<script>alert(1)" not in html
+
+
 def test_transitive_major_and_unverified_are_said():
     purl = "pkg:maven/org.yaml/snakeyaml@1.30"
     focus = focus_doc(
@@ -409,6 +450,9 @@ def test_wrong_types_are_tolerated(wrong):
         "upgradeCommand",
         "targetCheck",
         "otherAdvisoriesAtTarget",
+        "newAdvisoriesAtTarget",
+        "targetWarning",
+        "alternative",
         "dependencyType",
         "crossesMajor",
     )

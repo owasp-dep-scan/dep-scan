@@ -546,6 +546,10 @@ def _upgrade_cell(
         # Commands are never shortened: a shortened command is a wrong one.
         if commands:
             text += ": " + ", ".join(escape_code(c) for c in commands)
+        # Like commands, warnings keep their full length.
+        for target in targets:
+            if target.get("targetWarning"):
+                text += ". " + escape_md(str(target["targetWarning"]).rstrip("."))
         return text
     versions = list(
         dict.fromkeys(
