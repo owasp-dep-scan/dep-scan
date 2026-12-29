@@ -17,7 +17,12 @@ The sections this adapter reads become these records:
   path (nodes from the dataflows ``Nodes`` and the methods
   ``CallGraph.Nodes``) and the slice annotation (the exploit chains that
   cover the slice, its exposure tier, the sanitized flows recorded beside
-  it). A slice that names no package purl of its own attributes nothing.
+  it). A slice whose ``Scope`` is ``dependency`` has every node in a
+  dependency assembly: it shows what the package does inside, not that the
+  application uses it. It becomes a ``dependency`` record instead, with the
+  same path and annotation and the attribute ``scope: "dependency"``, and
+  never counts as reached. A slice that names no package purl of its own
+  attributes nothing.
 - ``PackageReachability`` entries dosai calls reachable split by kind and
   confidence: ``DataFlowNode``, ``DataFlowEdge``, ``DataFlowSlice`` and
   ``CallGraphEdge`` count at Medium or High confidence,
@@ -36,7 +41,9 @@ The sections this adapter reads become these records:
   subject is the first purl it lists that reconciles.
 - ``ExploitChains`` become ``exploit-chain`` records whose subject purls
   are the covered slice's purls and whose attributes carry the entry
-  point, exposure tier, hop count, route and slice id.
+  point, exposure tier, hop count, route and slice id. A chain over a
+  dependency-scoped slice names no purl, so it lends no package its
+  exposure.
 - ``SanitizedFlows`` become ``sanitizer`` records with negative polarity,
   and a sanitized flow that shares a node with a slice and sits on its
   path is listed in that slice record's ``sanitizersNearby``.
@@ -58,8 +65,9 @@ Attributes keep the producer's own statements under the names the report
 uses or the settled evidence vocabulary uses: ``exposure``,
 ``exploitChainIds``, ``exploitChains``, ``trustZone``, ``route``,
 ``sanitizersNearby``, ``hopCount``, ``entryPointId``, ``kind``,
-``servicePurls``, plus ``sliceId`` on slice and chain records and the
-service identity fields on service records, so every transparency fact
+``servicePurls``, plus ``sliceId`` on slice and chain records, ``scope``
+on the records of dependency-scoped slices and the service identity
+fields on service records, so every transparency fact
 the report states stays recoverable from the records. Nothing is
 inferred, and a purl dosai did not give is never invented.
 
@@ -419,6 +427,12 @@ def _ids(value: Any) -> List[str]:
     return [item for item in as_list(value) if isinstance(item, str) and item]
 
 
+def _is_dependency_scoped(sl: dict) -> bool:
+    """Whether dosai scopes a data-flow slice to dependency code, which it
+    does when every node of the slice lies in a dependency assembly."""
+    return as_str(sl.get("Scope")).strip().lower() == "dependency"
+
+
 def _is_minimal_api_entry(entry_id: Any, kind: Any) -> bool:
     """Whether an entry point is a minimal-API route: dosai spells their ids
     ``ep:op:svc:minimal-api:...``, and a kind naming minimal APIs says the
@@ -640,11 +654,15 @@ class _Transparency:
                         "trustZone": zone,
                         "serviceId": service.get("Id"),
                     }
+        # The purls an exploit chain takes from the slice it covers. The
+        # exposure of a chain record is read without asking whether the
+        # package is reached, so a dependency-scoped slice gives a chain no
+        # purl, should a report hold such a chain.
         self.slice_purls: Dict[str, List[str]] = {}
         for sl in as_list(dataflows.get("Slices")):
             slice_id = as_hashable_str(sl.get("Id")) if isinstance(sl, dict) else None
             if slice_id:
-                own = self.own_slice_purls(sl)
+                own = [] if _is_dependency_scoped(sl) else self.own_slice_purls(sl)
                 self.slice_purls[slice_id] = (
                     reconcile_purls(own + self.node_purls(sl), bom_index) if own else []
                 )
@@ -918,10 +936,15 @@ class _Context:
 
 
 def _slice_record(sl: dict, ctx: _Context) -> Optional[Evidence]:
-    """The reached-flow record of one data-flow slice, with the witness
-    node path and the slice annotation. A slice that names no package purl
-    of its own, or walks no node, attributes nothing and is counted as
-    skipped."""
+    """The record of one data-flow slice, with the witness node path and the
+    slice annotation.
+
+    A slice becomes a reached-flow record, unless dosai scopes it to
+    dependency code: that one becomes a dependency record, which does not
+    count as reached, states ``scope: "dependency"`` in its attributes and
+    carries no ``servicePurls``. A slice that names no package purl of its
+    own, or walks no node, attributes nothing and is counted as skipped.
+    """
     transparency = ctx.transparency
     own = transparency.own_slice_purls(sl)
     if not own:
@@ -956,8 +979,11 @@ def _slice_record(sl: dict, ctx: _Context) -> Optional[Evidence]:
     annotation = transparency.slice_annotation(sl)
     if annotation:
         attributes.update(annotation)
+    in_dependency = _is_dependency_scoped(sl)
+    if in_dependency:
+        attributes["scope"] = "dependency"
     category = as_str(sl.get("SinkCategory"))
-    if category in _CATEGORY_TO_SERVICE_TAG:
+    if not in_dependency and category in _CATEGORY_TO_SERVICE_TAG:
         service_purls = reconcile_purls(
             list(as_list(sl.get("Purls"))) + [sl.get("SinkPurl")], transparency.bom_index
         )
@@ -972,7 +998,7 @@ def _slice_record(sl: dict, ctx: _Context) -> Optional[Evidence]:
     return build_record(
         source=ctx.source,
         producer=ctx.producer,
-        kind="reached-flow",
+        kind="dependency" if in_dependency else "reached-flow",
         discriminator=ctx.discriminator(sl, slice_id),
         purls=tuple(purls),
         locations=tuple(locations),
@@ -1147,7 +1173,8 @@ def _attack_surface_record(entry: dict, caveats: List[EvidenceCaveat], ctx: _Con
 
 def _exploit_chain_record(chain: dict, ctx: _Context) -> Evidence:
     """The exploit-chain record of one ``ExploitChains`` entry: the covered
-    slice's purls as the subject, the chain's own id, entry point, exposure
+    slice's purls as the subject (none when that slice is scoped to
+    dependency code), the chain's own id, entry point, exposure
     tier, hop count, route and slice id as attributes. The chain id is what
     the reachability entries' ``exploitChainIds`` reference, so it stays a
     readable value and not only the record id's hash input."""
