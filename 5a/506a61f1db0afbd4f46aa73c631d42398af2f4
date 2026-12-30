@@ -1,0 +1,79 @@
+packages/analysis-lib/src/analysis_lib/evidence/adapters/golem.py
+  s_c1b11fddc12938::t_d763d04bb827b4 29-31,82,843-848
+depscan/lib/focus_render.py
+  s_c1b11fddc12938::t_d763d04bb827b4 238-239
+depscan/lib/markdown_report.py
+  s_c1b11fddc12938::t_d763d04bb827b4 482-483,491-492
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_c1b11fddc12938::t_d763d04bb827b4 26-27,244-245
+documentation/docs/results/finding-model.mdx
+  s_c1b11fddc12938::t_d763d04bb827b4 59
+depscan/lib/action_plan.py
+  s_c1b11fddc12938::t_d763d04bb827b4 22,147,149-150,156-157,206-208,234
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_c1b11fddc12938::t_d763d04bb827b4 60,887-896,938-941,944-948,963
+depscan/lib/html_report_templates/report.html.j2
+  s_c1b11fddc12938::t_d763d04bb827b4 308,416
+packages/analysis-lib/src/analysis_lib/findings/reach_scope.py
+  s_c1b11fddc12938::t_d763d04bb827b4 15,27-30,104-106,115,148-158
+  s_c1b11fddc12938::t_d280258d0329a1 159
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_c1b11fddc12938::t_d763d04bb827b4 1511-1520
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_c1b11fddc12938::t_d763d04bb827b4 404-414
+depscan/lib/why.py
+  s_c1b11fddc12938::t_d763d04bb827b4 43,888-889
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  s_c1b11fddc12938::t_d763d04bb827b4 153-156
+depscan/lib/focus.py
+  s_c1b11fddc12938::t_d763d04bb827b4 51,1020
+depscan/lib/pipeline.py
+  s_c1b11fddc12938::t_d763d04bb827b4 47,9671,9763-9785,9793-9795,9801,9815-9816,9823
+depscan/lib/why_render.py
+  s_c1b11fddc12938::t_d763d04bb827b4 305-306
+packages/analysis-lib/src/analysis_lib/go_build.py
+  s_c1b11fddc12938::t_d763d04bb827b4 1-285
+documentation/docs/results/exploitability.mdx
+  s_c1b11fddc12938::t_d763d04bb827b4 14-15,65-83
+  s_c1b11fddc12938::t_afce04b6ad818a 84
+documentation/docs/results/triage-and-gating.mdx
+  s_c1b11fddc12938::t_d763d04bb827b4 200-204
+depscan/lib/verdict_words.py
+  s_c1b11fddc12938::t_d763d04bb827b4 18
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_c1b11fddc12938::t_d763d04bb827b4 67-69,76
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_c1b11fddc12938::t_d763d04bb827b4 68,738-739
+depscan/lib/reach_view.py
+  s_c1b11fddc12938::t_d763d04bb827b4 30,97-103,465-468,481-482
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus.schema.json
+  s_c1b11fddc12938::t_d763d04bb827b4 293-296
+depscan/lib/bom.py
+  s_c1b11fddc12938::t_d763d04bb827b4 899-901,910,921-924,945-947,2814-2832,2911,2914-2917
+depscan/lib/html_report.py
+  s_c1b11fddc12938::t_d763d04bb827b4 32,423-424
+packages/analysis-lib/tests/test_go_build.py
+  s_c1b11fddc12938::t_43242579900395 1-389
+test/test_bom_per_root.py
+  s_c1b11fddc12938::t_71289afb349f9c 740-758
+test/test_go_build_views.py
+  s_c1b11fddc12938::t_738e76eff6f63d 1-99
+test/test_pipeline.py
+  s_c1b11fddc12938::t_ee9e47842cffa2 15,2065-2172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5a506a61f1db0afbd4f46aa73c631d42398af2f4",
+  "prompts": {},
+  "sessions": {
+    "s_c1b11fddc12938": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e52f31a8-cedb-4b40-b777-87d6e861abaf",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
