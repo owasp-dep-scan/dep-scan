@@ -15,6 +15,7 @@ import re
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from analysis_lib.findings.decisions import _split_purl
+from analysis_lib.purls import is_commit_hash
 from analysis_lib.renames import exists_under_name
 
 #: The parts of a Maven version that name the platform a build is for: guava
@@ -77,17 +78,27 @@ def other_build_note(purl: str, versions: Sequence[str]) -> str:
 
 def usable_fix(purl: str, version: str) -> bool:
     """Whether ``version`` can replace the version in use that ``purl``
-    names: published under the same name and for the same platform."""
-    return exists_under_name(purl, version) and same_build(purl, version)
+    names: a release published under the same name and for the same
+    platform."""
+    return _is_release(purl, version) and same_build(purl, version)
+
+
+def _is_release(purl: str, version: str) -> bool:
+    """Whether ``version`` was published under the package's name. A commit
+    hash was not, and cannot be ordered against releases, so it counts only
+    for a package whose version in use is a commit hash too."""
+    if is_commit_hash(version) and not is_commit_hash(_split_purl(purl)[1]):
+        return False
+    return exists_under_name(purl, version)
 
 
 def split_fixes(purl: str, versions: Iterable[str]) -> Tuple[List[str], List[str]]:
-    """``versions`` that exist under the package's name, as those that can
+    """The releases among ``versions`` under the package's name, as those that can
     replace the version in use and those for another platform. Versions that
     name the platform in use come before one that names none, which is left
     out when there are any."""
     wanted = platform_build(purl, _split_purl(purl)[1])
-    named = [v for v in versions if exists_under_name(purl, v)]
+    named = [v for v in versions if _is_release(purl, v)]
     usable = [v for v in named if same_build(purl, v)]
     exact = [v for v in usable if platform_build(purl, v) == wanted] if wanted else []
     return exact or usable, [v for v in named if not same_build(purl, v)]

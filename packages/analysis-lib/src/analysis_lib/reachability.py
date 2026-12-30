@@ -20,6 +20,7 @@ from analysis_lib import (
     ReachabilityAnalyzer,
     ReachabilityResult,
 )
+from analysis_lib.component_roles import shipping_packages
 from analysis_lib.config import MIN_POSTBUILD_CONFIDENCE
 from analysis_lib.endpoints import (
     strip_version,
@@ -1539,6 +1540,7 @@ class SemanticReachability(FrameworkReachability):
         reached_purls: Dict[str, int],
         endpoint_reached_purls: Optional[Dict[str, int]],
         typed_components: Dict[str, list],
+        bundled_purls: Set[str],
     ):
         # Return early in we don't have post-build or component type information
         if not postbuild_purls or not typed_components:
@@ -1551,6 +1553,10 @@ class SemanticReachability(FrameworkReachability):
         versionless_purls = set()
         normalized_to_original_purl = {}
         for p in frameworks + cryptos:
+            # A program inside an npm package holds its own frameworks, which
+            # says nothing about what the scanned project uses or serves.
+            if p in bundled_purls:
+                continue
             purl_no_version = strip_version(p)
             versionless_purls.add(purl_no_version)
             normalized_to_original_purl[purl_no_version] = p
@@ -1576,6 +1582,7 @@ class SemanticReachability(FrameworkReachability):
         seen_uses: Dict[tuple, str] = {}
         interesting_postbuild_purls = {}
         typed_components = defaultdict(list)
+        bundled_purls: Set[str] = set()
         status = True
         # Collect the endpoint usage information from the openapi files
         usage_targets = {}
@@ -1631,6 +1638,8 @@ class SemanticReachability(FrameworkReachability):
                             continue
                     if is_post_build:
                         postbuild_purls[purl] = True
+                    if shipping_packages(c):
+                        bundled_purls.add(purl)
                     component_type = c.get("type")
                     typed_components[component_type].append(purl)
                     # Work harder to track frameworks. See https://github.com/CycloneDX/cdxgen/issues/1750
@@ -1702,6 +1711,7 @@ class SemanticReachability(FrameworkReachability):
             reached_purls,
             endpoint_reached_purls if usage_targets else None,
             typed_components,
+            bundled_purls,
         )
         if not direct_purls and not reached_purls:
             status = False

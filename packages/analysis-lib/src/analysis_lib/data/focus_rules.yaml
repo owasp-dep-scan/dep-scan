@@ -98,6 +98,9 @@ rules:
       severity: high
     action: include
 
+  # One upgrade often resolves many findings of this row at once, above all
+  # when one npm package ships several programs, so they share one place per
+  # upgrade.
   - id: deployed-critical
     description: Critical vulnerability on a deployed dependency.
     match:
@@ -105,6 +108,7 @@ rules:
       deployed: true
       severity: critical
     action: include
+    one_place_per: upgrade
 
   # Proven exclusions before later improvement rows.
   - id: shielded-by-barrier
@@ -139,9 +143,9 @@ rules:
       fixable: true
     action: include
 
-  # An upgrade often resolves many findings of this row at once, so they
-  # share one place per upgrade. A component inside an npm package matches
-  # only when a reachability tool found it in use, like any other.
+  # Findings of one upgrade share a place here too. A component inside an npm
+  # package matches only when a reachability tool found it in use, like any
+  # other.
   - id: high-reached-fixable
     description: Vulnerability of high severity on a reached package with a fixed version to upgrade to.
     match:

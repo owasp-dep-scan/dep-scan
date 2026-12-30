@@ -119,7 +119,7 @@ def _parse(purl: Any) -> Optional[PackageURL]:
         return None
 
 
-def _shipping_packages(component: Mapping[str, Any]) -> List[str]:
+def shipping_packages(component: Mapping[str, Any]) -> List[str]:
     """The npm packages the component's own properties name, in order. Two
     purls of one version, such as one with a qualifier, are one package."""
     found: Dict[str, str] = {}
@@ -147,7 +147,7 @@ def bundled_components(bom_data: Any, components: Iterable[Any]) -> Dict[int, Li
     for position, component in enumerate(components):
         if not isinstance(component, dict):
             continue
-        packages = _shipping_packages(component)
+        packages = shipping_packages(component)
         if not packages:
             continue
         shipped[position] = packages
@@ -190,6 +190,45 @@ def bundled_components(bom_data: Any, components: Iterable[Any]) -> Dict[int, Li
     return shipped
 
 
+def is_post_build(bom_data: Any) -> bool:
+    """Whether a BOM describes built programs rather than a project."""
+    metadata = bom_data.get("metadata") if isinstance(bom_data, dict) else None
+    lifecycles = metadata.get("lifecycles") if isinstance(metadata, dict) else None
+    return isinstance(lifecycles, list) and any(
+        isinstance(entry, dict) and entry.get("phase") == "post-build" for entry in lifecycles
+    )
+
+
+def _containers(bom_data: Any) -> Dict[str, Set[str]]:
+    """What depends on each component of a BOM, by comparable purl."""
+    found: Dict[str, Set[str]] = {}
+    dependencies = bom_data.get("dependencies") if isinstance(bom_data, dict) else None
+    for entry in dependencies if isinstance(dependencies, list) else []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("ref"), str):
+            continue
+        children = entry.get("dependsOn")
+        for child in children if isinstance(children, list) else []:
+            if isinstance(child, str):
+                found.setdefault(comparable_purl(child), set()).add(comparable_purl(entry["ref"]))
+    return found
+
+
+def _program_name(purl: str) -> str:
+    parsed = _parse(purl)
+    return parsed.name.lower() if parsed is not None else ""
+
+
+def _file_names(component: Mapping[str, Any]) -> Set[str]:
+    """The names of the files a component was found in."""
+    evidence = component.get("evidence")
+    occurrences = evidence.get("occurrences") if isinstance(evidence, dict) else None
+    return {
+        entry["location"].replace("\\", "/").rsplit("/", 1)[-1].lower()
+        for entry in (occurrences if isinstance(occurrences, list) else [])
+        if isinstance(entry, dict) and isinstance(entry.get("location"), str)
+    }
+
+
 @dataclass
 class ComponentRoles:
     """The scanned projects and the bundled components of a scan, by
@@ -211,9 +250,15 @@ class ComponentRoles:
 def read_component_roles(bom_files: Iterable[str]) -> ComponentRoles:
     """The roles the given BOM files state. A component that one of them
     lists without a shipping package is installed there, so it is not
-    bundled."""
+    bundled. A post-build BOM lists what is inside every program below the
+    scanned folder, those of the installed npm packages included, and names
+    no npm package. Its copy counts as installed only when a program that no
+    npm package ships contains it."""
     roles = ComponentRoles()
     installed: Set[str] = set()
+    # What post-build BOMs list: each component with what contains it.
+    built: Dict[str, Set[str]] = {}
+    shipped_files: Dict[str, Set[str]] = {}
     for path in bom_files:
         bom_data = json_load(path)
         root, reason = project_component(bom_data)
@@ -225,17 +270,27 @@ def read_component_roles(bom_files: Iterable[str]) -> ComponentRoles:
             roles.left_out.setdefault(name[:MAX_PURL_LENGTH], reason)
         components = list(bom_components(bom_data))
         shipped = bundled_components(bom_data, components)
+        post_build = is_post_build(bom_data)
+        containers = _containers(bom_data) if post_build else {}
         for position, component in enumerate(components):
             if not isinstance(component.get("purl"), str):
                 continue
             key = comparable_purl(component["purl"])
             if position not in shipped:
-                installed.add(key)
+                if post_build:
+                    built.setdefault(key, set()).update(containers.get(key, ()))
+                else:
+                    installed.add(key)
                 continue
+            shipped_files.setdefault(key, set()).update(_file_names(component))
             packages = {_package_version(p): p for p in roles.bundled.get(key, [])}
             for purl in shipped[position]:
                 packages.setdefault(_package_version(purl), purl)
             roles.bundled[key] = list(packages.values())[:MAX_SHIPPING_PACKAGES]
+    for key, inside in built.items():
+        files = shipped_files.get(key, set())
+        if any(c not in shipped_files and _program_name(c) not in files for c in inside):
+            installed.add(key)
     for key in installed:
         roles.bundled.pop(key, None)
     return roles

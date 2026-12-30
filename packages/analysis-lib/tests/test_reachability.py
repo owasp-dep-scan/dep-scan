@@ -746,6 +746,49 @@ def test_binary_reachability_still_reaches_post_build_frameworks(tmp_path):
     }
 
 
+def test_a_framework_inside_an_npm_package_is_not_reached_through_its_program(tmp_path):
+    """A program that an npm package ships holds its own web framework. The
+    post-build BOM lists it, which is no evidence that the project uses it or
+    that an endpoint of the project leads to it."""
+    router = "pkg:golang/github.com/go-chi/chi/v5@v5.2.3"
+    express = "pkg:npm/express@5.0.0"
+    shipped = [{"name": "cdx:npm:bundledIn", "value": "pkg:npm/%40acme/plugins@2.5.1"}]
+    build = _write(
+        tmp_path / "bom.cdx.json",
+        {
+            "metadata": {"lifecycles": [{"phase": "build"}]},
+            "components": [
+                {"type": "framework", "purl": router, "properties": shipped},
+                {"type": "framework", "purl": express},
+            ],
+        },
+    )
+    post = _write(
+        tmp_path / "post.cdx.json",
+        {
+            "metadata": {"lifecycles": [{"phase": "post-build"}]},
+            "components": [
+                {"type": "library", "purl": router},
+                {"type": "library", "purl": express},
+            ],
+        },
+    )
+    openapi = _write(
+        tmp_path / "openapi.json",
+        {"paths": {"/x": {"x-atom-usages": {"call": {"app.js": [3]}}}}},
+    )
+    res = SemanticReachability(
+        _options(
+            tmp_path,
+            [_record([express], discriminator="d1")],
+            bom_files=[build, post],
+            openapi=[openapi],
+        )
+    ).process()
+    assert set(res.reached_purls or {}) == {express}
+    assert set(res.endpoint_reached_purls or {}) == {express}
+
+
 def test_a_scan_without_a_store_and_without_a_bom_is_not_a_clean_result(tmp_path):
     """A scan directory whose evidence store is missing reads as no reached
     evidence, and the analyzer reports no success: an empty result never

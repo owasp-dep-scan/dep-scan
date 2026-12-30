@@ -820,6 +820,23 @@ def test_a_high_reached_finding_with_a_fix_is_in_focus_after_the_critical_ones()
         assert not evaluate_focus([other]).candidates
 
 
+def test_critical_findings_of_one_upgrade_leave_room_for_a_reached_one():
+    deployed = [{"name": "depscan:deployed", "value": "true"}]
+    critical = [
+        {**_reached(n, reach="not_assessed", properties=deployed), "severity": "critical"}
+        for n in range(1, 13)
+    ]
+    findings = [*critical, _reached(20)]
+    evaluation = evaluate_focus(
+        findings, upgrades=lambda: {**dict.fromkeys(range(12), "a"), 12: "b"}
+    )
+    assert [d.rule for d in evaluation.focus_items] == [
+        "deployed-critical",
+        "high-reached-fixable",
+    ]
+    assert len(evaluation.focus_items[0].stands_for) == 11
+
+
 def test_the_findings_of_one_upgrade_share_a_place():
     findings = [_reached(n) for n in range(1, 31)]
     asked = []

@@ -8,6 +8,7 @@ package" means. The fingerprint module has its own stricter rule (the
 is the comparison the rest of the tool uses.
 """
 
+import re
 from typing import Any, Mapping
 from urllib.parse import unquote
 
@@ -17,6 +18,14 @@ from packageurl import PackageURL
 #: component with no purl of its own, so a reader can follow an ``affects``
 #: ref back to the component.
 IDENTITY_PROPERTY = "depscan:component:identity"
+
+#: A commit hash, which starts like a version and orders like none.
+_COMMIT_HASH_RE = re.compile(r"(?=\d*[a-f])[0-9a-f]{7,64}", re.IGNORECASE)
+
+
+def is_commit_hash(version: Any) -> bool:
+    """Whether a version is a commit hash, which cannot be ordered."""
+    return isinstance(version, str) and bool(_COMMIT_HASH_RE.fullmatch(version.strip()))
 
 
 def is_purl(value: Any) -> bool:

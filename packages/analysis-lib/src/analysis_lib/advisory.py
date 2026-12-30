@@ -29,6 +29,7 @@ from analysis_lib.config import (
 )
 from analysis_lib.helpers import vers_scheme_for_purl
 from analysis_lib.merge import combine_references
+from analysis_lib.purls import is_commit_hash
 from analysis_lib.renames import exists_under_name
 from cvss import CVSSError
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
@@ -484,8 +485,6 @@ def process_package_issue(options, vuln_occ_dict):
 
 #: A version that can be ordered: digits after an optional ``v``.
 _ORDERABLE_VERSION_RE = re.compile(r"v?\d")
-#: A commit hash, which starts like a version and orders like none.
-_COMMIT_HASH_RE = re.compile(r"(?=\d*[a-f])[0-9a-f]{7,64}", re.IGNORECASE)
 #: The comparators that read a feed version without the epoch the scanned
 #: package carries.
 _LENIENT_COMPARATORS = {"deb": compare_debian_lenient, "rpm": compare_rpm_lenient}
@@ -503,7 +502,7 @@ def _is_upgrade(fix: str, installed: str, purl: str) -> Optional[bool]:
     purl's ecosystem, False when it is at or below it, and None when the two
     cannot be ordered (a commit hash, a branch name, no installed version)."""
     pair = [str(fix).strip(), str(installed or "").strip()]
-    if not all(_ORDERABLE_VERSION_RE.match(v) and not _COMMIT_HASH_RE.fullmatch(v) for v in pair):
+    if not all(_ORDERABLE_VERSION_RE.match(v) and not is_commit_hash(v) for v in pair):
         return None
     scheme = vers_scheme_for_purl(purl)
     compare = _LENIENT_COMPARATORS.get(scheme) or comparator_for_scheme(scheme)
