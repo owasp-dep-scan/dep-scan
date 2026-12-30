@@ -297,7 +297,20 @@
               "required": ["fixedVersions", "targetVersion", "recommendation"],
               "properties": {
                 "fixedVersions": {"type": "array", "items": {"type": "string"}},
-                "targetVersion": {"type": ["string", "null"]},
+                "targetVersion": {
+                  "type": ["string", "null"],
+                  "description": "A version of the finding's package. Null when the fix is the package's new name (see replacement)."
+                },
+                "replacement": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The new name of a renamed package and the version to move to.",
+                  "required": ["package", "version"],
+                  "properties": {
+                    "package": {"type": "string", "minLength": 1},
+                    "version": {"type": "string", "minLength": 1}
+                  }
+                },
                 "recommendation": {"type": ["string", "null"]}
               }
             }
@@ -400,7 +413,7 @@
         "targetVersion": {
           "type": ["string", "null"],
           "minLength": 1,
-          "description": "The single target when every version in use moves to the same version; null when the versions in use have different targets (see targets) or none."
+          "description": "The single target when every version in use moves to the same version; null when the versions in use have different targets (see targets) or none, or when the target is the package's new name (see the target's replacement)."
         },
         "targets": {
           "type": "array",
@@ -425,6 +438,10 @@
         },
         "directParentsTotal": {"type": "integer", "minimum": 0},
         "transitiveNote": {"type": "string"},
+        "renameNote": {
+          "type": "string",
+          "description": "Present when the package continues under a new name, findings stay open under the old one, and no version of the new name can be recommended for them. Says why. The cluster's recommendation ends with it."
+        },
         "resolves": {"type": "array", "items": {"type": "string"}},
         "resolvedRules": {"type": "array", "items": {"type": "string"}},
         "resolvesCount": {"type": "integer", "minimum": 0},
@@ -488,7 +505,42 @@
         },
         "targetWarning": {
           "type": "string",
-          "description": "The text about newAdvisoriesAtTarget and the alternative that the recommendation ends with."
+          "description": "The text the recommendation ends with: about the package's rename and its smallerSteps, about newAdvisoriesAtTarget and about the alternative."
+        },
+        "replacement": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Present when the cluster's package continues under a new name and the target is that name. The target's targetVersion is then a version of this package, not of the cluster's package.",
+          "required": ["package", "firstVersion", "source", "smallerSteps"],
+          "properties": {
+            "package": {"type": "string", "minLength": 1, "description": "The purl of the new name, without a version."},
+            "firstVersion": {"type": "string", "description": "The first version published under the new name."},
+            "source": {"type": "string", "description": "Where the package's maintainers document the rename."},
+            "smallerSteps": {
+              "type": "array",
+              "description": "For each version in use that has one, the best version under the old name, for a project that cannot move to the new name yet.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["fromVersion", "version", "openCount", "findingsCount", "newAdvisories"],
+                "properties": {
+                  "fromVersion": {"type": "string"},
+                  "version": {"type": "string", "minLength": 1},
+                  "openCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "How many of the findingsCount findings the database still matches at this version."
+                  },
+                  "findingsCount": {"type": "integer", "minimum": 0},
+                  "newAdvisories": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The advisories at this version that the version in use does not have. Capped."
+                  }
+                }
+              }
+            }
+          }
         },
         "alternative": {
           "type": "object",

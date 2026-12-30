@@ -184,6 +184,7 @@ class Fix(_SchemaObject):
     fixed_versions: Optional[List[str]] = None
     upgrade_path: Optional[List[str]] = None
     recommendation: Optional[str] = None
+    replacement: Optional[Dict[str, Any]] = None
 
 
 @dataclass

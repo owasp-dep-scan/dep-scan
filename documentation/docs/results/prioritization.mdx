@@ -69,7 +69,7 @@ The bundled table has 19 rows:
 | 11 | `deployed-critical` | Critical vulnerabilities on a deployed dependency. |
 | 12-13 | `shielded-by-barrier`, `unreachable-finding` | Exclusions for a proven barrier and for refuted or unlikely reach. |
 | 14 | `high-grade-vulnerability` | Vulnerabilities graded high or critical. |
-| 15 | `critical-fixable` | Critical vulnerabilities with a fixed version to upgrade to. |
+| 15 | `critical-fixable` | Critical vulnerabilities with a fixed version to upgrade to, or a checked version of the [new name](#packages-that-continue-under-a-new-name) the package continues under. |
 | 16-17 | `supply-chain-critical`, `supply-chain-high` | High-confidence critical and high supply-chain findings from cdx-audit's direct mode (`audit_mode: direct`). |
 | 18 | `memory-safety-high` | High-confidence memory-safety defects of high or critical severity, from atom's analysis of C and C++ code. A medium-confidence finding and the unsafe-boundary inventory stay out of the focus set; `depscan query --category memory-safety` lists them. |
 | 19 | `isolation-high` | Isolation findings graded high or critical. Nothing in this release produces an isolation finding. |
@@ -110,6 +110,22 @@ The later version is recorded in the target's `alternative`, with its `version`,
 The findings file, the SARIF file, the VDR recommendations, the terminal, the HTML and Markdown reports, `depscan why` and the MCP tools all carry the warning. Each target records `targetCheck`: `verified` (none of its own advisories match at the target), `moved` (the same, after a later version replaced the first target; `targetCheckNote` says why, for example "0.2.6 is affected by CVE-2026-49982"), `still-affected` (those findings move to `unresolved`), `unverified` (the database is missing or empty, or the lookup failed) or `not-checked`. Without a database, for example when `report` recomputes a saved scan on another machine, a target is the version the findings name and can be lower than the one the scan recommended.
 
 When no single version resolves every finding of a version in use, the cluster names the findings it resolves and lists the rest under `unresolved` with the reason for each.
+
+### Packages that continue under a new name
+
+A registry treats a renamed package as two packages: the old name stops getting versions, and later fixes exist under the new name only. npm `@cyclonedx/cdxgen` ends at 12.9.3 and continues as `@cdxgen/cdxgen` from 13.0.0. dep-scan holds a short table of such renames, reviewed by hand, each with a link to the statement of the package's maintainers. Matching stays strict by name and no finding is added; a checked replacement also counts as a fix for the focus rules and the `fixable` selector. An advisory that lists two packages is not taken as proof of a rename.
+
+When a version under the old name resolves every finding, the advice is the usual upgrade. Otherwise the target is the new name, at a version chosen from the database rows of that name and checked like any other target:
+
+> Replace npm/@cyclonedx/cdxgen 12.9.0 with npm/@cdxgen/cdxgen 13.12.1 to resolve 37 findings. The package was renamed in 13.0.0, a new major version, so the move can need changes in your project (see https://github.com/cdxgen/cdxgen/blob/master/MIGRATING-TO-V13.md). A smaller step under the old name is 12.9.3, which leaves 3 of the 37 findings open.
+
+The smaller step is the version under the old name with the fewest advisories, the lowest on a tie, and is left out when none is better than the version in use. A fix that an advisory lists for the old name at or above the first version of the new one was never published under that name, so it is not used as a target, an alternative or a smaller step.
+
+Such a target carries a `replacement` object with the new `package`, its `firstVersion`, the `source` link and the `smallerSteps`. Its `targetVersion` is a version of that package, and the cluster's own `targetVersion` is null, so that no script joins the old name with a version of the new one. For a direct npm dependency the command asks npm for the new version, removes the old package and installs the new one. It removes the old one first because both install the same commands. When npm does not have the version yet, the command stops before it changes the project (checked with npm 8 to 11; npm 6 reports success for a missing version, so check the version by hand there). For a transitive one the note gives an override in npm's alias form, for example `"@cyclonedx/cdxgen": "npm:@cdxgen/cdxgen@13.12.1"`. dep-scan reads the version from the database and does not ask the registry, so add the override once npm has that version.
+
+Each finding the replacement resolves gets a short recommendation, which the SARIF, VDR and CSAF files repeat: "Replace npm/@cyclonedx/cdxgen 12.9.0 with npm/@cdxgen/cdxgen 13.12.1 to resolve GHSA-ppmx-4m2g-8j3m, because the package was renamed in 13.0.0." The cluster and `depscan why` add the major version, the link and the smaller step.
+
+The scan saves the replacement on each of these findings, as `fix.replacement`, and a report made without a database repeats it with the target check `unverified`. When there is neither a database nor a saved answer, or when the database names no version under the new name that helps, the cluster keeps the advice for the old name and says where the package went in `renameNote`. The VDR says the same for its entries. The `fixable` selector counts a saved replacement as a fix. A critical finding that only the new name fixes can therefore enter the focus set by the rule `critical-fixable`, and `fixable=true` matches it in `--fail-on`, `depscan query` and an `[[expect]]` entry.
 
 Each cluster records:
 

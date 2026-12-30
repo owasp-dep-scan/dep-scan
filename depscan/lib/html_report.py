@@ -516,7 +516,7 @@ def _cluster_view(cluster: Any) -> Dict[str, Any]:
         targets.append(
             {
                 "from_versions": [_s(v) for v in _l(t.get("fromVersions")) if _s(v)],
-                "target_version": _s(t.get("targetVersion")),
+                "target_version": markdown_report.target_label(t),
                 "crosses_major": _s(t.get("crossesMajor")),
                 "target_check": _s(t.get("targetCheck")),
                 "upgrade_command": upgrade_command,

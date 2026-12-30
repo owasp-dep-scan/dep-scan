@@ -38,6 +38,14 @@ fix, so those findings are listed as unresolved), ``unverified`` (the
 database is missing or empty, or the lookup failed) or ``not-checked`` (the
 caller did not ask for the check).
 
+A package can continue under a new name (:mod:`analysis_lib.renames`). When
+the old name has no version that resolves every finding of a version in use,
+the target is the new name at a version :func:`check_target` picks from the
+database rows of that name (:func:`plan_replacement`). Such a target carries
+``replacement``, and its ``targetVersion`` belongs to
+``replacement["package"]``, never to the cluster's package. The cluster's own
+``targetVersion`` is then None. A rename never adds a finding.
+
 dep-scan never edits files or runs package managers: upgrade commands are
 rendered as plain text from ecosystem templates, only for package names and
 versions that match the ecosystem's allowed characters, and transitive
@@ -50,7 +58,7 @@ import os
 import re
 import shlex
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
@@ -66,6 +74,7 @@ from analysis_lib.findings.decisions import (
 from analysis_lib.findings.placement import Placement
 from analysis_lib.purls import comparable_purl, purl_type
 from analysis_lib.helpers import max_version, vers_scheme_for_purl, version_in_range
+from analysis_lib.renames import RENAMES, Rename, exists_under_name, rename_of
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
 from vdb.lib.vers import vers_compare
@@ -97,6 +106,11 @@ MAJOR_VERSION_ECOSYSTEMS = frozenset(
 #: as breaking.
 CARET_ZERO_ECOSYSTEMS = frozenset({"npm", "cargo"})
 
+#: The most findings a saved smaller step may count, and what an advisory id
+#: in one looks like. Anything else in a findings document is no answer.
+MAX_SAVED_COUNT = 1_000_000
+_ADVISORY_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\Z")
+
 #: Values of ``targetCheck``.
 TARGET_CHECK_STATES = ("verified", "moved", "still-affected", "unverified", "not-checked")
 _CHECK_SEVERITY = {
@@ -107,7 +121,8 @@ _CHECK_SEVERITY = {
     "verified": 4,
 }
 
-#: ``(ecosystem, purl)`` to the database rows that match the purl.
+#: ``(ecosystem, purl)`` to the database rows that match the purl. A purl
+#: without a version asks for every row of the package.
 Lookup = Callable[[str, str], List[Dict[str, Any]]]
 
 REASON_NO_FIX = "no fixed version in the database"
@@ -349,6 +364,31 @@ def same_version(left: str, right: str) -> bool:
     return left.strip().removeprefix("v") == right.strip().removeprefix("v")
 
 
+def _npm_replacement(
+    old: str, new: str, version: str, dependency_type: str
+) -> Tuple[Optional[str], Optional[str]]:
+    """How to replace the npm package ``old`` with ``new``.
+
+    The old package goes first: both can install the same commands, and
+    removing it last would remove them again. Asking the registry for the
+    version comes before that, so a version that is not published there stops
+    the command with the project unchanged. An override needs npm's alias form
+    (``npm:name@version``), which yarn and pnpm read too."""
+    override = f'map "{old}" to "npm:{new}@{version}" ({_NPM_OVERRIDE_HINT})'
+    if dependency_type == "transitive":
+        return None, (
+            f"Transitive: {override} instead of installing it, once npm has that version."
+        )
+    wanted = shlex.quote(f"{new}@{version}")
+    command = (
+        f"npm view {wanted} version && npm uninstall {shlex.quote(old)} && npm install {wanted}"
+    )
+    note = "Add --save-dev to the install for a development dependency."
+    if dependency_type == "both":
+        note += f" Also transitive: {override} for the nested copies."
+    return command, note
+
+
 def _parent_text(parents: Sequence[Mapping[str, Any]], *, limit: int = 2) -> str:
     names: List[str] = []
     multi_project = len({p for parent in parents for p in parent.get("projects") or []}) > 1
@@ -368,35 +408,48 @@ def _parent_text(parents: Sequence[Mapping[str, Any]], *, limit: int = 2) -> str
     return joined
 
 
+def _registry_name(base_purl: str) -> Tuple[str, str]:
+    """The ecosystem of ``base_purl`` and the name its package manager uses."""
+    eco, namespace, name = _parsed_purl(base_purl)
+    if not namespace or eco not in ("npm", "composer", "maven", "golang"):
+        return eco, name
+    return eco, f"{namespace}:{name}" if eco == "maven" else f"{namespace}/{name}"
+
+
 def upgrade_instruction(
     base_purl: str,
     target_version: str,
     *,
     dependency_type: str = "direct",
     direct_parents: Sequence[Mapping[str, Any]] = (),
+    replaced_by: Optional[str] = None,
 ) -> Tuple[Optional[str], Optional[str]]:
     """Text-only upgrade instruction for ``base_purl`` at ``target_version``.
+
+    With ``replaced_by``, the purl of the package's new name, the version is
+    one of that package and the instruction replaces the old one.
 
     Returns ``(command, note)``. ``command`` is a shell command whose
     arguments are quoted with :func:`shlex.quote`, or None when no command
     applies; ``note`` is plain text that explains what to change, or why no
     command is printed. A command is printed only when the package name and
     version match the ecosystem's allowed characters."""
-    eco, namespace, name = _parsed_purl(base_purl)
-    if eco in ("npm", "composer", "maven"):
-        pkg = f"{namespace}/{name}" if namespace else name
-        if eco == "maven":
-            pkg = f"{namespace}:{name}" if namespace else name
-    elif eco == "golang":
-        pkg = f"{namespace}/{name}" if namespace else name
-    else:
-        pkg = name
-    version = _go_version(target_version) if eco == "golang" else target_version
-    if not _safe_name(eco, pkg) or not _safe_version(eco, version):
+    eco, pkg = _registry_name(base_purl)
+    new_eco, new_pkg = _registry_name(replaced_by) if replaced_by else (eco, pkg)
+    version = _go_version(target_version) if new_eco == "golang" else target_version
+    if (
+        not _safe_name(eco, pkg)
+        or not _safe_name(new_eco, new_pkg)
+        or not _safe_version(new_eco, version)
+    ):
         return None, (
             f"No command is printed because the package name or target version contains "
             f"characters outside the {eco or 'package'} naming rules."
         )
+    if replaced_by:
+        if eco == "npm" and new_eco == "npm":
+            return _npm_replacement(pkg, new_pkg, version, dependency_type)
+        return None, f"Replace {pkg} with {new_pkg} {version}."
     q = shlex.quote
     if eco == "npm":
         # The recommendation names the direct parents; the note says how to
@@ -559,14 +612,18 @@ def _db_unavailable_note(state: str) -> str:
 
 
 def _default_db_lookup(ecosystem: str, purl: str) -> List[Dict[str, Any]]:
-    """Query the local vdb offline for ``purl`` through ``find_vulns``."""
-    from analysis_lib.search import find_vulns
+    """Query the local vdb offline for ``purl`` through ``find_vulns``, or for
+    every row of the package when the purl names no version."""
+    from analysis_lib.search import canonicalize_search_purl, find_vulns, search_by_purl_like
 
+    if _base_and_version(purl)[1] is None:
+        # find_vulns skips a purl without a version.
+        return list(search_by_purl_like(canonicalize_search_purl(purl), with_data=True) or [])
     results, _, _ = find_vulns(ecosystem, [_pkg_entry_for_purl(purl)], False, "purl")
     return list(results or [])
 
 
-_ROW_FIELDS = ("cve_id", "id", "fixed_location", "fix_version", "is_malware")
+_ROW_FIELDS = ("cve_id", "id", "fixed_location", "fix_version", "is_malware", "vers")
 _remembered: Tuple[Any, Dict[Tuple[str, str], List[Dict[str, Any]]]] = (None, {})
 
 
@@ -718,14 +775,19 @@ def _component_fixed_versions(
 
     A finding that names several packages does not say which package each
     fixed version belongs to, so its versions apply to ``comp`` only when the
-    VDR entry lists them for that component's ``affects`` ref."""
-    fixed = _valid_fixed_versions(finding)
+    VDR entry lists them for that component's ``affects`` ref. A version that
+    was only published under the package's new name is no fix for the old."""
+    fixed = [v for v in _valid_fixed_versions(finding) if exists_under_name(comp, v)]
     comps = [c for c in finding.get("components") or [] if isinstance(c, str) and c.strip()]
     bases = {_base_and_version(c)[0] for c in comps}
     if len(bases) <= 1:
         return fixed, (None if fixed else REASON_NO_FIX)
     rule_key = alias_map_key(str(finding.get("rule") or ""))
-    attributed = list(unaffected.get((rule_key, comparable_purl(comp)), ()))
+    attributed = [
+        v
+        for v in unaffected.get((rule_key, comparable_purl(comp)), ())
+        if exists_under_name(comp, v)
+    ]
     if attributed:
         return attributed, None
     return [], (REASON_UNATTRIBUTED if fixed else REASON_NO_FIX)
@@ -816,8 +878,21 @@ def _line_clause(
     target: str,
     dep_type: str,
     parents: Sequence[Mapping[str, Any]],
+    replaced_by: Optional[str] = None,
 ) -> str:
     frm = _from_text(from_versions)
+    if replaced_by:
+        old = f"{short_pkg} {frm.removeprefix('from ')}".rstrip()
+        new = f"{_display_purl(replaced_by)} {target}"
+        if dep_type == "transitive":
+            parent = f"direct parent {_parent_text(parents)}" if parents else "its direct parent"
+            return f"override {old} with {new} or upgrade {parent} to a version that uses it,"
+        if dep_type == "both" and parents:
+            return (
+                f"replace {old} with {new} and override the copies under direct parent "
+                f"{_parent_text(parents)}"
+            )
+        return f"replace {old} with {new}"
     if dep_type == "transitive":
         if parents:
             return (
@@ -838,7 +913,7 @@ def _sentence(clause: str, count: int) -> str:
 
 
 def _with_warnings(sentence: str, warnings: Sequence[Optional[str]]) -> str:
-    return " ".join([sentence, *(w for w in warnings if w)])
+    return " ".join(dict.fromkeys(text for text in (sentence, *warnings) if text))
 
 
 @dataclass(frozen=True)
@@ -849,6 +924,8 @@ class NewAdvisory:
     id: str
     fix: Optional[str] = None
     malware: bool = False
+    #: The fix is a version of the package's new name, which ``fix`` names.
+    renamed: bool = False
 
 
 @dataclass
@@ -947,13 +1024,18 @@ def expand_aliases(
 
 
 def _newer_fixes(row: Mapping[str, Any], eco: str, target: str, sample_purl: str) -> List[str]:
-    """The fixed versions a database row names above ``target``."""
+    """The fixed versions a database row names above ``target``, without those
+    that were never published under the name ``sample_purl`` gives."""
     fixes: List[str] = []
     for key in ("fixed_location", "fix_version"):
         val = row.get(key)
         if isinstance(val, str) and val.strip() not in _INVALID_FIX_VERSIONS:
             fix = _go_version(val.strip()) if eco == "golang" else val.strip()
-            if fix not in fixes and _is_newer(fix, target, purl=sample_purl):
+            if (
+                fix not in fixes
+                and _is_newer(fix, target, purl=sample_purl)
+                and exists_under_name(sample_purl, fix)
+            ):
                 fixes.append(fix)
     return fixes
 
@@ -1206,6 +1288,479 @@ def check_target(
     )
 
 
+@dataclass(frozen=True)
+class SmallerStep:
+    """The best version under a package's old name, for a project that cannot
+    move to the new name yet."""
+
+    version: str
+    #: How many of the ``total`` findings the database still matches there.
+    open_count: int
+    total: int
+    #: The advisories there that the version in use does not have.
+    new: Tuple[str, ...] = ()
+
+
+@dataclass
+class Replacement:
+    """The new name of a package as the target of one version in use."""
+
+    rename: Rename
+    check: TargetCheck
+    #: Positions of the advisories the replacement resolves.
+    resolved: Set[int]
+    #: Why it does not resolve each of the others, by position.
+    reasons: Dict[int, str] = field(default_factory=dict)
+    known: Set[str] = field(default_factory=set)
+    #: The keys of the advisories the replacement is meant to resolve.
+    own: Set[str] = field(default_factory=set)
+    step: Optional[SmallerStep] = None
+
+    @property
+    def label(self) -> str:
+        """The new name and version as a sentence names them."""
+        return f"{_display_purl(self.rename.new)} {self.check.target}"
+
+
+def _renamed_sentence(rename: Rename) -> str:
+    return f"The package was renamed in {rename.first_version} (see {rename.source})."
+
+
+def fixes_under_new_name(
+    lookup_fn: Lookup,
+    eco: str,
+    rename: Rename,
+    new: Sequence[NewAdvisory],
+    alias_map: Optional[Mapping[str, Set[str]]] = None,
+) -> List[NewAdvisory]:
+    """``new``, the advisories at a version under the old name, with the fix
+    under the new name for those the old name has none for."""
+    if all(advisory.fix for advisory in new):
+        return list(new)
+    try:
+        rows = _new_name_rows(lookup_fn, eco, rename, alias_map)
+    except Exception:  # noqa: BLE001 - the warning stands without the fix
+        return list(new)
+    found = []
+    for advisory in new:
+        fix = None if advisory.fix else _new_name_fix(rows, eco, rename, {advisory.id}, alias_map)
+        if fix:
+            label = f"{_display_purl(rename.new)} {fix}"
+            advisory = replace(advisory, fix=label, renamed=True)
+        found.append(advisory)
+    return found
+
+
+def _new_name_rows(
+    lookup_fn: Lookup, eco: str, rename: Rename, alias_map: Optional[Mapping[str, Set[str]]]
+) -> List[Tuple[Set[str], Mapping[str, Any]]]:
+    """The database rows of the new name, each with its advisory's keys."""
+    return [
+        (expand_aliases(_row_ids(row), alias_map), row)
+        for row in lookup_fn(eco, rename.new) or []
+        if isinstance(row, dict)
+    ]
+
+
+def _new_name_fix(
+    rows: Sequence[Tuple[Set[str], Mapping[str, Any]]],
+    eco: str,
+    rename: Rename,
+    ids: Iterable[str],
+    alias_map: Optional[Mapping[str, Set[str]]] = None,
+) -> Optional[str]:
+    """The newest fix ``rows`` name under the new name for one advisory."""
+    keys = expand_aliases(ids, alias_map)
+    sample = f"{rename.new}@{rename.first_version}"
+    named = [
+        fix
+        for row_keys, row in rows
+        if row_keys & keys
+        for fix in _newer_fixes(row, eco, "0", sample)
+        if not _is_newer(rename.first_version, fix, purl=sample)
+    ]
+    return max_version(named, purl=sample) if named else None
+
+
+#: One advisory of a version in use: its keys, and whether the old name has a
+#: newer version that fixes it.
+LineAdvisory = Tuple[Set[str], bool]
+
+
+def plan_replacement(
+    lookup_fn: Lookup,
+    eco: str,
+    rename: Rename,
+    current: Optional[str],
+    advisories: Sequence[LineAdvisory],
+    *,
+    known: Set[str],
+    alias_map: Optional[Mapping[str, Set[str]]] = None,
+) -> Optional[Replacement]:
+    """The new name of a renamed package as the target for ``current``, or None
+    when the database names no fix for any of ``advisories`` under that name.
+
+    The search starts at the newest fix the new name's rows give for the
+    advisories, and :func:`check_target` picks the version. An advisory counts
+    as resolved when the database does not match it at that version and names
+    a fix for it, under the new name or the old: that a row is missing is no
+    proof of a fix. Raises whatever ``lookup_fn`` raises."""
+    sample = f"{rename.new}@{rename.first_version}"
+    rows = _new_name_rows(lookup_fn, eco, rename, alias_map)
+    fixes: Dict[int, str] = {}
+    for position, (keys, _old_fix) in enumerate(advisories):
+        if fix := _new_name_fix(rows, eco, rename, keys):
+            fixes[position] = fix
+    if not fixes:
+        return None
+    own: Set[str] = set().union(*(keys for keys, _old_fix in advisories))
+    known = known | _keys_in_use(lookup_fn, eco, rename.old, current, alias_map)
+    check = check_target(
+        lookup_fn,
+        eco,
+        rename.new,
+        None,
+        max_version(list(fixes.values()), purl=sample),
+        own=own,
+        known=known,
+        alias_map=alias_map,
+        sample_purl=sample,
+    )
+    if check.state == "unverified":
+        raise LookupError(check.note)
+    plan = Replacement(rename, check, set(), known=known, own=own)
+    for position, (keys, old_fix) in enumerate(advisories):
+        if keys & check.still_affected:
+            plan.reasons[position] = f"the database still matches {plan.label}"
+        elif position in fixes or old_fix:
+            plan.resolved.add(position)
+        else:
+            plan.reasons[position] = f"{REASON_NO_FIX}, which lists {plan.label} as not affected"
+    plan.step = _smaller_step(lookup_fn, eco, rename, current, advisories, known, alias_map)
+    return plan
+
+
+def choose_replacement(
+    lookup_fn: Optional[Lookup],
+    eco: str,
+    rename: Rename,
+    current: Optional[str],
+    advisories: Sequence[LineAdvisory],
+    resolved: int,
+    *,
+    known: Set[str],
+    alias_map: Optional[Mapping[str, Set[str]]] = None,
+    unavailable: Optional[str] = None,
+    saved: Optional[Replacement] = None,
+) -> Tuple[Optional[Replacement], Optional[str]]:
+    """The new name as the target for ``current`` when that resolves more of
+    ``advisories`` than the ``resolved`` ones the old name does.
+
+    Returns the replacement, or None and why there is none. Both are None
+    when the old name resolves everything. Without a ``lookup_fn``, for the
+    reason ``unavailable`` gives, only a ``saved`` answer is used."""
+    if resolved >= len(advisories):
+        return None, None
+    findings = f"the findings of {current}" if current else "the findings"
+    problem = f"the database names no version under the new name that resolves more of {findings}"
+    plan = saved
+    if lookup_fn is None:
+        reason = unavailable or "the scan did not look it up"
+        problem = f"no version under the new name was checked: {reason}"
+    else:
+        try:
+            plan = plan_replacement(
+                lookup_fn, eco, rename, current, advisories, known=known, alias_map=alias_map
+            )
+        except Exception:  # noqa: BLE001 - a failed lookup costs the advice, not the scan
+            plan = None
+            problem = "no version under the new name was checked: the database lookup failed"
+    if plan is None or len(plan.resolved) <= resolved:
+        return None, problem
+    return plan, None
+
+
+_INCLUSIVE_BOUND_RE = re.compile(r"<=\s*([^|\s]+)")
+
+
+def _smaller_step(
+    lookup_fn: Lookup,
+    eco: str,
+    rename: Rename,
+    current: Optional[str],
+    advisories: Sequence[LineAdvisory],
+    known: Set[str],
+    alias_map: Optional[Mapping[str, Set[str]]],
+) -> Optional[SmallerStep]:
+    """The version under the old name with the fewest advisories, or None when
+    none is better than ``current``.
+
+    The versions the database rows of the old name mention are the only ones
+    known to exist: the fixes they name and the last versions they call
+    affected. The newest few are looked up."""
+    if not current:
+        return None
+    sample = f"{rename.old}@{current}"
+    try:
+        candidates: Set[str] = set()
+        for row in lookup_fn(eco, rename.old) or []:
+            candidates.update(_newer_fixes(row, eco, current, sample))
+            candidates.update(
+                bound
+                for bound in _INCLUSIVE_BOUND_RE.findall(str(row.get("vers") or ""))
+                if bound not in _INVALID_FIX_VERSIONS
+                and _is_newer(bound, current, purl=sample)
+                and exists_under_name(sample, bound)
+            )
+        candidates = {v for v in candidates if _is_release_enough(v, current, eco)}
+        best: Optional[SmallerStep] = None
+        for _ in range(MAX_TARGET_LOOKUPS):
+            if not candidates:
+                break
+            version = max_version(sorted(candidates), purl=sample)
+            candidates.discard(version)
+            rows = [
+                (expand_aliases(_row_ids(row), alias_map), row)
+                for row in lookup_fn(eco, f"{rename.old}@{version}") or []
+            ]
+            new = [row for keys, row in rows if not keys & known]
+            if any(
+                row.get("is_malware") or _row_display_id(row).upper().startswith("MAL-")
+                for row in new
+            ):
+                continue
+            matched: Set[str] = set().union(*(keys for keys, _row in rows))
+            step = SmallerStep(
+                version,
+                sum(1 for keys, _old_fix in advisories if keys & matched),
+                len(advisories),
+                tuple(sorted({_row_display_id(row) for row in new})),
+            )
+            left = step.open_count + len(step.new)
+            if left < (best.open_count + len(best.new) if best else len(advisories)) or (
+                best is not None and left == best.open_count + len(best.new)
+            ):
+                best = step
+        return best
+    except Exception:  # noqa: BLE001 - the step is an extra; the target stands without it
+        return None
+
+
+def replacement_text(
+    rename: Rename,
+    major: bool,
+    steps: Sequence[Tuple[str, SmallerStep, Set[str]]] = (),
+    *,
+    name_start: bool = False,
+    renamed_said: bool = False,
+) -> str:
+    """What to know before moving to a package's new name.
+
+    ``steps`` holds the smaller step of each version in use that has one, with
+    the keys of that version's own advisories; ``name_start`` says which
+    version each starts from. ``renamed_said`` leaves the rename itself out,
+    for a text that follows :func:`replacement_sentence`."""
+    if renamed_said:
+        what = f"{rename.first_version} is a new major version, so the" if major else "The"
+    else:
+        what = f"The package was renamed in {rename.first_version}"
+        what += ", a new major version, so the" if major else ", so the"
+    sentences = [f"{what} move can need changes in your project (see {rename.source})."]
+    by_version: Dict[str, List[Tuple[str, SmallerStep, Set[str]]]] = {}
+    for entry in steps:
+        by_version.setdefault(entry[1].version, []).append(entry)
+    for version, group in by_version.items():
+        open_count = sum(step.open_count for _start, step, _own in group)
+        total = sum(step.total for _start, step, _own in group)
+        # An advisory that is new for one version can be an open finding of
+        # another, which the count above already holds.
+        counted: Set[str] = set().union(*(own for _start, _step, own in group))
+        new = sorted(
+            {
+                name
+                for _start, step, _own in group
+                for name in step.new
+                if alias_map_key(name) not in counted
+            }
+        )
+        origin = f" from {', '.join(start for start, _step, _own in group)}" if name_start else ""
+        text = f"A smaller step{origin} under the old name is {version}, which "
+        text += (
+            f"leaves {open_count} of the {total} findings open"
+            if open_count
+            else f"the database lists under none of the {total} findings"
+        )
+        if new:
+            text += f" and is also affected by {_names(new)}"
+        sentences.append(f"{text}.")
+    return " ".join(sentences)
+
+
+def replacement_sentence(change: str, rule: str, rename: Rename) -> str:
+    """The short advice for one finding whose package was renamed; ``change``
+    says what to replace with what."""
+    return (
+        f"{change[0].upper()}{change[1:]} to resolve {rule}, because the package was renamed "
+        f"in {rename.first_version}."
+    )
+
+
+def _rename_note(
+    rename: Optional[Rename], problems: Sequence[str], *, renamed_said: bool = False
+) -> str:
+    """What to say when a renamed package keeps open findings and no version
+    under the new name can be recommended; ``problems`` say why. The text is
+    empty without one. ``renamed_said`` is for a text that names the rename
+    already."""
+    if rename is None or not problems:
+        return ""
+    why = ", and ".join(problems)
+    if renamed_said:
+        return f"{why[0].upper()}{why[1:]}."
+    return (
+        f"The package was renamed to {_display_purl(rename.new)} in {rename.first_version} "
+        f"(see {rename.source}), but {why}."
+    )
+
+
+def _saved_entry(finding: Mapping[str, Any], rename: Rename) -> Optional[Mapping[str, Any]]:
+    """``fix.replacement`` of a finding when it names a version of the new
+    name. The findings document can come from anywhere, so a value of a wrong
+    type counts as absent."""
+    fix = finding.get("fix")
+    saved = fix.get("replacement") if isinstance(fix, Mapping) else None
+    if not isinstance(saved, Mapping) or saved.get("package") != rename.new:
+        return None
+    version = saved.get("version")
+    if (
+        not isinstance(version, str)
+        or not _SAFE_VERSION_RE.match(version)
+        or _is_newer(rename.first_version, version, purl=rename.new)
+    ):
+        return None
+    return saved
+
+
+def _saved_steps(saved: Mapping[str, Any], rename: Rename) -> Dict[str, SmallerStep]:
+    """The smaller steps of a saved replacement, by the version they start
+    from."""
+    steps: Dict[str, SmallerStep] = {}
+    entries = saved.get("smallerSteps")
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, Mapping):
+            continue
+        start, version = entry.get("fromVersion"), entry.get("version")
+        open_count, total = entry.get("openCount"), entry.get("findingsCount")
+        if (
+            not isinstance(start, str)
+            or not isinstance(version, str)
+            or not _SAFE_VERSION_RE.match(version)
+            or not exists_under_name(rename.old, version)
+            or type(open_count) is not int
+            or type(total) is not int
+            or not 0 <= open_count <= total <= MAX_SAVED_COUNT
+        ):
+            continue
+        named = entry.get("newAdvisories")
+        new = tuple(
+            name
+            for name in (named if isinstance(named, list) else [])
+            if isinstance(name, str) and _ADVISORY_ID_RE.match(name)
+        )
+        steps[start] = SmallerStep(version, open_count, total, new)
+    return steps
+
+
+def _saved_replacement(
+    line: Sequence[Tuple[int, Dict[str, Any], str]],
+    rename: Rename,
+    current: Optional[str],
+    own: Set[str],
+    note: Optional[str],
+) -> Optional[Replacement]:
+    """The replacement the scan recorded on the findings of one version in
+    use, for a report that has no database to look it up in."""
+    versions: Dict[int, str] = {}
+    step: Optional[SmallerStep] = None
+    for position, (_idx, finding, _comp) in enumerate(line):
+        saved = _saved_entry(finding, rename)
+        if saved is None:
+            continue
+        versions[position] = str(saved["version"])
+        step = _saved_steps(saved, rename).get(current or "") or step
+    if not versions:
+        return None
+    target = max_version(list(versions.values()), purl=rename.new)
+    return Replacement(
+        rename,
+        TargetCheck(target, "unverified" if note else "not-checked", note),
+        set(versions),
+        {i: REASON_NO_FIX for i in range(len(line)) if i not in versions},
+        own=own,
+        step=step,
+    )
+
+
+def _renames_in(finding: Mapping[str, Any]) -> List[Tuple[Rename, str]]:
+    """The renamed packages a finding names, each with its component."""
+    components = finding.get("components")
+    return [
+        (rename, component)
+        for component in (components if isinstance(components, list) else [])
+        if isinstance(component, str) and (rename := rename_of(component)) is not None
+    ]
+
+
+def saved_replacements(findings: Iterable[Any]) -> Dict[str, str]:
+    """The new name and version the findings recommend for each renamed
+    package, by the comparable purl of its old name. The console table shows
+    one fix per package, so the highest version counts."""
+    versions: Dict[str, List[str]] = {}
+    for finding in findings or []:
+        if not isinstance(finding, Mapping):
+            continue
+        for rename, _component in _renames_in(finding):
+            if saved := _saved_entry(finding, rename):
+                versions.setdefault(rename.old, []).append(str(saved["version"]))
+    found: Dict[str, str] = {}
+    for rename in RENAMES:
+        if named := versions.get(rename.old):
+            best = max_version(named, purl=rename.new)
+            found[rename.old] = f"{_display_purl(rename.new)} {best}"
+    return found
+
+
+def replacement_details(finding: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The recorded replacement of one finding with what to know about the
+    move, or None. The smaller step is the one for the finding's version."""
+    for rename, component in _renames_in(finding):
+        saved = _saved_entry(finding, rename)
+        if saved is None:
+            continue
+        current = _base_and_version(component)[1]
+        step = _saved_steps(saved, rename).get(current or "")
+        version = str(saved["version"])
+        major = crosses_major([current], version, purl_type(rename.old)) == "yes"
+        steps = [(current or "unknown", step, set())] if step else []
+        return {
+            "package": rename.new,
+            "version": version,
+            "smallerSteps": [_step_document(start, held) for start, held, _own in steps],
+            "note": replacement_text(rename, major, steps, renamed_said=True),
+        }
+    return None
+
+
+def _step_document(start: str, step: SmallerStep) -> Dict[str, Any]:
+    return {
+        "fromVersion": start,
+        "version": step.version,
+        "openCount": step.open_count,
+        "findingsCount": step.total,
+        "newAdvisories": list(step.new[:MAX_OTHER_ADVISORIES]),
+    }
+
+
 def _in_affected_range(
     line: Sequence[Tuple[int, Dict[str, Any], str, List[str]]],
     affected_ranges: Mapping[Tuple[str, str], Sequence[str]],
@@ -1432,10 +1987,78 @@ def build_remedy_clusters(
                 }
             )
 
+        # A renamed package whose old name leaves findings open: its new name
+        # is the target when that resolves more of them.
+        rename = rename_of(base_purl)
+        # Why a version with open findings keeps its old name.
+        problems: Dict[str, str] = {}
+        by_version: Dict[str, List[Tuple[int, Dict[str, Any], str]]] = {}
+        if rename is not None:
+            for entry_of_line in entries:
+                version = _base_and_version(entry_of_line[2])[1] or ""
+                by_version.setdefault(version, []).append(entry_of_line)
+        for cur_ver, line_entries in sorted(by_version.items()):
+            assert rename is not None
+            still_open = [
+                u for u in unresolved if (_base_and_version(u["component"])[1] or "") == cur_ver
+            ]
+            if not still_open:
+                continue
+            advisories: List[LineAdvisory] = []
+            known = set()
+            for _idx, finding, comp in line_entries:
+                fixed, _reason = _component_fixed_versions(finding, comp, unaffected_map)
+                advisories.append(
+                    (
+                        _finding_rule_keys(finding, alias_map),
+                        any(_is_newer(v, cur_ver, purl=comp) for v in fixed),
+                    )
+                )
+                known |= known_keys.get(comparable_purl(comp), set())
+            own_keys = set().union(*(keys for keys, _old_fix in advisories))
+            plan, problem = choose_replacement(
+                lookup_fn,
+                eco,
+                rename,
+                cur_ver,
+                advisories,
+                len(line_entries) - len(still_open),
+                known=known,
+                alias_map=alias_map,
+                unavailable=unavailable_note,
+                saved=_saved_replacement(
+                    line_entries, rename, cur_ver, own_keys, unavailable_note
+                ),
+            )
+            if plan is None:
+                if problem:
+                    problems[cur_ver or "unknown"] = problem
+                continue
+            unresolved[:] = [u for u in unresolved if u not in still_open]
+            line_results = [r for r in line_results if r["from"] != (cur_ver or "unknown")]
+            for position, reason in plan.reasons.items():
+                _unresolved(line_entries[position][1], line_entries[position][2], reason)
+            resolved_entries = [line_entries[position] for position in sorted(plan.resolved)]
+            line_results.append(
+                {
+                    "from": cur_ver or "unknown",
+                    "comparables": {comparable_purl(c) for _i, _f, c in resolved_entries},
+                    "target": plan.check.target,
+                    "check": plan.check,
+                    "own": plan.own,
+                    "known": plan.known,
+                    "fixable": [],
+                    "resolved": resolved_entries,
+                    "replacement": plan,
+                }
+            )
+
         # An advisory with no named fix stays unresolved even when the
         # database does not match it at the target: the end of an affected
         # range is not proof of a fix.
-        checks = {line["from"]: line["check"] for line in line_results}
+        checks = {
+            line["from"]: line["check"] for line in line_results if not line.get("replacement")
+        }
         for entry, finding, comp in without_fix:
             line_check = checks.get(_base_and_version(comp)[1] or "unknown")
             if line_check is None or line_check.matched is None:
@@ -1500,10 +2123,10 @@ def build_remedy_clusters(
         dep_type, direct_parents, parents_total, transitive_note = _dependency_summary(all_decls)
 
         # Merge lines that reach the same target into one target entry.
-        merged: Dict[str, Dict[str, Any]] = {}
+        merged: Dict[Tuple[bool, str], Dict[str, Any]] = {}
         for line in line_results:
             slot = merged.setdefault(
-                line["target"],
+                (bool(line.get("replacement")), line["target"]),
                 {
                     "from": [],
                     "comparables": set(),
@@ -1527,7 +2150,10 @@ def build_remedy_clusters(
             slot["resolved"].extend(line["resolved"])
 
         targets: List[Dict[str, Any]] = []
-        for target, slot in merged.items():
+        for (replaced, target), slot in merged.items():
+            moved_to = rename if replaced else None
+            # The package the target version belongs to.
+            target_base = moved_to.new if moved_to else base_purl
             line_decls = [
                 d for key in sorted(slot["comparables"]) for d in decls_by_cmp.get(key, ())
             ]
@@ -1535,23 +2161,37 @@ def build_remedy_clusters(
             resolved_findings = [f for _, f, _ in slot["resolved"]]
             count = len(slot["resolved"])
             command, command_note = upgrade_instruction(
-                base_purl, target, dependency_type=line_type, direct_parents=line_parents
+                base_purl,
+                target,
+                dependency_type=line_type,
+                direct_parents=line_parents,
+                replaced_by=moved_to.new if moved_to else None,
             )
-            clause = _line_clause(short_pkg, slot["from"], target, line_type, line_parents)
+            clause = _line_clause(
+                short_pkg,
+                slot["from"],
+                target,
+                line_type,
+                line_parents,
+                moved_to.new if moved_to else None,
+            )
+            major_move = crosses_major(
+                [v if v != "unknown" else None for v in slot["from"]], target, eco
+            )
             new = sorted(slot["new"].values(), key=lambda a: (not a.malware, a.id))
             alternative: Optional[TargetCheck] = None
             if new and lookup_fn is not None:
                 fixable = [entry for line in slot["lines"] for entry in line["fixable"]]
-                sample_purl = fixable[0][2]
+                sample_purl = f"{target_base}@{target}" if moved_to else fixable[0][2]
                 alternative = find_alternative(
                     lookup_fn,
                     eco,
-                    base_purl,
+                    target_base,
                     target,
                     new,
                     [
                         (
-                            line["from"] if line["from"] != "unknown" else None,
+                            line["from"] if line["from"] != "unknown" and not moved_to else None,
                             line["own"],
                             line["known"],
                         )
@@ -1561,14 +2201,38 @@ def build_remedy_clusters(
                     sample_purl=sample_purl,
                     in_range=partial(_in_affected_range, fixable, affected_ranges, sample_purl),
                 )
-            warning = target_warning(target, new, alternative, eco)
+            if rename is not None and not moved_to and lookup_fn is not None:
+                new = fixes_under_new_name(lookup_fn, eco, rename, new, alias_map)
+            own_warning = target_warning(target, new, alternative, eco)
+            warnings = [own_warning]
+            if rename is not None and any(advisory.renamed for advisory in new):
+                warnings.append(_renamed_sentence(rename))
+            replacement: Optional[Dict[str, Any]] = None
+            if moved_to is not None:
+                steps = [
+                    (line["from"], line["replacement"].step, line["own"])
+                    for line in slot["lines"]
+                    if line["replacement"].step is not None
+                ]
+                warnings.insert(
+                    0,
+                    replacement_text(
+                        moved_to, major_move == "yes", steps, name_start=len(slot["lines"]) > 1
+                    ),
+                )
+                replacement = {
+                    "package": moved_to.new,
+                    "firstVersion": moved_to.first_version,
+                    "source": moved_to.source,
+                    "smallerSteps": [_step_document(start, step) for start, step, _own in steps],
+                }
+            warning = _with_warnings("", warnings) or None
             targets.append(
                 {
                     "fromVersions": slot["from"],
                     "targetVersion": target,
-                    "crossesMajor": crosses_major(
-                        [v if v != "unknown" else None for v in slot["from"]], target, eco
-                    ),
+                    "replacement": replacement,
+                    "crossesMajor": major_move,
                     "dependencyType": line_type,
                     "directParents": [p["purl"] for p in line_parents],
                     "resolves": sorted(
@@ -1593,7 +2257,10 @@ def build_remedy_clusters(
                     "upgradeCommand": command,
                     "upgradeNote": command_note,
                     "recommendation": _with_warnings(_sentence(clause, count), [warning]),
+                    # The parts of the short advice each finding gets.
+                    "findingAdvice": (clause, own_warning) if moved_to else None,
                     "_clause": clause,
+                    "_warnings": warnings,
                     "_resolved": slot["resolved"],
                 }
             )
@@ -1620,14 +2287,22 @@ def build_remedy_clusters(
                 if len(clauses) == 2
                 else "; ".join(clauses[:-1]) + "; and " + clauses[-1]
             )
-            recommendation = _with_warnings(
-                _sentence(joined, total_resolved), [t["targetWarning"] for t in targets]
-            )
+            said = [w for t in targets for w in t["_warnings"]]
+            if rename is not None and any(t["replacement"] for t in targets):
+                # The text about the replacement says so already.
+                said = [w for w in said if w != _renamed_sentence(rename)]
+            recommendation = _with_warnings(_sentence(joined, total_resolved), said)
         else:
             recommendation = (
                 f"No upgrade of {short_pkg} resolves its {len(unresolved)} "
                 f"{_plural(len(unresolved))}; see the unresolved list for the reasons."
             )
+        rename_note = _rename_note(
+            rename,
+            list(dict.fromkeys(problems[key] for key in sorted(problems))),
+            renamed_said=any(t["replacement"] for t in targets),
+        )
+        recommendation = _with_warnings(recommendation, [rename_note])
         major_values = {t["crossesMajor"] for t in targets}
         if "yes" in major_values:
             major = "yes"
@@ -1638,6 +2313,7 @@ def build_remedy_clusters(
         for target_entry in targets:
             target_entry.pop("_clause", None)
             target_entry.pop("_resolved", None)
+            target_entry.pop("_warnings", None)
 
         cluster: Dict[str, Any] = {
             "id": cluster_id(base_purl),
@@ -1648,7 +2324,10 @@ def build_remedy_clusters(
             else handles.component_handle(base_purl),
             "componentHandles": component_handles,
             "versionsInUse": versions_in_use,
-            "targetVersion": targets[0]["targetVersion"] if len(targets) == 1 else None,
+            # A version of another package is not one of this package.
+            "targetVersion": targets[0]["targetVersion"]
+            if len(targets) == 1 and not targets[0]["replacement"]
+            else None,
             "targets": targets,
             "crossesMajor": major,
             "dependencyType": dep_type,
@@ -1669,6 +2348,8 @@ def build_remedy_clusters(
         notes = {t["targetCheckNote"] for t in targets}
         if len(notes) == 1 and None not in notes:
             cluster["targetCheckNote"] = notes.pop()
+        if rename_note:
+            cluster["renameNote"] = rename_note
         if transitive_note:
             cluster["transitiveNote"] = transitive_note
         clusters.append(cluster)
@@ -1706,6 +2387,8 @@ def finding_target(
 def apply_cluster_recommendations(
     findings: List[Dict[str, Any]],
     clusters: Sequence[Mapping[str, Any]],
+    *,
+    replacements_only: bool = False,
 ) -> None:
     """Populate ``fix.recommendation`` on findings from their remedy cluster.
 
@@ -1714,6 +2397,12 @@ def apply_cluster_recommendations(
     left unset for single-bump upgrades because the finding schema defines
     ``upgrade_path`` as ordered intermediate steps when a single bump is not
     possible.
+
+    A target under the package's new name gives each finding a short sentence
+    of its own, since the cluster's text counts findings and explains the move.
+    It is also recorded as ``fix.replacement``, so a report without a database
+    can repeat it. ``replacements_only`` records that and no text, for the
+    stages that run before the recommendations are final.
     """
     by_finding: Dict[str, List[Mapping[str, Any]]] = {}
     for cluster in clusters:
@@ -1724,15 +2413,56 @@ def apply_cluster_recommendations(
             continue
         fid = str(finding.get("id") or "")
         fix = finding.get("fix")
-        if not isinstance(fix, dict) or fix.get("recommendation"):
+        if isinstance(fix, dict) and fix.get("recommendation"):
             continue
+        if isinstance(fix, dict) and fix.pop("replacement", None) is not None and not fix:
+            del finding["fix"]
         components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+        texts: List[str] = []
         for cluster in by_finding.get(fid, ()):
             target = finding_target(cluster, fid, components)
-            rec = target.get("recommendation") if target is not None else None
-            if isinstance(rec, str) and rec:
-                fix["recommendation"] = rec
+            if target is None:
+                continue
+            replacement = target.get("replacement")
+            if replacement:
+                fix = finding.setdefault("fix", {})
+                fix["replacement"] = {
+                    "package": replacement["package"],
+                    "version": target["targetVersion"],
+                    "smallerSteps": replacement["smallerSteps"],
+                }
+                rename = rename_of(str(cluster.get("package") or ""))
+                assert rename is not None
+                change, warning = target["findingAdvice"]
+                rule = str(finding.get("rule") or "the finding")
+                texts.append(_with_warnings(replacement_sentence(change, rule, rename), [warning]))
+            elif not texts and isinstance(finding.get("fix"), dict):
+                texts.append(str(target.get("recommendation") or ""))
+            # A finding can name the old and the new package, each with its
+            # own cluster. Any other finding is done with the first text.
+            if texts and not _renames_in(finding):
                 break
+        if text := _with_warnings("", texts):
+            if not replacements_only:
+                finding["fix"]["recommendation"] = text
+
+
+def record_replacements(
+    findings: List[Dict[str, Any]],
+    *,
+    vulns: Optional[Iterable[Dict[str, Any]]] = None,
+    alias_map: Optional[Mapping[str, Set[str]]] = None,
+    db_lookup: Optional[Lookup] = None,
+) -> None:
+    """Record the checked replacement of every renamed package on its
+    findings, before the focus rules and the gate read whether they have a
+    fix. Findings of other packages are left alone."""
+    renamed = [f for f in findings if isinstance(f, dict) and _renames_in(f)]
+    if renamed:
+        clusters = build_remedy_clusters(
+            renamed, vulns=vulns, alias_map=alias_map, db_lookup=db_lookup, verify_with_db=True
+        )
+        apply_cluster_recommendations(renamed, clusters, replacements_only=True)
 
 
 def verify_clusters_offline(
@@ -1742,8 +2472,8 @@ def verify_clusters_offline(
     db_lookup: Optional[Lookup] = None,
     db_state: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """Offline check: look up ``package@targetVersion`` for every target in vdb
-    via ``find_vulns`` and confirm none of the target's resolved advisories
+    """Offline check: look up every target version, under the new name for a
+    renamed package, in vdb via ``find_vulns`` and confirm none of the target's resolved advisories
     still matches it.
 
     When the database is missing or empty, every entry has ``state``
@@ -1757,7 +2487,8 @@ def verify_clusters_offline(
         eco = str(cluster.get("ecosystem") or purl_type(base_purl))
         for target in cluster.get("targets") or []:
             version = str(target.get("targetVersion") or "")
-            target_purl = f"{base_purl}@{version}"
+            package = str((target.get("replacement") or {}).get("package") or base_purl)
+            target_purl = f"{package}@{version}"
             entry: Dict[str, Any] = {
                 "clusterId": cluster.get("id"),
                 "package": base_purl,

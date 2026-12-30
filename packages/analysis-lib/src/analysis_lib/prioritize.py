@@ -42,6 +42,7 @@ from analysis_lib.config import (
 from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.helpers import is_malware_vuln
 from analysis_lib.output import pkg_sub_tree
+from analysis_lib.renames import exists_under_name
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
 from vdb.lib.utils import parse_purl
@@ -215,6 +216,8 @@ def process_vuln_occ(
     fixed_location = package_issue.get("fixed_location") or get_version_from_detail(
         detail, version_used
     )
+    if fixed_location and purl and not exists_under_name(purl, fixed_location):
+        fixed_location = ""
     versions = [{"version": version_used, "status": "affected"}]
     if fixed_location:
         versions.append({"version": fixed_location, "status": "unaffected"})

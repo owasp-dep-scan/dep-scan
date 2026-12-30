@@ -30,6 +30,7 @@ from typing import List, Optional, Tuple
 from analysis_lib.terminal import clean, markup_safe
 from analysis_lib import VdrAnalysisKV
 from analysis_lib.findings import decisions as decision_lib
+from analysis_lib.findings.clusters import saved_replacements
 from analysis_lib.output import (
     affects_fix_version,
     exploitability_grade_stats,
@@ -314,7 +315,9 @@ def _render_results(tscan, findings=None) -> None:
         logger=LOG,
     )
     graded = _graded_pairs(findings, tscan.vulnerabilities)
-    _rows, table = generate_console_output(vulnerabilities, {}, set(), options, graded)
+    _rows, table = generate_console_output(
+        vulnerabilities, {}, set(), options, graded, saved_replacements(findings)
+    )
     if table is not None:
         console.print(table)
     stats = summary_stats(tscan.vulnerabilities)

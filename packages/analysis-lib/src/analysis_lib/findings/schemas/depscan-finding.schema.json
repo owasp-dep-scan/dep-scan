@@ -566,7 +566,41 @@
         },
         "recommendation": {
           "type": "string",
-          "description": "The recommended action, in one human-readable sentence."
+          "description": "The recommended action, in human-readable sentences."
+        },
+        "replacement": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The package and version that replace the component when it continues under a new name and the old name has no version that resolves every finding.",
+          "required": ["package", "version", "smallerSteps"],
+          "properties": {
+            "package": {"type": "string", "minLength": 1, "description": "The purl of the new name, without a version."},
+            "version": {"type": "string", "minLength": 1, "description": "A version of that package, never of the finding's component."},
+            "smallerSteps": {
+              "type": "array",
+              "description": "For each version in use that has one, the best version under the old name, for a project that cannot move to the new name yet.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["fromVersion", "version", "openCount", "findingsCount", "newAdvisories"],
+                "properties": {
+                  "fromVersion": {"type": "string"},
+                  "version": {"type": "string", "minLength": 1},
+                  "openCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "How many of the findingsCount findings the database still matches at this version."
+                  },
+                  "findingsCount": {"type": "integer", "minimum": 0},
+                  "newAdvisories": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The advisories at this version that the version in use does not have. Capped."
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

@@ -682,3 +682,42 @@ def test_without_a_focus_document_zero_gaps_is_never_claimed(tmp_path, manifest)
     )
     page = (tmp_path / "page.html").read_text(encoding="utf-8")
     assert '<span class="tile-value">n/a</span><span class="tile-label">coverage gaps' in page
+
+
+@pytest.mark.parametrize(
+    "purl",
+    [
+        "pkg:npm/@acme/web",
+        "pkg:npm/%40acme/web",
+        "pkg:npm/@acme/web@1.0.0",
+        "pkg:npm/%40acme/web@1.0.0?arch=x#sub",
+        "pkg:npm/%40Acme%2Fweb@1.0.0",
+    ],
+)
+def test_the_scope_of_a_package_is_no_version(purl):
+    assert action_plan._package_base(purl) == "pkg:npm/@acme/web"
+
+
+def test_gate_findings_of_a_scoped_package_share_the_step_of_its_cluster():
+    """The focus document names only the first findings a cluster resolves."""
+    component = "pkg:npm/%40acme/web@1.0.0"
+    text = "Upgrade npm/@acme/web from 1.0.0 to 1.0.5 to resolve 5 findings."
+    findings = [finding(letter, component, fix={"recommendation": text}) for letter in "abcde"]
+    target = {"fromVersions": ["1.0.0"], "targetVersion": "1.0.5", "recommendation": text}
+    remedy = {
+        "id": "cl-1",
+        "package": "pkg:npm/@acme/web",
+        "targets": [target],
+        "resolves": [fid("a")],
+        "recommendation": text,
+    }
+    result = plan(
+        findings,
+        focus=focus_doc(clusters=[remedy]),
+        expectations={
+            "results": [{"status": "fail", "findings": [f["id"] for f in findings]}],
+        },
+    )
+    (step,) = result["steps"]
+    assert step["kind"] == "upgrade" and "to 1.0.5" in step["title"]
+    assert text not in str(step["notes"])

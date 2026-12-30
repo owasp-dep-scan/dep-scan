@@ -492,6 +492,36 @@ def _severity_summary(items: Sequence[Mapping[str, Any]]) -> str:
 MAX_MD_RULES_PER_ROW = 6
 
 
+def _quoted_as_code(text: str) -> str:
+    """``text`` with its quoted parts as code. Package names to paste into a
+    manifest must not carry the invisible characters :func:`escape_md` adds."""
+    parts = text.split('"')
+    if len(parts) % 2 == 0:
+        return escape_md(text)
+    out = []
+    for i, part in enumerate(parts):
+        if i % 2:
+            out.append(escape_code(part))
+        elif part.strip():
+            # escape_md trims the spaces around the code.
+            lead, trail = part[:1].isspace(), part[-1:].isspace()
+            out.append(f"{' ' * lead}{escape_md(part)}{' ' * trail}")
+        else:
+            out.append(part)
+    return "".join(out)
+
+
+def target_label(target: Mapping[str, Any]) -> str:
+    """The version a remedy target or a focus item's fix names, after the
+    package's new name when it replaces a renamed package."""
+    version = str(target.get("targetVersion") or "")
+    replacement = target.get("replacement")
+    if isinstance(replacement, Mapping) and replacement.get("package"):
+        version = str(replacement.get("version") or version)
+        return f"{package_label(replacement['package'])} {version}".strip()
+    return version
+
+
 def _upgrade_cell(
     cluster: Optional[Mapping[str, Any]],
     items: Sequence[Mapping[str, Any]],
@@ -503,7 +533,13 @@ def _upgrade_cell(
     command, or the fixed version the findings name."""
     if cluster:
         targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
-        versions = list(dict.fromkeys(str(t.get("targetVersion")) for t in targets))
+        if not targets:
+            note = str(cluster.get("renameNote") or "").rstrip(".")
+            none = "No fixed version yet" if verb == "Upgrade" else "no fixed version yet"
+            return f"{none}. {escape_md(note)}" if note else none
+        if len(targets) == 1 and targets[0].get("replacement"):
+            verb = "Replace" if verb == "Upgrade" else "replace"
+        versions = list(dict.fromkeys(target_label(t) for t in targets))
         commands = list(
             dict.fromkeys(
                 str(c)
@@ -517,12 +553,13 @@ def _upgrade_cell(
         if len(targets) > 1:
             moves = [
                 f"{', '.join(str(v) for v in t.get('fromVersions') or []) or '?'} to "
-                f"{t.get('targetVersion')}"
+                f"{target_label(t)}"
                 for t in targets
             ]
             text = f"{verb} " + _and_join([escape_md(m, cell) for m in moves])
         else:
-            text = f"{verb} to " + _and_join([escape_md(v, cell) for v in versions])
+            to = "with" if verb.lower() == "replace" else "to"
+            text = f"{verb} {to} " + _and_join([escape_md(v, cell) for v in versions])
         notes = []
         if cluster.get("crossesMajor") in (True, "yes"):
             notes.append("major version")
@@ -534,7 +571,8 @@ def _upgrade_cell(
                 str(t["upgradeNote"]).strip().rstrip(".") for t in targets if t.get("upgradeNote")
             )
         )
-        if advice and not commands:
+        replaced = any(t.get("replacement") for t in targets)
+        if advice and not commands and not replaced:
             # The ecosystem's own advice ("Upgrade OS package rails to ...
             # or rebuild from an updated base image") says it better.
             text = "; ".join(escape_md(a, cell) for a in advice)
@@ -546,10 +584,15 @@ def _upgrade_cell(
         # Commands are never shortened: a shortened command is a wrong one.
         if commands:
             text += ": " + ", ".join(escape_code(c) for c in commands)
+        if advice and replaced:
+            # The override or the check that goes with a replacement.
+            text += ". " + ". ".join(_quoted_as_code(a) for a in advice)
         # Like commands, warnings keep their full length.
         for target in targets:
             if target.get("targetWarning"):
                 text += ". " + escape_md(str(target["targetWarning"]).rstrip("."))
+        if cluster.get("renameNote"):
+            text += ". " + escape_md(str(cluster["renameNote"]).rstrip("."))
         return text
     versions = list(
         dict.fromkeys(

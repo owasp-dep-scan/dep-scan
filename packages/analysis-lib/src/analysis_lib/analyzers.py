@@ -1551,7 +1551,7 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
         type="boolean",
         reads="the finding's fix block",
         match=SelectorMatch(kind="fact", fact="fixable"),
-        description="Matches by whether the finding records at least one fixed version.",
+        description="Matches by whether the finding records at least one fixed version, or a checked version of the new name its package continues under.",
     ),
     SelectorKey(
         name="rule",

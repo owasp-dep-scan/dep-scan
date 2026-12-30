@@ -1325,8 +1325,12 @@ def finding_audit_mode(finding: Dict[str, Any]) -> Optional[str]:
 
 
 def finding_is_fixable(finding: Dict[str, Any]) -> bool:
-    """Whether the finding records at least one fixed version."""
+    """Whether the finding records at least one fixed version, or the checked
+    version of the new name its package continues under."""
     fix = finding.get("fix")
+    replacement = fix.get("replacement") if isinstance(fix, dict) else None
+    if isinstance(replacement, dict) and isinstance(replacement.get("version"), str):
+        return True
     versions = fix.get("fixed_versions") if isinstance(fix, dict) else None
     return isinstance(versions, list) and any(isinstance(v, str) and v for v in versions)
 

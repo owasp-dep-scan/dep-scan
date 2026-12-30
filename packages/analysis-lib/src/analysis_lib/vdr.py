@@ -3,6 +3,8 @@ from vdb.lib import VulnerabilityOccurrence
 from analysis_lib import Counts, VdrAnalysisKV, VDRResult, XBOMAnalyzer
 from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.findings.build import build_vuln_findings
+from analysis_lib.findings.clusters import record_replacements, saved_replacements
+from analysis_lib.findings.decisions import alias_map_from_vulns
 from analysis_lib.findings.exploitability import annotate_exploitability
 from analysis_lib.findings.focus_rules import annotate_vdr_prioritized
 from analysis_lib.matchbasis import MatchBasisMap
@@ -270,6 +272,13 @@ class VDRAnalyzer(XBOMAnalyzer):
         # downstream - the findings file, the VDR file, SARIF and VEX -
         # reads these; nothing converts the VDR back into findings.
         findings = build_vuln_findings(pkg_vulnerabilities, exploitability, options, match_basis)
+        # The focus rules and the gate count the checked new name of a renamed
+        # package as a fix, so it is on the findings before they read them.
+        record_replacements(
+            findings,
+            vulns=pkg_vulnerabilities,
+            alias_map=alias_map_from_vulns(pkg_vulnerabilities),
+        )
         # Set depscan:prioritized from the focus rules in force so the VDR
         # property and the focus document agree; the rules are evaluated on
         # the findings the analysis just built, the documents the findings
@@ -298,6 +307,8 @@ class VDRAnalyzer(XBOMAnalyzer):
                 include_pkg_group_rows,
                 options,
                 exploitability,
+                # The table follows --no-suggest, as the VDR text does.
+                saved_replacements(findings) if options.suggest_mode else None,
             )
             output_priority_suggestions(
                 counts,

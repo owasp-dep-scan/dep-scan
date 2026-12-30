@@ -377,7 +377,7 @@ def _action_statement(finding: Dict[str, Any]) -> str:
     fix = finding.get("fix")
     if isinstance(fix, dict):
         fixed = fix.get("fixed_versions")
-        if isinstance(fixed, list) and fixed:
+        if isinstance(fixed, list) and fixed and not fix.get("replacement"):
             rule = str(finding.get("rule") or "this vulnerability")
             return f"Update {', '.join(str(v) for v in fixed)} to resolve {rule}."
         recommendation = fix.get("recommendation")

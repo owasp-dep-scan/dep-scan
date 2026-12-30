@@ -577,6 +577,7 @@ def _compact_target(
         "resolvesCount": target.get("resolvesCount", 0),
     }
     for key in (
+        "replacement",
         "crossesMajor",
         "dependencyType",
         "targetCheck",
@@ -620,6 +621,7 @@ def _serialize_cluster(cluster: Mapping[str, Any]) -> Dict[str, Any]:
         "directParents",
         "directParentsTotal",
         "transitiveNote",
+        "renameNote",
         "resolves",
         "resolvedRules",
         "resolvesCount",
@@ -904,7 +906,19 @@ def build_focus(
         if cid:
             focus_cluster_ids.add(cid)
         line = finding_target(cluster, fid, comps) if cluster else None
-        target_ver = str(line["targetVersion"]) if line else None
+        # A version of the package's new name is no version of the finding's
+        # package, so it goes under replacement with that name.
+        moved_to = (line.get("replacement") or {}).get("package") if line else None
+        target_ver = str(line["targetVersion"]) if line and not moved_to else None
+        fix_reason: Dict[str, Any] = {
+            "fixedVersions": fixed_versions,
+            "targetVersion": target_ver,
+        }
+        if line and moved_to:
+            fix_reason["replacement"] = {
+                "package": str(moved_to),
+                "version": str(line["targetVersion"]),
+            }
         # The cluster's text, so the item, the cluster and the finding written
         # at scan time (from the same clusters) say the same thing.
         rec: Optional[str] = (
@@ -940,11 +954,7 @@ def build_focus(
                     "barrier": str(axes["barrier"]) if axes.get("barrier") else None,
                     "intelligence": finding_intelligence_signals(finding),
                     "movedByIntelligence": decision.moved_by_intelligence,
-                    "fix": {
-                        "fixedVersions": fixed_versions,
-                        "targetVersion": target_ver,
-                        "recommendation": rec,
-                    },
+                    "fix": {**fix_reason, "recommendation": rec},
                 },
                 "clusterId": cid,
                 "next": _item_next_steps(
@@ -1030,6 +1040,16 @@ def apply_focus_to_findings(
     has_baseline = any(
         isinstance(f, Mapping) and f.get("baseline") in ("new", "existing") for f in findings
     )
+    # The rules read the replacements this records on the findings.
+    clusters = build_remedy_clusters(
+        findings,
+        placement=placement,
+        declarations_by_comparable=declarations,
+        vulns=vulns_list,
+        alias_map=alias_map,
+        verify_with_db=verify_with_db,
+    )
+    apply_cluster_recommendations(findings, clusters)
     evaluation = evaluate_focus(
         findings,
         active_rules,
@@ -1041,15 +1061,6 @@ def apply_focus_to_findings(
     for idx, finding in enumerate(findings):
         if isinstance(finding, dict) and finding.get("category") in ("vulnerability", "malware"):
             set_prioritized_property(finding, idx in candidate_indices)
-    clusters = build_remedy_clusters(
-        findings,
-        placement=placement,
-        declarations_by_comparable=declarations,
-        vulns=vulns_list,
-        alias_map=alias_map,
-        verify_with_db=verify_with_db,
-    )
-    apply_cluster_recommendations(findings, clusters)
 
 
 def _prioritized_value(finding: Mapping[str, Any]) -> Optional[bool]:

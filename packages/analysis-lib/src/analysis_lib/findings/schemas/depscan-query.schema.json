@@ -162,7 +162,7 @@
         },
         "fixable": {
           "type": "boolean",
-          "description": "Matches by whether the finding records at least one fixed version."
+          "description": "Matches by whether the finding records at least one fixed version, or a checked version of the new name its package continues under."
         },
         "rule": {
           "type": "array",

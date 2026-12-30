@@ -1768,6 +1768,73 @@
                     "string",
                     "null"
                   ]
+                },
+                "replacement": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The package and version that replace the component when it continues under a new name. smallerSteps holds the step for the finding's own version.",
+                  "required": [
+                    "package",
+                    "version",
+                    "smallerSteps",
+                    "note"
+                  ],
+                  "properties": {
+                    "package": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The purl of the new name, without a version."
+                    },
+                    "version": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A version of that package, never of the finding's component."
+                    },
+                    "smallerSteps": {
+                      "type": "array",
+                      "description": "For each version in use that has one, the best version under the old name, for a project that cannot move to the new name yet.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "fromVersion",
+                          "version",
+                          "openCount",
+                          "findingsCount",
+                          "newAdvisories"
+                        ],
+                        "properties": {
+                          "fromVersion": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "openCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many of the findingsCount findings the database still matches at this version."
+                          },
+                          "findingsCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "newAdvisories": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The advisories at this version that the version in use does not have. Capped."
+                          }
+                        }
+                      }
+                    },
+                    "note": {
+                      "type": "string",
+                      "description": "What to know before the move: whether it is a new major version, where the maintainers describe it, and the smaller step."
+                    }
+                  }
                 }
               },
               "required": [
