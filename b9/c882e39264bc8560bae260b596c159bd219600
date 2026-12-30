@@ -1,0 +1,24 @@
+packages/analysis-lib/tests/test_go_build.py
+  s_ba44fc66fe0e57::t_f12da24e548594 5
+  s_ba44fc66fe0e57::t_a97e485e43f915 284-285,288-293,296-297,342
+packages/analysis-lib/src/analysis_lib/go_build.py
+  s_ba44fc66fe0e57::t_a97e485e43f915 156-161
+test/test_pipeline.py
+  s_ba44fc66fe0e57::t_a97e485e43f915 2103-2106,2160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b9c882e39264bc8560bae260b596c159bd219600",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
