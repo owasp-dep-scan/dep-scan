@@ -343,6 +343,10 @@ def _cache_form(path: str) -> Optional[str]:
     return None
 
 
+#: How many paths and rewritten strings one :class:`SourcePaths` remembers.
+MAX_PATH_CACHE = 100_000
+
+
 class SourcePaths:
     """Maps the file paths a report names onto record paths.
 
@@ -426,8 +430,16 @@ class SourcePaths:
                     seen.add(spelling)
                     self._prefixes.append((spelling, label))
         self._prefixes.sort(key=lambda pair: len(pair[0]), reverse=True)
+        # What every root and package directory starts with: few spellings,
+        # where a Go program can have hundreds of module directories.
+        self._heads = {
+            "/".join(directory.split("/")[:3])
+            for directory in [*self._roots, *(prefix for prefix, _label in self._prefixes)]
+        }
         self._dropped: set = set()
         self._real_cache: Dict[str, str] = {}
+        self._neutral_cache: Dict[str, str] = {}
+        self._held_cache: Dict[str, Optional[str]] = {}
 
     @property
     def dropped(self) -> int:
@@ -471,6 +483,13 @@ class SourcePaths:
     def _held(self, text: str) -> Optional[str]:
         """The record path of an absolute ``text`` a root or a package
         directory holds, or None."""
+        if text not in self._held_cache:
+            if len(self._held_cache) >= MAX_PATH_CACHE:
+                return self._find_held(text)
+            self._held_cache[text] = self._find_held(text)
+        return self._held_cache[text]
+
+    def _find_held(self, text: str) -> Optional[str]:
         # A prefix is a package directory, which can sit inside the root
         # (a vendored module) and is then still spelled from the root.
         for root in self._roots:
@@ -495,11 +514,20 @@ class SourcePaths:
         string at any depth, with backslashes read as forward slashes."""
         if isinstance(value, str):
             text = _slashes(value)
+            if not _names_dir(text, *self._heads):
+                return text
+            # A report repeats the path of a file for each thing in it.
+            known = self._neutral_cache.get(text)
+            if known is not None:
+                return known
+            original = text
             for root in self._roots:
                 base = self._bases.get(root, "")
                 text = _replace_dir(text, root, f"<root>/{base}" if base else "<root>")
             for directory, label in self._prefixes:
                 text = _replace_dir(text, directory, label)
+            if len(self._neutral_cache) < MAX_PATH_CACHE:
+                self._neutral_cache[original] = text
             return text
         if isinstance(value, list):
             return [self.neutral(item) for item in value]
@@ -603,23 +631,44 @@ _HOME_RE = re.compile(
 )
 
 
+def _names_dir(text: str, *spellings: str) -> bool:
+    """Whether ``text`` can hold one of ``spellings``, in any letter case. A
+    report has millions of strings and few hold a directory, and this test
+    costs far less than a pattern."""
+    folded = text.lower()
+    return any(spelling.lower() in folded for spelling in spellings)
+
+
+@functools.lru_cache(maxsize=256)
+def _dir_patterns(spelling: str, flags: int) -> Tuple["re.Pattern[str]", "re.Pattern[str]"]:
+    """The patterns of a directory followed by a path and on its own."""
+    lead = r"(?<![A-Za-z0-9_.~/\\-])" + re.escape(spelling)
+    return (
+        re.compile(lead + r"[/\\]+", flags),
+        re.compile(lead + r"(?=$|[^A-Za-z0-9_.~/\\-])", flags),
+    )
+
+
 def _strip_dir(text: str, directory: str, base: str = "") -> str:
     """``text`` with ``directory`` (forward slashes) taken out wherever it
     starts a path, in either slash spelling: ``<directory>/x`` reads ``x``
     and the directory on its own reads ``.``. With ``base`` (the directory's
     spelling below the scanned tree) they read ``<base>/x`` and ``<base>``."""
-    flags = re.IGNORECASE if _DRIVE_RE.match(directory) else 0
     spellings = {directory, directory.replace("/", "\\")}
+    if not _names_dir(text, *spellings):
+        return text
+    flags = re.IGNORECASE if _DRIVE_RE.match(directory) else 0
     lead_text = base.replace("\\", "\\\\") + "/" if base else ""
     alone_text = base.replace("\\", "\\\\") if base else "."
     for spelling in sorted(spellings, key=len, reverse=True):
-        lead = r"(?<![A-Za-z0-9_.~/\\-])" + re.escape(spelling)
-        text = re.sub(lead + r"[/\\]+", lead_text, text, flags=flags)
-        text = re.sub(lead + r"(?=$|[^A-Za-z0-9_.~/\\-])", alone_text, text, flags=flags)
+        with_path, alone = _dir_patterns(spelling, flags)
+        text = alone.sub(alone_text, with_path.sub(lead_text, text))
     return text
 
 
 def _replace_dir(text: str, directory: str, replacement: str) -> str:
+    if not _names_dir(text, directory):
+        return text
     flags = re.IGNORECASE if _DRIVE_RE.match(directory) else 0
     return re.sub(
         re.escape(directory) + r"(?=/|$|[^A-Za-z0-9_.-])", replacement, text, flags=flags
