@@ -1,0 +1,53 @@
+packages/analysis-lib/tests/test_reachability.py
+  s_ba44fc66fe0e57::t_fc7ec4d46cf969 749-791
+packages/analysis-lib/tests/test_focus_rules.py
+  s_ba44fc66fe0e57::t_fc7ec4d46cf969 823-834,836-839
+  s_ba44fc66fe0e57::t_9c53f34760c2b1 835
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_ba44fc66fe0e57::t_21d6caa3f5ae38 142-143
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_ba44fc66fe0e57::t_fc7ec4d46cf969 29
+  s_ba44fc66fe0e57::t_16e14fe218a28c 64-67,598,605-610,612-613,704,717,720-722,742-743,781-782,800
+  s_ba44fc66fe0e57::t_caf7b114ae8462 599-604,611,715-716,718-719,723-732
+packages/analysis-lib/tests/test_exploitability.py
+  s_ba44fc66fe0e57::t_fc7ec4d46cf969 2041-2060,2064-2075,2078,2081
+  s_ba44fc66fe0e57::t_e1894155cbaca6 2061-2063,2076-2077,2079-2080,2082-2085
+documentation/docs/results/prioritization.mdx
+  s_ba44fc66fe0e57::t_21d6caa3f5ae38 70,152,162
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_ba44fc66fe0e57::t_16e14fe218a28c 23,1543,1556-1559,1585,1641-1642,1714
+packages/analysis-lib/tests/test_component_roles.py
+  s_ba44fc66fe0e57::t_fc7ec4d46cf969 25,678-720,722-756
+  s_ba44fc66fe0e57::t_8ac7a591004830 721
+packages/analysis-lib/src/analysis_lib/platform_builds.py
+  s_ba44fc66fe0e57::t_7ef454f4b547a4 18,81-92,96,101
+packages/analysis-lib/src/analysis_lib/component_roles.py
+  s_ba44fc66fe0e57::t_7ef454f4b547a4 122,150,193-231,253-256,259-261,273-274,280-283,285,290-293
+packages/analysis-lib/src/analysis_lib/advisory.py
+  s_ba44fc66fe0e57::t_16e14fe218a28c 32
+  s_ba44fc66fe0e57::t_7ef454f4b547a4 505
+packages/analysis-lib/src/analysis_lib/purls.py
+  s_ba44fc66fe0e57::t_16e14fe218a28c 11,22-28
+  s_ba44fc66fe0e57::t_dc38b695d3ec75 29
+packages/analysis-lib/src/analysis_lib/data/focus_rules.yaml
+  s_ba44fc66fe0e57::t_16e14fe218a28c 146-148
+  s_ba44fc66fe0e57::t_7ef454f4b547a4 101-103,111
+documentation/docs/results/exploitability.mdx
+  s_ba44fc66fe0e57::t_9f9cf51e5d1a12 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f3d01618730a8ac9c24ac79fdd1a29512010f9fc",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
