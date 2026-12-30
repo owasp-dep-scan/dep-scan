@@ -9818,7 +9818,8 @@ def _fold_finding(existing, finding):
     matched. The exploitability (and the properties that mirror it) comes
     from the better-assessed copy, a tie going to the more severe grade;
     the severity is the worse of the two; the evidence ids and the
-    locations are the union of both; and a decision on either copy stays,
+    locations are the union of both; the components, the same in both, are
+    spelled as the better-assessed copy spells them; and a decision on either copy stays,
     so a decision never disappears in a merge."""
     import copy
 
@@ -9829,7 +9830,7 @@ def _fold_finding(existing, finding):
     worst = min(severities, key=lambda value: _rank(decision_lib.SEVERITY_ORDER, value))
     if worst:
         merged["severity"] = worst
-    for name in ("evidence", "locations", "components"):
+    for name in ("evidence", "locations"):
         union = _union(best.get(name), other.get(name))
         if union:
             merged[name] = union
@@ -9841,10 +9842,14 @@ def _fold_finding(existing, finding):
 def _finding_key(finding):
     """The identity two copies of one finding fold on: the fingerprint id
     and the component set. Versions of one package share the id but not the
-    components, so the pair keeps them apart."""
+    components, so the pair keeps them apart. Two tools can spell one purl
+    differently (``+incompatible`` and ``%2Bincompatible``), so the purls are
+    compared decoded."""
+    from analysis_lib.purls import decoded_purl
+
     return (
         str(finding.get("id") or finding.get("rule") or ""),
-        tuple(sorted(finding.get("components") or [])),
+        tuple(sorted({decoded_purl(c) for c in finding.get("components") or []})),
     )
 
 

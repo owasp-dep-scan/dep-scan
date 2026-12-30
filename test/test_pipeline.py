@@ -2617,6 +2617,18 @@ def _finding_doc(rule, component, *, finding_id=None, axes=None, triage=None):
     }
 
 
+def test_a_component_two_boms_spell_differently_has_one_finding():
+    """cdxgen encodes the plus sign of a Go version and blint does not."""
+    ctx = SimpleNamespace(all_findings=[])
+    encoded = "pkg:golang/github.com/docker/docker@v28.5.2%2Bincompatible"
+    other_version = "pkg:golang/github.com/docker/docker@v28.5.1+incompatible"
+    for purl in (encoded, encoded.replace("%2B", "+"), other_version):
+        # The fingerprint reads the decoded purl without its version.
+        finding = {**_finding_doc("CVE-2026-42306", purl), "id": "dsf1:docker"}
+        pipeline._collect_findings(ctx, [finding])
+    assert [f["components"] for f in ctx.all_findings] == [[encoded], [other_version]]
+
+
 def test_two_types_matching_one_package_collect_one_finding():
     """A pair two project types matched is one finding for the whole scan.
 
