@@ -416,6 +416,10 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                 else ""
             )
             flines.append(f"excluded: {reason} (rule {focus.get('rule')}{extra})")
+            if focus.get("representedBy"):
+                flines.append(f"needs the same upgrade as {focus['representedBy']}")
+        if focus.get("standsFor"):
+            flines.append(f"stands for {focus['standsFor']} more that need the same upgrade")
         if focus.get("movedByIntelligence"):
             flines.append(f"moved by intelligence: {focus['movedByIntelligence']}")
         sections.append(Section("Focus", flines))

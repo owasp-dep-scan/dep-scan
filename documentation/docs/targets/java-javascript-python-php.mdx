@@ -21,6 +21,8 @@ The prerequisites are per-language because atom loads and slices real source.
 
 Across all four, you need cdxgen and dep-scan (`npm install -g @cdxgen/cdxgen` and `pip install owasp-depscan`), and cdxgen's research BOM profile (`--bom-profile research` on `depscan scan`) so cdxgen persists the atom slices.
 
+An npm package can ship compiled programs with Go modules, jars or Rust crates inside. cdxgen 14 lists them by default, and cdxgen 13 only with `--deep`, which dep-scan does not pass in every scan. See [components bundled in an npm package](../results/prioritization#components-bundled-in-an-npm-package) for the scans that do and for `--cdxgen-args=--deep`.
+
 ## PHP and WordPress
 
 A PHP package gains reach when atom's usage records and the BOM's evidence meet on a line, including the lines of the calls a method makes, so a package constructed and called inside a method body counts.

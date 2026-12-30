@@ -163,6 +163,7 @@
               "triaged",
               "not-assessed",
               "below-cap",
+              "same-upgrade",
               "unreachable",
               "shielded",
               "informational",
@@ -317,6 +318,18 @@
           }
         },
         "clusterId": {"type": ["string", "null"]},
+        "standsFor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["count", "bySeverity", "sample"],
+          "description": "The other findings that share the item's place, because its rule gives one place to all findings that one upgrade resolves. They are excluded with the reason same-upgrade. Absent when there are none.",
+          "properties": {
+            "count": {"type": "integer", "minimum": 1},
+            "bySeverity": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+            "sample": {"type": "array", "maxItems": 5, "items": {"type": "string"}},
+            "new": {"type": "integer", "minimum": 1, "description": "How many of them are new since the baseline."}
+          }
+        },
         "next": {
           "type": "array",
           "items": {
@@ -345,6 +358,7 @@
             "triaged",
             "not-assessed",
             "below-cap",
+            "same-upgrade",
             "unreachable",
             "shielded",
             "informational",
@@ -442,6 +456,28 @@
           "type": "string",
           "description": "Present when the package continues under a new name, findings stay open under the old one, and no version of the new name can be recommended for them. Says why. The cluster's recommendation ends with it."
         },
+        "adviceNote": {
+          "type": "string",
+          "description": "Present when findings stay open for a reason the reader can act on: they are in components the package bundles, or the database names a fix only for another platform build of the package. Says what to do. The cluster's recommendation ends with it."
+        },
+        "bundles": {
+          "type": "array",
+          "description": "The components with findings that the cluster's npm package ships in its own files, the one with the most findings first. Capped; bundlesTotal is the full count.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["purl", "findingsCount", "fixedVersion"],
+            "properties": {
+              "purl": {"type": "string", "minLength": 1},
+              "findingsCount": {"type": "integer", "minimum": 1},
+              "fixedVersion": {
+                "type": ["string", "null"],
+                "description": "The version of the component that resolves all of these findings, or null when one of them has no known fix."
+              }
+            }
+          }
+        },
+        "bundlesTotal": {"type": "integer", "minimum": 0},
         "resolves": {"type": "array", "items": {"type": "string"}},
         "resolvedRules": {"type": "array", "items": {"type": "string"}},
         "resolvesCount": {"type": "integer", "minimum": 0},
@@ -485,6 +521,10 @@
       "properties": {
         "fromVersions": {"type": "array", "items": {"type": "string"}},
         "targetVersion": {"type": "string", "minLength": 1},
+        "scannedProject": {
+          "type": "boolean",
+          "description": "True when the versions in use are the scanned project itself, so the target is a newer release of it and there is no command. Absent otherwise."
+        },
         "crossesMajor": {"type": "string", "enum": ["yes", "no", "unknown"]},
         "dependencyType": {"type": "string", "enum": ["direct", "transitive", "both", "unknown"]},
         "directParents": {"type": "array", "items": {"type": "string"}},
@@ -505,7 +545,7 @@
         },
         "targetWarning": {
           "type": "string",
-          "description": "The text the recommendation ends with: about the package's rename and its smallerSteps, about newAdvisoriesAtTarget and about the alternative."
+          "description": "The text the recommendation ends with: about a move from a platform build such as jre7 to a version that names none, about the package's rename and its smallerSteps, about newAdvisoriesAtTarget and about the alternative."
         },
         "replacement": {
           "type": "object",

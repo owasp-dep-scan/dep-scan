@@ -37,13 +37,14 @@ A fact the scan did not measure matches neither `true` nor `false`. A row that s
 
 ### Fixed exclusion rules
 
-Three exclusion rules apply outside every table and their ids cannot be reused in a custom table:
+Four exclusion rules apply outside every table and their ids cannot be reused in a custom table:
 
 | Rule id / reason | Meaning |
 | --- | --- |
 | `triaged` | The finding has a suppressing triage decision (`not_affected`, `false_positive`, `resolved`). |
 | `not-assessed` | The finding's `coverage.state` is `not_assessed`. |
 | `below-cap` | The finding matched an `include` row (it is a candidate), but ranked after the focus cap. |
+| `same-upgrade` | The finding matched the row `high-reached-fixable` (it is a candidate), and an item in the focus set stands for it, because one upgrade resolves both. |
 
 Every other exclusion reason comes from a table row:
 
@@ -58,7 +59,7 @@ Every other exclusion reason comes from a table row:
 
 Findings matched by an `include` row are **candidates**. Candidates are ordered by row position, then exploitability grade, then severity. External intelligence only breaks the ties that remain: a CISA KEV flag, known exploits or an EPSS score of 0.7 or more. Rule id, finding fingerprint and component come last, so identical inputs always produce the same order across runs and platforms. A finding is never placed above one with a higher grade or severity in the same row because of intelligence.
 
-The bundled table has 19 rows:
+The bundled table has 25 rows:
 
 | # | Row | Selects |
 | --- | --- | --- |
@@ -70,12 +71,15 @@ The bundled table has 19 rows:
 | 12-13 | `shielded-by-barrier`, `unreachable-finding` | Exclusions for a proven barrier and for refuted or unlikely reach. |
 | 14 | `high-grade-vulnerability` | Vulnerabilities graded high or critical. |
 | 15 | `critical-fixable` | Critical vulnerabilities with a fixed version to upgrade to, or a checked version of the [new name](#packages-that-continue-under-a-new-name) the package continues under. |
-| 16-17 | `supply-chain-critical`, `supply-chain-high` | High-confidence critical and high supply-chain findings from cdx-audit's direct mode (`audit_mode: direct`). |
-| 18 | `memory-safety-high` | High-confidence memory-safety defects of high or critical severity, from atom's analysis of C and C++ code. A medium-confidence finding and the unsafe-boundary inventory stay out of the focus set; `depscan query --category memory-safety` lists them. |
-| 19 | `isolation-high` | Isolation findings graded high or critical. Nothing in this release produces an isolation finding. |
-| 20-21 | `informational`, `no-matching-rule` | Exclusions for informational findings and for everything else. |
+| 16 | `high-reached-fixable` | Vulnerabilities of high severity on a reached package, with a fixed version to upgrade to. The findings that one upgrade resolves [share one place](#one-place-for-one-upgrade). |
+| 17-18 | `supply-chain-critical`, `supply-chain-high` | High-confidence critical and high supply-chain findings from cdx-audit's direct mode (`audit_mode: direct`). |
+| 19 | `memory-safety-high` | High-confidence memory-safety defects of high or critical severity, from atom's analysis of C and C++ code. A medium-confidence finding and the unsafe-boundary inventory stay out of the focus set; `depscan query --category memory-safety` lists them. |
+| 20-21 | `crypto-misuse-exposed-reached`, `crypto-misuse-reached` | Crypto misuse reached from an entry point, with proven or likely exposure. |
+| 22 | `isolation-high` | Isolation findings graded high or critical. Nothing in this release produces an isolation finding. |
+| 23 | `code-high` | Code findings graded high or critical. |
+| 24-25 | `informational`, `no-matching-rule` | Exclusions for informational findings and for everything else. |
 
-Rows 1 through 11 encode the classic prioritization conditions, and reach alone does not prioritize a finding. `known-exploits-direct` reads only the usage slices: a package counts as direct when the code is seen to use it, not because the BOM lists it as a direct dependency. `critical-fixable` does not require `direct`, because the fix for a transitive package is an upgrade of its direct parent or an override, which the remedy clusters name. The supply-chain rows come after every vulnerability row so they never crowd out prioritized vulnerabilities, and they take only direct-mode findings, which are about the scanned project's own repository; a predictive finding describes a dependency's repository and stays a `no-matching-rule` exclusion that `depscan query --category supply-chain` still lists.
+Rows 1 through 11 encode the classic prioritization conditions, and reach alone does not prioritize a finding: `high-reached-fixable` also asks for high severity and a fix. `known-exploits-direct` reads only the usage slices: a package counts as direct when the code is seen to use it, not because the BOM lists it as a direct dependency. `critical-fixable` does not require `direct`, because the fix for a transitive package is an upgrade of its direct parent or an override, which the remedy clusters name. The supply-chain rows come after every vulnerability row so they never crowd out prioritized vulnerabilities, and they take only direct-mode findings, which are about the scanned project's own repository; a predictive finding describes a dependency's repository and stays a `no-matching-rule` exclusion that `depscan query --category supply-chain` still lists.
 
 The table has no row on a KEV flag or an EPSS score, and the selector grammar has no selector for one either: the vulnerability database dep-scan reads carries neither signal, so a selector on it could never match anything and would only read as a clean result. A finding that carries a `depscan:intel:kev` or `depscan:intel:epss` property from another tool still shows `kev` or `epss` in its intelligence line.
 
@@ -113,7 +117,7 @@ When no single version resolves every finding of a version in use, the cluster n
 
 ### Packages that continue under a new name
 
-A registry treats a renamed package as two packages: the old name stops getting versions, and later fixes exist under the new name only. npm `@cyclonedx/cdxgen` ends at 12.9.3 and continues as `@cdxgen/cdxgen` from 13.0.0. dep-scan holds a short table of such renames, reviewed by hand, each with a link to the statement of the package's maintainers. Matching stays strict by name and no finding is added; a checked replacement also counts as a fix for the focus rules and the `fixable` selector. An advisory that lists two packages is not taken as proof of a rename.
+A registry treats a renamed package as two packages: the old name stops getting versions, and later fixes exist under the new name only. npm `@cyclonedx/cdxgen` continues as `@cdxgen/cdxgen` from 13.0.0. dep-scan holds a short table of such renames, reviewed by hand, each with a link to the statement of the package's maintainers. Matching stays strict by name and no finding is added; a checked replacement also counts as a fix for the focus rules and the `fixable` selector. An advisory that lists two packages is not taken as proof of a rename.
 
 When a version under the old name resolves every finding, the advice is the usual upgrade. Otherwise the target is the new name, at a version chosen from the database rows of that name and checked like any other target:
 
@@ -142,3 +146,47 @@ The focus document carries at most 7 clusters, those of the focus items first an
 
 - dep-scan prints upgrade commands from ecosystem templates (npm, PyPI, Go, Cargo, NuGet, RubyGems and Composer, with written instructions for Maven and OS packages) as text only. It never edits manifest or lockfile files and never runs a package manager. A command is printed only when the package name and version use the characters the ecosystem allows, and its arguments are shell-quoted; otherwise the cluster says why no command is printed. For a Go module that moves to major version 2 or later, the command uses the `/vN` module path and the note gives the `+incompatible` form for modules without a `go.mod`.
 - dep-scan does not resolve a transitive component's direct parent to its next clean version, because doing so requires live package-registry metadata.
+
+### One place for one upgrade
+
+A package can have dozens of findings of high severity that a single upgrade resolves. The row `high-reached-fixable` therefore has `one_place_per: upgrade`: the first finding of each upgrade takes a place in the focus set and stands for the others. Everything an npm package bundles counts as one upgrade, that of the package. The console says how many findings an item stands for:
+
+```text
+#1 CVE-2026-140118 [high/moderate/likely] npm/tar@7.5.24 (high-reached-fixable)
+   dsf1:88eb731a12c157a9c8e237ad22d8827ff98d85d2242bb32668438b85ce9931e1  fix->8.2.2
+   and 20 more findings (20 high): one upgrade for all 21
+```
+
+In the focus document the item has `standsFor`, with the count, the severities and up to five ids. The others stay candidates with `depscan:prioritized` set to `true`, and are excluded with the reason `same-upgrade`; `depscan why` names the finding that stands for them, and `depscan query --focus candidate` lists them all. The other rows give each finding its own place. A custom table can use `one_place_per: upgrade` on any `include` row.
+
+The row needs evidence that the package is reached, so it selects nothing in a scan without a reachability analysis. That holds for bundled components too. Like the rest of the focus set it changes no exit code: gates do not read the focus set.
+
+### The scanned project itself
+
+The BOM names the project it describes as its root component. When that component has a package URL of a public registry with a name and a released version, dep-scan matches it like a component. This is how a scan of an application finds the advisories published about the application. Its findings have `scanned_project` set, their title says "affects the scanned project itself", and the advice is a newer release of the project, without a command, because a project does not install itself.
+
+A match by name can be wrong when a project that was never published has the name of a public package. dep-scan therefore leaves out a root without a version, with a placeholder such as `0.0.0`, or with a purl type that is not a registry (`generic`, `github`, `oci`). Versions such as `0.21.1` are released versions and are matched. It leaves out an npm project whose `package.json` says `private: true`, which it can read in a scan of a folder but not in a scan of a BOM. An advisory that calls every version of a package malicious is not reported for the project, only logged, because it describes an impostor in the registry. The members of a workspace are not matched. A scan whose BOM lists no components at all does not check the project either. `scan.log` names each project that was left out, with the reason.
+
+### Components bundled in an npm package
+
+Some npm packages ship compiled programs, and with them Go modules, the Go standard library, .NET runtimes, jars or Rust crates. cdxgen names the npm package in the property `cdx:npm:bundledIn` of each such component. Nobody can upgrade these components one by one, so all findings in one npm package belong to the remedy cluster of that package and read as one action:
+
+> Update npm/@cdxgen/cdxgen-plugins-bin-darwin-arm64 2.5.1 to a release built with fixed components: 230 findings are in what it bundles, golang/stdlib 1.25.11 (fixed in 1.26.12), ... and 50 more. The database does not say which release has them, so check the release notes of the package.
+
+The cluster has no target for them, because the database does not record which components a release contains. Its `bundles` field lists the components with their findings and the version that fixes them, and `adviceNote` holds the text above. A finding in the component counts as resolved only when an advisory with the same CVE, GHSA, GO, RUSTSEC or PYSEC id names a fixed release of the npm package itself. Each finding names the packages in `bundled_in`, and its `fix.fixed_versions` still holds the fixed version of the component. A component that the project also installs by itself gets the usual advice, and so does everything that component depends on. When the BOM does not record what the project depends on, dep-scan cannot tell the two apart and gives the usual advice for all of them.
+
+cdxgen 14 lists bundled components by default. cdxgen 13 lists them only when it runs with `--deep`. dep-scan passes `--deep` to cdxgen in these scans of a source folder:
+
+| Scan | One project | Several projects in the folder |
+| --- | --- | --- |
+| default, `--profile ci`, `--profile offline` | no | yes |
+| `--profile research` or `--reachability-analyzer SemanticReachability` | yes, in the build stage | yes |
+| `--profile quick` | no | no |
+
+With cdxgen 13, add `--cdxgen-args=--deep` to list them in the other scans. A container image or a BOM made elsewhere shows what its cdxgen run listed.
+
+### Builds for another platform
+
+Some Maven packages are published once per platform under one name: guava ends its versions in `-jre` or `-android`, and mssql-jdbc in `.jre8` or `.jre11`. The advice stays with the build in use. When the advisory names a fix for another build only, there is no target, and the recommendation says so: "The database names a fix only in 33.7.2-android, which is not the jre build in use. Look for a jre build of that version or a later one." When the version in use names no platform, every fix is accepted.
+
+Other packages have such builds beside a main one that names no platform, such as postgresql `42.2.5.jre7`. A fix in the main build is a target when none exists for the build in use, and the advice adds what to check: "42.7.12 is not a jre7 build like the version in use, so it may need a newer Java." Every current release of guava and mssql-jdbc names its platform, so a fix without one is not used for them.

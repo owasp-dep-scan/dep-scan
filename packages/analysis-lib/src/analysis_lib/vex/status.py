@@ -372,12 +372,31 @@ def _from_decision(entry: "TriageEntry", finding: Dict[str, Any]) -> VexStatus:
     )
 
 
+def _needs_words(finding: Dict[str, Any], fixed: List[Any]) -> bool:
+    """Whether the fixed versions alone would mislead: they are not versions
+    of something the reader can update on its own."""
+    from analysis_lib.platform_builds import main_build_note, same_build
+
+    if finding["fix"].get("replacement"):
+        return True
+    return bool(finding["fix"].get("recommendation")) and bool(
+        finding.get("scanned_project")
+        or finding.get("bundled_in")
+        or not all(
+            same_build(str(component), str(version))
+            and not main_build_note(str(component), str(version))
+            for component in finding.get("components") or []
+            for version in fixed
+        )
+    )
+
+
 def _action_statement(finding: Dict[str, Any]) -> str:
     """What a reader of an affected statement should do: the fix."""
     fix = finding.get("fix")
     if isinstance(fix, dict):
         fixed = fix.get("fixed_versions")
-        if isinstance(fixed, list) and fixed and not fix.get("replacement"):
+        if isinstance(fixed, list) and fixed and not _needs_words(finding, fixed):
             rule = str(finding.get("rule") or "this vulnerability")
             return f"Update {', '.join(str(v) for v in fixed)} to resolve {rule}."
         recommendation = fix.get("recommendation")

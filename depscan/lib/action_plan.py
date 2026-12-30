@@ -21,6 +21,7 @@ from urllib.parse import unquote
 from analysis_lib.findings.decisions import _split_purl, finding_intelligence_signals
 from depscan.lib import focus as focus_lib
 from depscan.lib import markdown_report
+from depscan.lib.verdict_words import beyond_limit
 
 #: Most steps added for findings that fail the gate and are not in focus.
 #: Steps for findings in focus are never cut.
@@ -202,6 +203,7 @@ def _entry_from_item(item: Dict[str, Any], index: _Index) -> Dict[str, Any]:
         "dom_id": f"finding-{position}" if position is not None else "",
         "place": _place_of(finding, category, components),
         "in_focus": True,
+        "stands_for": markdown_report.behind_words(item) if _d(item.get("standsFor")) else "",
     }
 
 
@@ -307,6 +309,8 @@ def _change(cluster: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
         "to": markdown_report.target_label(target) or _s(cluster.get("targetVersion")),
         # The target is the package's new name.
         "replaces": bool(_d(target.get("replacement"))),
+        # The package is the scanned project itself.
+        "project": target.get("scannedProject") is True,
         "command": command,
         "copyable": is_copyable(command),
         "note": _s(target.get("upgradeNote")),
@@ -361,7 +365,14 @@ def _step(
     unresolved = _unresolved_ids(cluster)
     has_targets = any(isinstance(t, dict) for t in _l(cluster.get("targets")))
     malware = any(e["malware"] for e in entries)
-    covered = [e for e in entries if has_targets and e["id"] not in unresolved]
+    # What the package bundles has no upgrade of its own, unless the scan names
+    # one. The document lists only the first few unresolved findings.
+    bundled = [
+        e for e in entries if not e["target"] and markdown_report.shipping_package(e, cluster)
+    ]
+    covered = [
+        e for e in entries if has_targets and e["id"] not in unresolved and e not in bundled
+    ]
     changes: List[Dict[str, Any]] = []
     notes: List[str] = []
 
@@ -384,18 +395,26 @@ def _step(
         if len(changes) == 1 and changes[0]["replaces"]:
             old = f"{name['short']} {changes[0]['from']}".strip()
             title = f"Replace {old} with {changes[0]['to']}"
+            if changes[0]["project"]:
+                title = f"Move the scanned project, {old}, to {changes[0]['to']}"
+        elif len(changes) == 1 and changes[0]["project"]:
+            old = f"{name['short']} {changes[0]['from']}".strip()
+            title = f"Move the scanned project, {old}, to {changes[0]['to']}"
         elif len(changes) == 1:
             if changes[0]["from"]:
                 title += f" from {changes[0]['from']}"
             if changes[0]["to"]:
                 title += f" to {changes[0]['to']}"
         for entry in entries:
-            if entry["id"] in unresolved:
+            if entry["id"] in unresolved and entry not in bundled:
                 reason = unresolved[entry["id"]]
                 notes.append(
                     f"Not fixed by this upgrade: {entry['rule'] or entry['title']}"
                     + (f" ({reason})" if reason else "")
                 )
+    elif bundled:
+        kind = "upgrade"
+        title = f"Update {name['short']}, which bundles vulnerable components"
     else:
         actions = [_plain_action(e, name["short"]) for e in entries]
         kind, title = actions[0]["kind"], actions[0]["title"]
@@ -440,6 +459,8 @@ def _step(
                 change["warning"] = ""
     elif _s(cluster.get("renameNote")) and not malware:
         notes.append(_s(cluster.get("renameNote")))
+    if bundled and not malware:
+        notes.append(_s(cluster.get("adviceNote")))
 
     chips: List[Dict[str, str]] = []
     if any(e["id"] in gate_ids for e in entries):
@@ -683,7 +704,7 @@ def build_action_plan(
         "failed_entries": failed_entries if gate_failed else [],
         "steps": steps,
         "gate_more": max(0, len(gate_keys) - MAX_GATE_STEPS),
-        "more_candidates": max(0, _n(verdict.get("candidates")) - focus_count),
+        "more_candidates": beyond_limit(verdict),
         "later": later[:MAX_LATER_UPGRADES],
         "later_more": max(0, len(later) - MAX_LATER_UPGRADES),
         "expired": len(_l(triage.get("expired"))),

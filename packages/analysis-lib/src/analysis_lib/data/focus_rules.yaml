@@ -139,6 +139,19 @@ rules:
       fixable: true
     action: include
 
+  # An upgrade often resolves many findings of this row at once, so they
+  # share one place per upgrade. A component inside an npm package matches
+  # only when a reachability tool found it in use, like any other.
+  - id: high-reached-fixable
+    description: Vulnerability of high severity on a reached package with a fixed version to upgrade to.
+    match:
+      category: vulnerability
+      severity: high
+      reach: reached
+      fixable: true
+    action: include
+    one_place_per: upgrade
+
   # Supply-chain findings come after every vulnerability row so they never
   # crowd out prioritized vulnerabilities, and only findings about the
   # scanned project itself (cdx-audit's direct mode) are included: a

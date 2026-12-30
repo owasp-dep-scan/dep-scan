@@ -20,6 +20,7 @@ documents as the shared-id case for repeated copies of one package.
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from analysis_lib.component_roles import ComponentRoles
 from analysis_lib.findings.fingerprint import finding_fingerprint
 from analysis_lib.findings.model import (
     Coverage,
@@ -181,6 +182,7 @@ def finding_from_entry(
     usage_not_assessed: Optional[str] = None,
     database_coverage=None,
     match_basis: Optional[Dict[str, Any]] = None,
+    roles: Optional[ComponentRoles] = None,
 ) -> Finding:
     """One finding for one advisory of a matched entry hitting one
     component.
@@ -206,6 +208,10 @@ def finding_from_entry(
     A basis the map does not carry (a producer finding, or a pair the
     analysis recorded no basis for) leaves the fields out rather than
     inventing one.
+
+    ``roles`` says whether the component is the scanned project itself or is
+    bundled inside npm packages; the title and the finding's own fields then
+    say so.
 
     ``database_coverage`` is the scan's
     analysis_lib.dbcoverage.DatabaseCoverage record. When the component's
@@ -266,16 +272,28 @@ def finding_from_entry(
     if coverage_reasons:
         coverage.reasons = coverage_reasons
     fixed_versions = _fixed_versions(vuln, component_ref)
+    roles = roles or ComponentRoles()
+    scanned_project = roles.is_project(component_ref)
+    shipping = roles.bundled_in(component_ref)
+    title = f"{rule} affects {component_ref}"
+    if scanned_project:
+        title = f"{rule} affects the scanned project itself, {component_ref}"
+    elif shipping:
+        title += f", bundled in {shipping[0]}"
+        if len(shipping) > 1:
+            title += f" and {len(shipping) - 1} more"
     return Finding(
         id=finding_id,
         category=category,
         rule=rule,
-        title=f"{rule} affects {component_ref}",
+        title=title,
         severity=highest_severity(vuln),
         coverage=coverage,
         producer=Producer(name=producer_name, version=producer_version),
         cwes=_cwes(vuln),
         components=[component_ref],
+        scanned_project=True if scanned_project else None,
+        bundled_in=shipping or None,
         evidence=list(evidence) if evidence else None,
         matched_by=match_basis.get("matched_by") if match_basis else None,
         purl_prefixes=list(match_basis["purl_prefixes"])
@@ -302,6 +320,7 @@ def findings_from_entries(
     skipped: Optional[List[str]] = None,
     database_coverage=None,
     match_basis=None,
+    roles: Optional[ComponentRoles] = None,
 ) -> List[Finding]:
     """One finding per advisory and component of the given matched entries.
 
@@ -324,7 +343,8 @@ def findings_from_entries(
     ``match_basis`` is a :class:`analysis_lib.matchbasis.MatchBasisMap`,
     the match the database made for every (advisory id, affects ref) pair,
     read from the database rows before the entries were deduplicated; a
-    pair it does not carry leaves the finding's basis fields out.
+    pair it does not carry leaves the finding's basis fields out. ``roles``
+    is passed on to :func:`finding_from_entry`.
 
     A pair whose advisory has no id, or whose ref is not a valid package
     URL, is skipped rather than raised: the pair names no component the
@@ -367,6 +387,7 @@ def findings_from_entries(
                     match_basis=match_basis.get(advisory, str(component_ref))
                     if match_basis
                     else None,
+                    roles=roles,
                 )
             except ValueError:
                 if skipped is not None:
@@ -433,6 +454,7 @@ def build_vuln_findings(pkg_vulnerabilities, exploitability, options, match_basi
             skipped=skipped,
             database_coverage=getattr(options, "database_coverage", None),
             match_basis=match_basis,
+            roles=getattr(options, "component_roles", None),
         )
     ]
     if skipped and getattr(options, "logger", None):

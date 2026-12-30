@@ -64,6 +64,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 from urllib.parse import unquote
 
+from analysis_lib.component_roles import bundled_in, is_scanned_project
 from analysis_lib.findings import handles
 from analysis_lib.findings.decisions import (
     GRADE_ORDER,
@@ -74,6 +75,12 @@ from analysis_lib.findings.decisions import (
 from analysis_lib.findings.placement import Placement
 from analysis_lib.purls import comparable_purl, purl_type
 from analysis_lib.helpers import max_version, vers_scheme_for_purl, version_in_range
+from analysis_lib.platform_builds import (
+    main_build_note,
+    other_build_note,
+    split_fixes,
+    usable_fix,
+)
 from analysis_lib.renames import RENAMES, Rename, exists_under_name, rename_of
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
@@ -125,6 +132,10 @@ _CHECK_SEVERITY = {
 #: without a version asks for every row of the package.
 Lookup = Callable[[str, str], List[Dict[str, Any]]]
 
+PROJECT_NOTE = (
+    "This is the scanned project itself and not a dependency, so there is no command to run: "
+    "use the newer release, or bring its fixes into your copy of the source."
+)
 REASON_NO_FIX = "no fixed version in the database"
 REASON_OLDER_LINE = "fixed only on an older release line"
 REASON_UNATTRIBUTED = (
@@ -137,6 +148,8 @@ MAX_DIRECT_PARENTS = 10
 MAX_OTHER_ADVISORIES = 10
 #: How many advisories a sentence names before "and N more".
 MAX_NAMED_ADVISORIES = 2
+#: How many bundled components the text of a cluster names.
+MAX_NAMED_BUNDLED = 3
 #: How many lookups one search for a target may take: first until the own
 #: advisories are clear, then again to get past new ones.
 MAX_TARGET_LOOKUPS = 4
@@ -423,17 +436,21 @@ def upgrade_instruction(
     dependency_type: str = "direct",
     direct_parents: Sequence[Mapping[str, Any]] = (),
     replaced_by: Optional[str] = None,
+    project: bool = False,
 ) -> Tuple[Optional[str], Optional[str]]:
     """Text-only upgrade instruction for ``base_purl`` at ``target_version``.
 
     With ``replaced_by``, the purl of the package's new name, the version is
-    one of that package and the instruction replaces the old one.
+    one of that package and the instruction replaces the old one. With
+    ``project`` the package is the scanned project, which no command installs.
 
     Returns ``(command, note)``. ``command`` is a shell command whose
     arguments are quoted with :func:`shlex.quote`, or None when no command
     applies; ``note`` is plain text that explains what to change, or why no
     command is printed. A command is printed only when the package name and
     version match the ecosystem's allowed characters."""
+    if project:
+        return None, PROJECT_NOTE
     eco, pkg = _registry_name(base_purl)
     new_eco, new_pkg = _registry_name(replaced_by) if replaced_by else (eco, pkg)
     version = _go_version(target_version) if new_eco == "golang" else target_version
@@ -727,6 +744,17 @@ def _finding_rule_keys(
     return keys
 
 
+#: The ids that name one vulnerability. A distribution's errata id, such as
+#: ``RHSA``, covers a whole update and is shared by unrelated vulnerabilities.
+_VULNERABILITY_ID_RE = re.compile(r"(?:cve|ghsa|go|rustsec|pysec)-", re.IGNORECASE)
+
+
+def _vulnerability_ids(
+    finding: Mapping[str, Any], alias_map: Optional[Mapping[str, Set[str]]]
+) -> Set[str]:
+    return {k for k in _finding_rule_keys(finding, alias_map) if _VULNERABILITY_ID_RE.match(k)}
+
+
 def _is_suppressed(finding: Mapping[str, Any]) -> bool:
     triage = finding.get("triage")
     return isinstance(triage, Mapping) and triage.get("state") in SUPPRESSING_STATES
@@ -776,21 +804,19 @@ def _component_fixed_versions(
     A finding that names several packages does not say which package each
     fixed version belongs to, so its versions apply to ``comp`` only when the
     VDR entry lists them for that component's ``affects`` ref. A version that
-    was only published under the package's new name is no fix for the old."""
-    fixed = [v for v in _valid_fixed_versions(finding) if exists_under_name(comp, v)]
+    was only published under the package's new name is no fix for the old, and
+    neither is one for another platform (guava ``-android`` for ``-jre``)."""
+    fixed, others = split_fixes(comp, _valid_fixed_versions(finding))
+    no_fix = other_build_note(comp, others) if others else REASON_NO_FIX
     comps = [c for c in finding.get("components") or [] if isinstance(c, str) and c.strip()]
     bases = {_base_and_version(c)[0] for c in comps}
     if len(bases) <= 1:
-        return fixed, (None if fixed else REASON_NO_FIX)
+        return fixed, (None if fixed else no_fix)
     rule_key = alias_map_key(str(finding.get("rule") or ""))
-    attributed = [
-        v
-        for v in unaffected.get((rule_key, comparable_purl(comp)), ())
-        if exists_under_name(comp, v)
-    ]
+    attributed, _others = split_fixes(comp, unaffected.get((rule_key, comparable_purl(comp)), ()))
     if attributed:
         return attributed, None
-    return [], (REASON_UNATTRIBUTED if fixed else REASON_NO_FIX)
+    return [], (REASON_UNATTRIBUTED if fixed else no_fix)
 
 
 def _declared_parents(decl: Mapping[str, Any]) -> List[Tuple[str, List[str]]]:
@@ -879,8 +905,13 @@ def _line_clause(
     dep_type: str,
     parents: Sequence[Mapping[str, Any]],
     replaced_by: Optional[str] = None,
+    project: bool = False,
 ) -> str:
     frm = _from_text(from_versions)
+    if project:
+        old = f"{short_pkg} {frm.removeprefix('from ')}".rstrip()
+        new = f"{_display_purl(replaced_by)} {target}" if replaced_by else target
+        return f"move the scanned project itself, {old}, to its newer release {new}"
     if replaced_by:
         old = f"{short_pkg} {frm.removeprefix('from ')}".rstrip()
         new = f"{_display_purl(replaced_by)} {target}"
@@ -1025,7 +1056,8 @@ def expand_aliases(
 
 def _newer_fixes(row: Mapping[str, Any], eco: str, target: str, sample_purl: str) -> List[str]:
     """The fixed versions a database row names above ``target``, without those
-    that were never published under the name ``sample_purl`` gives."""
+    that were never published under the name ``sample_purl`` gives or are for
+    another platform than its version."""
     fixes: List[str] = []
     for key in ("fixed_location", "fix_version"):
         val = row.get(key)
@@ -1034,7 +1066,7 @@ def _newer_fixes(row: Mapping[str, Any], eco: str, target: str, sample_purl: str
             if (
                 fix not in fixes
                 and _is_newer(fix, target, purl=sample_purl)
-                and exists_under_name(sample_purl, fix)
+                and usable_fix(sample_purl, fix)
             ):
                 fixes.append(fix)
     return fixes
@@ -1553,19 +1585,22 @@ def replacement_text(
     *,
     name_start: bool = False,
     renamed_said: bool = False,
+    project: bool = False,
 ) -> str:
     """What to know before moving to a package's new name.
 
     ``steps`` holds the smaller step of each version in use that has one, with
     the keys of that version's own advisories; ``name_start`` says which
     version each starts from. ``renamed_said`` leaves the rename itself out,
-    for a text that follows :func:`replacement_sentence`."""
+    for a text that follows :func:`replacement_sentence`. ``project`` says
+    that the package is the scanned project and not a dependency of it."""
     if renamed_said:
         what = f"{rename.first_version} is a new major version, so the" if major else "The"
     else:
         what = f"The package was renamed in {rename.first_version}"
         what += ", a new major version, so the" if major else ", so the"
-    sentences = [f"{what} move can need changes in your project (see {rename.source})."]
+    where = "for those who use it" if project else "in your project"
+    sentences = [f"{what} move can need changes {where} (see {rename.source})."]
     by_version: Dict[str, List[Tuple[str, SmallerStep, Set[str]]]] = {}
     for entry in steps:
         by_version.setdefault(entry[1].version, []).append(entry)
@@ -1746,7 +1781,9 @@ def replacement_details(finding: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
             "package": rename.new,
             "version": version,
             "smallerSteps": [_step_document(start, held) for start, held, _own in steps],
-            "note": replacement_text(rename, major, steps, renamed_said=True),
+            "note": replacement_text(
+                rename, major, steps, renamed_said=True, project=is_scanned_project(finding)
+            ),
         }
     return None
 
@@ -1811,7 +1848,6 @@ def build_remedy_clusters(
     A component whose findings have no usable fixed version still gets a
     cluster, with no targets and every finding listed as unresolved.
     """
-    focus_pos = focus_positions or {}
     vulns_list = list(vulns or [])
     affected_ranges, unaffected_map = _vuln_version_maps(vulns_list)
     lookup_fn: Optional[Lookup] = None
@@ -1825,6 +1861,10 @@ def build_remedy_clusters(
 
     # Group active vulnerability findings by versionless comparable package identity.
     groups: Dict[str, List[Tuple[int, Dict[str, Any], str]]] = {}
+    # What each npm package bundles: the finding, its component and the
+    # version of the npm package. Nobody can upgrade such a component alone,
+    # so its findings belong to the cluster of the package that ships it.
+    bundles: Dict[str, List[Tuple[int, Dict[str, Any], str, str]]] = {}
     # Every advisory recorded for a component version, suppressed ones included.
     known_keys: Dict[str, Set[str]] = {}
     for index, finding in enumerate(findings):
@@ -1845,6 +1885,12 @@ def build_remedy_clusters(
             continue
         for comp in components:
             if not isinstance(comp, str) or not comp.strip():
+                continue
+            for shipping in bundled_in(finding):
+                shipper, version = _base_and_version(shipping)
+                bundles.setdefault(shipper, []).append((index, finding, comp, version or ""))
+                groups.setdefault(shipper, [])
+            if bundled_in(finding):
                 continue
             base, _ = _base_and_version(comp)
             if not base:
@@ -2053,6 +2099,30 @@ def build_remedy_clusters(
                 }
             )
 
+        bundle = bundles.get(base_purl, [])
+        # Two versions of the npm package can ship the same component, which is
+        # one finding all the same.
+        shipped_by: Dict[Tuple[int, str], Tuple[Dict[str, Any], List[str]]] = {}
+        for idx, finding, comp, version in bundle:
+            shipped_by.setdefault((idx, comp), (finding, []))[1].append(version)
+        for (idx, comp), (finding, versions) in shipped_by.items():
+            # A release that fixes the same advisory in the npm package itself
+            # is the one known to ship a fixed copy.
+            keys = _vulnerability_ids(finding, alias_map)
+            settled = {
+                line["from"]: line
+                for line in line_results
+                if any(
+                    keys & _vulnerability_ids(own, alias_map) for _i, own, _c in line["resolved"]
+                )
+            }
+            still_open = [v for v in versions if (v or "unknown") not in settled]
+            if still_open:
+                _unresolved(finding, comp, _bundled_reason(finding, comp, base_purl, still_open))
+                continue
+            for version in versions:
+                settled[version or "unknown"]["resolved"].append((idx, finding, comp))
+
         # An advisory with no named fix stays unresolved even when the
         # database does not match it at the target: the end of an affected
         # range is not proof of a fix.
@@ -2077,7 +2147,10 @@ def build_remedy_clusters(
         # Collect versions in use per unit and project.
         versions_map: Dict[str, Dict[str, Any]] = {}
         decls_by_cmp: Dict[str, List[Mapping[str, Any]]] = {}
-        for idx, finding, comp in entries:
+        in_use = list(entries)
+        for idx, finding, _comp, version in bundle:
+            in_use.append((idx, finding, f"{base_purl}@{version}"))
+        for idx, finding, comp in in_use:
             cmp_key = comparable_purl(comp)
             _, ver = _base_and_version(comp)
             ver_entry = versions_map.setdefault(
@@ -2123,10 +2196,11 @@ def build_remedy_clusters(
         dep_type, direct_parents, parents_total, transitive_note = _dependency_summary(all_decls)
 
         # Merge lines that reach the same target into one target entry.
-        merged: Dict[Tuple[bool, str], Dict[str, Any]] = {}
+        merged: Dict[Tuple[bool, str, bool], Dict[str, Any]] = {}
         for line in line_results:
+            project = any(is_scanned_project(f) for _i, f, _c in line["resolved"])
             slot = merged.setdefault(
-                (bool(line.get("replacement")), line["target"]),
+                (bool(line.get("replacement")), line["target"], project),
                 {
                     "from": [],
                     "comparables": set(),
@@ -2150,7 +2224,7 @@ def build_remedy_clusters(
             slot["resolved"].extend(line["resolved"])
 
         targets: List[Dict[str, Any]] = []
-        for (replaced, target), slot in merged.items():
+        for (replaced, target, project), slot in merged.items():
             moved_to = rename if replaced else None
             # The package the target version belongs to.
             target_base = moved_to.new if moved_to else base_purl
@@ -2159,13 +2233,14 @@ def build_remedy_clusters(
             ]
             line_type, line_parents, _total, _note = _dependency_summary(line_decls)
             resolved_findings = [f for _, f, _ in slot["resolved"]]
-            count = len(slot["resolved"])
+            count = len({(idx, comp) for idx, _f, comp in slot["resolved"]})
             command, command_note = upgrade_instruction(
                 base_purl,
                 target,
                 dependency_type=line_type,
                 direct_parents=line_parents,
                 replaced_by=moved_to.new if moved_to else None,
+                project=project,
             )
             clause = _line_clause(
                 short_pkg,
@@ -2174,6 +2249,7 @@ def build_remedy_clusters(
                 line_type,
                 line_parents,
                 moved_to.new if moved_to else None,
+                project,
             )
             major_move = crosses_major(
                 [v if v != "unknown" else None for v in slot["from"]], target, eco
@@ -2205,6 +2281,9 @@ def build_remedy_clusters(
                 new = fixes_under_new_name(lookup_fn, eco, rename, new, alias_map)
             own_warning = target_warning(target, new, alternative, eco)
             warnings = [own_warning]
+            if moved_to is None:
+                in_use_here = {c for line in slot["lines"] for _i, _f, c, _u in line["fixable"]}
+                warnings += [main_build_note(c, target) for c in sorted(in_use_here)]
             if rename is not None and any(advisory.renamed for advisory in new):
                 warnings.append(_renamed_sentence(rename))
             replacement: Optional[Dict[str, Any]] = None
@@ -2217,7 +2296,11 @@ def build_remedy_clusters(
                 warnings.insert(
                     0,
                     replacement_text(
-                        moved_to, major_move == "yes", steps, name_start=len(slot["lines"]) > 1
+                        moved_to,
+                        major_move == "yes",
+                        steps,
+                        name_start=len(slot["lines"]) > 1,
+                        project=project,
                     ),
                 )
                 replacement = {
@@ -2232,6 +2315,7 @@ def build_remedy_clusters(
                     "fromVersions": slot["from"],
                     "targetVersion": target,
                     "replacement": replacement,
+                    "scannedProject": project,
                     "crossesMajor": major_move,
                     "dependencyType": line_type,
                     "directParents": [p["purl"] for p in line_parents],
@@ -2268,8 +2352,6 @@ def build_remedy_clusters(
 
         resolved_entries_all = [e for t in targets for e in t["_resolved"]]
         resolved_findings_all = [f for _, f, _ in resolved_entries_all]
-        focus_ranks = [focus_pos[idx] for idx, _, _ in resolved_entries_all if idx in focus_pos]
-        best_focus = min(focus_ranks) if focus_ranks else None
         resolved_ids = sorted(
             {str(f.get("id") or "") for f in resolved_findings_all if f.get("id")}
         )
@@ -2277,7 +2359,7 @@ def build_remedy_clusters(
             {str(f.get("rule") or "") for f in resolved_findings_all if f.get("rule")}
         )
         unresolved.sort(key=lambda u: (u["rule"], u["id"], u["component"]))
-        total_resolved = len(resolved_entries_all)
+        total_resolved = len({(idx, comp) for idx, _f, comp in resolved_entries_all})
         if len(targets) == 1:
             recommendation = targets[0]["recommendation"]
         elif targets:
@@ -2292,11 +2374,27 @@ def build_remedy_clusters(
                 # The text about the replacement says so already.
                 said = [w for w in said if w != _renamed_sentence(rename)]
             recommendation = _with_warnings(_sentence(joined, total_resolved), said)
-        else:
+        elif entries:
+            open_count = len(entries)
+            subject = f"upgrade of {short_pkg}"
+            if any(is_scanned_project(f) for _i, f, _c in entries):
+                subject = f"newer release of the scanned project itself, {short_pkg},"
             recommendation = (
-                f"No upgrade of {short_pkg} resolves its {len(unresolved)} "
-                f"{_plural(len(unresolved))}; see the unresolved list for the reasons."
+                f"No {subject} resolves its {open_count} "
+                f"{_plural(open_count)}; see the unresolved list for the reasons."
             )
+        else:
+            recommendation = ""
+        open_ids = {(u["id"], u["component"]) for u in unresolved}
+        advice_note = _with_warnings(
+            _bundle_text(
+                base_purl,
+                [b for b in bundle if (str(b[1].get("id") or ""), b[2]) in open_ids],
+                [t["targetVersion"] for t in targets if not t["replacement"]],
+            ),
+            _other_build_notes([(f, c) for _i, f, c in entries]),
+        )
+        recommendation = _with_warnings(recommendation, [advice_note])
         rename_note = _rename_note(
             rename,
             list(dict.fromkeys(problems[key] for key in sorted(problems))),
@@ -2339,8 +2437,9 @@ def build_remedy_clusters(
             "unresolved": unresolved,
             "unresolvedCount": len(unresolved),
             "highestGrade": _highest_grade(resolved_findings_all),
-            "inFocus": best_focus is not None,
-            "bestFocusPosition": best_focus,
+            "resolvedIndexes": sorted({idx for idx, _f, _c in resolved_entries_all}),
+            "inFocus": False,
+            "bestFocusPosition": None,
             "upgradeCommand": targets[0]["upgradeCommand"] if len(targets) == 1 else None,
             "recommendation": recommendation,
             "targetCheck": _worst_check(t["targetCheck"] for t in targets),
@@ -2350,19 +2449,193 @@ def build_remedy_clusters(
             cluster["targetCheckNote"] = notes.pop()
         if rename_note:
             cluster["renameNote"] = rename_note
+        if advice_note:
+            cluster["adviceNote"] = advice_note
+        if bundle:
+            cluster["bundles"] = _bundled_components(bundle)
+            cluster["bundlesTotal"] = len(cluster["bundles"])
+            cluster["bundledFindings"] = [
+                (str(f["id"]), comparable_purl(c)) for _i, f, c, _v in bundle if f.get("id")
+            ]
         if transitive_note:
             cluster["transitiveNote"] = transitive_note
         clusters.append(cluster)
+    place_clusters(clusters, focus_positions or {})
+    return clusters
 
+
+def place_clusters(clusters: List[Dict[str, Any]], focus_positions: Mapping[int, int]) -> None:
+    """Record which clusters resolve a finding in focus, and put the clusters
+    in the order the reports show them in."""
+    for cluster in clusters:
+        ranks = [focus_positions[i] for i in cluster["resolvedIndexes"] if i in focus_positions]
+        cluster["inFocus"] = bool(ranks)
+        cluster["bestFocusPosition"] = min(ranks, default=None)
     clusters.sort(
         key=lambda c: (
             c["bestFocusPosition"] if c["bestFocusPosition"] is not None else 10**9,
             -c["resolvesCount"],
+            -len(c.get("bundledFindings", ())),
             _grade_sort_index(c["highestGrade"]),
             c["package"],
         )
     )
-    return clusters
+
+
+def _bundled_name(comp: str) -> Tuple[str, str]:
+    """A bundled component as a sentence names it, and its version."""
+    base, version = _base_and_version(comp)
+    return _display_purl(base), version or ""
+
+
+def _bundled_fix(finding: Mapping[str, Any], comp: str) -> Optional[str]:
+    """The lowest fixed version above the bundled one."""
+    fixes = [
+        v
+        for v in split_fixes(comp, _valid_fixed_versions(finding))[0]
+        if _is_newer(v, _base_and_version(comp)[1], purl=comp)
+    ]
+    if not fixes:
+        return None
+    fix = _min_version(fixes, purl=comp)
+    # Spelled as the version in use is: a Go module has a v, stdlib has none.
+    in_use = _base_and_version(comp)[1] or ""
+    return _go_version(fix) if comp.startswith("pkg:golang/") and in_use[:1] == "v" else fix
+
+
+def _bundled_reason(
+    finding: Mapping[str, Any], comp: str, shipper: str, versions: Sequence[str]
+) -> str:
+    where = f"{_display_purl(shipper)} {_names([v for v in versions if v])}".rstrip()
+    fix = _bundled_fix(finding, comp)
+    if fix is None:
+        return f"bundled in {where}; {_other_build_text(finding, comp) or REASON_NO_FIX}"
+    return f"bundled in {where}; no release of it is known to ship {fix} or later"
+
+
+def bundled_sentence(finding: Mapping[str, Any]) -> str:
+    """The short advice for one finding in a component that npm packages
+    bundle."""
+    comp = next((c for c in finding.get("components") or [] if isinstance(c, str)), "")
+    rule = str(finding.get("rule") or "the finding")
+    return bundled_advice(
+        rule,
+        comp,
+        bundled_in(finding),
+        _bundled_fix(finding, comp),
+        _other_build_text(finding, comp),
+    )
+
+
+def bundled_advice(
+    rule: str,
+    comp: str,
+    shipping: Sequence[str],
+    fix: Optional[str],
+    no_fix: Optional[str] = None,
+) -> str:
+    """What to do about ``rule`` in a component that the npm packages
+    ``shipping`` bundle. ``fix`` is the version of the component that has the
+    fix, and ``no_fix`` says why there is none when more is known than that."""
+    name, version = _bundled_name(comp)
+    packages = [
+        f"{_display_purl(base)} {held or ''}".rstrip()
+        for base, held in map(_base_and_version, shipping)
+    ]
+    text = f"{name} {version} is bundled in {_names(packages)}, so it cannot be upgraded alone."
+    if fix is None:
+        return f"{text} {no_fix or f'The database names no fixed version for {rule}.'}"
+    them = "that package" if len(packages) == 1 else "those packages"
+    release = "a release" if len(packages) == 1 else "releases"
+    return (
+        f"{text} Update {them} to {release} with {name} {fix} or later to resolve {rule}. The "
+        "database does not say which release that is."
+    )
+
+
+def _bundled_components(
+    bundle: Sequence[Tuple[int, Dict[str, Any], str, str]],
+) -> List[Dict[str, Any]]:
+    """The bundled components with findings, the one with the most first."""
+    held: Dict[str, Dict[str, Any]] = {}
+    for _idx, finding, comp, _version in bundle:
+        entry = held.setdefault(comparable_purl(comp), {"purl": comp, "ids": set(), "fixes": []})
+        entry["ids"].add(str(finding.get("id") or ""))
+        entry["fixes"].append(_bundled_fix(finding, comp))
+    out = []
+    for entry in held.values():
+        fixes = [fix for fix in entry["fixes"] if fix]
+        out.append(
+            {
+                "purl": entry["purl"],
+                "findingsCount": len(entry["ids"]),
+                # The version that resolves every finding, when each has one.
+                "fixedVersion": max_version(fixes, purl=entry["purl"])
+                if len(fixes) == len(entry["fixes"])
+                else None,
+            }
+        )
+    return sorted(out, key=lambda e: (-e["findingsCount"], e["purl"]))
+
+
+def _bundle_text(
+    shipper: str,
+    bundle: Sequence[Tuple[int, Dict[str, Any], str, str]],
+    targets: Sequence[str] = (),
+) -> str:
+    """The one action for everything an npm package bundles. ``targets`` are
+    the versions the package itself should move to."""
+    if not bundle:
+        return ""
+    versions = sorted({version for _i, _f, _c, version in bundle if version})
+    components = _bundled_components(bundle)
+    count = sum(entry["findingsCount"] for entry in components)
+    named = []
+    for entry in components[:MAX_NAMED_BUNDLED]:
+        name, version = _bundled_name(entry["purl"])
+        fix = entry["fixedVersion"]
+        named.append(f"{name} {version} (fixed in {fix})" if fix else f"{name} {version}")
+    rest = len(components) - len(named)
+    listed = f"{', '.join(named)} and {rest} more" if rest > 0 else " and ".join(named)
+    if len(named) > 2 and rest <= 0:
+        listed = f"{', '.join(named[:-1])} and {named[-1]}"
+    package = f"{_display_purl(shipper)} {', '.join(versions)}".rstrip()
+    if targets:
+        return (
+            f"{package} also bundles components with {count} {_plural(count)}, {listed}. The "
+            f"database does not say whether {' or '.join(targets)} has them fixed, so check the "
+            "release notes of the package."
+        )
+    return (
+        f"Update {package}"
+        + f" to a release built with fixed components: {count} {_plural(count)} "
+        f"{'is' if count == 1 else 'are'} in what it bundles, {listed}. The database does not "
+        "say which release has them, so check the release notes of the package."
+    )
+
+
+def _other_build_text(finding: Mapping[str, Any], comp: str) -> Optional[str]:
+    """What to say about a finding whose fixes are all for another platform."""
+    fixed, others = split_fixes(comp, _valid_fixed_versions(finding))
+    return other_build_note(comp, others) if others and not fixed else None
+
+
+def _other_build_notes(entries: Sequence[Tuple[Mapping[str, Any], str]]) -> List[str]:
+    """One sentence for each version in use that has fixes for another
+    platform only, naming the newest of them."""
+    others: Dict[str, List[str]] = {}
+    in_use: Dict[str, str] = {}
+    for finding, comp in entries:
+        in_use.setdefault(_base_and_version(comp)[1] or "", comp)
+        fixed, elsewhere = split_fixes(comp, _valid_fixed_versions(finding))
+        if elsewhere and not fixed:
+            others.setdefault(_base_and_version(comp)[1] or "", []).extend(elsewhere)
+    notes = []
+    for version, fixes in sorted(others.items()):
+        comp = in_use[version]
+        note = other_build_note(comp, [max_version(fixes, purl=comp) or fixes[0]])
+        notes.append(f"For {version}: {note}" if len(in_use) > 1 else note)
+    return notes
 
 
 def finding_target(
@@ -2442,6 +2715,11 @@ def apply_cluster_recommendations(
             # own cluster. Any other finding is done with the first text.
             if texts and not _renames_in(finding):
                 break
+        if not texts and bundled_in(finding) and not replacements_only:
+            texts.append(bundled_sentence(finding))
+            finding.setdefault("fix", {})
+        elif not texts:
+            texts.extend(filter(None, [_other_build_text(finding, c) for c in components]))
         if text := _with_warnings("", texts):
             if not replacements_only:
                 finding["fix"]["recommendation"] = text

@@ -29,6 +29,7 @@ from typing import List, Optional, Tuple
 
 from analysis_lib.terminal import clean, markup_safe
 from analysis_lib import VdrAnalysisKV
+from analysis_lib.component_roles import finding_roles
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.clusters import saved_replacements
 from analysis_lib.output import (
@@ -316,7 +317,13 @@ def _render_results(tscan, findings=None) -> None:
     )
     graded = _graded_pairs(findings, tscan.vulnerabilities)
     _rows, table = generate_console_output(
-        vulnerabilities, {}, set(), options, graded, saved_replacements(findings or [])
+        vulnerabilities,
+        {},
+        set(),
+        options,
+        graded,
+        saved_replacements(findings or []),
+        finding_roles(findings or []),
     )
     if table is not None:
         console.print(table)

@@ -18,7 +18,12 @@ from typing import Any, List, Mapping, Optional
 
 from analysis_lib.terminal import clean, clean_document
 from depscan.lib import rich_views
-from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
+from depscan.lib.verdict_words import (
+    EXCLUSION_WORDS,
+    beyond_limit,
+    coverage_sentence,
+    exclusion_summary,
+)
 from depscan.lib.why_render import Section, Table
 
 #: Valid report detail levels.
@@ -188,6 +193,9 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
     items = doc.get("items") or []
     if not items:
         return ["  No findings in focus."]
+    from depscan.lib import markdown_report
+
+    clusters = {c.get("id"): c for c in doc.get("clusters") or [] if isinstance(c, Mapping)}
     lines: List[str] = []
     for item in items:
         reasons = item.get("reasons") or {}
@@ -211,6 +219,9 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
         extras: List[str] = []
         fix = reasons.get("fix") or {}
         replacement = fix.get("replacement")
+        shipping = markdown_report.shipping_package(item, clusters.get(item.get("clusterId")))
+        if shipping:
+            extras.append(f"in {markdown_report.package_label(shipping)}")
         if fix_target := _target_label(fix):
             extras.append(f"fix->{fix_target}")
         moved = reasons.get("movedByIntelligence")
@@ -220,13 +231,15 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
             candidate = id_line + "  " + " ".join(extras)
             if len(candidate) <= width:
                 id_line = candidate
-            elif replacement:
+            elif replacement or shipping:
                 # Too long for the id's line, and what to do about the finding.
                 id_line += "\n     " + " ".join(extras)
         lines.extend(id_line.split("\n"))
+        if behind := (item.get("standsFor") or {}).get("count"):
+            text = f"and {markdown_report.behind_words(item)}: one upgrade for all {behind + 1}"
+            lines.extend(_wrap_indent(text, indent="     ", width=width))
     verdict = doc["verdict"]
-    if verdict["candidates"] > verdict["focusCount"]:
-        omitted = verdict["candidates"] - verdict["focusCount"]
+    if omitted := beyond_limit(verdict):
         lines.append(
             f"  ... and {omitted} more that match the focus rules ({verdict['focusCount']} of "
             f"{verdict['candidates']} shown)"
@@ -345,6 +358,8 @@ def _cluster_lines(
                 lines.extend(_wrap_indent(str(target["upgradeNote"]), indent="     ", width=width))
         if cluster.get("renameNote"):
             lines.extend(_wrap_indent(str(cluster["renameNote"]), indent="     ", width=width))
+        if cluster.get("adviceNote"):
+            lines.extend(_wrap_indent(str(cluster["adviceNote"]), indent="     ", width=width))
         if cluster.get("directParents"):
             parent = _short_purl(str(cluster["directParents"][0]["purl"]))
             more = int(cluster.get("directParentsTotal") or 0) - 1

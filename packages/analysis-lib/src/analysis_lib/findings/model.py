@@ -249,6 +249,10 @@ class Finding(_SchemaObject):
     cwes: Optional[List[int]] = None
     components: Optional[List[str]] = None
     component_handles: Optional[List[str]] = None
+    #: The component is the scanned project itself, not one it depends on.
+    scanned_project: Optional[bool] = None
+    #: The npm packages whose files contain the component, as purls.
+    bundled_in: Optional[List[str]] = None
     #: How the vulnerability database was asked and which rows answered, for
     #: a finding a database match produced. ``matched_by`` is the purl the
     #: search was asked for, as the BOM spells it; ``purl_prefixes`` are the

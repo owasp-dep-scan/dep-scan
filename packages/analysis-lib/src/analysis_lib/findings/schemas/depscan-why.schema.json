@@ -1924,7 +1924,16 @@
                 "position": {"type": ["integer", "null"]},
                 "candidatePosition": {"type": ["integer", "null"]},
                 "limit": {"type": "integer", "minimum": 5, "maximum": 12},
-                "movedByIntelligence": {"type": ["string", "null"]}
+                "movedByIntelligence": {"type": ["string", "null"]},
+                "representedBy": {
+                  "type": ["string", "null"],
+                  "description": "The id of the finding in whose place this one is counted, because one upgrade resolves both."
+                },
+                "standsFor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many other findings share the place of this one."
+                }
               }
             }
           }

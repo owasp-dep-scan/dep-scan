@@ -14,6 +14,7 @@ EXCLUSION_WORDS = {
     "triaged": "triaged",
     "not-assessed": "not assessed",
     "below-cap": "beyond the focus limit",
+    "same-upgrade": "fixed by an upgrade in focus",
     "unreachable": "not reachable",
     "shielded": "behind a proven barrier",
     "informational": "informational",
@@ -36,6 +37,21 @@ def exclusion_summary(by_reason: Mapping[str, Any]) -> str:
     if len(parts) <= 1:
         return "".join(parts)
     return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def same_upgrade_count(verdict: Mapping[str, Any]) -> int:
+    """How many findings the items in focus stand for, besides themselves."""
+    by_reason = verdict.get("excludedByReason")
+    count = by_reason.get("same-upgrade") if isinstance(by_reason, Mapping) else 0
+    return count if isinstance(count, int) and count > 0 else 0
+
+
+def beyond_limit(verdict: Mapping[str, Any]) -> int:
+    """How many findings match the focus rules and are neither listed nor
+    behind a listed one."""
+    counts = [verdict.get(key) for key in ("candidates", "focusCount")]
+    candidates, listed = (n if isinstance(n, int) and n > 0 else 0 for n in counts)
+    return max(0, candidates - listed - same_upgrade_count(verdict))
 
 
 def coverage_sentence(verdict: Mapping[str, Any]) -> str:
@@ -131,10 +147,17 @@ def verdict_sentence(verdict: Mapping[str, Any], unevaluated: str = "") -> str:
     elif focus_count == 0:
         parts.append(f"No findings need your attention, out of {total:,} found.")
     elif candidates > focus_count:
-        parts.append(
+        first = "the first " if beyond_limit(verdict) else ""
+        verb = "is" if focus_count == 1 else "are"
+        text = (
             f"{candidates:,} of {_count(total, 'finding')} need your attention; "
-            f"the first {focus_count:,} are listed."
+            f"{first}{focus_count:,} {verb} listed"
         )
+        if shared := same_upgrade_count(verdict):
+            needs = "needs" if shared == 1 else "need"
+            upgrades = "upgrade" if focus_count == 1 else "upgrades"
+            text += f", and {shared:,} more {needs} the same {upgrades}"
+        parts.append(f"{text}.")
     else:
         verb = "needs" if focus_count == 1 else "need"
         if focus_count == total:

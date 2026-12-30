@@ -29,9 +29,15 @@ import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
+from analysis_lib.findings.decisions import _split_purl
 from analysis_lib.terminal import clean, clean_document
 from depscan.lib import focus_render
-from depscan.lib.verdict_words import EXCLUSION_WORDS, unevaluated_words
+from depscan.lib.verdict_words import (
+    EXCLUSION_WORDS,
+    beyond_limit,
+    same_upgrade_count,
+    unevaluated_words,
+)
 
 #: Hard character limit for GitHub PR comments (65,536 minus safety headroom).
 MAX_MARKDOWN_CHARS = 65_000
@@ -387,8 +393,13 @@ def _gate_entries(expectations: Optional[Mapping[str, Any]]) -> List[Mapping[str
     return [r for r in results or [] if isinstance(r, Mapping)]
 
 
+def _attention_count(verdict: Mapping[str, Any]) -> int:
+    """The findings in focus, with those they stand for."""
+    return int(verdict["focusCount"]) + same_upgrade_count(verdict)
+
+
 def _headline(focus_doc: Mapping[str, Any]) -> str:
-    focus_count = int(focus_doc["verdict"]["focusCount"])
+    focus_count = _attention_count(focus_doc["verdict"])
     if focus_count:
         verb = "needs" if focus_count == 1 else "need"
         title = f"{_count(focus_count, 'finding')} {verb} your attention"
@@ -408,7 +419,10 @@ def _context_line(focus_doc: Mapping[str, Any], new_ids: Optional[set]) -> Optio
     if baseline.get("used") or new_ids is not None:
         new_total = len(new_ids) if new_ids is not None else int(baseline.get("new") or 0)
         new_in_focus = (
-            sum(1 for item in focus_doc.get("items") or [] if item.get("id") in new_ids)
+            sum(
+                int(item.get("id") in new_ids) + int((item.get("standsFor") or {}).get("new") or 0)
+                for item in focus_doc.get("items") or []
+            )
             if new_ids
             else 0
         )
@@ -419,7 +433,7 @@ def _context_line(focus_doc: Mapping[str, Any], new_ids: Optional[set]) -> Optio
                 f"This pull request adds {_count(new_total, 'finding')}, "
                 "none that needs attention."
             )
-        elif new_in_focus == int(verdict["focusCount"]):
+        elif new_in_focus == _attention_count(verdict):
             sentences.append(
                 "It is new in this pull request."
                 if new_in_focus == 1
@@ -476,6 +490,9 @@ def _signals(item: Mapping[str, Any]) -> List[str]:
     return list(dict.fromkeys(words))
 
 
+_SEVERITIES = ("critical", "high", "medium", "low", "info", "unknown")
+
+
 def _severity_summary(items: Sequence[Mapping[str, Any]]) -> str:
     counts: Dict[str, int] = {}
     for item in items:
@@ -483,7 +500,7 @@ def _severity_summary(items: Sequence[Mapping[str, Any]]) -> str:
         counts[sev] = counts.get(sev, 0) + 1
     if len(counts) == 1:
         return escape_md(next(iter(counts)))
-    order = ("critical", "high", "medium", "low", "info", "unknown")
+    order = _SEVERITIES
     keys = sorted(counts, key=lambda k: order.index(k) if k in order else len(order))
     return ", ".join(f"{counts[k]} {escape_md(k)}" for k in keys)
 
@@ -522,6 +539,19 @@ def target_label(target: Mapping[str, Any]) -> str:
     return version
 
 
+def shipping_package(item: Mapping[str, Any], cluster: Optional[Mapping[str, Any]]) -> str:
+    """The purl of the npm package that bundles the focus item's component,
+    or an empty string. The cluster of such an item is about that package."""
+    if not cluster or not cluster.get("bundles"):
+        return ""
+    package = _split_purl(str(cluster.get("package") or ""))[0]
+    components = [c for c in item.get("components") or [] if isinstance(c, str)]
+    if not components or package in {_split_purl(c)[0] for c in components}:
+        return ""
+    in_use = [v for v in cluster.get("versionsInUse") or [] if isinstance(v, Mapping)]
+    return str((in_use[0].get("purl") if len(in_use) == 1 else None) or cluster["package"])
+
+
 def _upgrade_cell(
     cluster: Optional[Mapping[str, Any]],
     items: Sequence[Mapping[str, Any]],
@@ -533,10 +563,14 @@ def _upgrade_cell(
     command, or the fixed version the findings name."""
     if cluster:
         targets = [t for t in cluster.get("targets") or [] if isinstance(t, Mapping)]
+        advice_note = str(cluster.get("adviceNote") or "").rstrip(".")
+        if not targets and advice_note:
+            return escape_md(advice_note)
         if not targets:
             note = str(cluster.get("renameNote") or "").rstrip(".")
             none = "No fixed version yet" if verb == "Upgrade" else "no fixed version yet"
             return f"{none}. {escape_md(note)}" if note else none
+        project = any(t.get("scannedProject") for t in targets)
         if len(targets) == 1 and targets[0].get("replacement"):
             verb = "Replace" if verb == "Upgrade" else "replace"
         versions = list(dict.fromkeys(target_label(t) for t in targets))
@@ -572,7 +606,7 @@ def _upgrade_cell(
             )
         )
         replaced = any(t.get("replacement") for t in targets)
-        if advice and not commands and not replaced:
+        if advice and not commands and not replaced and not project:
             # The ecosystem's own advice ("Upgrade OS package rails to ...
             # or rebuild from an updated base image") says it better.
             text = "; ".join(escape_md(a, cell) for a in advice)
@@ -584,8 +618,9 @@ def _upgrade_cell(
         # Commands are never shortened: a shortened command is a wrong one.
         if commands:
             text += ": " + ", ".join(escape_code(c) for c in commands)
-        if advice and replaced:
-            # The override or the check that goes with a replacement.
+        if advice and (replaced or project):
+            # The override or the check that goes with a replacement, or that
+            # the package is the scanned project itself.
             text += ". " + ". ".join(_quoted_as_code(a) for a in advice)
         # Like commands, warnings keep their full length.
         for target in targets:
@@ -593,6 +628,8 @@ def _upgrade_cell(
                 text += ". " + escape_md(str(target["targetWarning"]).rstrip("."))
         if cluster.get("renameNote"):
             text += ". " + escape_md(str(cluster["renameNote"]).rstrip("."))
+        if advice_note:
+            text += ". " + escape_md(advice_note)
         return text
     versions = list(
         dict.fromkeys(
@@ -618,6 +655,15 @@ def _upgrade_cell(
     return "Upgrade to " + _and_join([escape_md(v, cell) for v in versions])
 
 
+def behind_words(item: Mapping[str, Any]) -> str:
+    """``20 more findings (1 critical, 19 high)``: what an item stands for."""
+    behind = item.get("standsFor") or {}
+    counts = behind.get("bySeverity") or {}
+    named = [f"{counts[s]} {s}" for s in _SEVERITIES if counts.get(s)]
+    words = _count(int(behind.get("count") or 0), "more finding")
+    return f"{words} ({', '.join(named)})" if named else words
+
+
 def _section_focus(
     focus_doc: Mapping[str, Any], new_ids: Optional[set], caps: _Caps
 ) -> Optional[str]:
@@ -631,7 +677,10 @@ def _section_focus(
     groups: Dict[str, List[Mapping[str, Any]]] = {}
     for item in items:
         comps = item.get("components") or []
-        groups.setdefault(str(comps[0]) if comps else "", []).append(item)
+        purl = str(comps[0]) if comps else ""
+        # Everything a package bundles is one row, under the package to update.
+        purl = shipping_package(item, clusters.get(item.get("clusterId"))) or purl
+        groups.setdefault(purl, []).append(item)
     rows: List[List[str]] = []
     for purl, group in groups.items():
         named = []
@@ -645,6 +694,8 @@ def _section_focus(
                 notes.insert(0, "new")
             if notes:
                 text += f" ({', '.join(notes)})"
+            if item.get("standsFor"):
+                text += f" and {behind_words(item)}"
             named.append(text)
         if len(group) > len(named):
             named.append(f"and {len(group) - len(named)} more")
@@ -660,8 +711,7 @@ def _section_focus(
         )
     lines = [_table(["Package", "Findings", "Severity", "Fix"], rows)]
     verdict = focus_doc["verdict"]
-    if verdict["candidates"] > verdict["focusCount"]:
-        more = int(verdict["candidates"]) - int(verdict["focusCount"])
+    if more := beyond_limit(verdict):
         lines.append(
             f"\n{_count(more, 'more finding')} also match the focus rules; "
             "the full report lists them."
@@ -687,8 +737,12 @@ def _detail_counts(focus_doc: Mapping[str, Any]) -> Optional[str]:
         return "The scan found no findings."
     parts = []
     if verdict["focusCount"]:
-        parts.append(f"{verdict['focusCount']:,} need attention")
-    excluded = verdict.get("excludedByReason") or {}
+        parts.append(f"{_attention_count(verdict):,} need attention")
+    excluded = {
+        reason: count
+        for reason, count in (verdict.get("excludedByReason") or {}).items()
+        if reason != "same-upgrade"
+    }
     if excluded:
         parts.append(
             _and_join(

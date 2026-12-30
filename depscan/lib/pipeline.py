@@ -72,6 +72,7 @@ from analysis_lib.output import (
     licenses_risk_table,
     summary_stats,
 )
+from analysis_lib.component_roles import ComponentRoles, read_component_roles
 from analysis_lib.packages import get_all_pkg_list, get_pkg_list
 from analysis_lib.evidence import store as evidence_store
 from analysis_lib.evidence.adapters import AdapterResult, bom_tool_version, path_below
@@ -268,6 +269,9 @@ class TypeScan:
     nominated_bom_file: Optional[str] = None
     bom_file: Optional[str] = None
     pkg_list: List[Dict] = field(default_factory=list)
+    #: The scanned project and the components that npm packages bundle, as
+    #: the loaded BOM documents state them.
+    component_roles: Optional[ComponentRoles] = None
     scoped_pkgs: Dict = field(default_factory=dict)
     reachability_analyzer: Optional[str] = None
     reachability_options: Optional[ReachabilityAnalysisKV] = None
@@ -3974,10 +3978,79 @@ def _load_packages(ctx, scan):
             "and pass it as the target, or try `--bom-engine CdxgenImageBasedGenerator`.",
             scan.project_type,
         )
+        for name in _component_roles(ctx, scan).projects:
+            LOG.info(
+                "The scanned project %s is not matched against advisories: "
+                "the BOM lists no components.",
+                clean_line(name),
+            )
         return False
     # Depending on the SBOM tool used, there may be details about component usage and scopes. Let’s analyze and interpret that information.
     scan.scoped_pkgs = get_pkgs_by_scope(scan.pkg_list)
+    scan.component_roles = _component_roles(ctx, scan)
     return True
+
+
+def _component_roles(ctx, scan) -> ComponentRoles:
+    """The scanned project and the bundled components of the BOM documents
+    :func:`_load_packages` read.
+
+    An npm project marked ``private`` cannot be published, so a package of
+    its name is somebody else's and the project is not matched. Only a scan
+    of a folder can tell; a BOM does not carry the mark."""
+    if scan.bom_dir:
+        documents = list(get_all_bom_files(scan.bom_dir))
+        if ctx.args.bom and os.path.realpath(ctx.args.bom) not in documents:
+            documents.append(ctx.args.bom)
+    else:
+        documents = [scan.bom_file] if scan.bom_file else list(scan.bom_files or [])
+    roles = read_component_roles(documents)
+    for name, reason in roles.left_out.items():
+        LOG.info(
+            "The scanned project %s is not matched against advisories: %s.",
+            clean_line(name),
+            clean_line(reason),
+        )
+    if not roles.projects:
+        return roles
+    folders = [ctx.src_dir, *(root.root for root in getattr(scan, "project_roots", None) or [])]
+    private = {name for folder in folders if (name := _private_npm_name(folder))}
+    for key in list(roles.projects):
+        if (
+            key.startswith("pkg:npm/")
+            and decision_lib._split_purl(key)[0].removeprefix("pkg:npm/") in private
+        ):
+            LOG.info("%s is a private project, so it is not matched against advisories.", key)
+            del roles.projects[key]
+    return roles
+
+
+def _private_npm_name(folder: Optional[str]) -> str:
+    """The name in the folder's ``package.json`` when that marks the project
+    as private, or an empty string."""
+    text = _read_report_text(os.path.join(folder, "package.json")) if folder else None
+    try:
+        manifest = json.loads(text) if text else None
+    except (ValueError, RecursionError):
+        return ""
+    if not isinstance(manifest, dict) or manifest.get("private") is not True:
+        return ""
+    return str(manifest.get("name") or "")
+
+
+def _unlisted_projects(scan) -> List[Dict]:
+    """The scanned projects that are not components of the scan as well."""
+    from analysis_lib.purls import comparable_purl
+
+    roles = getattr(scan, "component_roles", None)
+    if roles is None:
+        return []
+    listed = {
+        comparable_purl(pkg["purl"])
+        for pkg in scan.pkg_list or []
+        if isinstance(pkg.get("purl"), str)
+    }
+    return [root for key, root in roles.projects.items() if key not in listed]
 
 
 def stage_inventory(ctx, scan):
@@ -9509,6 +9582,7 @@ def stage_matching(ctx, scan):
         producer_version=get_version(),
         usage_not_assessed=dict(ctx.usage_not_assessed or {}),
         database_coverage=ctx.database_coverage,
+        component_roles=getattr(scan, "component_roles", None),
     )
     scan.vdr_result = VDRAnalyzer(vdr_options=options).process()
     # The analyzer builds the findings; a result that arrives without them
@@ -9598,7 +9672,7 @@ def _exploitability_inputs(ctx, scan):
     return ExploitabilityInputs(
         rules=ctx.grading_rules,
         scope=scope,
-        bom_components=scan.pkg_list,
+        bom_components=[*scan.pkg_list, *_unlisted_projects(scan)],
         dosai_ran="dosai" in analyzers,
         records=records,
     )

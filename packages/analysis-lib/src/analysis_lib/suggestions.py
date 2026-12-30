@@ -14,6 +14,7 @@ that) and does not decide priority.
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
+from analysis_lib.component_roles import ComponentRoles
 from analysis_lib.findings.clusters import (
     Lookup,
     Replacement,
@@ -23,6 +24,7 @@ from analysis_lib.findings.clusters import (
     _rename_note,
     _renamed_sentence,
     _with_warnings,
+    bundled_advice,
     check_target,
     choose_replacement,
     database_status,
@@ -38,6 +40,7 @@ from analysis_lib.findings.decisions import _split_purl, alias_map_from_vulns
 from analysis_lib.helpers import max_version
 from analysis_lib.matchbasis import IDENTITY_TABLE, via_of
 from analysis_lib.purls import comparable_purl, purl_type
+from analysis_lib.platform_builds import main_build_note, same_build, usable_fix
 from analysis_lib.renames import Rename, exists_under_name, rename_of
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
@@ -61,7 +64,9 @@ def get_suggested_version_map(pkg_vulnerabilities: List[Dict]) -> Dict[str, str]
         if not fixed_location or fixed_location in (PLACEHOLDER_FIX_VERSION, "*"):
             continue
         purl_prefix = _package_of(v)
-        if not exists_under_name(purl_prefix, fixed_location):
+        if not exists_under_name(purl_prefix, fixed_location) or not same_build(
+            v.get("matched_by") or "", fixed_location
+        ):
             continue
         # Don't go near certain packages
         if "kernel" in purl_prefix or "openssl" in purl_prefix or "openssh" in purl_prefix:
@@ -154,6 +159,8 @@ def get_suggested_versions(
                 sample = f"{base}@{check.target}"
         if check.target or suggestion.note:
             suggested[line] = suggestion
+        if suggestion.replacement is None and check.target:
+            suggestion.warning = main_build_note(line, check.target) or None
         if lookup is None or not check.new:
             continue
         new = check.new
@@ -171,7 +178,9 @@ def get_suggested_versions(
             new = fixes_under_new_name(lookup, eco, rename, new, alias_map)
             if any(advisory.renamed for advisory in new):
                 suggestion.note = suggestion.note or _renamed_sentence(rename)
-        suggestion.warning = target_warning(check.target, new, alternative, eco)
+        suggestion.warning = _with_warnings(
+            target_warning(check.target, new, alternative, eco) or "", [suggestion.warning]
+        )
     return suggested
 
 
@@ -220,11 +229,12 @@ def _line_of(vuln: Dict) -> str:
 
 def _own_fix(vuln: Dict) -> str:
     """The fix the advisory itself names, or an empty string. A version that
-    only exists under the package's new name is none."""
+    only exists under the package's new name is none, and neither is one for
+    another platform."""
     fixed = vuln.get("fixed_location")
     if not fixed or fixed in (PLACEHOLDER_FIX_VERSION, "*"):
         return ""
-    return str(fixed) if exists_under_name(_line_of(vuln), str(fixed)) else ""
+    return str(fixed) if usable_fix(_line_of(vuln), str(fixed)) else ""
 
 
 def _recommendation(vuln: Dict, suggestion: Suggestion, alias_map) -> str:
@@ -276,9 +286,32 @@ def _recommendation(vuln: Dict, suggestion: Suggestion, alias_map) -> str:
     return f"{text} {suggestion.warning}" if suggestion.warning else text
 
 
-def make_version_suggestions(vdrs, project_type, db_lookup: Optional[Lookup] = None):
-    """Write the suggested versions into the recommendations of ``vdrs``."""
-    suggestions = get_suggested_versions(vdrs, db_lookup)
+def _project_note(line: str) -> str:
+    base, version = _split_purl(line)
+    return (
+        f"{_display_purl(base)} {version or ''}".rstrip()
+        + " is the scanned project itself and not a dependency, so the fix is a newer release of it."
+    )
+
+
+def make_version_suggestions(
+    vdrs,
+    project_type,
+    db_lookup: Optional[Lookup] = None,
+    roles: Optional[ComponentRoles] = None,
+):
+    """Write the suggested versions into the recommendations of ``vdrs``.
+
+    ``roles`` names the components that are no dependencies: the scanned
+    project, and what npm packages bundle, which has no upgrade of its own."""
+    roles = roles or ComponentRoles()
+    suggestions = get_suggested_versions(
+        [v for v in vdrs if not roles.bundled_in(_line_of(v))], db_lookup
+    )
+    for line in dict.fromkeys(map(_line_of, vdrs)):
+        if roles.is_project(line):
+            suggestion = suggestions.setdefault(line, Suggestion(TargetCheck("", "not-checked")))
+            suggestion.note = _with_warnings(_project_note(line), [suggestion.note])
     alias_map = alias_map_from_vulns(vdrs)
     # One advisory can hit several versions of a package, whose entries are
     # merged into one later: each then names the advice for every version.
@@ -287,12 +320,25 @@ def make_version_suggestions(vdrs, project_type, db_lookup: Optional[Lookup] = N
     notes: Dict[Tuple[str, str], List[Optional[str]]] = {}
     for v in vdrs:
         line = _line_of(v)
-        suggestion = suggestions.get(line)
-        if suggestion is None:
-            continue
-        v["recommendation"] = _recommendation(v, suggestion, alias_map)
+        if shipping := roles.bundled_in(line):
+            suggestion = Suggestion(TargetCheck("", "not-checked"))
+            fix = _own_fix(v)
+            v["recommendation"] = bundled_advice(
+                str(v.get("id") or ""),
+                line,
+                shipping,
+                fix or None,
+                # The advisory's own text names the build it has a fix for.
+                None if fix or not v.get("fixed_location") else v.get("recommendation"),
+            )
+            suggestions[line] = suggestion
+        else:
+            suggestion = suggestions.get(line)
+            if suggestion is None:
+                continue
+            v["recommendation"] = _recommendation(v, suggestion, alias_map)
         # With a replacement, fixed_location stays a version of this package.
-        if suggestion.replacement is None and _own_fix(v):
+        if suggestion.check.target and suggestion.replacement is None and _own_fix(v):
             v["fixed_location"] = suggestion.check.target
         if line.startswith("pkg:"):
             base, version = _split_purl(line)
