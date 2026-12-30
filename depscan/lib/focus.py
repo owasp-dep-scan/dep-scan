@@ -48,6 +48,7 @@ from analysis_lib.findings.focus_rules import (
     validate_focus_limit,
 )
 from analysis_lib.findings.placement import Placement, placement_matches
+from analysis_lib.go_build import build_label
 from analysis_lib.purls import comparable_purl
 
 from depscan.lib import placement as placement_lib
@@ -1016,6 +1017,7 @@ def build_focus(
                     "witnessIds": witness_ids,
                     "exposure": str(axes["exposure"]) if axes.get("exposure") else None,
                     "barrier": str(axes["barrier"]) if axes.get("barrier") else None,
+                    **({"build": label} if (label := build_label(finding)) else {}),
                     "intelligence": finding_intelligence_signals(finding),
                     "movedByIntelligence": decision.moved_by_intelligence,
                     "fix": {**fix_reason, "recommendation": rec},

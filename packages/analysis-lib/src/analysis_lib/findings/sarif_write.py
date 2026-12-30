@@ -65,6 +65,7 @@ from urllib.parse import quote
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.findings.decisions import SUPPRESSING_STATES
+from analysis_lib.go_build import build_label
 from analysis_lib.purls import comparable_purl
 
 #: SARIF 2.1.0, the only version GitHub code scanning reads.
@@ -734,6 +735,8 @@ def build_runs(
             axes = exploitability.get("axes")
             if isinstance(axes, Mapping):
                 finding_properties["axes"] = {axis: str(value) for axis, value in axes.items()}
+            if label := build_label(finding):
+                finding_properties["build"] = label
         result: Dict[str, Any] = {
             "ruleId": rule_id,
             "level": _level_of(_severity_of(finding)),

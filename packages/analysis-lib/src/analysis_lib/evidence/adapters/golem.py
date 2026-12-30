@@ -26,6 +26,9 @@ Four kinds of evidence become records:
 4. ``usages[]`` become ``usage`` records and ``apiEndpoints[]`` become
    ``entry-point`` records.
 
+The modules the report lists go into the result's ``go_builds``, which
+:mod:`analysis_lib.go_build` compares with the components of the BOM.
+
 A golem purl is reconciled onto a BOM component through three forms (exact,
 version-stripped, subpath+version-stripped), mirroring cdxgen's
 ``createPurlAliasMap``; Go module paths are literal, so no ``-``/``_``
@@ -76,6 +79,7 @@ from analysis_lib.evidence.adapters import (
     neutral_discriminator,
     not_assessed,
 )
+from analysis_lib.go_build import read_build
 
 #: golem reports are detected by SHAPE, not ``schemaVersion``: a JSON object
 #: carrying its producer identity (``tool``/``runtime``) alongside at least
@@ -836,7 +840,12 @@ def extract(
 
     outside = paths.producer_caveat()
     caveats = _dedupe_caveats(base_caveats + skipped.caveats() + ([outside] if outside else []))
-    return AdapterResult(status=STATUS_COMPLETED, records=records, caveats=caveats)
+    return AdapterResult(
+        status=STATUS_COMPLETED,
+        records=records,
+        caveats=caveats,
+        go_builds=[read_build(report)],
+    )
 
 
 #: The report sections the adapter reads, with the JSON type each must have

@@ -40,6 +40,7 @@ from analysis_lib.findings.exploitability import (
     load_rules,
 )
 from analysis_lib.findings.placement import Placement
+from analysis_lib.go_build import build_sentence, build_targets
 
 from depscan.lib import placement as placement_lib
 from depscan.lib import resolve as resolve_lib
@@ -884,6 +885,8 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             "rule": rule_document(ctx, exploitability.get("rule")),
         }
         document["axes"] = axis_documents(ctx, finding, comparables, witness=True)
+        if (targets := build_targets(finding)) is not None:
+            document["notInBuild"] = {"targets": targets, "sentence": build_sentence(finding)}
     coverage = finding.get("coverage") if isinstance(finding.get("coverage"), dict) else {}
     document["coverage"] = {
         "state": coverage.get("state"),

@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -2059,6 +2060,114 @@ def test_collect_exploitability_prefers_the_assessment_that_reached():
         ctx, SimpleNamespace(exploitability={("CVE-1", "pkg:npm/a@1"): exposed})
     )
     assert ctx.exploitability[("CVE-1", "pkg:npm/a@1")] is exposed
+
+
+def test_a_go_module_that_is_not_in_the_build_yields_to_any_other_answer():
+    """Another project type found the module where golem did not look, such as
+    in an npm package, so its assessment stays whichever comes first."""
+    from analysis_lib.findings.model import Exploitability, ExploitabilityAxes
+
+    absent = Exploitability(
+        axes=ExploitabilityAxes("unlikely", "unlikely", "not_assessed", "not_assessed"),
+        grade="low",
+        not_in_build=["linux/amd64"],
+    )
+    bundled = Exploitability(
+        axes=ExploitabilityAxes("likely", "not_assessed", "not_assessed", "not_assessed"),
+        grade="moderate",
+    )
+    key = ("CVE-1", "pkg:golang/github.com/a/b@v1.0.0")
+    for order in ([absent, bundled], [bundled, absent]):
+        ctx = SimpleNamespace(exploitability={})
+        for one in order:
+            pipeline._collect_exploitability(ctx, SimpleNamespace(exploitability={key: one}))
+        assert ctx.exploitability[key] is bundled
+        first, second = ({"exploitability": one.to_dict()} for one in order)
+        merged = pipeline._fold_finding(first, second)
+        assert merged["exploitability"] == bundled.to_dict()
+
+
+def _golem_scan(tmp_path, documents):
+    """A BOM directory with one golem report of a build without x/absent."""
+    from depscan.lib.bom import discover_reachability_reports
+
+    report = {
+        "tool": {"name": "golem"},
+        "runtime": {"modulesComplete": True, "targetGoos": "linux", "targetGoarch": "amd64"},
+        "modules": [{"path": "github.com/x/used", "version": "v1.0.0"}],
+        "callGraph": {},
+    }
+    place = tmp_path / "slices" / "go" / "root" / "semantics.slices.json"
+    place.parent.mkdir(parents=True)
+    place.write_text(json.dumps(report))
+    files = []
+    for name, extra in documents.items():
+        component = {
+            "purl": "pkg:golang/github.com/x/absent@v1.0.0",
+            "properties": [{"name": "internal:SrcFile", "value": "go.mod"}],
+        }
+        document = {"bomFormat": "CycloneDX", "components": [component], **extra}
+        (tmp_path / name).write_text(json.dumps(document))
+        files.append(str(tmp_path / name))
+    results = discover_reachability_reports(
+        str(tmp_path), ["go"], {"reachability_analyzer": "SemanticReachability"}, bom_files=files
+    )
+    assert results["golem"].status == "completed"
+    return SimpleNamespace(
+        reach_gaps={},
+        project_type="go",
+        reachability_succeeded=True,
+        reached_purls={},
+        adapter_results=results,
+        pkg_list=[component],
+        bom_dir=str(tmp_path),
+        bom_file=None,
+        bom_files=files,
+        cdxgen_reads={},
+    )
+
+
+@pytest.mark.parametrize(
+    "documents, absent",
+    [
+        ({"sbom-build-go.cdx.json": {}, "sbom-prebuild-go.cdx.json": {}}, True),
+        ({"my-bom.json": {}}, True),
+        # Which of two BOMs with other names the report is about is not known.
+        ({"a-bom.json": {}, "b-bom.json": {}}, False),
+        ({"sbom-go.cdx.json": {}, "sbom-js.cdx.json": {}}, False),
+        (
+            {
+                "sbom-build-go.cdx.json": {},
+                "sbom-postbuild-go.cdx.json": {
+                    "metadata": {"lifecycles": [{"phase": "post-build"}]}
+                },
+            },
+            False,
+        ),
+    ],
+)
+def test_the_exploitability_inputs_name_the_go_modules_outside_the_build(
+    tmp_path, documents, absent
+):
+    from analysis_lib.findings.exploitability import load_rules
+
+    scan = _golem_scan(tmp_path, documents)
+    ctx = SimpleNamespace(
+        args=SimpleNamespace(bom=None), grading_rules=load_rules(), usage_not_assessed={}
+    )
+    scope = pipeline._exploitability_inputs(ctx, scan).scope
+    expected = {"pkg:golang/github.com/x/absent@v1.0.0": ["linux/amd64"]} if absent else {}
+    assert scope.not_in_build == expected
+
+
+def test_a_report_of_a_generated_bom_is_about_the_documents_of_that_run(tmp_path):
+    scan = _golem_scan(tmp_path, {"sbom-go.cdx.json": {}})
+    build = replace(scan.adapter_results["golem"].go_builds[0], bom_files=None)
+    scan.adapter_results["golem"].go_builds = [build]
+    ctx = SimpleNamespace(args=SimpleNamespace())
+    assert pipeline._go_modules_not_in_build(ctx, scan) == {}
+    scan.generated_bom_files = scan.bom_files
+    assert pipeline._go_modules_not_in_build(ctx, scan)
 
 
 @pytest.mark.parametrize("bom_dir_scan", [False, True])

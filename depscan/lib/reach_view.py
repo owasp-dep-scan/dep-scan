@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from analysis_lib.evidence import lookup
 from analysis_lib.evidence.query import NewerStoreError, OutdatedStoreError
 from analysis_lib.findings.exploitability import AXES
+from analysis_lib.go_build import build_label
 from depscan.lib import markdown_report, scan_directory, why
 from depscan.lib import resolve as resolve_lib
 
@@ -91,6 +92,13 @@ MEANINGS: Dict[str, Dict[str, str]] = {
 DATABASE_CATEGORIES = ("vulnerability", "malware")
 
 _REPORTED_BY_ANALYZER = "An analyzer reported this in what was scanned, without proving it."
+
+
+#: What presence means for a Go module golem did not find in the build.
+_NOT_IN_BUILD_PRESENCE = (
+    "The project declares the module, and golem loaded the whole build without it, so it "
+    "probably does not ship."
+)
 
 
 def meaning(category: str, name: str, value: str) -> str:
@@ -454,6 +462,10 @@ def _collect(
             # no count to state, which is not the same as a count of zero.
             readable = ctx.conn is not None and bool(components)
             axes = [_axis_view(places, axis, documents[axis], readable, category) for axis in AXES]
+            absent = build_label(finding)
+            if absent:
+                axes[AXES.index("presence")]["meaning"] = _NOT_IN_BUILD_PRESENCE
+                axes[AXES.index("reach")]["meaning"] = f"The module is {absent}."
             reach = axes[AXES.index("reach")]
             witness = _s(exploitability.get("witness"))
             flow, missing = None, ""
@@ -466,6 +478,8 @@ def _collect(
                 "flow": flow,
                 "sentence": _sentence(flow, package)
                 if flow
+                else f"No path: the module is {absent}."
+                if absent
                 else _without_flow(reach["value"], reach["reason"], missing, problem),
                 "axes": axes,
                 "grade": _grade_sentence(ctx, exploitability, rules),

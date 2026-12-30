@@ -737,3 +737,22 @@ def test_the_dependency_trees_of_every_project_are_read(tmp_path):
     assert [entry["ref"] for entry in tree] == ["app-one", "app-two"]
     assert retrieve_bom_dependency_tree(None, None) == []
     assert len(get_all_lifecycle_pkgs(None, bom_files=[first, second])) == 7
+
+
+def test_the_golem_reports_of_several_projects_keep_their_documents():
+    from analysis_lib.evidence.adapters import AdapterResult, not_assessed
+    from analysis_lib.go_build import GoBuild
+
+    def root(name, result):
+        documents = [f"{name}.cdx.json"]
+        return ProjectRootResult(root=name, safe_name=name, bom_files=documents), {"golem": result}
+
+    build = GoBuild({"github.com/a/b": {"v1"}}, True, "linux/amd64")
+    merged = bom_lib._merge_root_adapter_results(
+        [
+            root("one", AdapterResult(status="completed", go_builds=[build])),
+            root("two", AdapterResult(status="completed", go_builds=[build])),
+            root("three", not_assessed("no report")),
+        ]
+    )["golem"]
+    assert [b.bom_files for b in merged.go_builds] == [("one.cdx.json",), ("two.cdx.json",)]

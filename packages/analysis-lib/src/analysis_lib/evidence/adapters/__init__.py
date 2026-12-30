@@ -64,12 +64,16 @@ class AdapterResult:
     report as a whole rather than to a single record, such as a truncation
     the producer itself reported. The adapter also
     lands each of them on every record it applies to.
+
+    ``go_builds`` are the module lists of the golem reports behind the
+    result, one for each report (:mod:`analysis_lib.go_build`).
     """
 
     status: str
     reason: Optional[str] = None
     records: List[Evidence] = field(default_factory=list)
     caveats: List[EvidenceCaveat] = field(default_factory=list)
+    go_builds: List[Any] = field(default_factory=list)
 
 
 def not_assessed(reason: str) -> AdapterResult:

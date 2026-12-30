@@ -15,7 +15,7 @@ EXCLUSION_WORDS = {
     "not-assessed": "not assessed",
     "below-cap": "beyond the focus limit",
     "same-upgrade": "fixed by an upgrade in focus",
-    "unreachable": "not reachable",
+    "unreachable": "not reached",
     "shielded": "behind a proven barrier",
     "informational": "informational",
     "no-matching-rule": "low priority",

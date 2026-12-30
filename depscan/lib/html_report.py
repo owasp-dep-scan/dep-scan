@@ -29,6 +29,7 @@ from jinja2 import Environment, FileSystemLoader
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib import matchbasis
 from analysis_lib.evidence.service_facts import redact_credentials
+from analysis_lib.go_build import build_label, build_sentence
 from depscan.lib import action_plan, markdown_report, reach_view
 from depscan.lib.verdict_words import (
     EXCLUSION_WORDS,
@@ -419,6 +420,8 @@ def _finding_view(
         _s(axis) for axis in _l(exploitability.get("unassessed")) if _s(axis)
     ]
     view["witness"] = _s(exploitability.get("witness"))
+    view["build_label"] = build_label(doc)
+    view["build_sentence"] = build_sentence(doc)
 
     coverage = _d(doc.get("coverage"))
     view["coverage_state"] = _s(coverage.get("state")) or "unknown"

@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
+from analysis_lib.go_build import build_label
+
 if TYPE_CHECKING:
     from analysis_lib.findings.decisions import TriageEntry
 
@@ -239,6 +241,8 @@ def _triage_facts(finding: Dict[str, Any], axes: Dict[str, str], refutable: bool
     makes noise, so they are named only when no row decided, and the
     exposure note only for a category the table refutes."""
     parts = []
+    if label := build_label(finding):
+        parts.append(f"the Go module is {label}")
     unlikely = [axis for axis in ("presence", "reach", "exposure") if axes.get(axis) == "unlikely"]
     if unlikely:
         parts.append(

@@ -302,6 +302,8 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                 more = _more(path)
                 if more:
                     lines.append("  " + more)
+        if absent := document.get("notInBuild"):
+            lines.append(absent["sentence"])
     sections.append(Section("Grade", lines))
     crypto = document.get("crypto")
     if isinstance(crypto, dict):

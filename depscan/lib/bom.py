@@ -896,7 +896,9 @@ def _merge_root_adapter_results(
     contribute a record-skipped caveat naming the root and the reason, so
     the loss is counted rather than silent. The merged status is completed
     when at least one root completed for that producer, else the first
-    failure's reason.
+    failure's reason. The module lists of the golem reports keep the BOM
+    documents of their root, so a module is only missed in the project that
+    declares it.
     """
     from analysis_lib.evidence import EvidenceCaveat
 
@@ -905,6 +907,7 @@ def _merge_root_adapter_results(
     for name in producers:
         records = []
         caveats = []
+        go_builds = []
         completed = 0
         refusals: List[Tuple[ProjectRootResult, AdapterResult]] = []
         for root_result, results in per_root:
@@ -915,6 +918,10 @@ def _merge_root_adapter_results(
                 completed += 1
                 records.extend(result.records)
                 caveats.extend(c for c in result.caveats if c not in caveats)
+                go_builds.extend(
+                    dataclass_replace(build, bom_files=tuple(root_result.bom_files))
+                    for build in result.go_builds
+                )
             else:
                 refusals.append((root_result, result))
         if refusals and not completed:
@@ -935,7 +942,9 @@ def _merge_root_adapter_results(
                     ),
                 )
             )
-        merged[name] = AdapterResult(status="completed", records=records, caveats=caveats)
+        merged[name] = AdapterResult(
+            status="completed", records=records, caveats=caveats, go_builds=go_builds
+        )
     return merged
 
 
@@ -2802,6 +2811,25 @@ def _bom_data_for_tool(bom_files, tool, fail_on_error):
         return {}
 
 
+def _documents_of_report(bom_dir, bom_files, tool) -> Tuple[str, ...]:
+    """The BOM documents of the project the one report of ``tool`` in a BOM
+    directory is about: those a scan of a single project writes beside it. In
+    a directory with other names, the only BOM is the project's."""
+    names = {
+        f"sbom-{stage}{name}.cdx.json"
+        for stage in ("", "prebuild-", "build-", "postbuild-")
+        for name in tool.project_types
+    }
+    top = os.path.realpath(bom_dir)
+    documents = [os.path.realpath(path) for path in bom_files or []]
+    written = [
+        path
+        for path in documents
+        if os.path.dirname(path) == top and os.path.basename(path) in names
+    ]
+    return tuple(written or (documents if len(documents) == 1 else ()))
+
+
 def discover_reachability_reports(
     bom_dir: str,
     project_types: List[str],
@@ -2880,9 +2908,13 @@ def discover_reachability_reports(
             log("%s reachability was not assessed: %s", tool.name, reason)
             continue
         bom_data = _bom_data_for_tool(bom_files, tool, fail_on_error)
-        results[tool.name] = _extract_report_records(
+        results[tool.name] = result = _extract_report_records(
             tool, report, source, bom_data, options, fail_on_error, source_root=source_root
         )
+        result.go_builds = [
+            dataclass_replace(build, bom_files=_documents_of_report(bom_dir, bom_files, tool))
+            for build in result.go_builds
+        ]
         LOG.debug(
             "%s reachability: the adapter built %d records from %s",
             tool.name,

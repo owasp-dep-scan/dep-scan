@@ -290,6 +290,10 @@
             "witnessIds": {"type": "array", "items": {"type": "string"}},
             "exposure": {"type": ["string", "null"]},
             "barrier": {"type": ["string", "null"]},
+            "build": {
+              "type": "string",
+              "description": "Present only when the component is a Go module that is not in the build golem analyzed: the label with the platforms of the builds."
+            },
             "intelligence": {"type": "array", "items": {"type": "string"}},
             "movedByIntelligence": {"type": ["string", "null"]},
             "fix": {

@@ -150,6 +150,10 @@ class Exploitability(_SchemaObject):
     unassessed: Optional[List[str]] = None
     sources: Optional[Dict[str, List[str]]] = None
     witness: Optional[str] = None
+    #: Set only when the component is a Go module that is not in the build
+    #: golem analyzed: the platforms of the builds, which can be empty when
+    #: the reports name none.
+    not_in_build: Optional[List[str]] = None
 
 
 @dataclass

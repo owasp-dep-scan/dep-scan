@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.evidence import Evidence
+from analysis_lib.go_build import component_key
 from analysis_lib.purls import comparable_purl, purl_type
 
 #: Reach values for the three reachability outcomes. A reached package is
@@ -23,6 +24,10 @@ from analysis_lib.purls import comparable_purl, purl_type
 REACH_REACHED = "likely"
 REACH_NOT_OBSERVED = "unknown"
 REACH_NOT_ASSESSED = "not_assessed"
+#: A Go module that is not in the build golem analyzed. golem read the whole
+#: build, so this is more than not observed. It is not ``refuted``, because
+#: another build of the same project can hold the module.
+REACH_NOT_IN_BUILD = "unlikely"
 
 #: The purl type each language tool's reachables slice covers. atom's depend
 #: on the slice files it produced and are carried by the scope.
@@ -96,6 +101,9 @@ class ReachScope:
     not have seen every use of it, for instance because they read only part of
     the source. Such a package that nothing reached is ``not_assessed``, since
     ``unknown`` would claim that its uses were looked for.
+
+    ``not_in_build`` holds the Go components that are in no build golem
+    analyzed, from :func:`analysis_lib.go_build.not_in_build`.
     """
 
     analyzers: List[str] = field(default_factory=list)
@@ -104,6 +112,7 @@ class ReachScope:
     analyzer_types: Dict[str, Set[str]] = field(default_factory=dict)
     reached_by: Optional[Dict[str, Set[str]]] = None
     gaps: Dict[str, str] = field(default_factory=dict)
+    not_in_build: Dict[str, List[str]] = field(default_factory=dict)
     _reached_cmp: Optional[Dict[str, Set[str]]] = field(
         default=None, init=False, repr=False, compare=False
     )
@@ -135,6 +144,18 @@ class ReachScope:
         target = comparable_purl(ref)
         names = self.analyzers if analyzers is None else analyzers
         return any(target in self._reached_of(name) for name in names)
+
+    def absent_from_build(self, ref: str) -> Optional[List[str]]:
+        """The platforms of the builds that do not hold ``ref``, or None when
+        it may be in one of them. Any analyzer that reached it, covering or
+        not, shows that it is there."""
+        targets = self.not_in_build.get(component_key(ref)) if self.not_in_build else None
+        if targets is None or self.reaches(ref):
+            return None
+        target = comparable_purl(ref)
+        if any(comparable_purl(purl) == target for purl in self.reached):
+            return None
+        return targets
 
     def observed(self, analyzers: List[str]) -> bool:
         """Whether any of ``analyzers`` reached something at all."""

@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
 from analysis_lib.findings.decisions import _split_purl, finding_intelligence_signals
+from analysis_lib.go_build import build_label
 from depscan.lib import focus as focus_lib
 from depscan.lib import markdown_report
 from depscan.lib.verdict_words import beyond_limit
@@ -143,14 +144,17 @@ def _place_of(finding: Dict[str, Any], category: str, components: List[str]):
     return None
 
 
-def _signals(reach: str, intelligence: List[str]) -> List[Dict[str, str]]:
+def _signals(reach: str, intelligence: List[str], build: str = "") -> List[Dict[str, str]]:
     """The "why" chips of one finding. The words for known exploitation,
-    a proof of concept and reachability are the Markdown summary's."""
+    a proof of concept and reachability are the Markdown summary's.
+    ``build`` is the label of a Go module that is not in the build."""
     item = {"reasons": {"reach": reach, "intelligence": intelligence}}
     words = markdown_report._signals(item)
     if "known-exploits" in intelligence and "public exploit" not in words:
         words.append("public exploit")
     chips = [{"text": word, "kind": "hot"} for word in words]
+    if build:
+        chips.append({"text": build, "kind": "info"})
     for token in intelligence:
         if token.startswith("epss:"):
             chips.append({"text": "EPSS " + token[len("epss:") :], "kind": "info"})
@@ -199,7 +203,9 @@ def _entry_from_item(item: Dict[str, Any], index: _Index) -> Dict[str, Any]:
         "recommendation": _s(fix.get("recommendation")),
         "fixed_versions": _strings(fix.get("fixedVersions")),
         "malware": category == "malware" or _s(reasons.get("focusRule")) == "malicious-package",
-        "signals": _signals(_s(reasons.get("reach")), _strings(reasons.get("intelligence"))),
+        "signals": _signals(
+            _s(reasons.get("reach")), _strings(reasons.get("intelligence")), build_label(finding)
+        ),
         "dom_id": f"finding-{position}" if position is not None else "",
         "place": _place_of(finding, category, components),
         "in_focus": True,
@@ -225,7 +231,7 @@ def _entry_from_finding(position: int, finding: Dict[str, Any], cluster_id: str)
         "recommendation": _s(fix.get("recommendation")),
         "fixed_versions": _strings(fix.get("fixed_versions")),
         "malware": category == "malware",
-        "signals": _signals(reach, finding_intelligence_signals(finding)),
+        "signals": _signals(reach, finding_intelligence_signals(finding), build_label(finding)),
         "dom_id": f"finding-{position}",
         "place": _place_of(finding, category, _strings(finding.get("components"))),
         "in_focus": False,

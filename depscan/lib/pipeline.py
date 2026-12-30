@@ -44,7 +44,7 @@ import socket
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import unquote
 from typing import (
     TYPE_CHECKING,
@@ -9668,6 +9668,7 @@ def _exploitability_inputs(ctx, scan):
         analyzer_types={"atom": by_analyzer.get("atom", {}).get("types", set())},
         reached_by=reached_by,
         gaps=dict(scan.reach_gaps),
+        not_in_build=_go_modules_not_in_build(ctx, scan),
     )
     return ExploitabilityInputs(
         rules=ctx.grading_rules,
@@ -9759,6 +9760,29 @@ def _mark_usage_not_assessed(ctx, scan, document: str, reason: Optional[str]) ->
             ctx.usage_not_assessed.setdefault(comparable_purl(purl), detail)
 
 
+def _go_modules_not_in_build(ctx, scan) -> Dict[str, List[str]]:
+    """The Go components of the scan that are in no build golem analyzed,
+    from every BOM document the packages were loaded from.
+
+    The report of a scan that ran cdxgen once is about the documents of that
+    run. The reports of several projects already name theirs."""
+    from analysis_lib.go_build import not_in_build
+
+    golem = (scan.adapter_results or {}).get("golem")
+    if golem is None or not any(build.complete for build in golem.go_builds):
+        return {}
+    generated = tuple(getattr(scan, "generated_bom_files", None) or [])
+    builds = [
+        build if build.bom_files is not None else replace(build, bom_files=generated)
+        for build in golem.go_builds
+    ]
+    documents = [*(scan.bom_files or []), scan.bom_file, getattr(ctx.args, "bom", None)]
+    if scan.bom_dir:
+        documents.extend(get_all_bom_files(scan.bom_dir))
+    paths = sorted({os.path.realpath(path) for path in documents if path})
+    return not_in_build(builds, ((path, json_load(path)) for path in paths))
+
+
 def _collect_exploitability(ctx, vdr_result):
     """Fold one project type's graded assessments into the scan's mapping.
 
@@ -9766,12 +9790,15 @@ def _collect_exploitability(ctx, vdr_result):
     axes (reach first, then the count of assessed axes), so a universal
     scan that could not run dosai never overwrites the .NET scan that did;
     on a tie the more severe grade stays, then the first type's assessment,
-    the same order the findings fold in.
+    the same order the findings fold in. A Go module that is not in the build
+    golem analyzed comes after any other answer: the other type found it
+    somewhere golem did not look, such as in an npm package.
     """
 
     def assessed(exploitability):
         axes = exploitability.axes.to_dict()
         return (
+            exploitability.not_in_build is None,
             axes.get("reach") != "not_assessed",
             sum(value != "not_assessed" for value in axes.values()),
             -_rank(decision_lib.GRADE_ORDER, str(exploitability.grade or "")),
@@ -9785,13 +9812,15 @@ def _collect_exploitability(ctx, vdr_result):
 
 def _finding_assessed(finding):
     """How much of a finding's exploitability was assessed, the metric the
-    cross-type merge compares: reach first, then the count of assessed
+    cross-type merge compares: any answer before a Go module that is not in
+    the build golem analyzed, then reach, then the count of assessed
     axes, then the more severe grade, so a tie never lets a low copy beat a
     high one."""
     exploitability = finding.get("exploitability") or {}
     axes = exploitability.get("axes") or {}
     grade = str(exploitability.get("grade") or "")
     return (
+        exploitability.get("not_in_build") is None,
         axes.get("reach") != "not_assessed",
         sum(value != "not_assessed" for value in axes.values()),
         -_rank(decision_lib.GRADE_ORDER, grade),

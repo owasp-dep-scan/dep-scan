@@ -479,7 +479,8 @@ def _gate_alert(
 
 def _signals(item: Mapping[str, Any]) -> List[str]:
     """The facts about one finding worth reading in a pull request: known
-    exploitation, a public exploit and proven or likely reachability."""
+    exploitation, a public exploit, proven or likely reachability, and a Go
+    module that is not in the build golem analyzed."""
     reasons = item.get("reasons") or {}
     words = [_INTEL_WORDS[i] for i in reasons.get("intelligence") or [] if i in _INTEL_WORDS]
     reach = reasons.get("reach")
@@ -487,6 +488,8 @@ def _signals(item: Mapping[str, Any]) -> List[str]:
         words.append("reachable")
     elif reach == "likely":
         words.append("likely reachable")
+    if build := reasons.get("build"):
+        words.append(escape_md(build))
     return list(dict.fromkeys(words))
 
 

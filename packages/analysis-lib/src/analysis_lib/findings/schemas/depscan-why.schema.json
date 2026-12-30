@@ -1508,6 +1508,16 @@
                 "value"
               ]
             },
+            "notInBuild": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["targets", "sentence"],
+              "description": "Present only when the component is a Go module that is not in the build golem analyzed.",
+              "properties": {
+                "targets": {"type": "array", "items": {"type": "string"}},
+                "sentence": {"type": "string"}
+              }
+            },
             "axes": {
               "type": [
                 "object",
