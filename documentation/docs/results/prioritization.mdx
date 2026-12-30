@@ -175,6 +175,8 @@ Some npm packages ship compiled programs, and with them Go modules, the Go stand
 
 The cluster has no target for them, because the database does not record which components a release contains. Its `bundles` field lists the components with their findings and the version that fixes them, and `adviceNote` holds the text above. A finding in the component counts as resolved only when an advisory with the same CVE, GHSA, GO, RUSTSEC or PYSEC id names a fixed release of the npm package itself. Each finding names the packages in `bundled_in`, and its `fix.fixed_versions` still holds the fixed version of the component. A component that the project also installs by itself gets the usual advice, and so does everything that component depends on. When the BOM does not record what the project depends on, dep-scan cannot tell the two apart and gives the usual advice for all of them.
 
+cdxgen reads the jars, `*.deps.json` files and CycloneDX documents in npm packages itself. It reads the compiled programs only when blint is installed and the project type `binary` is passed to it, because that can add a minute or more to a scan. Pass it with `--cdxgen-args`, as in `depscan scan . -t js --cdxgen-args="-t binary"`. `-t binary` as an option of dep-scan is something else: it starts a scan of the folder as a binary. A program can hold more than the document shipped beside it names, such as the OpenSSL library inside osquery, so findings can be missing without this option.
+
 cdxgen 14 lists bundled components by default. cdxgen 13 lists them only when it runs with `--deep`. dep-scan passes `--deep` to cdxgen in these scans of a source folder:
 
 | Scan | One project | Several projects in the folder |
@@ -183,7 +185,7 @@ cdxgen 14 lists bundled components by default. cdxgen 13 lists them only when it
 | `--profile research` or `--reachability-analyzer SemanticReachability` | yes, in the build stage | yes |
 | `--profile quick` | no | no |
 
-With cdxgen 13, add `--cdxgen-args=--deep` to list them in the other scans. A container image or a BOM made elsewhere shows what its cdxgen run listed.
+With cdxgen 13, add `--cdxgen-args=--deep` to list them in the other scans. To read the programs as well, use `--cdxgen-args="-t binary --deep"`. A container image or a BOM made elsewhere shows what its cdxgen run listed.
 
 ### Builds for another platform
 
