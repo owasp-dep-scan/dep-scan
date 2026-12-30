@@ -1,0 +1,26 @@
+depscan/lib/bom.py
+  s_ba44fc66fe0e57::t_c738401eea853e 3305-3307
+  s_ba44fc66fe0e57::t_5684eb011d2b21 3308-3309
+depscan/lib/crypto_inventory.py
+  s_ba44fc66fe0e57::t_a40bf757ac90d6 1080-1082,1108-1110,1143
+test/test_crypto_inventory.py
+  s_ba44fc66fe0e57::t_5515c8ba6ddc4a 301-327
+test/test_deep_option.py
+  s_ba44fc66fe0e57::t_e317fbbc74d7f3 162-204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "76bc967f96d8486c9b17cc98bade957b0bbe10e6",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
