@@ -1,0 +1,106 @@
+test/test_renamed_package.py
+  s_ba44fc66fe0e57::t_1fccccbbd586d0 48,194,285,319,337-376
+  s_ba44fc66fe0e57::t_26e1b63d61b8cc 1-47,49-193,195-284,286-318,320-336,377
+packages/analysis-lib/src/analysis_lib/renames.py
+  s_ba44fc66fe0e57::t_56fb4f98d8c246 1-7,11-51,53-66
+  s_ba44fc66fe0e57::t_1fccccbbd586d0 8-10
+  s_ba44fc66fe0e57::t_a05e498fe7b9d6 52
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_ba44fc66fe0e57::t_1fccccbbd586d0 138
+packages/analysis-lib/tests/test_renames.py
+  s_ba44fc66fe0e57::t_81ccb31e41e804 21,978,980-981
+  s_ba44fc66fe0e57::t_1fccccbbd586d0 192,203,231,234,258,269,274,299,324,354,367,371,396,406,420,426,435,441,445,464,466,546,568,577,584,589,593,607,611,615,620,628,633,642,678,681,714,720,739,762,797-798,828,864,867,885,888,892,922,937,942-977,979
+  s_ba44fc66fe0e57::t_bc936161561b92 1-20,22-191,193-202,204-230,232-233,235-257,259-268,270-273,275-298,300-323,325-353,355-366,368-370,372-395,397-405,407-419,421-425,427-434,436-440,442-444,446-463,465,467-545,547-567,569-576,578-583,585-588,590-592,594-606,608-610,612-614,616-619,621-627,629-632,634-641,643-677,679-680,682-713,715-719,721-738,740-761,763-796,799-827,829-863,865-866,868-884,886-887,889-891,893-921,923-936,938-941
+documentation/docs/results/prioritization.mdx
+  s_ba44fc66fe0e57::t_1fccccbbd586d0 116-128
+  s_ba44fc66fe0e57::t_3100970bb3d684 72,114-115,129
+depscan/lib/action_plan.py
+  s_ba44fc66fe0e57::t_1fccccbbd586d0 21,197,235-237
+  s_ba44fc66fe0e57::t_07e571465c9ebf 246,253-254,263,286,307-309,384-387,441-442
+test/test_action_plan.py
+  s_ba44fc66fe0e57::t_1fccccbbd586d0 685-704,706-710,712-723
+  s_ba44fc66fe0e57::t_81ccb31e41e804 705,711
+documentation/docs/reference/cli.mdx
+  s_ba44fc66fe0e57::t_1fccccbbd586d0 455
+  s_ba44fc66fe0e57::t_a38fff3aba3ecf 638
+agent-plugin/skills/depscan-triage/SKILL.md
+  s_ba44fc66fe0e57::t_0f511282d418f1 88
+depscan/lib/focus.py
+  s_ba44fc66fe0e57::t_0d7b4c2d95230c 580,624,909-921,957,1043-1052
+depscan/lib/focus_render.py
+  s_ba44fc66fe0e57::t_005c92c4e151d0 212-214,223-226,237-244,263,296-300,302,315-316,328,346-347
+depscan/lib/html_report.py
+  s_ba44fc66fe0e57::t_03437eb97cbd37 519
+depscan/lib/markdown_report.py
+  s_ba44fc66fe0e57::t_aac66edfc5fb85 495-524,536-542,556,561-562,574-575,587-589,594-595
+depscan/lib/report.py
+  s_ba44fc66fe0e57::t_c6abfee21148dc 33,318-320
+depscan/lib/why.py
+  s_ba44fc66fe0e57::t_ed173083f36f6f 33,927-928
+depscan/lib/why_render.py
+  s_d9484b000d276e::t_bfa578f9f01b07 232-235,238-239
+documentation/docs/integrate/mcp.mdx
+  s_ba44fc66fe0e57::t_c23eec1e9a98e8 170
+documentation/docs/integrate/vdr.mdx
+  s_ba44fc66fe0e57::t_d99f84d8b95b7c 68
+documentation/docs/results/finding-model.mdx
+  s_ba44fc66fe0e57::t_6d98edbc250b4a 59
+documentation/docs/results/html-report.mdx
+  s_ba44fc66fe0e57::t_986347d4f017c8 49
+packages/analysis-lib/src/analysis_lib/advisory.py
+  s_ba44fc66fe0e57::t_32fdef6537a702 32,592-601,653-658
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_ba44fc66fe0e57::t_63898b00e0132b 1554
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_ba44fc66fe0e57::t_b1b132842c08e8 41-48,61,77,109-113,124-125,367-391,411-418,425,429-431,437-444,449-452,615-617,619-621,626,778-780,786-790,881,884-895,916,927-928,1027-1028,1034-1038,1291-1763,1990-2055,2059-2061,2126,2129,2153-2156,2164-2179,2185,2189,2194,2204-2229,2234-2235,2260-2261,2263,2290-2294,2300-2305,2316,2327-2330,2351-2352,2390-2391,2400-2405,2416,2418-2419,2421,2424-2443,2445-2465,2475-2476,2490-2491
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_ba44fc66fe0e57::t_eedcc9e4df0421 1328-1329,1331-1333
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  s_ba44fc66fe0e57::t_bb19bed916ab91 187
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_ba44fc66fe0e57::t_693b2686ffdd30 263-266
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-decisions.schema.json
+  s_d9484b000d276e::t_5d276579840d03 325
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_ba44fc66fe0e57::t_310e9deb2b52fa 569-603
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus.schema.json
+  s_ba44fc66fe0e57::t_db905e4cff4d30 300-313,416,441-444,508-543
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-query.schema.json
+  s_d9484b000d276e::t_590783c43751f7 165
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_ba44fc66fe0e57::t_f6fa1eab2d5c39 1771-1837
+packages/analysis-lib/src/analysis_lib/output.py
+  s_ba44fc66fe0e57::t_7fe2e050dbbcbe 3,7,244-249,256,260-262,280,352,430,438-439,586-590,624,641,656,683,716,727-728,747
+packages/analysis-lib/src/analysis_lib/prioritize.py
+  s_ba44fc66fe0e57::t_e5fd20f48de34e 45,219-220
+packages/analysis-lib/src/analysis_lib/suggestions.py
+  s_ba44fc66fe0e57::t_0f5974ec0ccdd2 6-8,14,19,21-25,27,31,33,41,64-65,87,90-95,106-107,112-113,120-121,123-125,128-159,165,168,170-174,178-215,222-223,225-227,238-254,285-287,294-295,299-301,306-307,309,311-312,314,318-323
+packages/analysis-lib/src/analysis_lib/vdr.py
+  s_ba44fc66fe0e57::t_9090d4cd48672c 6-7,275-281,310-311
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_ba44fc66fe0e57::t_98dc05dd02a30c 380
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3ab6dd81f7725cdd4a14f92ce3df04581c394ffd",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_d9484b000d276e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0f0680a-0f29-43a1-9d7d-1ef4caf423c6",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
