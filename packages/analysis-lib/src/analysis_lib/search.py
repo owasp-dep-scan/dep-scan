@@ -338,6 +338,28 @@ def versionless_package(pkg: Dict[str, Any]) -> bool:
     )
 
 
+_GO_STDLIB_REF = "pkg:golang/stdlib@"
+
+
+def _with_go_stdlib_purls(pkg_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The packages, with each Go standard library that has no purl listed a
+    second time under the purl its bom-ref spells.
+
+    cdxgen gives the standard library of a Go project the Go CPE and no purl.
+    The Go vulnerability database names it by purl, while the NVD files some
+    advisories, those on the go command among them, under the CPE only, so
+    neither search finds everything the other does. The CPE is searched first:
+    the row found first is kept for an advisory, and only the NVD rates the
+    severity."""
+    searched = []
+    for pkg in pkg_list:
+        searched.append(pkg)
+        ref = pkg.get("bom-ref")
+        if not pkg.get("purl") and isinstance(ref, str) and ref.startswith(_GO_STDLIB_REF):
+            searched.append({**pkg, "purl": ref, "cpe": None})
+    return searched
+
+
 def find_vulns(
     project_type: str | None,
     pkg_list: List[Dict[str, Any]],
@@ -393,6 +415,7 @@ def find_vulns(
         pkg_list = [pkg for pkg in pkg_list if not version_source_not_package(pkg)]
     else:
         pkg_list = list(pkg_list or [])
+    pkg_list = _with_go_stdlib_purls(pkg_list)
     if fuzzy_search:
         for pkg in pkg_list:
             tmp_expanded, pkg_aliases, tmp_purl_aliases = generate_variations(pkg, pkg_aliases)
