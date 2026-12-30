@@ -1,0 +1,98 @@
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_c1b11fddc12938::t_64bc1d73571f6e 415-451
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_c1b11fddc12938::t_0bb656cd8bbc7f 45
+  s_c1b11fddc12938::t_7b14c1e5b4874a 27
+  s_c1b11fddc12938::t_64bc1d73571f6e 61-67,586-588,777-779,955-959,962-968,989,1994-1998
+packages/server-lib/pyproject.toml
+  s_c1b11fddc12938::t_3527b011b68eb7 9
+packages/analysis-lib/tests/test_function_reach.py
+  s_c1b11fddc12938::t_3527b011b68eb7 4,18,83-88,93,125,220,230-231,249,274,313,319
+  s_c1b11fddc12938::t_625de464de8494 1-3,5-17,19-82,89-92,94-124,126-219,221-229,232-248,250-264,266-273,275-312,314-318,320-341
+  s_c1b11fddc12938::t_371bba51d47e0b 265
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_c1b11fddc12938::t_64bc1d73571f6e 69-70,78
+documentation/docs/results/reachability.mdx
+  s_c1b11fddc12938::t_3527b011b68eb7 19
+documentation/docs/results/html-report.mdx
+  s_c1b11fddc12938::t_3527b011b68eb7 72-73
+pyproject.toml
+  s_c1b11fddc12938::t_3527b011b68eb7 9
+depscan/lib/pipeline.py
+  s_c1b11fddc12938::t_625de464de8494 9680
+  s_c1b11fddc12938::t_0bb656cd8bbc7f 81,9797-9798,9808,9822,9831
+packages/analysis-lib/src/analysis_lib/normalize.py
+  s_c1b11fddc12938::t_64bc1d73571f6e 298-299,307,341-342,348-349
+documentation/docs/results/finding-model.mdx
+  s_c1b11fddc12938::t_3527b011b68eb7 59
+packages/analysis-lib/pyproject.toml
+  s_c1b11fddc12938::t_3527b011b68eb7 9
+documentation/docs/results/exploitability.mdx
+  s_c1b11fddc12938::t_3527b011b68eb7 15,85-100
+  s_c1b11fddc12938::t_9eb2bd5c047871 101
+packages/analysis-lib/src/analysis_lib/evidence/adapters/golem.py
+  s_c1b11fddc12938::t_3c10c877f4f0e9 30-32,84,415-423,428,431-432,434-469,906
+  s_c1b11fddc12938::t_3be368bbceb2bd 424-427,429-430,433
+depscan/lib/bom.py
+  s_c1b11fddc12938::t_64bc1d73571f6e 911,922,948-952
+test/test_function_reach_views.py
+  s_c1b11fddc12938::t_7b14c1e5b4874a 1-115
+packages/analysis-lib/src/analysis_lib/prioritize.py
+  s_c1b11fddc12938::t_64bc1d73571f6e 645-648
+  s_c1b11fddc12938::t_0bb656cd8bbc7f 19-20,48
+packages/analysis-lib/src/analysis_lib/function_reach.py
+  s_c1b11fddc12938::t_3c10c877f4f0e9 1-386
+packages/analysis-lib/src/analysis_lib/merge.py
+  s_c1b11fddc12938::t_64bc1d73571f6e 32,199-203
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  s_c1b11fddc12938::t_64bc1d73571f6e 157-160
+packages/analysis-lib/src/analysis_lib/findings/reach_scope.py
+  s_c1b11fddc12938::t_64bc1d73571f6e 20-22,27
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_c1b11fddc12938::t_3527b011b68eb7 125,176
+  s_c1b11fddc12938::t_b8acda682eb143 177
+depscan/lib/action_plan.py
+  s_c1b11fddc12938::t_f6e78a83b79b46 22,148-150,153-155,211-214,216,242-248,491-493
+depscan/lib/focus.py
+  s_c1b11fddc12938::t_7e7039863a2bd9 51,1022
+depscan/lib/focus_render.py
+  s_c1b11fddc12938::t_ceaf299b20458e 238-240
+depscan/lib/html_report.py
+  s_c1b11fddc12938::t_ec692255411a8d 32,426,924-926
+depscan/lib/html_report_templates/report.html.j2
+  s_c1b11fddc12938::t_ec0c32d940f05e 308,364
+depscan/lib/markdown_report.py
+  s_c1b11fddc12938::t_6f39b651a49f73 482-483,487-489
+depscan/lib/reach_view.py
+  s_c1b11fddc12938::t_6db1d089f3aab0 30,105-111,293-328,520-524,528-530
+depscan/lib/why.py
+  s_c1b11fddc12938::t_d52650a81755d1 43,891-897
+depscan/lib/why_render.py
+  s_c1b11fddc12938::t_f6078ad566dd0c 307-309
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_c1b11fddc12938::t_79284a96ac2917 68,741-742
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus.schema.json
+  s_c1b11fddc12938::t_cd4dbeec1851f3 297-300
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_c1b11fddc12938::t_ac5b4544a65faf 1521-1532
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_c1b11fddc12938::t_f27bb397912dff 26,227-228
+uv.lock
+  s_c1b11fddc12938::t_32936ab6247cad 111,125,127,855,888,1614
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ec0ffc9af36edc066f81506827b47d6bfc1becd0",
+  "prompts": {},
+  "sessions": {
+    "s_c1b11fddc12938": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e52f31a8-cedb-4b40-b777-87d6e861abaf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
