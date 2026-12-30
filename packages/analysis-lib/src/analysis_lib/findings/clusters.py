@@ -1716,7 +1716,7 @@ def saved_replacements(findings: Iterable[Any]) -> Dict[str, str]:
     package, by the comparable purl of its old name. The console table shows
     one fix per package, so the highest version counts."""
     versions: Dict[str, List[str]] = {}
-    for finding in findings or []:
+    for finding in findings:
         if not isinstance(finding, Mapping):
             continue
         for rename, _component in _renames_in(finding):

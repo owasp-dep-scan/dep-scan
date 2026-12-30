@@ -4,6 +4,7 @@ import copy
 import io
 import json
 import re
+from typing import Any, Dict
 
 import pytest
 from analysis_lib import Counts, VdrAnalysisKV
@@ -127,7 +128,8 @@ def test_every_rename_is_complete_and_names_two_packages_of_one_ecosystem():
 
 @pytest.mark.parametrize("purl", [OLD, f"{OLD}@12.0.0", "pkg:npm/@cyclonedx/cdxgen@12.0.0"])
 def test_a_rename_is_found_with_and_without_a_version(purl):
-    assert rename_of(purl).new == "pkg:npm/@cdxgen/cdxgen"
+    rename = rename_of(purl)
+    assert rename is not None and rename.new == "pkg:npm/@cdxgen/cdxgen"
 
 
 @pytest.mark.parametrize(
@@ -394,7 +396,7 @@ def test_a_replacement_refuses_unsafe_names_and_versions(old, new, version, depe
     command, note = upgrade_instruction(
         old, version, dependency_type=dependency_type, replaced_by=new
     )
-    assert command is None and "naming rules" in note
+    assert command is None and note is not None and "naming rules" in note
 
 
 def test_other_ecosystems_get_a_sentence_instead_of_a_command():
@@ -547,7 +549,8 @@ def test_smaller_steps_of_a_wrong_type_are_ignored(smaller):
         finding["fix"]["replacement"]["smallerSteps"] = smaller
     (cluster,) = build_remedy_clusters(findings)
     assert cluster["targets"][0]["targetWarning"] == MOVED
-    assert replacement_details(findings[0])["smallerSteps"] == []
+    details = replacement_details(findings[0])
+    assert details is not None and details["smallerSteps"] == []
 
 
 @pytest.mark.parametrize(
@@ -704,16 +707,21 @@ def _step(rows, *, malware=(), version="12.9.0"):
     return steps[0] if steps else None
 
 
+def _step_version(step):
+    assert step is not None
+    return step["version"]
+
+
 def test_a_smaller_step_is_never_a_malicious_or_a_prerelease_version():
-    assert _step(ROWS)["version"] == "12.9.3"
+    assert _step_version(_step(ROWS)) == "12.9.3"
     # 12.9.3 has fewer advisories than 12.9.1 even with the malicious one.
     evil = [
         ("GHSA-EARLY2", OLD, "12.0.0", "12.9.3", "", "vers:npm/>=12.0.0|<=12.9.2"),
         ("GHSA-EARLY2", NEW, "13.0.0", "13.8.0", "13.8.0", "vers:npm/>=13.0.0|<13.8.0"),
         ("GHSA-EVIL", OLD, "12.9.3", "12.9.4", "", "vers:npm/12.9.3"),
     ]
-    assert _step([*ROWS, *evil])["version"] == "12.9.3"
-    assert _step([*ROWS, *evil], malware={"GHSA-EVIL"})["version"] == "12.9.1"
+    assert _step_version(_step([*ROWS, *evil])) == "12.9.3"
+    assert _step_version(_step([*ROWS, *evil], malware={"GHSA-EVIL"})) == "12.9.1"
     beta = [
         ("GHSA-FIXED", OLD, "12.0.0", "12.9.1", "12.9.1-beta.1", "vers:npm/<12.9.1-beta.1"),
         *ROWS[1:4],
@@ -737,13 +745,13 @@ def test_the_best_smaller_step_wins_and_the_lowest_of_two_equal_ones():
         (rule, OLD, "12.9.2", "12.9.4", "", "vers:npm/>=12.9.2|<=12.9.3")
         for rule in ("GHSA-X1", "GHSA-X2")
     ]
-    assert _step([*ROWS, *extra])["version"] == "12.9.1"
+    assert _step_version(_step([*ROWS, *extra])) == "12.9.1"
     # With one more, 12.9.3 is as good as 12.9.1.
-    assert _step([*ROWS, extra[0]])["version"] == "12.9.1"
+    assert _step_version(_step([*ROWS, extra[0]])) == "12.9.1"
 
 
 def test_a_finding_that_names_both_packages_keeps_the_replacement():
-    finding = {
+    finding: Dict[str, Any] = {
         "id": "dsf1:" + "1" * 64,
         "category": "vulnerability",
         "rule": "GHSA-ALL",
@@ -938,6 +946,7 @@ def test_the_scan_hands_the_replacement_to_its_table(monkeypatch, suggest):
     result = vdr_module.VDRAnalyzer(options).process()
     named = {"pkg:npm/@cyclonedx/cdxgen": "npm/@cdxgen/cdxgen 13.12.1"}
     assert seen == [named if suggest else None]
+    assert result.findings is not None
     assert result.findings[0]["fix"]["replacement"]["version"] == "13.12.1"
 
 

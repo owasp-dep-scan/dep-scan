@@ -316,7 +316,7 @@ def _render_results(tscan, findings=None) -> None:
     )
     graded = _graded_pairs(findings, tscan.vulnerabilities)
     _rows, table = generate_console_output(
-        vulnerabilities, {}, set(), options, graded, saved_replacements(findings)
+        vulnerabilities, {}, set(), options, graded, saved_replacements(findings or [])
     )
     if table is not None:
         console.print(table)

@@ -920,12 +920,13 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
 
     document["focus"] = focus_lib.finding_focus_place(ctx.result, finding, confine=ctx.confine)
     fix = finding.get("fix") if isinstance(finding.get("fix"), dict) else {}
-    document["fix"] = {
+    fix_document: Dict[str, Any] = {
         "fixedVersions": [v for v in as_list(fix.get("fixed_versions")) if isinstance(v, str)],
         "recommendation": clip(fix.get("recommendation"), MAX_RECOMMENDATION),
     }
     if replacement := replacement_details(finding):
-        document["fix"]["replacement"] = replacement
+        fix_document["replacement"] = replacement
+    document["fix"] = fix_document
     document["declaredBy"] = declared_by(ctx, finding)
     known = ctx.placement() is not None
     placed = next((where for f, where in ctx.placed_findings() if f is finding), None)
