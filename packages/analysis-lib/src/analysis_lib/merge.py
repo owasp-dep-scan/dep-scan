@@ -29,6 +29,7 @@ def remove_extra_metadata(vdrs):
         # Carried from the database's metadata search for the grading
         # joins only; the written entry never names it.
         "affected_symbols",
+        "affected_packages",
     }
     for vdr in vdrs:
         new_vdr = {}
@@ -195,4 +196,9 @@ def combine_vdrs(v1, v2):
     )
     if symbols:
         combined["affected_symbols"] = symbols
+    # Kept by component, because each has its own version. The same component
+    # has the same packages in both entries.
+    packages = {**(v2.get("affected_packages") or {}), **(v1.get("affected_packages") or {})}
+    if packages:
+        combined["affected_packages"] = packages
     return combined

@@ -65,6 +65,7 @@ from urllib.parse import quote
 
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.findings.decisions import SUPPRESSING_STATES
+from analysis_lib.function_reach import match_label
 from analysis_lib.go_build import build_label
 from analysis_lib.purls import comparable_purl
 
@@ -737,6 +738,8 @@ def build_runs(
                 finding_properties["axes"] = {axis: str(value) for axis, value in axes.items()}
             if label := build_label(finding):
                 finding_properties["build"] = label
+            if label := match_label(finding):
+                finding_properties["vulnerableFunction"] = label
         result: Dict[str, Any] = {
             "ruleId": rule_id,
             "level": _level_of(_severity_of(finding)),

@@ -412,6 +412,43 @@
             "description": "The operating system and architecture of one build, such as linux/amd64, followed by \"without cgo\" when golem loaded it that way."
           },
           "description": "Present only when the component is a Go module that is not in the build golem analyzed. Names the platforms of the builds, and is empty when the reports name none. It says nothing about a build for another platform."
+        },
+        "vulnerable_function": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["match", "function", "path"],
+          "description": "Present only when golem's call graph has a path from the project's code to a function the advisory names, or to one that such a function calls in the same module. Its absence says nothing: the published lists and the call graph both miss functions.",
+          "properties": {
+            "match": {
+              "enum": ["function", "callee"],
+              "description": "function: the path ends at a function the advisory names. callee: it ends at a function that a named one calls, which is a weaker match."
+            },
+            "function": {
+              "type": "string",
+              "maxLength": 512,
+              "description": "The function the advisory names."
+            },
+            "path": {
+              "type": "array",
+              "maxItems": 32,
+              "description": "The calls from the project's code to the end of the path, in order.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["symbol"],
+                "properties": {
+                  "symbol": {"type": "string", "maxLength": 512},
+                  "file": {"type": "string", "maxLength": 512},
+                  "line": {"type": "integer", "minimum": 1}
+                }
+              }
+            },
+            "omitted": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The number of steps left out of the middle of a long path."
+            }
+          }
         }
       }
     },

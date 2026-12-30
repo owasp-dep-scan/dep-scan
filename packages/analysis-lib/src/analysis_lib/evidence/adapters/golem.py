@@ -27,7 +27,9 @@ Four kinds of evidence become records:
    ``entry-point`` records.
 
 The modules the report lists go into the result's ``go_builds``, which
-:mod:`analysis_lib.go_build` compares with the components of the BOM.
+:mod:`analysis_lib.go_build` compares with the components of the BOM. The
+call graph goes into ``call_graphs``, where :mod:`analysis_lib.function_reach`
+looks for paths to the functions an advisory names.
 
 A golem purl is reconciled onto a BOM component through three forms (exact,
 version-stripped, subpath+version-stripped), mirroring cdxgen's
@@ -79,6 +81,7 @@ from analysis_lib.evidence.adapters import (
     neutral_discriminator,
     not_assessed,
 )
+from analysis_lib.function_reach import CallGraph, GoFunction
 from analysis_lib.go_build import read_build
 
 #: golem reports are detected by SHAPE, not ``schemaVersion``: a JSON object
@@ -407,6 +410,61 @@ def _source_paths(
         label = f"{path}@{version}" if version else path
         prefixes.append((module.get("dir"), label))
     return SourcePaths(roots, prefixes, scan_root=scan_root, anchor=source_root)
+
+
+def _call_graph(report: dict, nodes: Dict[str, dict], paths: SourcePaths) -> CallGraph:
+    """The functions and calls of ``callGraph``, without the rest of the
+    report. A report can hold hundreds of thousands of each, so a node is
+    read once and an edge costs two lookups."""
+    functions: List[GoFunction] = []
+    index: Dict[str, int] = {}
+    known: Dict[int, Tuple[str, Tuple[str, ...]]] = {}
+    versions: Tuple[str, ...]
+    for node_id, n in nodes.items():
+        module = n.get("module")
+        path, versions = "", ()
+        if isinstance(module, dict):
+            # The report outlives this loop, so no two modules share an id.
+            if id(module) not in known:
+                replacement = as_dict(module.get("replace"))
+                stated = (as_str(m.get("version")) for m in (module, replacement))
+                known[id(module)] = (
+                    as_str(module.get("path")).lower(),
+                    tuple(version for version in stated if version),
+                )
+            path, versions = known[id(module)]
+        position = as_dict(n.get("position"))
+        index[node_id] = len(functions)
+        functions.append(
+            GoFunction(
+                symbol=as_str(n.get("label")) or node_id,
+                name=as_str(n.get("name")),
+                receiver=as_str(n.get("receiver")),
+                package=as_str(n.get("packagePath")),
+                module=path,
+                versions=versions,
+                standard=n.get("standard") is True,
+                own=_is_main_module(n),
+                file=position.get("filename"),
+                line=as_line(position.get("line")),
+            )
+        )
+    edges: Dict[int, List[int]] = {}
+    for e in as_list(as_dict(report.get("callGraph")).get("edges")):
+        if not isinstance(e, dict):
+            continue
+        source = index.get(as_hashable_str(e.get("sourceId")) or "")
+        target = index.get(as_hashable_str(e.get("targetId")) or "")
+        if source is not None and target is not None:
+            edges.setdefault(source, []).append(target)
+    runtime = as_dict(report.get("runtime"))
+    return CallGraph(
+        functions,
+        edges,
+        goos=as_str(runtime.get("targetGoos")),
+        goarch=as_str(runtime.get("targetGoarch")),
+        relative=lambda value: paths.relative(value) if isinstance(value, str) else None,
+    )
 
 
 @guard_extract(PRODUCER_NAME)
@@ -845,6 +903,7 @@ def extract(
         records=records,
         caveats=caveats,
         go_builds=[read_build(report)],
+        call_graphs=[_call_graph(report, cg_nodes, paths)] if cg_nodes else [],
     )
 
 

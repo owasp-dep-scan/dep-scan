@@ -235,8 +235,9 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
                 # Too long for the id's line, and what to do about the finding.
                 id_line += "\n     " + " ".join(extras)
         lines.extend(id_line.split("\n"))
-        if build := reasons.get("build"):
-            lines.extend(_wrap_indent(str(build), indent="     ", width=width))
+        for fact in ("build", "function"):
+            if words := reasons.get(fact):
+                lines.extend(_wrap_indent(str(words), indent="     ", width=width))
         if behind := (item.get("standsFor") or {}).get("count"):
             text = f"and {markdown_report.behind_words(item)}: one upgrade for all {behind + 1}"
             lines.extend(_wrap_indent(text, indent="     ", width=width))

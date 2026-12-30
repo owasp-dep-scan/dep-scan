@@ -66,7 +66,8 @@ class AdapterResult:
     lands each of them on every record it applies to.
 
     ``go_builds`` are the module lists of the golem reports behind the
-    result, one for each report (:mod:`analysis_lib.go_build`).
+    result, one for each report (:mod:`analysis_lib.go_build`), and
+    ``call_graphs`` their call graphs (:mod:`analysis_lib.function_reach`).
     """
 
     status: str
@@ -74,6 +75,7 @@ class AdapterResult:
     records: List[Evidence] = field(default_factory=list)
     caveats: List[EvidenceCaveat] = field(default_factory=list)
     go_builds: List[Any] = field(default_factory=list)
+    call_graphs: List[Any] = field(default_factory=list)
 
 
 def not_assessed(reason: str) -> AdapterResult:

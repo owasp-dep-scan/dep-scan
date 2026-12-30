@@ -304,6 +304,9 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                     lines.append("  " + more)
         if absent := document.get("notInBuild"):
             lines.append(absent["sentence"])
+        if found := document.get("vulnerableFunction"):
+            lines.append(found["sentence"])
+            lines.extend(f"  {step}" for step in found["path"])
     sections.append(Section("Grade", lines))
     crypto = document.get("crypto")
     if isinstance(crypto, dict):

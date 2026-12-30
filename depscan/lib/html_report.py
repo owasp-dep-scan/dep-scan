@@ -29,6 +29,7 @@ from jinja2 import Environment, FileSystemLoader
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib import matchbasis
 from analysis_lib.evidence.service_facts import redact_credentials
+from analysis_lib.function_reach import match_label
 from analysis_lib.go_build import build_label, build_sentence
 from depscan.lib import action_plan, markdown_report, reach_view
 from depscan.lib.verdict_words import (
@@ -422,6 +423,7 @@ def _finding_view(
     view["witness"] = _s(exploitability.get("witness"))
     view["build_label"] = build_label(doc)
     view["build_sentence"] = build_sentence(doc)
+    view["function_label"] = match_label(doc)
 
     coverage = _d(doc.get("coverage"))
     view["coverage_state"] = _s(coverage.get("state")) or "unknown"
@@ -919,7 +921,9 @@ def _reach_section(views: List[Dict[str, Any]], evidence: Dict[str, Any]) -> Dic
         flow = view["flow"]
         if not flow:
             continue
-        row = flows.setdefault(_s(flow.get("id")), {"flow": flow, "findings": [], "packages": []})
+        # A path of the finding itself has no record, and its steps name it.
+        key = _s(flow.get("id")) or json.dumps(flow["steps"])
+        row = flows.setdefault(key, {"flow": flow, "findings": [], "packages": []})
         row["findings"].append(view)
         if view["package_label"] and view["package_label"] not in row["packages"]:
             row["packages"].append(view["package_label"])

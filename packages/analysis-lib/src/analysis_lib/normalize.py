@@ -295,6 +295,8 @@ def dedup(project_type: Optional[str], pkg_list: List[Dict[str, Any]]) -> List[D
     group: a component answered under several locators (a Conan recipe the
     identity table maps to more than one) has one row per locator, and the
     match basis needs all of them, not the one the database returned first.
+    A row can also lack the affected packages that another row of the group
+    has, such as the row a CPE search found, and takes them over.
 
     :param pkg_list: List of packages to dedup
     :return: List of packages with duplicates removed
@@ -302,6 +304,7 @@ def dedup(project_type: Optional[str], pkg_list: List[Dict[str, Any]]) -> List[D
     dedup_dict = {}
     positions: Dict[str, int] = {}
     prefixes: Dict[str, set] = {}
+    named: Dict[str, Any] = {}
     ret_list = []
     for res in pkg_list:
         vid = res.get("cve_id") or res.get("id") or ""
@@ -335,9 +338,13 @@ def dedup(project_type: Optional[str], pkg_list: List[Dict[str, Any]]) -> List[D
             # The component's own row states its fix, not an alias's.
             ret_list[positions[full_pkg]] = res
             dedup_dict[full_pkg] = res
+        if res.get("override_data"):
+            named.setdefault(full_pkg, res["override_data"])
         if res.get("purl_prefix"):
             prefixes.setdefault(full_pkg, set()).add(str(res["purl_prefix"]))
     for key, kept in dedup_dict.items():
         if key in prefixes and isinstance(kept, dict):
             kept["match_prefixes"] = sorted(prefixes[key])
+        if key in named and isinstance(kept, dict) and not kept.get("override_data"):
+            kept["override_data"] = named[key]
     return ret_list

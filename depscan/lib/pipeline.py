@@ -78,6 +78,7 @@ from analysis_lib.evidence import store as evidence_store
 from analysis_lib.evidence.adapters import AdapterResult, bom_tool_version, path_below
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.vdr_write import render_entries
+from analysis_lib.function_reach import match_strength
 from analysis_lib.purls import component_identity
 from analysis_lib.reachability import get_reachability_impl
 from analysis_lib.search import get_pkgs_by_scope
@@ -9676,6 +9677,7 @@ def _exploitability_inputs(ctx, scan):
         bom_components=[*scan.pkg_list, *_unlisted_projects(scan)],
         dosai_ran="dosai" in analyzers,
         records=records,
+        call_graphs=[graph for name in analyzers for graph in results[name].call_graphs],
     )
 
 
@@ -9792,7 +9794,8 @@ def _collect_exploitability(ctx, vdr_result):
     on a tie the more severe grade stays, then the first type's assessment,
     the same order the findings fold in. A Go module that is not in the build
     golem analyzed comes after any other answer: the other type found it
-    somewhere golem did not look, such as in an npm package.
+    somewhere golem did not look, such as in an npm package. Among equal
+    answers the one with a path to the vulnerable function stays.
     """
 
     def assessed(exploitability):
@@ -9802,6 +9805,7 @@ def _collect_exploitability(ctx, vdr_result):
             axes.get("reach") != "not_assessed",
             sum(value != "not_assessed" for value in axes.values()),
             -_rank(decision_lib.GRADE_ORDER, str(exploitability.grade or "")),
+            match_strength({"exploitability": exploitability.to_dict()}),
         )
 
     for key, exploitability in (vdr_result.exploitability or {}).items():
@@ -9815,7 +9819,7 @@ def _finding_assessed(finding):
     cross-type merge compares: any answer before a Go module that is not in
     the build golem analyzed, then reach, then the count of assessed
     axes, then the more severe grade, so a tie never lets a low copy beat a
-    high one."""
+    high one, then a path to the vulnerable function."""
     exploitability = finding.get("exploitability") or {}
     axes = exploitability.get("axes") or {}
     grade = str(exploitability.get("grade") or "")
@@ -9824,6 +9828,7 @@ def _finding_assessed(finding):
         axes.get("reach") != "not_assessed",
         sum(value != "not_assessed" for value in axes.values()),
         -_rank(decision_lib.GRADE_ORDER, grade),
+        match_strength(finding),
     )
 
 

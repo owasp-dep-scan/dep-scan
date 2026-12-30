@@ -16,6 +16,8 @@ import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from vdb.lib.affected_packages import affected_packages
+
 from analysis_lib import Counts
 from analysis_lib.advisory import (
     _cna,
@@ -43,6 +45,7 @@ from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.helpers import is_malware_vuln
 from analysis_lib.output import pkg_sub_tree
 from analysis_lib.platform_builds import other_build_note, same_build
+from analysis_lib.purls import comparable_purl
 from analysis_lib.renames import exists_under_name
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
@@ -639,6 +642,10 @@ def analyze_cve_vuln(
     symbols = _affected_symbols(vuln.get("affected_symbols"))
     if symbols:
         vdict["affected_symbols"] = symbols
+    # Only a list that names something can be compared with a program: None is
+    # no data, and an empty list means the whole component.
+    if packages := affected_packages(vuln.get("override_data"), purl):
+        vdict["affected_packages"] = {comparable_purl(purl): packages}
     cve_record = vuln.get("source_data")
     if not isinstance(cve_record, dict) or not cve_record:
         return counts, vdict, add_to_pkg_group_rows, likely_false_positive
