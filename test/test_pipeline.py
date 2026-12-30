@@ -2100,12 +2100,12 @@ def _golem_scan(tmp_path, documents):
     place = tmp_path / "slices" / "go" / "root" / "semantics.slices.json"
     place.parent.mkdir(parents=True)
     place.write_text(json.dumps(report))
+    component = {
+        "purl": "pkg:golang/github.com/x/absent@v1.0.0",
+        "properties": [{"name": "internal:SrcFile", "value": "go.mod"}],
+    }
     files = []
     for name, extra in documents.items():
-        component = {
-            "purl": "pkg:golang/github.com/x/absent@v1.0.0",
-            "properties": [{"name": "internal:SrcFile", "value": "go.mod"}],
-        }
         document = {"bomFormat": "CycloneDX", "components": [component], **extra}
         (tmp_path / name).write_text(json.dumps(document))
         files.append(str(tmp_path / name))
@@ -2157,6 +2157,7 @@ def test_the_exploitability_inputs_name_the_go_modules_outside_the_build(
     )
     scope = pipeline._exploitability_inputs(ctx, scan).scope
     expected = {"pkg:golang/github.com/x/absent@v1.0.0": ["linux/amd64"]} if absent else {}
+    assert scope is not None
     assert scope.not_in_build == expected
 
 

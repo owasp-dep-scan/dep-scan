@@ -153,9 +153,12 @@ def read_build(report: Mapping[str, Any]) -> GoBuild:
             for name in (module.get("path"), _split(module.get("purl"))[0]):
                 if isinstance(name, str) and 0 < len(name) <= MAX_PATH_LENGTH:
                     modules.setdefault(name.lower(), set()).add(version)
-    platform = [runtime.get("targetGoos"), runtime.get("targetGoarch")]
-    known = all(isinstance(part, str) and _PLATFORM.match(part) for part in platform)
-    target = ["/".join(platform)] if known else []
+    platform = [
+        part
+        for part in (runtime.get("targetGoos"), runtime.get("targetGoarch"))
+        if isinstance(part, str) and _PLATFORM.match(part)
+    ]
+    target = ["/".join(platform)] if len(platform) == 2 else []
     if runtime.get("cgoEnabled") is False:
         target.append(WITHOUT_CGO)
     return GoBuild(
