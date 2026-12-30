@@ -46,7 +46,7 @@ Without a focus document the coverage gaps tile counts what the manifest and the
 
 "What to do next" lists numbered steps, one per package:
 
-- A step for each package with a finding in focus, in focus order. Where a remedy cluster fixes it, the step is the upgrade, with a line for each version in use, the command or the ecosystem's note, and the target check when it is not verified. A transitive dependency names its direct parents.
+- A step for each package with a finding in focus, in focus order. Where a remedy cluster fixes it, the step is the upgrade, with a line for each version in use, the command or the ecosystem's note, the target check when it is not verified, and a warning when the target version has advisories the version in use does not have. A transitive dependency names its direct parents.
 - A finding no cluster fixes gets the fix recommendation, else its fixed versions, else, for a vulnerability, the advice to review whether the code is affected and record the decision. A malicious package is to be removed.
 - Then the findings that fail the gate without being in focus, grouped by package. At most ten such steps are listed, with the number left out; the focus steps are never cut.
 

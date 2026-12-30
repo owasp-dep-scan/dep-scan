@@ -760,6 +760,35 @@ def test_projects_answers_the_type_boms_when_no_project_ran(tmp_path):
     assert document["repositories"] == []
 
 
+@pytest.mark.parametrize("project_type", ["js", "python", "java", "php"])
+@pytest.mark.parametrize("ran_per_project", [False, True])
+def test_projects_lists_the_one_project_of_a_type_beside_its_skipped_fixture(
+    tmp_path, project_type, ran_per_project
+):
+    """The BOM at the top of the scan directory is the project of a type that
+    ran once. For a type that ran per project it lists the whole tree, so it
+    is no project, even when every project failed."""
+    from analysis_lib.evidence import store as evidence_store
+    from depscan.lib import pipeline, scan_directory
+
+    reports = _write_scan_directory(tmp_path, project_types=(project_type,))
+    fixture = {"name": "tests_fx", "path": "tests/fx", "scope": "fixture", "assessed": False}
+    failed = {"name": "web", "path": "web", "assessed": False, "boms": []}
+    scan_directory.write_projects(
+        str(reports), project_type, [failed, fixture] if ran_per_project else [fixture]
+    )
+    evidence_store.build(
+        str(reports / "evidence.db"), [], projects=pipeline._project_rows(str(reports))
+    )
+    document = api.projects(api.load_scan(str(reports)))
+    listed = {project["token"]: project["bom"] for project in document["projects"]}
+    assert listed == (
+        {"web": None, "tests_fx": None}
+        if ran_per_project
+        else {"root": f"sbom-{project_type}.cdx.json", "tests_fx": None}
+    )
+
+
 def _age_store(db_path):
     """Turn a store into the shape an earlier dep-scan wrote: no repository
     table, and no repository or slices columns on the project and artifact

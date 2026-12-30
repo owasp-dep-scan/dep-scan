@@ -965,3 +965,14 @@ def test_why_keeps_a_workload_and_a_service_of_one_identity_apart(tmp_path):
         items = document["findings"]["list"]["items"]
         assert [item["handle"] for item in items] == [finding_id]
         _views_agree(document)
+
+
+def test_the_fix_section_shows_the_recommendation_with_its_warning():
+    from depscan.lib import why_render
+
+    text = "Upgrade npm/x from 1.0.0 to 2.0.0. 2.0.0 is itself affected by CVE-2026-1."
+    lines = why_render.fix_lines({"fixedVersions": ["2.0.0"], "recommendation": text})
+    assert lines == ["fixed in 2.0.0", text]
+    assert why_render.fix_lines({"fixedVersions": [], "recommendation": None}) == [
+        "no fixed version is recorded"
+    ]

@@ -582,6 +582,9 @@ def _compact_target(
         "targetCheck",
         "targetCheckNote",
         "otherAdvisoriesAtTarget",
+        "newAdvisoriesAtTarget",
+        "targetWarning",
+        "alternative",
         "upgradeCommand",
         "upgradeNote",
         "recommendation",
@@ -591,8 +594,11 @@ def _compact_target(
             continue
         if key in cluster and cluster.get(key) == value and (single or key == "targetCheckNote"):
             continue
-        if key == "otherAdvisoriesAtTarget":
+        if key in ("otherAdvisoriesAtTarget", "newAdvisoriesAtTarget"):
             value = list(value or [])[:MAX_CLUSTER_UNRESOLVED]
+        elif key == "alternative" and isinstance(value, Mapping):
+            advisories = list(value.get("newAdvisories") or [])[:MAX_CLUSTER_UNRESOLVED]
+            value = {**value, "newAdvisories": advisories}
         entry[key] = value
     return entry
 
@@ -774,7 +780,8 @@ def _item_next_steps(
         )
     if cluster is not None:
         # The recommendation itself is in reasons.fix; the step names the cluster.
-        target = finding_target(cluster, fid)
+        components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+        target = finding_target(cluster, fid, components)
         source = target if target is not None else cluster
         step: Dict[str, Any] = {
             "kind": "upgrade",
@@ -896,7 +903,7 @@ def build_focus(
         cluster = cluster_by_id.get(cid) if cid else None
         if cid:
             focus_cluster_ids.add(cid)
-        line = finding_target(cluster, fid) if cluster else None
+        line = finding_target(cluster, fid, comps) if cluster else None
         target_ver = str(line["targetVersion"]) if line else None
         # The cluster's text, so the item, the cluster and the finding written
         # at scan time (from the same clusters) say the same thing.

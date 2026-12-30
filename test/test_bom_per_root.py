@@ -637,6 +637,35 @@ def test_the_projects_file_records_and_classifies_the_projects(tmp_path):
     )
 
 
+def test_a_later_scan_reads_back_the_fixtures_that_ran_and_not_the_skipped_ones(tmp_path):
+    from depscan.lib.pipeline import _projects_from_scan_dir
+    from depscan.lib.scan_directory import write_projects
+
+    fixture = {"scope": "fixture", "assessed": False, "boms": []}
+    write_projects(
+        str(tmp_path),
+        "js",
+        [
+            {
+                **fixture,
+                "name": "tests_ran",
+                "path": "tests/ran",
+                "included": True,
+                "notAssessed": ["project tests/ran: cdxgen exited with status 1"],
+            },
+            {**fixture, "name": "tests_skipped", "path": "tests/skipped"},
+        ],
+    )
+    write_projects(
+        str(tmp_path), "python", [{**fixture, "name": "tests_skipped", "path": "tests/skipped"}]
+    )
+    ctx = SimpleNamespace(source_root=str(tmp_path / "src"))
+    projects = _projects_from_scan_dir(ctx, SimpleNamespace(project_type="bom"), str(tmp_path))
+    assert [(p.project_type, p.safe_name, p.success, p.not_assessed) for p in projects] == [
+        ("js", "tests_ran", False, ["project tests/ran: cdxgen exited with status 1"])
+    ]
+
+
 def test_a_per_project_bom_is_read_with_paths_from_the_scanned_tree(tmp_path):
     from depscan.lib.pipeline import _cdxgen_adapter_result
 

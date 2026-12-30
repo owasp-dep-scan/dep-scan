@@ -479,8 +479,11 @@ def _document_names_tool(document, tool: str) -> bool:
 
 
 def read_projects(scan_dir: str) -> Dict[str, List[Dict[str, Any]]]:
-    """The per-project entries of a scan directory, keyed by project type;
-    empty when the scan ran no type per project or the file is unreadable."""
+    """The project entries of a scan directory, keyed by project type; empty
+    when the scan listed none or the file is unreadable. The fixture projects
+    the scan found and skipped are listed too, also for a type that ran as
+    one project, so an entry does not say that its type ran per project:
+    :func:`read_scanned_projects` does."""
     document = _read_projects_document(scan_dir)
     types = document.get("projectTypes") if isinstance(document, dict) else None
     if not isinstance(types, dict):
@@ -496,6 +499,23 @@ def read_projects(scan_dir: str) -> Dict[str, List[Dict[str, Any]]]:
                 and isinstance(entry.get("path"), str)
             ]
     return projects
+
+
+def read_scanned_projects(scan_dir: str) -> Dict[str, List[Dict[str, Any]]]:
+    """The entries of :func:`read_projects` for the projects the scan ran,
+    whether or not a run gave a BOM. A type is a key only when the scan ran it
+    per project; the fixture projects it skipped are left out."""
+
+    def skipped(entry: Dict[str, Any]) -> bool:
+        return (
+            entry.get("scope") == "fixture" and not entry.get("included") and not entry.get("boms")
+        )
+
+    scanned = {
+        project_type: [entry for entry in entries if not skipped(entry)]
+        for project_type, entries in read_projects(scan_dir).items()
+    }
+    return {project_type: entries for project_type, entries in scanned.items() if entries}
 
 
 def read_tree_inventories(scan_dir: str) -> List[Dict[str, Any]]:
@@ -894,7 +914,7 @@ def composer_namespace_projects(
     from analysis_lib.evidence.adapters.atom import slice_role
     from analysis_lib.reachability import composer_namespaces
 
-    recorded = read_projects(scan_dir)
+    recorded = read_scanned_projects(scan_dir)
     workspace = is_workspace_scan(scan_dir)
 
     def key_of(path) -> Optional[Tuple[str, str, str]]:
@@ -957,9 +977,10 @@ def composer_documents_of(scan_dir: str, bom_files: Iterable[str]) -> Callable:
     """The function that gives the BOM documents of a record's own project,
     for :func:`analysis_lib.reachability.attribute_php_registrations`: every
     BOM of a scan that did not run the record's type per project, else the
-    BOMs of its project alone. The scan and ``depscan store rebuild`` both
-    call this."""
-    recorded = read_projects(scan_dir)
+    BOMs of its project alone, which is none when that project's BOM is
+    missing or unreadable. The scan and ``depscan store rebuild`` both call
+    this."""
+    per_project = read_scanned_projects(scan_dir)
     workspace = is_workspace_scan(scan_dir)
 
     def key_of(path) -> Optional[Tuple[str, str, str]]:
@@ -982,7 +1003,7 @@ def composer_documents_of(scan_dir: str, bom_files: Iterable[str]) -> Callable:
 
     def documents_of(record) -> List[dict]:
         key = key_of(record.source)
-        if key is None or not recorded.get(key[1]):
+        if key is None or key[1] not in per_project:
             return every
         return by_project.get(key, [])
 

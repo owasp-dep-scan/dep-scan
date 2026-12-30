@@ -53,6 +53,8 @@ MAX_LIMIT = 50
 #: Longest text of a free-form value (an advisory description, a record
 #: attribute) the document carries.
 MAX_TEXT = 400
+#: A recommendation ends with its warnings, so it is cut later than other text.
+MAX_RECOMMENDATION = 1000
 
 _FIXED_RULES = {
     "unassessed-cap": (
@@ -919,7 +921,7 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
     fix = finding.get("fix") if isinstance(finding.get("fix"), dict) else {}
     document["fix"] = {
         "fixedVersions": [v for v in as_list(fix.get("fixed_versions")) if isinstance(v, str)],
-        "recommendation": clip(fix.get("recommendation")),
+        "recommendation": clip(fix.get("recommendation"), MAX_RECOMMENDATION),
     }
     document["declaredBy"] = declared_by(ctx, finding)
     known = ctx.placement() is not None

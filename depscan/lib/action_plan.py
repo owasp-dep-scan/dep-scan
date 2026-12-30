@@ -296,7 +296,8 @@ def _change(cluster: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
     note = ""
     if check and check != "verified":
         note = _s(target.get("targetCheckNote")) or _s(cluster.get("targetCheckNote"))
-    others = _strings(target.get("otherAdvisoriesAtTarget"))
+    warned = set(_strings(target.get("newAdvisoriesAtTarget")))
+    others = [a for a in _strings(target.get("otherAdvisoriesAtTarget")) if a not in warned]
     major = target.get("crossesMajor")
     if major is None:
         major = cluster.get("crossesMajor")
@@ -310,6 +311,7 @@ def _change(cluster: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
         "check": check,
         "check_words": CHECK_WORDS.get(check) or (f"Target check: {check}" if check else ""),
         "check_note": note,
+        "warning": _s(target.get("targetWarning")),
         "others": others[:MAX_OTHER_ADVISORIES],
         "others_more": max(0, len(others) - MAX_OTHER_ADVISORIES),
     }
@@ -422,6 +424,14 @@ def _step(
             "action": _s(cluster.get("recommendation")),
             "note": _s(cluster.get("transitiveNote")),
         }
+
+    if transitive:
+        # The action is the cluster's recommendation, which ends with the
+        # warnings, so the lines below it leave them out.
+        action = _s(cluster.get("recommendation"))
+        for change in changes:
+            if change["warning"] and change["warning"] in action:
+                change["warning"] = ""
 
     chips: List[Dict[str, str]] = []
     if any(e["id"] in gate_ids for e in entries):
