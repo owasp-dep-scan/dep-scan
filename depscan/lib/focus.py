@@ -25,11 +25,13 @@ from analysis_lib import analyzers as analyzers_lib
 from analysis_lib.dbcoverage import unchecked_component_count
 from analysis_lib.evidence import lookup
 from analysis_lib.evidence.adapters import memory_safety as memory_safety_adapter
+from analysis_lib.component_roles import bundled_in
 from analysis_lib.findings import handles
 from analysis_lib.findings.clusters import (
     apply_cluster_recommendations,
     build_remedy_clusters,
     finding_target,
+    place_clusters,
 )
 from analysis_lib.findings.decisions import (
     alias_map_from_vulns,
@@ -76,6 +78,7 @@ MAX_NOT_ASSESSED_STAGES = 10
 #: Cap on per-item lists and free-form text fields.
 MAX_ITEM_COMPONENTS = 3
 MAX_ITEM_PROJECTS = 5
+MAX_ITEM_STANDS_FOR = 5
 MAX_TITLE_LEN = 140
 MAX_REASON_LEN = 160
 
@@ -438,7 +441,8 @@ def declarations_for_scan(
     for finding in findings:
         if not isinstance(finding, Mapping) or finding.get("category") != "vulnerability":
             continue
-        for comp in finding.get("components") or []:
+        # The cluster of a bundled component is about the package that ships it.
+        for comp in [*(finding.get("components") or []), *bundled_in(finding)]:
             if isinstance(comp, str) and comp.strip():
                 key = comparable_purl(comp)
                 if key not in seen_cmp:
@@ -577,6 +581,8 @@ def _compact_target(
         "resolvesCount": target.get("resolvesCount", 0),
     }
     for key in (
+        "replacement",
+        "scannedProject",
         "crossesMajor",
         "dependencyType",
         "targetCheck",
@@ -590,7 +596,7 @@ def _compact_target(
         "recommendation",
     ):
         value = target.get(key)
-        if value in (None, "", []):
+        if value in (None, "", [], False):
             continue
         if key in cluster and cluster.get(key) == value and (single or key == "targetCheckNote"):
             continue
@@ -620,6 +626,10 @@ def _serialize_cluster(cluster: Mapping[str, Any]) -> Dict[str, Any]:
         "directParents",
         "directParentsTotal",
         "transitiveNote",
+        "renameNote",
+        "adviceNote",
+        "bundles",
+        "bundlesTotal",
         "resolves",
         "resolvedRules",
         "resolvesCount",
@@ -664,6 +674,8 @@ def _serialize_cluster(cluster: Mapping[str, Any]) -> Dict[str, Any]:
         ]
     if isinstance(out.get("componentHandles"), list):
         out["componentHandles"] = out["componentHandles"][:MAX_CLUSTER_VERSIONS]
+    if isinstance(out.get("bundles"), list):
+        out["bundles"] = out["bundles"][:MAX_CLUSTER_VERSIONS]
     if isinstance(out.get("unresolved"), list):
         out["unresolved"] = out["unresolved"][:MAX_CLUSTER_UNRESOLVED]
     return out
@@ -782,7 +794,7 @@ def _item_next_steps(
         # The recommendation itself is in reasons.fix; the step names the cluster.
         components = [c for c in finding.get("components") or [] if isinstance(c, str)]
         target = finding_target(cluster, fid, components)
-        source = target if target is not None else cluster
+        source = target if target is not None else {}
         step: Dict[str, Any] = {
             "kind": "upgrade",
             "label": f"Apply remedy cluster {cluster['id']}",
@@ -791,6 +803,65 @@ def _item_next_steps(
             step["command"] = str(source["upgradeCommand"])
         steps.append(step)
     return steps
+
+
+class _ClusterIndex:
+    """Which remedy cluster each finding belongs to."""
+
+    def __init__(self, clusters: Sequence[Dict[str, Any]]):
+        self._by_id = {c["id"]: c for c in clusters}
+        self._resolved: Dict[str, str] = {}
+        # What a package bundles belongs to its cluster, resolved or not, so
+        # that it all reads as one action. Two packages can bundle one
+        # component at different versions, whose findings share an id.
+        self._bundled: Dict[Tuple[str, str], str] = {}
+        for cluster in clusters:
+            for fid in cluster["resolves"]:
+                self._resolved.setdefault(fid, cluster["id"])
+            for fid, comparable in cluster.get("bundledFindings", ()):
+                self._bundled.setdefault((fid, comparable), cluster["id"])
+
+    def of(self, finding: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+        fid = str(finding.get("id") or "")
+        component = next((c for c in finding.get("components") or [] if isinstance(c, str)), "")
+        cid = self._bundled.get((fid, comparable_purl(component) if component else ""))
+        return self._by_id.get(cid or self._resolved.get(fid, ""))
+
+    def upgrade_key(self, finding: Mapping[str, Any]) -> Optional[str]:
+        """A key for the upgrade that resolves the finding: the target of its
+        cluster, or the cluster for what an npm package bundles. None when no
+        upgrade does."""
+        cluster = self.of(finding)
+        if cluster is None:
+            return None
+        fid = str(finding.get("id") or "")
+        components = [c for c in finding.get("components") or [] if isinstance(c, str)]
+        target = finding_target(cluster, fid, components)
+        if target is None:
+            return str(cluster["id"])
+        return f"{cluster['id']} {','.join(target['fromVersions'])} {target['targetVersion']}"
+
+
+def _stands_for(behind: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """The item's account of the findings that share its place."""
+    if not behind:
+        return {}
+    severities: Dict[str, int] = {}
+    for finding in behind:
+        severity = str(finding.get("severity") or "unknown")
+        severities[severity] = severities.get(severity, 0) + 1
+    ids = [str(finding.get("id") or "") for finding in behind[:MAX_ITEM_STANDS_FOR]]
+    entry: Dict[str, Any] = {"count": len(behind), "bySeverity": severities, "sample": ids}
+    if new := sum(finding.get("baseline") == "new" for finding in behind):
+        entry["new"] = new
+    return {"standsFor": entry}
+
+
+def _upgrade_keys(
+    findings: Sequence[Mapping[str, Any]], clusters: _ClusterIndex
+) -> Dict[int, str]:
+    keyed = ((index, clusters.upgrade_key(f)) for index, f in enumerate(findings))
+    return {index: key for index, key in keyed if key}
 
 
 def build_focus(
@@ -827,18 +898,6 @@ def build_focus(
         for f in scoped_findings
     )
 
-    evaluation = evaluate_focus(
-        scoped_findings,
-        active_rules,
-        limit=effective_limit,
-        alias_map=alias_map,
-        has_baseline=has_baseline,
-        placement=placement,
-    )
-
-    focus_positions = {
-        d.index: d.position for d in evaluation.focus_items if d.position is not None
-    }
     decls = (
         declarations
         if declarations is not None
@@ -847,7 +906,6 @@ def build_focus(
 
     raw_clusters = build_remedy_clusters(
         scoped_findings,
-        focus_positions=focus_positions,
         placement=placement,
         declarations_by_comparable=decls,
         vulns=vulns_list,
@@ -855,12 +913,20 @@ def build_focus(
         verify_with_db=verify_with_db,
     )
 
-    # Map finding id (+ comparable purl) to its cluster.
-    cluster_by_id: Dict[str, Dict[str, Any]] = {c["id"]: c for c in raw_clusters}
-    cluster_for_finding: Dict[str, str] = {}
-    for cluster in raw_clusters:
-        for fid in cluster["resolves"]:
-            cluster_for_finding.setdefault(fid, cluster["id"])
+    cluster_index = _ClusterIndex(raw_clusters)
+    evaluation = evaluate_focus(
+        scoped_findings,
+        active_rules,
+        limit=effective_limit,
+        alias_map=alias_map,
+        has_baseline=has_baseline,
+        placement=placement,
+        upgrades=lambda: _upgrade_keys(scoped_findings, cluster_index),
+    )
+    place_clusters(
+        raw_clusters,
+        {d.index: d.position for d in evaluation.focus_items if d.position is not None},
+    )
 
     # Detect finding ids shared by more than one finding in the scan.
     id_counts: Dict[str, int] = {}
@@ -899,12 +965,24 @@ def build_focus(
         fixed_versions = [
             str(v) for v in (fix_obj.get("fixed_versions") or []) if isinstance(v, str) and v
         ]
-        cid = cluster_for_finding.get(fid)
-        cluster = cluster_by_id.get(cid) if cid else None
+        cluster = cluster_index.of(finding)
+        cid = cluster["id"] if cluster else None
         if cid:
             focus_cluster_ids.add(cid)
         line = finding_target(cluster, fid, comps) if cluster else None
-        target_ver = str(line["targetVersion"]) if line else None
+        # A version of the package's new name is no version of the finding's
+        # package, so it goes under replacement with that name.
+        moved_to = (line.get("replacement") or {}).get("package") if line else None
+        target_ver = str(line["targetVersion"]) if line and not moved_to else None
+        fix_reason: Dict[str, Any] = {
+            "fixedVersions": fixed_versions,
+            "targetVersion": target_ver,
+        }
+        if line and moved_to:
+            fix_reason["replacement"] = {
+                "package": str(moved_to),
+                "version": str(line["targetVersion"]),
+            }
         # The cluster's text, so the item, the cluster and the finding written
         # at scan time (from the same clusters) say the same thing.
         rec: Optional[str] = (
@@ -940,13 +1018,10 @@ def build_focus(
                     "barrier": str(axes["barrier"]) if axes.get("barrier") else None,
                     "intelligence": finding_intelligence_signals(finding),
                     "movedByIntelligence": decision.moved_by_intelligence,
-                    "fix": {
-                        "fixedVersions": fixed_versions,
-                        "targetVersion": target_ver,
-                        "recommendation": rec,
-                    },
+                    "fix": {**fix_reason, "recommendation": rec},
                 },
                 "clusterId": cid,
+                **_stands_for(decision.stands_for),
                 "next": _item_next_steps(
                     finding, comp_handles, cluster, shared_ids, reports_dir=reports_dir
                 ),
@@ -1030,6 +1105,16 @@ def apply_focus_to_findings(
     has_baseline = any(
         isinstance(f, Mapping) and f.get("baseline") in ("new", "existing") for f in findings
     )
+    # The rules read the replacements this records on the findings.
+    clusters = build_remedy_clusters(
+        findings,
+        placement=placement,
+        declarations_by_comparable=declarations,
+        vulns=vulns_list,
+        alias_map=alias_map,
+        verify_with_db=verify_with_db,
+    )
+    apply_cluster_recommendations(findings, clusters)
     evaluation = evaluate_focus(
         findings,
         active_rules,
@@ -1041,15 +1126,6 @@ def apply_focus_to_findings(
     for idx, finding in enumerate(findings):
         if isinstance(finding, dict) and finding.get("category") in ("vulnerability", "malware"):
             set_prioritized_property(finding, idx in candidate_indices)
-    clusters = build_remedy_clusters(
-        findings,
-        placement=placement,
-        declarations_by_comparable=declarations,
-        vulns=vulns_list,
-        alias_map=alias_map,
-        verify_with_db=verify_with_db,
-    )
-    apply_cluster_recommendations(findings, clusters)
 
 
 def _prioritized_value(finding: Mapping[str, Any]) -> Optional[bool]:
@@ -1463,13 +1539,22 @@ def evaluate_saved_scan(
         else resolve_manifest_focus_rules(manifest, reports_dir, confine=confine)
     )
     vulns = getattr(result, "vulnerabilities", None) or []
+    alias_map = alias_map_from_vulns(vulns) if vulns else None
+
+    def upgrades() -> Dict[int, str]:
+        clusters = build_remedy_clusters(
+            findings, vulns=vulns, alias_map=alias_map, verify_with_db=True
+        )
+        return _upgrade_keys(findings, _ClusterIndex(clusters))
+
     return evaluate_focus(
         findings,
         active_rules,
         limit=effective_focus_limit(manifest, active_rules, limit),
-        alias_map=alias_map_from_vulns(vulns) if vulns else None,
+        alias_map=alias_map,
         has_baseline=any(f.get("baseline") in ("new", "existing") for f in findings),
         placement=placement_lib.from_store(reports_dir) if reports_dir else None,
+        upgrades=upgrades,
     )
 
 
@@ -1510,6 +1595,8 @@ def finding_focus_place(
             "candidatePosition": None,
             "limit": evaluation.limit,
             "movedByIntelligence": None,
+            "representedBy": None,
+            "standsFor": 0,
         }
     return {
         "inFocus": matched_decision.status == "in",
@@ -1521,4 +1608,10 @@ def finding_focus_place(
         "candidatePosition": matched_decision.candidate_position,
         "limit": evaluation.limit,
         "movedByIntelligence": matched_decision.moved_by_intelligence,
+        "representedBy": (
+            str(matched_decision.represented_by.get("id") or "")
+            if matched_decision.represented_by
+            else None
+        ),
+        "standsFor": len(matched_decision.stands_for),
     }

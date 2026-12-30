@@ -35,7 +35,7 @@ import io
 import json
 import os
 import re
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.terminal import markup_safe
 from analysis_lib import crypto_versions
@@ -1587,13 +1587,17 @@ def _asset_rows(
     only_project = next(iter(projects)) if len(projects) == 1 else ""
     _share_identity_facts(index.rows)
     rows: List[Dict[str, Any]] = []
+    # The walk covers a whole document, so it is done once and not for each row.
+    tls_refs = [_refs_reached_from_tls(document) for document in documents]
     for row in index.rows:
         facts = row.pop("_facts")
         refs = row.pop("_refs")
         provider = facts.pop("_provider", None)
         owner = facts.pop("_owner", None)
         use_functions = facts.pop("_useFunctions", None)
-        row_documents = [documents[i] for i in sorted(row.pop("_docs"))] or documents
+        held_in = sorted(row.pop("_docs")) or range(len(documents))
+        row_documents = [documents[i] for i in held_in]
+        row_tls_refs = [tls_refs[i] for i in held_in]
         row.pop("_file", None)
         row.pop("_line", None)
         row.pop("_records", None)
@@ -1602,7 +1606,16 @@ def _asset_rows(
         attached = _findings_for_use(row, wanted_findings)
         row["findings"] = attached
         _finish_asset_row(
-            row, facts, refs, provider, attached, anywhere, context, policy, row_documents
+            row,
+            facts,
+            refs,
+            provider,
+            attached,
+            anywhere,
+            context,
+            policy,
+            row_documents,
+            row_tls_refs,
         )
         _inventory_columns(row, facts, owner, use_functions)
         rows.append(row)
@@ -1745,6 +1758,7 @@ def _finish_asset_row(
     context: Optional[Dict[str, Any]],
     policy: str,
     documents: List[Dict[str, Any]],
+    tls_refs: List[Set[str]],
 ) -> None:
     facts.pop("_algorithmRefClass", None)
     props_cdx = {key: value for key, value in facts.items() if isinstance(key, str)}
@@ -1968,7 +1982,8 @@ def _finish_asset_row(
         action_facts.setdefault("kind", row["kind"])
     if protocol:
         action_facts.setdefault("protocol", protocol)
-    if refs and _reached_from_tls(refs, documents):
+    wanted = {ref.split("#")[-1] for ref in refs}
+    if any(not wanted.isdisjoint(reached) for reached in tls_refs):
         action_facts["tlsReachable"] = "true"
     actions = actions_for_asset(action_facts)
     notes = action_notes_for_asset(action_facts)
@@ -2061,17 +2076,13 @@ def _parse_spelling(spelling: str) -> Tuple[str, Optional[int]]:
     return ":".join(parts), (numbers[0] if numbers else None)
 
 
-def _reached_from_tls(refs: List[str], documents: List[Dict[str, Any]]) -> bool:
-    """Whether any of ``refs`` is reached from a TLS protocol asset of one
-    document, by the walk cdxgen's migration view does."""
-    wanted = {ref.split("#")[-1] for ref in refs}
-    for document in documents:
-        reached = tls_reachable_refs(
-            _flatten_components(document), _list(document.get("dependencies"))
-        )
-        if any(ref.split("#")[-1] in wanted for ref in reached):
-            return True
-    return False
+def _refs_reached_from_tls(document: Dict[str, Any]) -> Set[str]:
+    """The last parts of the bom-refs that are reached from a TLS protocol
+    asset of the document, by the walk cdxgen's migration view does."""
+    reached = tls_reachable_refs(
+        _flatten_components(document), _list(document.get("dependencies"))
+    )
+    return {ref.split("#")[-1] for ref in reached}
 
 
 #: The root-component property that says where a Go standard library

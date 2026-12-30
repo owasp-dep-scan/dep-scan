@@ -229,11 +229,14 @@ def _grade_counts(counts: Dict[str, int]) -> str:
 def fix_lines(fix: Dict[str, Any]) -> List[Line]:
     """The fixed versions of a finding and what the scan recommends."""
     fixed = fix.get("fixedVersions")
-    lines: List[Line] = [
-        "fixed in " + ", ".join(fixed) if fixed else "no fixed version is recorded"
-    ]
+    none = "no fixed version is recorded"
+    if fix.get("replacement"):
+        none += " under this package's name"
+    lines: List[Line] = ["fixed in " + ", ".join(fixed) if fixed else none]
     if fix.get("recommendation"):
         lines.append(fix["recommendation"])
+    if fix.get("replacement"):
+        lines.append(fix["replacement"]["note"])
     return lines
 
 
@@ -413,6 +416,10 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                 else ""
             )
             flines.append(f"excluded: {reason} (rule {focus.get('rule')}{extra})")
+            if focus.get("representedBy"):
+                flines.append(f"needs the same upgrade as {focus['representedBy']}")
+        if focus.get("standsFor"):
+            flines.append(f"stands for {focus['standsFor']} more that need the same upgrade")
         if focus.get("movedByIntelligence"):
             flines.append(f"moved by intelligence: {focus['movedByIntelligence']}")
         sections.append(Section("Focus", flines))

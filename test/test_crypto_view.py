@@ -1944,3 +1944,23 @@ def test_a_configured_ssh_list_is_not_reported_as_an_unknown_default():
     assert protocol["readiness"]["effectiveKex"]["value"] == "classical"
     assert "reason" not in str(protocol["readiness"]["sshDefault"].get("notAssessed", ""))
     assert "no component in this BOM" not in str(protocol["readiness"]["sshDefault"])
+
+
+def test_the_tls_walk_runs_once_for_each_document(monkeypatch):
+    """The walk covers a whole document, and what it reaches is the same for
+    every asset row."""
+    walks = []
+    walk = crypto_view.tls_reachable_refs
+
+    def counted(*args):
+        walks.append(1)
+        return walk(*args)
+
+    monkeypatch.setattr(crypto_view, "tls_reachable_refs", counted)
+    documents = [
+        _document("tls-config-image", "tls-config-image.cbom.json"),
+        _document("keys-js", "keys-js.cbom.json"),
+    ]
+    view = crypto_view.view([], [], None, documents=documents)
+    assert len(view["assets"]) > len(documents)
+    assert len(walks) == len(documents)

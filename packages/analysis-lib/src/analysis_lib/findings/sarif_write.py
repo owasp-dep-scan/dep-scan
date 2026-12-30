@@ -260,6 +260,10 @@ def _rule_action(group: Sequence[Mapping[str, Any]], advisory: Optional[Mapping[
     versions: List[str] = []
     for finding in group:
         fix = finding.get("fix")
+        if isinstance(fix, dict) and fix.get("replacement"):
+            # The advice is another package, not a version of this one.
+            versions = []
+            break
         for version in (fix.get("fixed_versions") if isinstance(fix, dict) else None) or []:
             if str(version) not in versions:
                 versions.append(str(version))

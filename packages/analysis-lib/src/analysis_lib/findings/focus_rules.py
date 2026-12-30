@@ -6,7 +6,7 @@ table, it is YAML data validated against a published schema
 (``depscan-focus-rules``) and replaceable via ``--focus-rules`` or the
 ``depscan.toml`` key ``focus_rules``.
 
-Three fixed exclusion rules apply outside every table and their ids cannot
+Four fixed exclusion rules apply outside every table and their ids cannot
 be reused by a user table:
 
 - ``triaged``: the finding carries a suppressing triage state
@@ -14,6 +14,13 @@ be reused by a user table:
 - ``not-assessed``: the finding's ``coverage.state`` is ``not_assessed``.
 - ``below-cap``: the finding matched an ``include`` row (it is a candidate),
   but ranked after the focus cap.
+- ``same-upgrade``: the finding matched an ``include`` row, and an item in
+  focus stands for it.
+
+A row with ``one_place_per: upgrade`` gives all its findings that one upgrade
+resolves a single place. The first of them takes it, and the others are
+excluded with the reason ``same-upgrade``: they are candidates that the item
+in focus stands for.
 
 Every finding in a scan ends up in exactly one place: in the focus set with
 the id of the row that included it, or excluded with one reason and one rule
@@ -25,7 +32,7 @@ axes or grade.
 import hashlib
 from dataclasses import dataclass, field
 from importlib import resources
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from analysis_lib.findings.decisions import (
     GRADE_ORDER,
@@ -63,14 +70,16 @@ DEFAULT_FOCUS_LIMIT = 10
 TRIAGED_RULE = "triaged"
 NOT_ASSESSED_RULE = "not-assessed"
 BELOW_CAP_RULE = "below-cap"
+SAME_UPGRADE_RULE = "same-upgrade"
 NO_MATCHING_FOCUS_RULE = "no-matching-rule"
-FIXED_FOCUS_RULE_IDS = (TRIAGED_RULE, NOT_ASSESSED_RULE, BELOW_CAP_RULE)
+FIXED_FOCUS_RULE_IDS = (TRIAGED_RULE, NOT_ASSESSED_RULE, BELOW_CAP_RULE, SAME_UPGRADE_RULE)
 
 #: Every exclusion reason a focus evaluation can emit.
 EXCLUSION_REASONS = (
     "triaged",
     "not-assessed",
     "below-cap",
+    "same-upgrade",
     "unreachable",
     "shielded",
     "informational",
@@ -113,6 +122,8 @@ class FocusRuleRow:
     match: Mapping[str, Any] = field(default_factory=dict)
     reason: Optional[str] = None
     description: Optional[str] = None
+    #: ``upgrade`` when the findings that one upgrade resolves share a place.
+    one_place_per: Optional[str] = None
 
     def matches(
         self,
@@ -265,6 +276,7 @@ def load_focus_rules(path: Optional[str] = None) -> FocusRules:
                 match=dict(row.get("match") or {}),
                 reason=str(row["reason"]) if row.get("reason") else None,
                 description=str(row["description"]) if row.get("description") else None,
+                one_place_per=str(row["one_place_per"]) if row.get("one_place_per") else None,
             )
         )
     return FocusRules(rows=tuple(rows), limit=limit, path=path, sha256=digest)
@@ -282,8 +294,14 @@ class FocusDecision:
     rule_position: Optional[int] = None
     reason: Optional[str] = None
     position: Optional[int] = None
+    #: The place in the full list of candidates. Findings that share a place
+    #: have the same one.
     candidate_position: Optional[int] = None
     moved_by_intelligence: Optional[str] = None
+    #: On an item in focus: the findings behind it that share its place.
+    stands_for: Tuple[Dict[str, Any], ...] = ()
+    #: On a finding that shares a place: the finding that took it.
+    represented_by: Optional[Dict[str, Any]] = None
 
 
 @dataclass
@@ -432,12 +450,18 @@ def evaluate_focus(
     has_baseline: bool = False,
     placement: Optional[Placement] = None,
     usage_data: Optional[bool] = None,
+    upgrades: Optional[Callable[[], Mapping[int, str]]] = None,
 ) -> FocusEvaluation:
     """Partition ``findings`` into the focus set and excluded findings.
 
     Every finding in ``findings`` lands in exactly one bucket: in
     ``focus_items`` (at most ``effective_limit`` items, ordered
     deterministically) or in ``excluded`` with one reason and one rule id.
+
+    ``upgrades`` returns, by index, a key for the upgrade that resolves a
+    finding. It is asked only when a row with ``one_place_per`` matched more
+    than one finding. Without it, or for a finding without a key, each finding
+    has a place of its own.
     """
     active_rules = rules or load_focus_rules()
     effective_limit = validate_focus_limit(limit) if limit is not None else active_rules.limit
@@ -536,40 +560,45 @@ def evaluate_focus(
 
     raw_candidates.sort(key=_candidate_sort_key)
 
+    shared_rows = [row.id for _i, _f, row in raw_candidates if row.one_place_per]
+    keys = upgrades() if upgrades is not None and len(shared_rows) > 1 else {}
+    # The findings of each place; the first one takes it.
+    places: List[List[Tuple[int, Dict[str, Any], FocusRuleRow]]] = []
+    place_of: Dict[Tuple[str, str], int] = {}
+    for index, finding, row in raw_candidates:
+        key = keys.get(index) if row.one_place_per else None
+        at = place_of.get((row.id, key)) if key else None
+        if at is not None:
+            places[at].append((index, finding, row))
+            continue
+        if key:
+            place_of[(row.id, key)] = len(places)
+        places.append([(index, finding, row)])
+
     focus_items: List[FocusDecision] = []
     candidates: List[FocusDecision] = []
-    for rank, (index, finding, row) in enumerate(raw_candidates, start=1):
-        moved = _moved_by_intelligence(finding, row)
-        if rank <= effective_limit:
+    for place, held in enumerate(places, start=1):
+        listed = place <= effective_limit
+        first = held[0][1]
+        for member, (index, finding, row) in enumerate(held):
+            leads = member == 0
             decision = FocusDecision(
                 index=index,
                 finding=finding,
-                status="in",
+                status="in" if listed and leads else "excluded",
                 candidate=True,
-                rule=row.id,
+                rule=(row.id if leads else SAME_UPGRADE_RULE) if listed else BELOW_CAP_RULE,
                 rule_position=row.position,
-                position=rank,
-                candidate_position=rank,
-                moved_by_intelligence=moved,
-            )
-            focus_items.append(decision)
-            candidates.append(decision)
-            by_index[index] = decision
-        else:
-            decision = FocusDecision(
-                index=index,
-                finding=finding,
-                status="excluded",
-                candidate=True,
-                rule=BELOW_CAP_RULE,
-                rule_position=row.position,
-                reason="below-cap",
-                candidate_position=rank,
-                moved_by_intelligence=moved,
+                reason=(None if leads else "same-upgrade") if listed else "below-cap",
+                position=place if listed and leads else None,
+                candidate_position=place,
+                moved_by_intelligence=_moved_by_intelligence(finding, row),
+                stands_for=tuple(f for _i, f, _r in held[1:]) if listed and leads else (),
+                represented_by=None if leads else first,
             )
             candidates.append(decision)
-            excluded.append(decision)
             by_index[index] = decision
+            (focus_items if decision.status == "in" else excluded).append(decision)
 
     return FocusEvaluation(
         rules=active_rules,

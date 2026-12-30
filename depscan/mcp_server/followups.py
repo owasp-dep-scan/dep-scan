@@ -37,6 +37,7 @@ from depscan.lib.scan_directory import (
     open_confined,
 )
 from depscan.lib.scan_query import rank_key
+from depscan.lib.verdict_words import same_upgrade_count
 
 #: How many ids a grounding block lists.
 MAX_IDS = 20
@@ -286,8 +287,10 @@ def _grounding_get_focus(document, items):
     returned_items = document.get("items") or []
     clusters = document.get("clusters") or []
     level = int(document.get("level", 1))
+    # A finding behind an item is counted by the item and not cut off.
+    wanted = verdict["candidates"] - same_upgrade_count(verdict)
     counts: Dict[str, Dict[str, int]] = {
-        "items": _count(len(returned_items), verdict["candidates"]),
+        "items": _count(len(returned_items), wanted),
         "findings": _count(len(returned_items), verdict["total"]),
     }
     if level >= 1:
@@ -298,9 +301,7 @@ def _grounding_get_focus(document, items):
             *(cluster.get("componentHandle") for cluster in clusters),
         ]
     )
-    if level >= 1 and (
-        verdict["candidates"] > len(returned_items) or document.get("clustersOmitted", 0) > 0
-    ):
+    if level >= 1 and (wanted > len(returned_items) or document.get("clustersOmitted", 0) > 0):
         cut = "size-cap"
     else:
         cut = "none"

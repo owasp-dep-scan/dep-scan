@@ -29,6 +29,7 @@ from analysis_lib.config import (
 )
 from analysis_lib.helpers import vers_scheme_for_purl
 from analysis_lib.merge import combine_references
+from analysis_lib.renames import exists_under_name
 from cvss import CVSSError
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
 from vdb.lib.cve import affected_purl_prefix
@@ -588,7 +589,16 @@ def _record_fix(vuln: Dict, installed: str) -> str:
 def get_unaffected(vuln):
     """The version to upgrade the matched component to, or "" when the
     advisory names none. A version at or below the installed one is never
-    returned."""
+    returned, and neither is one that only exists under the package's new
+    name."""
+    fix = _stated_fix(vuln)
+    if fix and fix != PLACEHOLDER_FIX_VERSION:
+        return fix if exists_under_name(vuln.get("matched_by") or "", fix) else ""
+    return fix
+
+
+def _stated_fix(vuln) -> str:
+    """The fix :func:`get_unaffected` finds, whatever name it belongs to."""
     purl = vuln.get("matched_by") or ""
     installed = _installed_version(purl)
     # vdb 7 computes fix_version for the row at hydration time.
@@ -640,7 +650,12 @@ def get_version_from_detail(detail, affected_version, purl=""):
         version = match["version"].rstrip(".")
     if match := UPPER_VERSION_FROM_DETAIL_B.search(detail):
         version = match["version"].rstrip(".")
-    if affected_version and version and _is_upgrade(version, affected_version, purl):
+    if (
+        affected_version
+        and version
+        and _is_upgrade(version, affected_version, purl)
+        and exists_under_name(purl, version)
+    ):
         return version
     return ""
 

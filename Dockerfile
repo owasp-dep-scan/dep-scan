@@ -85,11 +85,13 @@ RUN set -e; \
     && sdk install gradle $GRADLE_VERSION \
     && mv /root/.sdkman/candidates/* /opt/ \
     && rm -rf /root/.sdkman \
-    && curl -fsSLo /tmp/maven.tar.gz "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
-    && echo "$(curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz.sha512" | cut -d' ' -f1)  /tmp/maven.tar.gz" | sha512sum -c - \
+    && for maven_url in "https://dlcdn.apache.org/maven/maven-3/${MAVEN_VERSION}/binaries" "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries" "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}"; do \
+        curl -fsSL --fail-early --connect-timeout 20 --retry 3 -o /tmp/maven.tar.gz "${maven_url}/apache-maven-${MAVEN_VERSION}-bin.tar.gz" -o /tmp/maven.sha512 "${maven_url}/apache-maven-${MAVEN_VERSION}-bin.tar.gz.sha512" && break; \
+    done \
+    && echo "$(cut -d' ' -f1 /tmp/maven.sha512)  /tmp/maven.tar.gz" | sha512sum -c - \
     && mkdir -p "/opt/maven/${MAVEN_VERSION}" \
     && tar -C "/opt/maven/${MAVEN_VERSION}" --strip-components=1 -xzf /tmp/maven.tar.gz \
-    && rm /tmp/maven.tar.gz \
+    && rm /tmp/maven.tar.gz /tmp/maven.sha512 \
     && "/opt/maven/${MAVEN_VERSION}/bin/mvn" --version \
     && curl -LO "https://dl.google.com/go/go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz" \
     && tar -C /usr/local -xzf go${GO_VERSION}.linux-${GOBIN_VERSION}.tar.gz \

@@ -28,10 +28,9 @@ def test_pre_p25_scan_directory_computes_focus_without_writing_back(tmp_path):
     # Nothing is written back on read for a pre-P25 scan directory.
     assert not focus_path.exists()
     assert doc["verdict"]["total"] == 1
-    assert doc["verdict"]["focusCount"] == 0
-    assert doc["verdict"]["sentence"].startswith(
-        "No findings need your attention, out of 1 found."
-    )
+    assert [item["reasons"]["focusRule"] for item in doc["items"]] == ["high-reached-fixable"]
+    assert "standsFor" not in doc["items"][0]
+    assert doc["verdict"]["sentence"].startswith("1 finding needs your attention.")
 
 
 def test_cached_and_recomputed_focus_are_equal_and_triage_invalidates_cache(tmp_path):

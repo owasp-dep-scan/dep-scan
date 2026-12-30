@@ -1,10 +1,14 @@
 from vdb.lib import VulnerabilityOccurrence
 
 from analysis_lib import Counts, VdrAnalysisKV, VDRResult, XBOMAnalyzer
+from analysis_lib.component_roles import ComponentRoles
 from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.findings.build import build_vuln_findings
+from analysis_lib.findings.clusters import record_replacements, saved_replacements
+from analysis_lib.findings.decisions import alias_map_from_vulns
 from analysis_lib.findings.exploitability import annotate_exploitability
 from analysis_lib.findings.focus_rules import annotate_vdr_prioritized
+from analysis_lib.helpers import is_malware_vuln
 from analysis_lib.matchbasis import MatchBasisMap
 from analysis_lib.merge import dedupe_vdrs, remove_extra_metadata
 from analysis_lib.output import generate_console_output, output_priority_suggestions
@@ -16,6 +20,7 @@ from analysis_lib.packages import (
     retrieve_oci_properties,
 )
 from analysis_lib.prioritize import analyze_cve_vuln, process_vuln_occ, vuln_meets_severity
+from analysis_lib.purls import comparable_purl
 from analysis_lib.search import build_search_filters, find_vulns
 from analysis_lib.suggestions import make_version_suggestions
 
@@ -26,6 +31,37 @@ def predict_optionals(prebuild_purls, build_purls, postbuild_purls, optional_pkg
             continue
         if prepurl not in build_purls and prepurl not in postbuild_purls:
             optional_pkgs.append(prepurl)
+
+
+def _without_malware_of_any_version(rows, projects, logger):
+    """``rows`` without the malware records that condemn every version of a
+    package named like the scanned project.
+
+    Such a record is about an impostor that was removed from the registry.
+    Attackers pick the names of private projects for them, so a match by name
+    says nothing about the project itself. A record that names versions is
+    kept, and so is any match of a listed component."""
+    if not projects:
+        return rows
+    kept, left_out = [], set()
+    for row in rows or []:
+        if (
+            isinstance(row, dict)
+            and comparable_purl(str(row.get("matched_by") or "")) in projects
+            and is_malware_vuln(row)
+            and str(row.get("matching_vers") or "").split("/", 1)[-1] in ("*", ">=0", ">=0.0.0")
+        ):
+            left_out.add(f"{row.get('cve_id') or row.get('id')} ({row['matched_by']})")
+        else:
+            kept.append(row)
+    if left_out and logger:
+        logger.warning(
+            "The scanned project has the name of a package that the database lists as "
+            "malware in every version: %s. No finding is reported, because the project is not "
+            "installed from the registry. Do not install a package of that name.",
+            ", ".join(sorted(left_out)),
+        )
+    return kept
 
 
 class VDRAnalyzer(XBOMAnalyzer):
@@ -78,6 +114,9 @@ class VDRAnalyzer(XBOMAnalyzer):
                 options.logger.debug("The package list was empty.")
             return VDRResult(success=False, pkg_vulnerabilities=None)
         not_package_versions = [pkg for pkg in pkg_list if search.version_source_not_package(pkg)]
+        roles = options.component_roles or ComponentRoles()
+        listed = {comparable_purl(p["purl"]) for p in pkg_list if isinstance(p.get("purl"), str)}
+        project_only = {key: root for key, root in roles.projects.items() if key not in listed}
         if not_package_versions:
             # blint states, per component, when the version it carries is an
             # assembly or file version rather than the package version the
@@ -104,6 +143,9 @@ class VDRAnalyzer(XBOMAnalyzer):
                         for pkg in not_package_versions[:5]
                     ),
                 )
+        # The scanned project is matched like a component, but never counts as
+        # one: a scan without components still reports that it found none.
+        pkg_list = [*pkg_list, *project_only.values()]
         if options.database_coverage is not None:
             # Every component the search is about to look up, versionless
             # ones included, is recorded against the database first: one of
@@ -118,6 +160,7 @@ class VDRAnalyzer(XBOMAnalyzer):
             build_search_filters(options),
             coverage_sink=options.database_coverage,
         )
+        vdb_results = _without_malware_of_any_version(vdb_results, project_only, options.logger)
         options.pkg_aliases = pkg_aliases
         options.purl_aliases = purl_aliases
         if not vdb_results:
@@ -248,7 +291,7 @@ class VDRAnalyzer(XBOMAnalyzer):
             )
         if options.suggest_mode:
             pkg_vulnerabilities = make_version_suggestions(
-                pkg_vulnerabilities, options.project_type
+                pkg_vulnerabilities, options.project_type, roles=options.component_roles
             )
         pkg_vulnerabilities = dedupe_vdrs(pkg_vulnerabilities)
         # Apply depscan's own --severity floor. The vdb push-down filter only
@@ -270,6 +313,13 @@ class VDRAnalyzer(XBOMAnalyzer):
         # downstream - the findings file, the VDR file, SARIF and VEX -
         # reads these; nothing converts the VDR back into findings.
         findings = build_vuln_findings(pkg_vulnerabilities, exploitability, options, match_basis)
+        # The focus rules and the gate count the checked new name of a renamed
+        # package as a fix, so it is on the findings before they read them.
+        record_replacements(
+            findings,
+            vulns=pkg_vulnerabilities,
+            alias_map=alias_map_from_vulns(pkg_vulnerabilities),
+        )
         # Set depscan:prioritized from the focus rules in force so the VDR
         # property and the focus document agree; the rules are evaluated on
         # the findings the analysis just built, the documents the findings
@@ -298,6 +348,9 @@ class VDRAnalyzer(XBOMAnalyzer):
                 include_pkg_group_rows,
                 options,
                 exploitability,
+                # The table follows --no-suggest, as the VDR text does.
+                saved_replacements(findings) if options.suggest_mode else None,
+                options.component_roles,
             )
             output_priority_suggestions(
                 counts,

@@ -298,6 +298,33 @@ def test_the_cbom_copies_the_root_component_and_keeps_every_link_resolvable():
     assert "pkg:generic/app@1" not in {c["bom-ref"] for c in cbom["components"]}
 
 
+def test_the_links_of_one_component_in_two_boms_share_one_entry():
+    """The BOMs of the lifecycle stages can record different links for a
+    component. A CycloneDX document has one entry for each ref."""
+    first, second = "crypto/algorithm/MD5@1", "crypto/algorithm/SHA-1@1"
+    library = "pkg:maven/org.example/lib@1"
+    documents = [
+        {
+            "components": [
+                _crypto_component(first, oid="1.2.840.113549.2.5"),
+                _crypto_component(second, oid="1.3.14.3.2.26"),
+                _provider(library),
+            ],
+            "dependencies": [{"ref": library, **links}],
+        }
+        for links in (
+            {"provides": [first]},
+            {"provides": [second, first]},
+            {"dependsOn": [second]},
+        )
+    ]
+    cbom = build_cbom(documents)
+    assert cbom is not None
+    assert cbom["dependencies"] == [
+        {"ref": library, "dependsOn": [second], "provides": [first, second]}
+    ]
+
+
 def test_the_cbom_carries_a_provider_component_beside_the_assets():
     algo = "crypto/algorithm/SHA-1@1.3.14.3.2.26"
     document = {

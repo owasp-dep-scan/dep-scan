@@ -87,6 +87,16 @@
       },
       "description": "The handle of each entry of components, in the same order: cmp- and the first hex digits of the SHA-256 of the comparable purl (percent-decoded, without qualifiers or subpath, NuGet lower-cased). The handle names the package at its version across the scan, so two findings on one component carry the same handle. Optional: a document written before findings 2.1 has none, and a reader computes the same values from components."
     },
+    "scanned_project": {
+      "type": "boolean",
+      "description": "True when the component is the scanned project itself, the root component of its BOM, and not a component it depends on. The match rests on the name and version of that component's purl, so a project that only shares its name with a published package can carry one. Absent otherwise."
+    },
+    "bundled_in": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "pattern": "^pkg:npm/"},
+      "description": "The npm packages whose files contain the component, as purls with a version. The component cannot be upgraded on its own, so fix.fixed_versions says which version of it has the fix and the action is to update these packages. Absent for a component the project installs itself."
+    },
     "matched_by": {
       "type": "string",
       "description": "The package URL the vulnerability database was asked for, as the BOM spells it: the component's own purl, including its version, or for a component with no purl its bom-ref when that is a package URL and otherwise pkg:generic/<name>@<version> built from what the component states. Present with purl_prefixes and match_via on a finding a database match produced; absent for a finding with no database match behind it (a producer finding, for example) and for a finding from a scan that recorded no match basis."
@@ -566,7 +576,41 @@
         },
         "recommendation": {
           "type": "string",
-          "description": "The recommended action, in one human-readable sentence."
+          "description": "The recommended action, in human-readable sentences."
+        },
+        "replacement": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The package and version that replace the component when it continues under a new name and the old name has no version that resolves every finding.",
+          "required": ["package", "version", "smallerSteps"],
+          "properties": {
+            "package": {"type": "string", "minLength": 1, "description": "The purl of the new name, without a version."},
+            "version": {"type": "string", "minLength": 1, "description": "A version of that package, never of the finding's component."},
+            "smallerSteps": {
+              "type": "array",
+              "description": "For each version in use that has one, the best version under the old name, for a project that cannot move to the new name yet.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["fromVersion", "version", "openCount", "findingsCount", "newAdvisories"],
+                "properties": {
+                  "fromVersion": {"type": "string"},
+                  "version": {"type": "string", "minLength": 1},
+                  "openCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "How many of the findingsCount findings the database still matches at this version."
+                  },
+                  "findingsCount": {"type": "integer", "minimum": 0},
+                  "newAdvisories": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The advisories at this version that the version in use does not have. Capped."
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

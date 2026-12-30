@@ -18,9 +18,10 @@ import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
-from analysis_lib.findings.decisions import finding_intelligence_signals
+from analysis_lib.findings.decisions import _split_purl, finding_intelligence_signals
 from depscan.lib import focus as focus_lib
 from depscan.lib import markdown_report
+from depscan.lib.verdict_words import beyond_limit
 
 #: Most steps added for findings that fail the gate and are not in focus.
 #: Steps for findings in focus are never cut.
@@ -194,7 +195,7 @@ def _entry_from_item(item: Dict[str, Any], index: _Index) -> Dict[str, Any]:
         "components": components,
         "projects": _strings(item.get("projects")),
         "cluster_id": _s(item.get("clusterId")),
-        "target": _s(fix.get("targetVersion")),
+        "target": markdown_report.target_label(fix),
         "recommendation": _s(fix.get("recommendation")),
         "fixed_versions": _strings(fix.get("fixedVersions")),
         "malware": category == "malware" or _s(reasons.get("focusRule")) == "malicious-package",
@@ -202,6 +203,7 @@ def _entry_from_item(item: Dict[str, Any], index: _Index) -> Dict[str, Any]:
         "dom_id": f"finding-{position}" if position is not None else "",
         "place": _place_of(finding, category, components),
         "in_focus": True,
+        "stands_for": markdown_report.behind_words(item) if _d(item.get("standsFor")) else "",
     }
 
 
@@ -232,10 +234,9 @@ def _entry_from_finding(position: int, finding: Dict[str, Any], cluster_id: str)
 
 def _package_base(purl: str) -> str:
     """A purl without version, qualifiers and percent-escapes, to compare a
-    finding's component with a cluster's package."""
-    bare = purl.split("?", 1)[0].split("#", 1)[0]
-    head, at, _version = bare.rpartition("@")
-    return unquote(head if at and "/" in head else bare).lower()
+    finding's component with a cluster's package. The ``@`` of an npm scope
+    marks no version."""
+    return _split_purl(purl)[0].lower()
 
 
 def _cluster_of_finding(finding: Dict[str, Any], clusters: Dict[str, Dict[str, Any]]) -> str:
@@ -244,13 +245,15 @@ def _cluster_of_finding(finding: Dict[str, Any], clusters: Dict[str, Dict[str, A
     A cluster names only the first few findings it resolves. Another
     finding of its package is fixed by it when the finding carries the
     cluster's own recommendation, which the scan writes into it, or names a
-    target of the cluster as a fixed version.
+    target of the cluster as a fixed version or as its replacement.
     """
     fid = _s(finding.get("id"))
     bases = {_package_base(c) for c in _strings(finding.get("components"))}
     fix = _d(finding.get("fix"))
     said = {_s(fix.get("recommendation"))} - {""}
     fixed = set(_strings(fix.get("fixed_versions")))
+    if _d(fix.get("replacement")):
+        fixed = {markdown_report.target_label(fix)}
     for cid, cluster in clusters.items():
         if fid in _strings(cluster.get("resolves")):
             return cid
@@ -259,7 +262,7 @@ def _cluster_of_finding(finding: Dict[str, Any], clusters: Dict[str, Dict[str, A
         targets = [_d(target) for target in _l(cluster.get("targets"))]
         if said & {_s(source.get("recommendation")) for source in (cluster, *targets)}:
             return cid
-        if fixed & {_s(target.get("targetVersion")) for target in targets}:
+        if fixed & {markdown_report.target_label(target) for target in targets}:
             return cid
     return ""
 
@@ -282,7 +285,7 @@ def _applicable_targets(
     targets = [t for t in _l(cluster.get("targets")) if isinstance(t, dict)]
     wanted = {e["target"] for e in entries if e["target"]}
     in_use = {package_name(c)["version"] for e in entries for c in e["components"]} - {""}
-    by_version = [t for t in targets if _s(t.get("targetVersion")) in wanted]
+    by_version = [t for t in targets if markdown_report.target_label(t) in wanted]
     pool = by_version or targets
     by_origin = [t for t in pool if in_use.intersection(_strings(t.get("fromVersions")))]
     return by_origin or pool
@@ -303,7 +306,11 @@ def _change(cluster: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
         major = cluster.get("crossesMajor")
     return {
         "from": ", ".join(_strings(target.get("fromVersions"))),
-        "to": _s(target.get("targetVersion")) or _s(cluster.get("targetVersion")),
+        "to": markdown_report.target_label(target) or _s(cluster.get("targetVersion")),
+        # The target is the package's new name.
+        "replaces": bool(_d(target.get("replacement"))),
+        # The package is the scanned project itself.
+        "project": target.get("scannedProject") is True,
         "command": command,
         "copyable": is_copyable(command),
         "note": _s(target.get("upgradeNote")),
@@ -358,7 +365,14 @@ def _step(
     unresolved = _unresolved_ids(cluster)
     has_targets = any(isinstance(t, dict) for t in _l(cluster.get("targets")))
     malware = any(e["malware"] for e in entries)
-    covered = [e for e in entries if has_targets and e["id"] not in unresolved]
+    # What the package bundles has no upgrade of its own, unless the scan names
+    # one. The document lists only the first few unresolved findings.
+    bundled = [
+        e for e in entries if not e["target"] and markdown_report.shipping_package(e, cluster)
+    ]
+    covered = [
+        e for e in entries if has_targets and e["id"] not in unresolved and e not in bundled
+    ]
     changes: List[Dict[str, Any]] = []
     notes: List[str] = []
 
@@ -378,18 +392,29 @@ def _step(
             elif change["command"]:
                 shown.add(change["command"])
         title = f"Upgrade {name['short'] or 'the component'}"
-        if len(changes) == 1:
+        if len(changes) == 1 and changes[0]["replaces"]:
+            old = f"{name['short']} {changes[0]['from']}".strip()
+            title = f"Replace {old} with {changes[0]['to']}"
+            if changes[0]["project"]:
+                title = f"Move the scanned project, {old}, to {changes[0]['to']}"
+        elif len(changes) == 1 and changes[0]["project"]:
+            old = f"{name['short']} {changes[0]['from']}".strip()
+            title = f"Move the scanned project, {old}, to {changes[0]['to']}"
+        elif len(changes) == 1:
             if changes[0]["from"]:
                 title += f" from {changes[0]['from']}"
             if changes[0]["to"]:
                 title += f" to {changes[0]['to']}"
         for entry in entries:
-            if entry["id"] in unresolved:
+            if entry["id"] in unresolved and entry not in bundled:
                 reason = unresolved[entry["id"]]
                 notes.append(
                     f"Not fixed by this upgrade: {entry['rule'] or entry['title']}"
                     + (f" ({reason})" if reason else "")
                 )
+    elif bundled:
+        kind = "upgrade"
+        title = f"Update {name['short']}, which bundles vulnerable components"
     else:
         actions = [_plain_action(e, name["short"]) for e in entries]
         kind, title = actions[0]["kind"], actions[0]["title"]
@@ -432,6 +457,10 @@ def _step(
         for change in changes:
             if change["warning"] and change["warning"] in action:
                 change["warning"] = ""
+    elif _s(cluster.get("renameNote")) and not malware:
+        notes.append(_s(cluster.get("renameNote")))
+    if bundled and not malware:
+        notes.append(_s(cluster.get("adviceNote")))
 
     chips: List[Dict[str, str]] = []
     if any(e["id"] in gate_ids for e in entries):
@@ -675,7 +704,7 @@ def build_action_plan(
         "failed_entries": failed_entries if gate_failed else [],
         "steps": steps,
         "gate_more": max(0, len(gate_keys) - MAX_GATE_STEPS),
-        "more_candidates": max(0, _n(verdict.get("candidates")) - focus_count),
+        "more_candidates": beyond_limit(verdict),
         "later": later[:MAX_LATER_UPGRADES],
         "later_more": max(0, len(later) - MAX_LATER_UPGRADES),
         "expired": len(_l(triage.get("expired"))),

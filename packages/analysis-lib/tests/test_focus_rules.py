@@ -94,7 +94,7 @@ def test_bundled_table_loads_and_validates():
     assert rules.source == "bundled"
     assert rules.limit == DEFAULT_FOCUS_LIMIT
     assert len(rules.sha256) == 64
-    assert len(rules.rows) == 24
+    assert len(rules.rows) == 25
     assert not {"kev-listed", "high-epss-reached"} & {row.id for row in rules.rows}
 
 
@@ -201,6 +201,13 @@ def test_bundled_table_loads_and_validates():
             "in",
             None,
             {"reach": "likely", "grade": "high", "severity": "medium"},
+            True,
+        ),
+        (
+            "high-reached-fixable",
+            "in",
+            None,
+            {"reach": "likely", "severity": "high", "fix": ["2.0.8"]},
             True,
         ),
         (
@@ -414,7 +421,9 @@ def test_fixed_exclusions_apply_before_any_row():
 
 def test_partition_invariant_and_part0_reproduction_on_fixtures():
     expected_prioritized = {
-        "scan-directory": set(),
+        "scan-directory": {
+            "dsf1:9485b7ed3b65fe9899bd83bb2e26d753d5bbcbd39d718ea5be2908b54fe9f9a6"
+        },
         "report-vdr": set(),
         "research-scan-store": {
             "dsf1:051156050d1997a2cb9f0d66fde02338813c7838215cb72355144d5ffad42828",
@@ -786,6 +795,84 @@ def test_no_matching_rule_id_is_reserved_for_the_catch_all(tmp_path, row):
 
 
 # --- supply-chain audit mode and fixable ----------------------------------------------
+
+
+def _reached(number, **kwargs):
+    values: dict[str, Any] = {"reach": "likely", "fix": ["2.0.0"], **kwargs}
+    return _finding(
+        f"dsf1:{number:064x}",
+        rule=f"CVE-2026-{number:04d}",
+        severity="high",
+        **values,
+    )
+
+
+def test_a_high_reached_finding_with_a_fix_is_in_focus_after_the_critical_ones():
+    order = [row.id for row in load_focus_rules().rows]
+    assert order.index("high-reached-fixable") == order.index("critical-fixable") + 1
+    assert evaluate_focus([_reached(1)]).by_index[0].rule == "high-reached-fixable"
+    for other in (
+        _reached(1, reach="unknown"),
+        _reached(1, reach="not_assessed"),
+        _reached(1, fix=[]),
+        {**_reached(1), "severity": "medium"},
+    ):
+        assert not evaluate_focus([other]).candidates
+
+
+def test_the_findings_of_one_upgrade_share_a_place():
+    findings = [_reached(n) for n in range(1, 31)]
+    asked = []
+
+    def upgrades():
+        asked.append(1)
+        # The last two findings have no upgrade in common with the others.
+        return {n: "a" if n % 2 else "b" for n in range(28)}
+
+    evaluation = evaluate_focus(findings, limit=5, upgrades=upgrades)
+    assert asked == [1]
+    assert [len(d.stands_for) for d in evaluation.focus_items] == [13, 13, 0, 0]
+    assert [d.position for d in evaluation.focus_items] == [1, 2, 3, 4]
+    assert len(evaluation.candidates) == 30
+    shared = [d for d in evaluation.excluded if d.reason == "same-upgrade"]
+    assert len(shared) == 26 and all(d.candidate and d.position is None for d in shared)
+    assert shared[0].represented_by is evaluation.focus_items[0].finding
+    assert shared[0].candidate_position == 1
+
+
+def test_a_shared_place_past_the_limit_is_below_the_cap():
+    malware = [
+        _finding(f"dsf1:{n:064x}", category="malware", rule=f"MAL-2026-{n:04d}")
+        for n in range(1, 6)
+    ]
+    findings = [*malware, _reached(8), _reached(9)]
+    evaluation = evaluate_focus(findings, limit=5, upgrades=lambda: {5: "a", 6: "a"})
+    assert {d.reason for d in evaluation.excluded} == {"below-cap"}
+    assert {d.candidate_position for d in evaluation.excluded} == {6}
+
+
+def test_the_other_rows_keep_one_place_for_each_finding():
+    findings = [
+        _finding(f"dsf1:{n:064x}", severity="critical", fix=["2.0.0"]) for n in range(1, 5)
+    ]
+    evaluation = evaluate_focus(findings, upgrades=lambda: pytest.fail("not needed"))
+    assert {d.rule for d in evaluation.focus_items} == {"critical-fixable"}
+    assert len(evaluation.focus_items) == 4
+    # Not even when another row shares places for the same upgrade.
+    findings += [_reached(8), _reached(9)]
+    evaluation = evaluate_focus(findings, upgrades=lambda: dict.fromkeys(range(6), "a"))
+    assert [len(d.stands_for) for d in evaluation.focus_items] == [0, 0, 0, 0, 1]
+
+
+def test_only_an_include_row_shares_places(tmp_path):
+    custom = tmp_path / "focus.yaml"
+    custom.write_text(
+        "rules:\n  - id: a\n    action: exclude\n    reason: no-matching-rule\n"
+        "    one_place_per: upgrade\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SchemaValidationError):
+        load_focus_rules(str(custom))
 
 
 def test_supply_chain_rows_take_only_direct_audit_mode():

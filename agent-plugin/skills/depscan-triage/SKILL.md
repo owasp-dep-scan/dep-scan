@@ -85,7 +85,7 @@ how many of the count are suppressed before calling it the gate's count.
 When Claude Code offers the plugin's MCP tools, start from `use_scan` and `get_focus` instead of paging through `list_findings` and ranking findings by hand.
 
 1. Call `use_scan` once with the scan directory so later calls leave `scan_dir` out.
-2. Call `get_focus` (optional `limit` 5 to 12, `level` 0 or 1, `unit`, `project`). It returns the verdict counts and sentence, the ordered focus set with rule ids and intelligence signals, grouped exclusion counts, remedy clusters with target versions and upgrade commands, `grounding` (returned ids and whether the cap cut candidates) and `next` follow-ups.
+2. Call `get_focus` (optional `limit` 5 to 12, `level` 0 or 1, `unit`, `project`). It returns the verdict counts and sentence, the ordered focus set with rule ids and intelligence signals, grouped exclusion counts, remedy clusters with target versions and upgrade commands (a target with a `replacement` object is a version of that other package, the new name of a renamed one, so never join it with the cluster's own package; a target with `scannedProject` is a newer release of the scanned project, which has no command; `adviceNote` is the action for what an npm package bundles, and never upgrade the components in `bundles` one by one), `grounding` (returned ids and whether the cap cut candidates) and `next` follow-ups.
 3. Follow `next`: call `why` on the top focus item or on any subject from `resolve` (`dsf1:`, `cmp-`, `unit:`, `project:`, `file:`, `ev-`). A finding id shared by two versions of a package needs `component`, the `cmp-` handle of the one you mean.
 4. Use `scan_summary` (which carries the verdict), `coverage`, `list_findings`, `get_finding`, `explain_finding`, `list_components`, `list_projects`, `get_evidence`, `get_slices`, `diff_scans`, `get_decisions` and `propose_triage` (requires `--allow-propose`) as needed. Read `grounding` before counting, and never restate facts or rankings the tools already returned.
 
@@ -121,7 +121,7 @@ When the user asks you to record a decision about a finding:
 
 ## How to triage
 
-1. Start from `get_focus` (or `depscan report <scan-dir> --level 1 --format json` and its `focus` block) rather than manually ranking `list_findings`. Report the verdict sentence, the focus items in order, the remedy clusters and the not-assessed gaps directly from the tool output.
+1. Start from `get_focus` (or `depscan report <scan-dir> --level 1 --format json` and its `focus` block) rather than manually ranking `list_findings`. Report the verdict sentence, the focus items in order, the remedy clusters and the not-assessed gaps directly from the tool output. An item with `standsFor` speaks for that many more findings that the same upgrade resolves; report them as one action.
 2. Call `why` on a focus item or component handle (`cmp-`) when the user asks why a finding has its grade, which rule or intelligence signal placed it in focus, or whether a dependency is direct or transitive.
 3. For a workspace scan, filter `get_focus` by `unit` or `project` instead of reading every finding across all units.
 4. Check every count against `grounding.counts` or `depscan query --focus in|candidate|excluded`. Never mark a finding `not_affected` on your own authority and never quote a secret from findings or BOMs.

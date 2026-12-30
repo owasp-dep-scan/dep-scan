@@ -567,10 +567,10 @@ def query(
         # The focus set and the candidates are listed in focus order, the
         # order the focus document and the report show them in.
         order = {
-            index: decision.candidate_position or 0
+            index: (decision.candidate_position or 0, decision.represented_by is not None)
             for index, decision in focus_eval.by_index.items()
         }
-        kept.sort(key=lambda pair: order.get(pair[0], 0))
+        kept.sort(key=lambda pair: order.get(pair[0], (0, False)))
         matched = [f for _, f in kept]
     else:
         matched = sorted((f for _, f in kept), key=rank_key)

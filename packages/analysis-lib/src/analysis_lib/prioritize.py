@@ -42,6 +42,8 @@ from analysis_lib.config import (
 from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.helpers import is_malware_vuln
 from analysis_lib.output import pkg_sub_tree
+from analysis_lib.platform_builds import other_build_note, same_build
+from analysis_lib.renames import exists_under_name
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
 from vdb.lib.utils import parse_purl
@@ -215,10 +217,12 @@ def process_vuln_occ(
     fixed_location = package_issue.get("fixed_location") or get_version_from_detail(
         detail, version_used
     )
+    if fixed_location and purl and not exists_under_name(purl, fixed_location):
+        fixed_location = ""
     versions = [{"version": version_used, "status": "affected"}]
     if fixed_location:
         versions.append({"version": fixed_location, "status": "unaffected"})
-        recommendation = f"Update to version {fixed_location}."
+        recommendation = _update_text(purl, fixed_location)
     affects = [{"ref": purl, "versions": versions}]
     if fixed_location in (PLACEHOLDER_FIX_VERSION, "*"):
         counts.wont_fix_version_count += 1
@@ -530,6 +534,13 @@ def _affected_symbols(value) -> List[str]:
     return [text for text in (str(symbol).strip() for symbol in value) if text]
 
 
+def _update_text(purl, fixed_location) -> str:
+    """The basic recommendation for one fixed version."""
+    if purl and not same_build(purl, fixed_location):
+        return other_build_note(purl, [fixed_location])
+    return f"Update to version {fixed_location}."
+
+
 def analyze_cve_vuln(
     vuln,
     reached_purls,
@@ -576,7 +587,7 @@ def analyze_cve_vuln(
     if fixed_location := get_unaffected(vuln):
         affects[0]["versions"].append({"version": fixed_location, "status": "unaffected"})
         # This is a basic recommendation
-        recommendation = f"Update to version {fixed_location}."
+        recommendation = _update_text(purl, fixed_location)
         if fixed_location in (PLACEHOLDER_FIX_VERSION, "*"):
             counts.wont_fix_version_count += 1
             recommendation = "Fix unavailable."
@@ -653,7 +664,7 @@ def analyze_cve_vuln(
         and (fixed_location := get_version_from_detail(detail, version_used, purl))
     ):
         vdict["affects"][0]["versions"].append({"version": fixed_location, "status": "unaffected"})
-        vdict["recommendation"] = f"Update to version {fixed_location}."
+        vdict["recommendation"] = _update_text(purl, fixed_location)
         vdict["fixed_location"] = fixed_location
     # FIXME: This looks similar to another block above with a subtle
     # difference in pkg_severity

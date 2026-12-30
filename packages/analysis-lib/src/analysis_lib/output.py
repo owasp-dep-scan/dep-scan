@@ -1,11 +1,14 @@
 import json
 from collections import OrderedDict, defaultdict
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from analysis_lib import VdrAnalysisKV
+from analysis_lib.component_roles import ComponentRoles
 from analysis_lib.config import max_distro_vulnerabilities
+from analysis_lib.findings.decisions import _split_purl
 from analysis_lib.findings.exploitability import GRADE_PROPERTY, RULE_PROPERTY
 from analysis_lib.helpers import is_malware_vuln, max_version
+from analysis_lib.platform_builds import same_build
 from analysis_lib.terminal import markup_safe
 from custom_json_diff.lib.utils import file_write
 from rich import box
@@ -240,14 +243,52 @@ def _expanded_vuln_rows(vdr, bom_dependency_tree):
     return rows
 
 
+def _replacement_for(purl, replacements) -> str:
+    """The new name and version that replace the package ``purl`` names, or
+    an empty string. ``replacements`` is keyed by comparable purl base."""
+    return (replacements or {}).get(_split_purl(purl or "")[0], "")
+
+
+def _fix_for(ref, version):
+    """``version`` when it is for the platform of the component ``ref``
+    names, or an empty string."""
+    return version if not version or same_build(ref or "", str(version)) else ""
+
+
+def _role_step(purl, roles, fix_version) -> str:
+    """The next step for the scanned project itself or for a component that
+    npm packages bundle, or an empty string for a dependency."""
+    if roles is None or not purl:
+        return ""
+    if shipping := roles.bundled_in(purl):
+        packages = ", ".join(
+            f"{name.removeprefix('pkg:')} {version or ''}".strip()
+            for name, version in map(_split_purl, shipping[:2])
+        )
+        if len(shipping) > 2:
+            packages += f" and {len(shipping) - 2} more"
+        wanted = f" that ships version {fix_version} or later" if fix_version else ""
+        return f"Bundled in {packages}. Update that package to a release{wanted}, if there is one."
+    if roles.is_project(purl):
+        return "This is the scanned project itself. Move to a newer release of it."
+    return ""
+
+
 def generate_console_output(
     pkg_vulnerabilities,
     bom_dependency_tree,
     include_pkg_group_rows,
     options: VdrAnalysisKV,
     exploitability=None,
+    replacements: Optional[Dict[str, str]] = None,
+    roles: Optional[ComponentRoles] = None,
 ):
     """The console table of the entries and their package group rows.
+
+    ``replacements`` names the new package and version of each renamed
+    package, by its old name (see ``clusters.saved_replacements``).
+    ``roles`` names the scanned project and the bundled components, whose
+    next step is not the upgrade of a dependency.
 
     ``exploitability`` maps (advisory id, affects ref) to the graded
     assessment, so each component row of a merged entry shows its own grade.
@@ -258,6 +299,7 @@ def generate_console_output(
     pkg_group_rows = defaultdict(list)
     for vdr in pkg_vulnerabilities:
         if vdr["bom-ref"] in include_pkg_group_rows:
+            fix = _fix_for(vdr.get("matched_by"), vdr.get("fixed_location"))
             # Issue #519: matched_by is a transient field set during vuln
             # processing but can be absent after dedupe_vdrs collapses two
             # components into one VDR entry.
@@ -265,7 +307,9 @@ def generate_console_output(
                 {
                     "id": vdr["id"],
                     "matched_by": vdr.get("matched_by", ""),
-                    "fixed_location": vdr.get("fixed_location"),
+                    "fixed_location": fix,
+                    "role_step": _role_step(vdr.get("matched_by"), roles, fix),
+                    "replacement": _replacement_for(vdr.get("matched_by"), replacements),
                     "p_rich_tree": vdr.get("p_rich_tree"),
                     "cwes": vdr.get("cwes"),
                     "insights": vdr.get("insights"),
@@ -278,7 +322,7 @@ def generate_console_output(
         for purl_prefix, p_rich_tree, per_ref_fix, ref in _expanded_vuln_rows(
             vdr, bom_dependency_tree
         ):
-            fixed_location = per_ref_fix or vdr.get("fixed_location")
+            fixed_location = _fix_for(ref, per_ref_fix or vdr.get("fixed_location"))
             if not purl_fixed_location.get(purl_prefix) and fixed_location:
                 purl_fixed_location[purl_prefix] = fixed_location
             table_rows.append(
@@ -337,6 +381,7 @@ def generate_console_output(
         # fix. See discussion #527 follow-up.
         group_fixes = [table_rows[ridx][4] for ridx in row_indices if table_rows[ridx][4]]
         group_fix = max_version(group_fixes, purl=purl) if group_fixes else ""
+        group_fix = _replacement_for(purl, replacements) or group_fix
         for i, ridx in enumerate(row_indices):
             arow = table_rows[ridx]
             # Reduce insights repetition
@@ -414,6 +459,8 @@ def find_next_steps(
     purl_identities,
     oci_props,
     matched_purls=None,
+    replacement="",
+    role_step="",
 ) -> Dict[str, Any]:
     """Pick the next step for one package and say which facts it rests on.
 
@@ -421,6 +468,10 @@ def find_next_steps(
     holds the versioned purls the findings of that package are about; the
     reached, endpoint-reached and service sets are keyed by versioned purl, so
     they are looked up by these. Without it the lookup uses ``matched_by``.
+    ``replacement`` is the package's new name and version when it was renamed
+    and the old name has no version that resolves every finding.
+    ``role_step`` is the step for a package that is no dependency: the scanned
+    project, or a component that npm packages bundle.
     """
     # Understand about the source manifest, detection techniques, and confidences.
     identity_evidences = purl_identities.get(matched_by) or []
@@ -567,6 +618,15 @@ def find_next_steps(
             next_step_str = f"Update to version '{markup_safe(fix_version)}' and test for any functional defects."
     else:
         next_step_str = "depscan is unable to determine a fixed version. Refer to the project’s documentation and issue tracker for possible upgrade options."
+    if replacement and not is_malware:
+        next_step_str = (
+            f"Replace the package with [bold]{markup_safe(replacement)}[/bold], its new name, "
+            "and test for any functional defects."
+        )
+    if role_step and not is_malware:
+        next_step_str = markup_safe(role_step)
+        if replacement:
+            next_step_str += f" It continues as [bold]{markup_safe(replacement)}[/bold]."
     if not is_binary_detection and src_files:
         src_label = "Manifest locations" if len(src_files) > 1 else "Manifest file"
         next_step_str = f"""{next_step_str}\n\n[bold]{src_label}:[/bold]\n{NEWLINE.join(markup_safe(f) for f in src_files)}"""
@@ -600,6 +660,8 @@ def summarize_priority_actions(
     purl_identities,
     oci_props,
     matched_by_purls=None,
+    matched_by_replacements=None,
+    matched_by_role_steps=None,
 ):
     utable = Table(
         title=f"Top Priority ({markup_safe(project_type.upper())})",
@@ -616,6 +678,7 @@ def summarize_priority_actions(
     for h in ("Package", "Prioritized CVEs", "Fix Version", "Next Steps"):
         utable.add_column(header=h, vertical="top", max_width=100)
     for k, v in matched_by_cves.items():
+        replacement = (matched_by_replacements or {}).get(k, "")
         next_step_analysis_obj = find_next_steps(
             k,
             v,
@@ -630,6 +693,8 @@ def summarize_priority_actions(
             purl_identities,
             oci_props,
             (matched_by_purls or {}).get(k),
+            replacement,
+            (matched_by_role_steps or {}).get(k, ""),
         )
         if not has_any_malware and next_step_analysis_obj["is_malware"]:
             has_any_malware = True
@@ -656,7 +721,7 @@ def summarize_priority_actions(
         utable.add_row(
             markup_safe(k),
             markup_safe("\n".join(sorted(v, reverse=True))),
-            f"[bold]{markup_safe(matched_by_fixes.get(k) or '')}[/bold]",
+            f"[bold]{markup_safe(replacement or matched_by_fixes.get(k) or '')}[/bold]",
             next_step_analysis_obj["next_step_str"],
         )
     return utable
@@ -689,6 +754,8 @@ The vulnerabilities below have been prioritized by depscan. Follow your team’s
     matched_by_fixes = defaultdict(str)
     matched_by_insights = defaultdict(set)
     matched_by_purls = defaultdict(set)
+    matched_by_replacements = {}
+    matched_by_role_steps: Dict[str, str] = {}
     for _, pkg_vuln_datas in pkg_group_rows.items():
         for c in pkg_vuln_datas:
             matched_by = c.get("matched_by", "").split("@")[0]
@@ -699,6 +766,12 @@ The vulnerabilities below have been prioritized by depscan. Follow your team’s
             if c.get("matched_by"):
                 matched_by_purls[matched_by].add(c.get("matched_by"))
             matched_by_insights[matched_by].update(c.get("insights", []))
+            if c.get("replacement"):
+                matched_by_replacements[matched_by] = c["replacement"]
+            # The step of a dependency wins where a package is both.
+            step = c.get("role_step") or ""
+            if matched_by_role_steps.setdefault(matched_by, step) and not step:
+                matched_by_role_steps[matched_by] = ""
             fv = c.get("fixed_location")
             if fv and not matched_by_fixes.get(matched_by):
                 matched_by_fixes[matched_by] = fv
@@ -717,6 +790,8 @@ The vulnerabilities below have been prioritized by depscan. Follow your team’s
         purl_identities,
         oci_props,
         matched_by_purls,
+        matched_by_replacements,
+        matched_by_role_steps,
     )
     console.print()
     console.print(utable)

@@ -120,6 +120,10 @@ class VdrAnalysisKV:
     #: for on it, and the findings of those components carry the reason in
     #: their coverage.
     database_coverage: Optional[Any] = None
+    #: The scanned project and the components that npm packages bundle, an
+    #: analysis_lib.component_roles.ComponentRoles. The project is matched
+    #: beside ``pkg_list``.
+    component_roles: Optional[Any] = None
 
 
 @dataclass

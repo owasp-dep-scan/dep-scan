@@ -18,7 +18,12 @@ from typing import Any, List, Mapping, Optional
 
 from analysis_lib.terminal import clean, clean_document
 from depscan.lib import rich_views
-from depscan.lib.verdict_words import EXCLUSION_WORDS, coverage_sentence, exclusion_summary
+from depscan.lib.verdict_words import (
+    EXCLUSION_WORDS,
+    beyond_limit,
+    coverage_sentence,
+    exclusion_summary,
+)
 from depscan.lib.why_render import Section, Table
 
 #: Valid report detail levels.
@@ -188,6 +193,9 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
     items = doc.get("items") or []
     if not items:
         return ["  No findings in focus."]
+    from depscan.lib import markdown_report
+
+    clusters = {c.get("id"): c for c in doc.get("clusters") or [] if isinstance(c, Mapping)}
     lines: List[str] = []
     for item in items:
         reasons = item.get("reasons") or {}
@@ -209,8 +217,12 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
         # Keep the full dsf1 id intact on its own subline (5 + 69 = 74 <= 100).
         id_line = f"     {item['id']}"
         extras: List[str] = []
-        fix_target = (reasons.get("fix") or {}).get("targetVersion")
-        if fix_target:
+        fix = reasons.get("fix") or {}
+        replacement = fix.get("replacement")
+        shipping = markdown_report.shipping_package(item, clusters.get(item.get("clusterId")))
+        if shipping:
+            extras.append(f"in {markdown_report.package_label(shipping)}")
+        if fix_target := _target_label(fix):
             extras.append(f"fix->{fix_target}")
         moved = reasons.get("movedByIntelligence")
         if moved:
@@ -219,15 +231,28 @@ def _focus_lines(doc: Mapping[str, Any], *, width: int = MAX_LINE_WIDTH) -> List
             candidate = id_line + "  " + " ".join(extras)
             if len(candidate) <= width:
                 id_line = candidate
-        lines.append(id_line)
+            elif replacement or shipping:
+                # Too long for the id's line, and what to do about the finding.
+                id_line += "\n     " + " ".join(extras)
+        lines.extend(id_line.split("\n"))
+        if behind := (item.get("standsFor") or {}).get("count"):
+            text = f"and {markdown_report.behind_words(item)}: one upgrade for all {behind + 1}"
+            lines.extend(_wrap_indent(text, indent="     ", width=width))
     verdict = doc["verdict"]
-    if verdict["candidates"] > verdict["focusCount"]:
-        omitted = verdict["candidates"] - verdict["focusCount"]
+    if omitted := beyond_limit(verdict):
         lines.append(
             f"  ... and {omitted} more that match the focus rules ({verdict['focusCount']} of "
             f"{verdict['candidates']} shown)"
         )
     return lines
+
+
+def _target_label(target: Mapping[str, Any]) -> str:
+    """The version a target or a finding's fix names, as the Markdown and
+    HTML reports write it."""
+    from depscan.lib import markdown_report
+
+    return markdown_report.target_label(target)
 
 
 def _target_value(cluster: Mapping[str, Any], target: Mapping[str, Any], key: str) -> Any:
@@ -248,7 +273,7 @@ def _targets_cell(cluster: Mapping[str, Any]) -> str:
     parts = []
     for target in targets:
         origin = ", ".join(str(v) for v in target.get("fromVersions") or []) or "?"
-        parts.append(f"{origin} -> {target['targetVersion']}")
+        parts.append(f"{origin} -> {_target_label(target)}")
     return "; ".join(parts)
 
 
@@ -281,9 +306,13 @@ def _cluster_lines(
         dep_type = str(cluster["dependencyType"])
         count = int(cluster["resolvesCount"])
         prefix = f"  {cluster['id']} "
-        if len(targets) == 1:
+        replaced = len(targets) == 1 and bool(targets[0].get("replacement"))
+        if replaced:
+            # Two package names do not fit one line.
+            suffix = f" (major:{cluster['crossesMajor']}, {dep_type}, resolves {count})"
+        elif len(targets) == 1:
             suffix = (
-                f" -> {targets[0]['targetVersion']} (major:{cluster['crossesMajor']}, "
+                f" -> {_target_label(targets[0])} (major:{cluster['crossesMajor']}, "
                 f"{dep_type}, resolves {count})"
             )
         elif targets:
@@ -296,6 +325,8 @@ def _cluster_lines(
         else:
             head = _trim(f"{prefix}{pkg}{suffix}", width)
         lines.append(head)
+        if replaced:
+            lines.append(f"     replace with {_target_label(targets[0])}")
         for target in targets:
             check = _target_value(cluster, target, "targetCheck")
             note = _target_value(cluster, target, "targetCheckNote") or cluster.get(
@@ -307,7 +338,7 @@ def _cluster_lines(
                 major = _target_value(cluster, target, "crossesMajor")
                 lines.extend(
                     _wrap_indent(
-                        f"{origin} -> {target['targetVersion']} (major:{major}, check:{check}){why}",
+                        f"{origin} -> {_target_label(target)} (major:{major}, check:{check}){why}",
                         indent="     ",
                         width=width,
                     )
@@ -325,6 +356,10 @@ def _cluster_lines(
                 lines.extend(_command_lines(str(command), indent="     ", width=width))
             if target.get("upgradeNote"):
                 lines.extend(_wrap_indent(str(target["upgradeNote"]), indent="     ", width=width))
+        if cluster.get("renameNote"):
+            lines.extend(_wrap_indent(str(cluster["renameNote"]), indent="     ", width=width))
+        if cluster.get("adviceNote"):
+            lines.extend(_wrap_indent(str(cluster["adviceNote"]), indent="     ", width=width))
         if cluster.get("directParents"):
             parent = _short_purl(str(cluster["directParents"][0]["purl"]))
             more = int(cluster.get("directParentsTotal") or 0) - 1

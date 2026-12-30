@@ -120,6 +120,7 @@
         <li><span class="badge sev-{{ finding.severity }}">{{ finding.severity }}</span>
           {% if finding.dom_id %}<a class="f-rule" href="#{{ finding.dom_id }}">{{ finding.rule or finding.id }}</a>{% else %}<span class="f-rule">{{ finding.rule }}</span> <code>{{ finding.id }}</code>{% endif %}
           <span>{{ finding.title }}{% if step.findings | length > 1 and finding.place and finding.place.where %} <code>{{ finding.place.where }}</code>{% endif %}</span></li>
+        {% if finding.stands_for %}<li class="muted">and {{ finding.stands_for }} that need the same upgrade</li>{% endif %}
         {% endfor %}
         {% if step.findings_more %}<li class="muted">and {{ step.findings_more }} more in <a href="#findings">Findings</a></li>{% endif %}
       </ul>
