@@ -1,0 +1,19 @@
+documentation/docs/results/prioritization.mdx
+  s_ba44fc66fe0e57::t_3d1175dc4fc7ba 178-179,188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5d7ab3f388dce63df1d9e6151f1a553e7494efc3",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
