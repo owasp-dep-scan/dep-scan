@@ -1077,8 +1077,9 @@ def build_cbom(
     root_ref = root.get("bom-ref") if root else None
     components: Dict[str, dict] = {}
     raw_components: Dict[str, dict] = {}
-    entries: List[Tuple[str, List[str], List[str]]] = []
-    seen_deps = set()
+    # The links by the ref they start from, since a ref may have one entry
+    # only. The dictionaries keep the order of the links.
+    entries: Dict[str, Tuple[Dict[str, None], Dict[str, None]]] = {}
     provider_wanted: List[Tuple[dict, str]] = []
     for document in bom_documents:
         if not isinstance(document, dict):
@@ -1104,11 +1105,9 @@ def build_cbom(
             depends_on = [ref for ref in dep.get("dependsOn") or [] if ref in components]
             if not isinstance(dep_ref, str) or not dep_ref or (not provides and not depends_on):
                 continue
-            key = json.dumps([dep_ref, provides, depends_on], sort_keys=True)
-            if key in seen_deps:
-                continue
-            seen_deps.add(key)
-            entries.append((dep_ref, provides, depends_on))
+            all_provided, all_depended_on = entries.setdefault(dep_ref, ({}, {}))
+            all_provided.update(dict.fromkeys(provides))
+            all_depended_on.update(dict.fromkeys(depends_on))
             if dep_ref != root_ref and dep_ref not in components:
                 provider_wanted.append((document, dep_ref))
     for document, dep_ref in provider_wanted:
@@ -1141,7 +1140,7 @@ def build_cbom(
     for raw_ref, component in components.items():
         _remap_related_assets(raw_components.get(raw_ref), component, renamed)
     dependencies: List[Dict[str, Any]] = []
-    for dep_ref, provides, depends_on in entries:
+    for dep_ref, (provides, depends_on) in entries.items():
         if dep_ref != root_ref and dep_ref not in components:
             # The provider names no component the BOM carries: the link
             # would dangle, so it is not written.

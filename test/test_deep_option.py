@@ -159,6 +159,49 @@ def test_lifecycle_prebuild_omits_deep_build_keeps_it(tmp_path, monkeypatch):
     assert all("--deep" not in a for a in prebuild_invocations)
 
 
+@pytest.mark.parametrize("build_works", [True, False])
+def test_the_source_analyzers_run_in_one_lifecycle_stage(tmp_path, monkeypatch, build_works):
+    """The research profile makes cdxgen run golem, atom and the like, for
+    minutes on a large project. The pre-build stage leaves that to the build
+    stage, and does it when the build stage wrote no BOM."""
+    invocations = {}
+
+    def fake_exec_tool(args, *a, **k):
+        stage = next(arg for arg in args if arg.startswith("--lifecycle="))
+        invocations[stage] = list(args)
+        if stage == "--lifecycle=build" and not build_works:
+            return cdxgen_mod.BOMResult(success=False)
+        (tmp_path / args[args.index("-o") + 1]).write_text("{}", encoding="utf-8")
+        return cdxgen_mod.BOMResult(success=True)
+
+    monkeypatch.setattr(cdxgen_mod, "find_cdxgen_cmd", lambda *a, **k: "cdxgen")
+    monkeypatch.setattr(cdxgen_mod, "exec_tool", fake_exec_tool)
+    monkeypatch.setattr(bom_mod, "create_blint_bom", lambda *a, **k: False)
+    options = {
+        "prebuild_bom_file": str(tmp_path / "sbom-prebuild.cdx.json"),
+        "build_bom_file": str(tmp_path / "sbom-build.cdx.json"),
+        "postbuild_bom_file": str(tmp_path / "sbom-postbuild.cdx.json"),
+        "project_type": ["go"],
+        "reachability_analyzer": "SemanticReachability",
+        "profile": "research",
+        "include_crypto": True,
+    }
+    bom_mod.create_lifecycle_boms(cdxgen_mod.CdxgenGenerator, str(tmp_path), options)
+
+    def analyzes(stage):
+        args = invocations[stage]
+        found = {
+            "--profile=research" in args,
+            "--include-crypto" in args,
+            "--semantics-slices-file" in args,
+        }
+        assert len(found) == 1, args
+        return found.pop()
+
+    assert analyzes("--lifecycle=build")
+    assert analyzes("--lifecycle=pre-build") is not build_works
+
+
 def test_lifecycle_container_stage_is_neither_deep_nor_sliced(tmp_path, monkeypatch):
     """The container stage lists the image's packages without the deep pass
     and without atom slices: a deep oci run parses every installed package's

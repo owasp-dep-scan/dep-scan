@@ -3302,6 +3302,11 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         # pre-build
         status.output(f"Now generating pre-build BOM for '{src_dir}' with cdxgen.")
         coptions = {**options, "deep": "false", "lifecycles": ["pre-build"]}
+        if build_bom_file in written_bom_files and options.get("profile") == "research":
+            # The build stage has run the source analyzers already. The same
+            # run again takes as long, writes the same slices once more and
+            # adds nothing, because reachability reads the build BOM.
+            coptions.update(profile="generic", slices=False, include_crypto=False)
         bom_result = cdxgen_lib(
             src_dir, prebuild_bom_file, logger=LOG, options=coptions
         ).generate()
