@@ -552,3 +552,61 @@ def test_search_guarding_coverage_passes_results_through():
         )
         is sentinel
     )
+
+
+@pytest.mark.parametrize("search_order", [None, "pcu", "cpu"])
+def test_a_go_standard_library_without_a_purl_is_searched_by_purl_and_by_cpe(
+    monkeypatch, search_order
+):
+    """cdxgen writes the standard library of a Go project with the Go CPE and
+    no purl. The Go database knows it by purl and the NVD by CPE, and each
+    has advisories that the other lacks. For one that both have, the NVD's row
+    is kept, because the Go database states no severity."""
+    ref = "pkg:golang/stdlib@v1.25.6"
+    cpe = "cpe:2.3:a:golang:go:1.25.6:*:*:*:*:*:*:*"
+    answers = {ref: ["CVE-BOTH", "CVE-GO"], cpe: ["CVE-BOTH", "CVE-NVD"]}
+
+    def rows(term, **kwargs):
+        return [
+            {"cve_id": cve, "matched_by": term, "found_with": term}
+            for cve in answers.get(term, [])
+        ]
+
+    def fake_batched(locators, **kwargs):
+        yield [
+            {"locator": loc, "result_count": 1, "results": rows(search._locator_term(loc))}
+            for loc in locators
+        ]
+
+    monkeypatch.setattr(search, "search_packages_batched", fake_batched)
+    monkeypatch.setattr(search, "get_cve_data_batched", lambda conn, hits, term: hits)
+    for name in ("search_by_any", "search_by_purl_like", "search_by_cpe_like"):
+        monkeypatch.setattr(search, name, rows)
+    monkeypatch.setattr(vsearch, "CUSTOM_DATA_CACHE", [])
+    monkeypatch.setattr(vdb_db, "get", lambda read_only=True: (None, None))
+
+    stdlib = {"name": "stdlib", "version": "v1.25.6", "bom-ref": ref, "cpe": cpe}
+    results, _, _ = search.find_vulns("go", [stdlib], search_order=search_order)
+
+    assert sorted((r["cve_id"], r["matched_by"], r["found_with"]) for r in results) == [
+        ("CVE-BOTH", ref, cpe),
+        ("CVE-GO", ref, ref),
+        ("CVE-NVD", ref, cpe),
+    ]
+
+
+def test_only_a_go_standard_library_without_a_purl_is_listed_twice():
+    packages = [
+        {
+            "name": "stdlib",
+            "purl": "pkg:golang/stdlib@1.25.6",
+            "bom-ref": "pkg:golang/stdlib@1.25.6",
+        },
+        {
+            "name": "other",
+            "bom-ref": "pkg:golang/example.com/other@v1.0.0",
+            "cpe": "cpe:2.3:a:o:o",
+        },
+        {"name": "stdlib", "cpe": "cpe:2.3:a:golang:go:1.25.6"},
+    ]
+    assert search._with_go_stdlib_purls(packages) == packages
