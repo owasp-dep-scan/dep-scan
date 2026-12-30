@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from typing import Any, Dict
 
 import pytest
 
@@ -280,15 +281,20 @@ def test_the_label_keeps_several_builds_apart():
 
 
 def _grade(records=(), component=None, **scope):
-    bom = _bom(component or ABSENT, USED)
-    result = extract(_report(), source="golem.json", bom_components=bom["components"])
+    components: Any = _bom(component or ABSENT, USED)["components"]
+    result = extract(_report(), source="golem.json", bom_components=components)
     assert result.status == "completed" and result.go_builds[0].complete
     absent = {ABSENT.lower(): ["linux/amd64"]}
-    scope = {"analyzers": ["golem"], "succeeded": True, "reached_by": {"golem": {USED}}} | scope
+    given: Dict[str, Any] = {
+        "analyzers": ["golem"],
+        "succeeded": True,
+        "reached_by": {"golem": {USED}},
+    }
+    given.update(scope)
     inputs = ExploitabilityInputs(
         rules=load_rules(),
-        scope=ReachScope(not_in_build=absent, **scope),
-        bom_components=bom["components"],
+        scope=ReachScope(not_in_build=absent, **given),
+        bom_components=components,
         records=records,
     )
     entry = {"id": "CVE-2026-1", "affects": [{"ref": ABSENT}, {"ref": USED}]}
@@ -333,7 +339,7 @@ def test_a_recorded_use_shows_that_the_module_is_there():
         source="sbom.json",
         producer=EvidenceProducer("cdxgen", "14", "1"),
         kind="callstack",
-        discriminator={"n": 1},
+        discriminator="1",
         purls=(ABSENT,),
         path=(EvidencePathNode(file="main.go", line=1),),
     )
