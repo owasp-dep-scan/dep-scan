@@ -1,0 +1,21 @@
+packages/analysis-lib/tests/test_evidence_kosi.py
+  s_ba44fc66fe0e57::t_1c5a0f2d360f5e 996-1005
+packages/analysis-lib/src/analysis_lib/evidence/adapters/kosi.py
+  s_ba44fc66fe0e57::t_c49457f402a34e 981-983
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eb0de0dc6f9569260bbef22ba37861b7057df256",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
