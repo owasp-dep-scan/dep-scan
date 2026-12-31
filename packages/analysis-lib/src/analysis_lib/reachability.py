@@ -8,7 +8,9 @@ handler purls feed the reached-services set, and a reached purl typed
 records come from the store the enrichment stage wrote; the engine reads no
 producer report itself. The direct purls are counted from cdxgen's
 occurrence records of the top-level components of the BOM documents the
-analysis was given, one per occurrence entry, and an occurrence whose file
+analysis was given, one per occurrence entry, and from the uses that the
+analyzers record in the project's own code at places cdxgen does not list
+(:func:`_analyzer_uses`). An occurrence whose file
 is an ``x-atom-usages`` usage target of the OpenAPI documents makes its
 package endpoint-reachable. The
 BOMs are still read for their component types and lifecycles, which the
@@ -36,10 +38,14 @@ from analysis_lib.evidence import (
 from analysis_lib.evidence.adapters import SourcePaths, as_list, build_record, path_below
 from analysis_lib.evidence.store import iter_records as stream_evidence
 from analysis_lib.purls import comparable_purl
-from analysis_lib.source_files import PHP_SOURCE_EXTENSIONS, php_test_or_example_path
+from analysis_lib.source_files import (
+    PHP_SOURCE_EXTENSIONS,
+    in_library_directory,
+    php_test_or_example_path,
+)
 from custom_json_diff.lib.utils import json_load
 from collections import defaultdict
-from typing import Any, Callable, Dict, Iterable, Mapping, NamedTuple, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, NamedTuple, Optional, Set, Tuple
 import dataclasses
 import json
 import os
@@ -63,7 +69,13 @@ def counts_as_reached(record: Evidence) -> bool:
     record carries one, that is not Low. The rule is the same for every
     producer, and every reader of the reached sets applies it through this
     function."""
-    if record.polarity != "positive" or record.kind not in REACHED_COUNTED_KINDS:
+    return record.kind in REACHED_COUNTED_KINDS and _counted_statement(record)
+
+
+def _counted_statement(record: Evidence) -> bool:
+    """Whether the producer states something positive in the record and does
+    not call its own confidence low."""
+    if record.polarity != "positive":
         return False
     confidence = record.confidence
     return not (isinstance(confidence, str) and confidence.strip().lower() == UNCOUNTED_CONFIDENCE)
@@ -99,6 +111,93 @@ def _is_direct_use(record: Evidence, sources: Set[str]) -> bool:
         return False
     position = (record.attributes or {}).get("bomPosition", "top-level")
     return position == "top-level"
+
+
+#: The producers whose records can name a use in the project's own code that
+#: cdxgen did not list.
+USE_PRODUCERS = frozenset({"atom", "dosai", "golem", "kosi", "rusi"})
+
+#: The record kinds that are such a use themselves. kosi writes a use in a
+#: function that nothing calls as a ``callstack``.
+_USE_KINDS = frozenset({"usage", "callstack"})
+
+
+def _analyzer_uses(record: Evidence) -> List[Tuple[str, Optional[int]]]:
+    """The file and line of each use of the record's packages that an
+    analyzer saw in the project's own code.
+
+    A record of another kind, such as a call-graph edge, can start in a
+    library. Its adapter knows the caller and names the uses in the
+    ``directUses`` attribute."""
+    if record.producer.name not in USE_PRODUCERS or not _counted_statement(record):
+        return []
+    if record.kind in _USE_KINDS:
+        places = [(location.file, location.line) for location in record.locations[:1]]
+    else:
+        stated = (record.attributes or {}).get("directUses") or []
+        places = [(use["file"], use.get("line")) for use in stated]
+    return [place for place in places if not in_library_directory(place[0])]
+
+
+class _DirectUses:
+    """The direct uses of each package, from cdxgen and from the analyzers.
+
+    Only the distinct places are kept, never the records, so a walk over a
+    large store stays small."""
+
+    def __init__(self, sources: Set[str], aliases: Dict[str, str]) -> None:
+        self.sources = sources
+        self.aliases = aliases
+        #: The uses of each package.
+        self.counts: Dict[str, int] = defaultdict(int)
+        self._listed: Dict[tuple, str] = {}
+        #: The lines an analyzer names, by package and file. atom's are apart
+        #: because they are the lines of the methods that hold the uses.
+        self._calls: Dict[Tuple[str, str], Set[Optional[int]]] = defaultdict(set)
+        self._methods: Dict[Tuple[str, str], Set[Optional[int]]] = defaultdict(set)
+
+    def add(self, record: Evidence) -> List[str]:
+        """Read one record. Returns the packages of an occurrence that was
+        counted."""
+        counted = []
+        if _is_direct_use(record, self.sources):
+            for purl in (self.aliases.get(p, p) for p in record.subject.purls):
+                key = _direct_key(record, purl)
+                if self._listed.setdefault(key, record.source) == record.source:
+                    self.counts[purl] += 1
+                    counted.append(purl)
+            return counted
+        found = self._methods if record.producer.name == "atom" else self._calls
+        for file, line in _analyzer_uses(record):
+            for purl in record.subject.purls:
+                found[self.aliases.get(purl, purl), file].add(line)
+        return counted
+
+    def finish(self, reached: bool) -> Dict[str, int]:
+        """The counts with the uses that only an analyzer names.
+
+        A place counts once, whoever names it. A use without a line can be
+        any use of the package in its file, and so can a use atom names. They
+        count when nothing else names the package in that file. Uses in code
+        that nothing calls are the only ones a scan can have when ``reached``
+        is false and cdxgen lists none. They do not make usage data of their
+        own, so findings on other packages keep their priority."""
+        if not reached and not self.counts:
+            return self.counts
+        known: Dict[Tuple[str, str], Set[Optional[int]]] = defaultdict(set)
+        for purl, file, line in self._listed:
+            known[purl, file].add(line)
+        for found in (self._calls, self._methods):
+            for place, lines in found.items():
+                before = known[place]
+                if before and (found is self._methods or None in before):
+                    continue
+                new = lines - before
+                if before or len(new) > 1:
+                    new.discard(None)
+                self.counts[place[0]] += len(new)
+                before |= new
+        return self.counts
 
 
 def _usage_target_files(usage_targets: Dict[str, bool], root: Optional[str]) -> Set[str]:
@@ -1480,28 +1579,22 @@ class FrameworkReachability(ReachabilityAnalyzer):
         analysis_options = self.analysis_options
         if not analysis_options:
             return ReachabilityResult(success=False)
-        direct_purls = defaultdict(int)
         reached_purls = defaultdict(int)
-        seen_uses: Dict[tuple, str] = {}
         status = True
         sources = _document_sources(analysis_options.bom_files, analysis_options.bom_dir)
         aliases = version_aliases(load_documents(analysis_options.bom_files))
+        direct_uses = _DirectUses(sources, aliases)
         # Count the direct purls from the BOMs' occurrence records and the
-        # reached purls from the reached-counted records.
+        # analyzers' uses, and the reached purls from the reached-counted
+        # records.
         if analysis_options.evidence_file and os.path.isfile(analysis_options.evidence_file):
             for record in stream_evidence(analysis_options.evidence_file):
-                if _is_direct_use(record, sources):
-                    for apurl in (aliases.get(p, p) for p in record.subject.purls):
-                        if (
-                            seen_uses.setdefault(_direct_key(record, apurl), record.source)
-                            != record.source
-                        ):
-                            continue
-                        direct_purls[apurl] += 1
+                direct_uses.add(record)
                 if not counts_as_reached(record):
                     continue
                 for apurl in record.subject.purls:
                     reached_purls[aliases.get(apurl, apurl)] += 1
+        direct_purls = direct_uses.finish(bool(reached_purls))
         if not direct_purls and not reached_purls:
             status = False
         return ReachabilityResult(
@@ -1574,12 +1667,10 @@ class SemanticReachability(FrameworkReachability):
         analysis_options = self.analysis_options
         if not analysis_options:
             return ReachabilityResult(success=False)
-        direct_purls = defaultdict(int)
         reached_purls = defaultdict(int)
         reached_services = defaultdict(int)
         endpoint_reached_purls = defaultdict(int)
         postbuild_purls = {}
-        seen_uses: Dict[tuple, str] = {}
         interesting_postbuild_purls = {}
         typed_components = defaultdict(list)
         bundled_purls: Set[str] = set()
@@ -1655,8 +1746,8 @@ class SemanticReachability(FrameworkReachability):
         # Count the direct purls, reached purls, services and endpoint
         # reachability from the evidence records. Each occurrence record of
         # a top-level component of the given BOMs is one direct use of its
-        # package. A package is endpoint-reachable from its occurrences only
-        # when one of ITS OWN occurrence files is an atom usage target
+        # package, and so is each other place an analyzer names. A package is
+        # endpoint-reachable from its occurrences only when one of ITS OWN occurrence files is an atom usage target
         # (x-atom-usages, compared in the adapter's relative spelling), never
         # because usage_targets is globally non-empty; that would attribute
         # endpoints to packages whose own locations are never used. The
@@ -1665,28 +1756,18 @@ class SemanticReachability(FrameworkReachability):
         # so this walk never reads tags. An entry point's handler purls are
         # its subject purls and count as services without an attribute.
         sources = _document_sources(analysis_options.bom_files, analysis_options.bom_dir)
+        direct_uses = _DirectUses(sources, aliases)
         target_files = _usage_target_files(
             usage_targets, analysis_options.source_root or analysis_options.src_dir
         )
         if analysis_options.evidence_file and os.path.isfile(analysis_options.evidence_file):
             for record in stream_evidence(analysis_options.evidence_file):
-                if _is_direct_use(record, sources):
+                for purl in direct_uses.add(record):
                     location = record.locations[0].file if record.locations else None
-                    for purl in (aliases.get(p, p) for p in record.subject.purls):
-                        if (
-                            seen_uses.setdefault(_direct_key(record, purl), record.source)
-                            != record.source
-                        ):
-                            continue
-                        direct_purls[purl] += 1
-                        if (
-                            location
-                            and location in target_files
-                            and not is_endpoint_filterable(purl)
-                        ):
-                            endpoint_reached_purls[purl] += 1
-                            if postbuild_purls.get(purl):
-                                interesting_postbuild_purls[purl] = True
+                    if location and location in target_files and not is_endpoint_filterable(purl):
+                        endpoint_reached_purls[purl] += 1
+                        if postbuild_purls.get(purl):
+                            interesting_postbuild_purls[purl] = True
                 if not counts_as_reached(record):
                     continue
                 service_purls = set((record.attributes or {}).get("servicePurls") or [])
@@ -1704,6 +1785,7 @@ class SemanticReachability(FrameworkReachability):
                         endpoint_reached_purls[apurl] += 1
                         if postbuild_purls.get(apurl):
                             interesting_postbuild_purls[apurl] = True
+        direct_purls = direct_uses.finish(bool(reached_purls))
         # Support for binary reachability
         self._track_binary_reachability(
             postbuild_purls,

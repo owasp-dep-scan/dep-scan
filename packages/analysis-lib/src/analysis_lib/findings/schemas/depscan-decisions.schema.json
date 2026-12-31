@@ -266,7 +266,7 @@
           },
           "direct": {
             "type": "boolean",
-            "description": "Matches by whether the finding's component is used directly in the scanned code (the usage slices name it). A finding whose scan collected no usage data has no answer and matches neither true nor false; the query and the gate report it as not assessed."
+            "description": "Matches by whether the project's own code uses the finding's component. A finding whose scan collected no usage data, or could not assess the component, has no answer and matches neither true nor false; the query and the gate report it as not assessed."
           },
           "deployed": {
             "type": "boolean",

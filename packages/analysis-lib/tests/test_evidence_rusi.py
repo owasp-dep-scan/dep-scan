@@ -493,6 +493,52 @@ def test_code_the_build_leaves_out_is_kept_but_not_reached():
     assert TIME_03 in _reached(_extract_two_versions(active))
 
 
+def test_a_call_into_another_crate_names_the_place_of_the_call():
+    """All calls of one function share the target node and its position, so
+    the place comes from the edge and the function that holds the call."""
+    report = _report("rusi-rustsec-app.json")
+    for node in report["call_graph"]["nodes"]:
+        if node["external"]:
+            node["position"] = {"filename": "src/tests.rs", "line": 99}
+    calls = {
+        tuple(record.subject.purls): (record.attributes or {}).get("directUses")
+        for record in _extract("rusi-rustsec-app.json").records
+        if record.kind == "reached-flow"
+    }
+    moved = extract(
+        report,
+        source=SOURCE,
+        bom_components=CASES["rusi-rustsec-app.json"]["bom"],
+        extra_components=CASES["rusi-rustsec-app.json"]["extra"],
+    )
+    # A call of the crate into its own code is no use of a package.
+    assert calls == {
+        ("pkg:cargo/time@0.1.45",): [{"file": "src/main.rs", "line": 12}],
+        ("pkg:cargo/rustsec-app@0.1.0",): None,
+    }
+    assert [
+        record.attributes["directUses"]
+        for record in moved.records
+        if "directUses" in (record.attributes or {})
+    ] == [[{"file": "src/main.rs", "line": 12}]]
+    # Neither a call in code the build leaves out nor one from a crate
+    # outside the workspace is a use of the project.
+    report["packages"][0]["module"]["workspace_member"] = False
+    outside = _extract_with(report)
+    for edge in report["call_graph"]["edges"]:
+        edge["cfgDisabled"] = True
+    report["packages"][0]["module"]["workspace_member"] = True
+    for result in (outside, _extract_with(report)):
+        assert not any("directUses" in (r.attributes or {}) for r in result.records)
+
+
+def _extract_with(report):
+    case = CASES["rusi-rustsec-app.json"]
+    return extract(
+        report, source=SOURCE, bom_components=case["bom"], extra_components=case["extra"]
+    )
+
+
 def test_without_disabled_leaves_out_edges_and_slices_only():
     report = _two_versions_report()
     assert without_disabled(report) is report

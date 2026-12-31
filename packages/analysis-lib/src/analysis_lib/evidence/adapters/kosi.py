@@ -23,7 +23,8 @@ Four kinds of evidence become records:
    dependency view brings dependency functions into the graph.
    An edge whose caller kosi marks unreached from every root is a use like
    any other when the caller is the project's own function, and no record,
-   counted as skipped, when it is a library function.
+   counted as skipped, when it is a library function. The place of a call
+   from the project's own function is the ``directUses`` attribute.
 4. API endpoints (``apiEndpoints[]``) become ``entry-point`` records that
    name no package: the endpoint's purl is the workspace module that
    declares it, kept as the ``modulePurl`` attribute, so a route kosi found
@@ -1019,6 +1020,8 @@ def extract(
                 )
             )
         attributes["servicePurls"] = []
+        if file and source_node and not source_node.get("external"):
+            attributes["directUses"] = [{"file": file, "line": line}]
         location = EvidenceLocation(file=file, line=line, method=callee or None) if file else None
         path = (
             EvidencePathNode(file=file, method=caller or None, symbol=caller or None),

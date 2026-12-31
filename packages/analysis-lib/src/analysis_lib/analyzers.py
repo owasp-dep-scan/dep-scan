@@ -1395,11 +1395,11 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     SelectorKey(
         name="direct",
         type="boolean",
-        reads="the usage slices' direct-use fact of the finding's component",
+        reads="the direct-use fact of the finding's component",
         match=SelectorMatch(kind="fact", fact="measured"),
         description=(
-            "Matches by whether the finding's component is used directly in the scanned "
-            "code (the usage slices name it). A finding whose scan collected no usage data "
+            "Matches by whether the project's own code uses the finding's component. A "
+            "finding whose scan collected no usage data, or could not assess the component, "
             "has no answer and matches neither true nor false; the query and the gate "
             "report it as not assessed."
         ),

@@ -1207,13 +1207,12 @@ def finding_endpoint_reached_fact(finding: Dict[str, Any]) -> Optional[bool]:
 
 
 def finding_direct_fact(finding: Dict[str, Any]) -> Optional[bool]:
-    """Whether the usage slices name the finding's component as used
-    directly in the scanned code, None when the scan collected no usage
-    data for it.
+    """Whether the project's own code uses the finding's component, None
+    when the scan could not tell.
 
     The analysis writes ``depscan:direct`` when the usage analysis of the
-    finding's project type produced reached or directly used packages. A
-    finding written before the property existed answers true from its
+    finding's project type produced reached or directly used packages and
+    the component could be assessed. A finding written before the property existed answers true from its
     "Used in" or "Direct dependency with known exploits" insight and has no
     answer otherwise. The "Direct dependency" insight alone does not count:
     the analysis writes it for any package of the required scope, used or

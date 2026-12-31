@@ -43,7 +43,7 @@ rules:
     action: include
 
   - id: known-exploits-direct
-    description: Vulnerability with known exploits on a package the usage slices name as used in the code.
+    description: Vulnerability with known exploits on a package that the project's own code uses.
     match:
       category: vulnerability
       known_exploits: true

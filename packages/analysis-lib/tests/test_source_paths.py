@@ -1,7 +1,10 @@
 """The record path rules of :class:`SourcePaths`, with and without a
 project directory inside a larger scanned tree."""
 
+import pytest
+
 from analysis_lib.evidence.adapters import SourcePaths
+from analysis_lib.source_files import in_library_directory
 
 
 def test_a_whole_tree_run_spells_paths_from_its_roots():
@@ -97,3 +100,19 @@ def test_many_package_directories_change_no_spelling():
         assert paths.relative("/home/dev/go/mod/example.com/m9@v1.0.9/t.go") == "m9@v1.0.9/t.go"
         assert paths.relative("/elsewhere/t.go") is None
     assert paths.dropped == 1
+
+
+@pytest.mark.parametrize(
+    ("file", "expected"),
+    [
+        ("vendor/github.com/acme/a.go", True),
+        ("web/node_modules/acme/index.js", True),
+        ("app/vendor/src/main/kotlin/com/acme/Main.kt", True),
+        ("src/vendors/a.py", False),
+        ("cmd/vendor", False),
+        # A package directory below a source root is the project's own.
+        ("src/main/kotlin/com/acme/vendor/Main.kt", False),
+    ],
+)
+def test_the_directories_that_hold_libraries(file, expected):
+    assert in_library_directory(file) is expected

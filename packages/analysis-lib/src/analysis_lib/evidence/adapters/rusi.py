@@ -14,7 +14,10 @@ Four kinds of evidence become records:
    ``reached-flow`` records with the caller-to-callee two-node path. The
    target purl is what the record is about: rusi stamps the external
    function with the crate it belongs to, so an unresolved workspace-local
-   call (no purl) is not dependency evidence.
+   call (no purl) is not dependency evidence. The place of a call that a
+   workspace crate makes into another crate is the ``directUses`` attribute:
+   the record's location is the target node's, which all calls of the
+   function share.
 3. ``api_endpoints[]`` become ``entry-point`` records whose subject is the
    framework crate that serves the route. The crate holding the handler is
    named in the ``handlerPurl`` attribute and gets a ``reached-flow`` record
@@ -823,6 +826,13 @@ def extract(
             EvidencePathNode(file=file, line=line, method=callee or None, symbol=callee or None),
         )
         disabled = cfg_disabled(e)
+        attributes = {"servicePurls": []}
+        if disabled:
+            attributes["cfgDisabled"] = True
+        callers = set(crates.resolve(source_node.get("purl")))
+        used_in = paths.relative(source_node.get("file_path"))
+        if not disabled and used_in and callers & workspace and not callers & set(edge_purls):
+            attributes["directUses"] = [{"file": used_in, "line": as_line(e.get("line"))}]
         records.append(
             build_record(
                 source=source,
@@ -832,7 +842,7 @@ def extract(
                 purls=tuple(sorted(edge_purls)),
                 locations=tuple(loc for loc in (location,) if loc),
                 path=() if disabled else path,
-                attributes={"servicePurls": [], **({"cfgDisabled": True} if disabled else {})},
+                attributes=attributes,
                 caveats=tuple(caveats),
             )
         )

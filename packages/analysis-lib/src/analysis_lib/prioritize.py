@@ -558,6 +558,7 @@ def analyze_cve_vuln(
     purl_identities,
     bom_dependency_tree,
     counts,
+    usage_not_assessed=None,
 ) -> Tuple[Counts, Dict[str, Any], bool, bool]:
     insights = []
     plain_insights = []
@@ -892,6 +893,7 @@ def analyze_cve_vuln(
             direct_purls=direct_purls,
             endpoint_reached_purls=endpoint_reached_purls,
             postbuild_purls=postbuild_purls,
+            usage_not_assessed=usage_not_assessed,
         )
     )
     vdict |= {
@@ -909,6 +911,7 @@ def usage_fact_properties(
     direct_purls,
     endpoint_reached_purls,
     postbuild_purls,
+    usage_not_assessed=None,
 ):
     """The usage facts of one entry as ``depscan:`` properties, so a saved
     scan answers the focus rules and selectors the way this run did.
@@ -916,8 +919,10 @@ def usage_fact_properties(
     ``depscan:usage_data`` records whether this project type's usage or
     reachability analysis produced reached or directly used packages (the
     switch the prioritization reads). A fact is written only when the scan
-    measured it: ``depscan:direct`` (the usage slices name the package) when
-    there is usage data, ``depscan:endpoint_reached`` (an Endpoint-Reachable
+    measured it: ``depscan:direct`` (the project's own code uses the package)
+    when there is usage data and, for a package without a recorded use,
+    ``usage_not_assessed`` gives no reason why a use may have been missed
+    (comparable purl to reason), ``depscan:endpoint_reached`` (an Endpoint-Reachable
     insight was written) when the reachability analysis produced
     endpoint-reached packages, and ``depscan:deployed`` (a post-build BOM
     lists the package) when the scan read a post-build BOM. An absent fact
@@ -925,8 +930,9 @@ def usage_fact_properties(
     """
     usage_data = bool(reached_purls or direct_purls)
     facts = [("depscan:usage_data", usage_data)]
-    if usage_data:
-        facts.append(("depscan:direct", bool(direct_purls.get(purl))))
+    direct = bool(direct_purls.get(purl))
+    if direct or (usage_data and comparable_purl(purl) not in (usage_not_assessed or {})):
+        facts.append(("depscan:direct", direct))
     if endpoint_reached_purls:
         facts.append(
             (

@@ -685,6 +685,28 @@ def test_usage_facts_are_recorded_only_when_measured(monkeypatch):
     }
 
 
+def test_a_use_that_may_have_been_missed_leaves_direct_unanswered():
+    """An analyzer that could not see every use of a package has no answer
+    for it. A use that was recorded stands."""
+    from analysis_lib.prioritize import usage_fact_properties
+
+    def direct(purl, direct_purls):
+        facts = usage_fact_properties(
+            purl,
+            [],
+            reached_purls={_OTHER: 1},
+            direct_purls=direct_purls,
+            endpoint_reached_purls={},
+            postbuild_purls={},
+            usage_not_assessed={_DEMO: "the libraries were not installed"},
+        )
+        return {fact["name"]: fact["value"] for fact in facts}.get("depscan:direct")
+
+    assert direct(_DEMO, {}) is None
+    assert direct(_DEMO, {_DEMO: 1}) == "true"
+    assert direct(_OTHER, {}) == "false"
+
+
 def test_usage_data_has_one_definition():
     from analysis_lib.findings.decisions import scan_has_usage_data
 

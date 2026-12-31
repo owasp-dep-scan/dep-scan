@@ -75,6 +75,7 @@ def _record(
     source=None,
     attributes=None,
     confidence=None,
+    location=None,
 ):
     """One evidence record of the given shape, built the way the adapters
     build theirs."""
@@ -89,6 +90,7 @@ def _record(
         purls=tuple(purls),
         attributes=attributes,
         confidence=confidence,
+        locations=(EvidenceLocation(*location),) if location else (),
     )
 
 
@@ -593,6 +595,108 @@ def test_one_occurrence_listed_by_two_lifecycle_boms_is_one_use(tmp_path, analyz
     more = [*records, *_cdxgen_records(third, tmp_path)]
     res = analyzer(_options(tmp_path, more, bom_files=[first, second, third])).process()
     assert dict(res.direct_purls or {}) == {"pkg:npm/used@1": 3}
+
+
+def _use(name, producer_name, file, line, **options):
+    options.setdefault("kind", "usage")
+    return _record(
+        [f"pkg:generic/{name}@1"],
+        producer_name=producer_name,
+        discriminator=f"{name}:{producer_name}:{file}:{line}:{options['kind']}",
+        location=(file, line),
+        **options,
+    )
+
+
+@pytest.mark.parametrize("analyzer", [FrameworkReachability, SemanticReachability])
+def test_a_use_an_analyzer_names_in_the_project_is_a_direct_use(tmp_path, analyzer):
+    """A package is used directly when an analyzer saw the project's own code
+    use it. A call graph and a data flow reach libraries through libraries as
+    well, so their records count only at the places their adapter names."""
+    own_call = {"directUses": [{"file": "src/a.rs", "line": 4}, {"file": "src/b.rs", "line": 9}]}
+    records = [
+        *(_use(name, name, "src/app.x", 3) for name in ("atom", "golem", "kosi")),
+        _use("uncalled", "kosi", "src/dead.kt", 5, kind="callstack"),
+        _use("called", "rusi", "src/test.rs", 1, kind="reached-flow", attributes=own_call),
+        _use("transitive", "golem", "lib/b.go", 7, kind="reached-flow"),
+        _use("entry", "dosai", "Program.cs", 7, kind="entry-point"),
+        _use("left-out", "rusi", "src/tests.rs", 7, kind="callsite"),
+        _use("vendored", "atom", "vendor/acme/a.php", 7),
+        _use("doubtful", "atom", "src/app.x", 8, confidence="Low"),
+        _use("absent", "golem", "src/app.x", 8, polarity="negative"),
+        _use("other-tool", "blint", "src/app.x", 8),
+    ]
+    res = analyzer(_options(tmp_path, records)).process()
+    assert dict(res.direct_purls or {}) == {
+        "pkg:generic/atom@1": 1,
+        "pkg:generic/golem@1": 1,
+        "pkg:generic/kosi@1": 1,
+        "pkg:generic/uncalled@1": 1,
+        "pkg:generic/called@1": 2,
+    }
+
+
+@pytest.mark.parametrize("analyzer", [FrameworkReachability, SemanticReachability])
+@pytest.mark.parametrize(
+    ("producer_name", "line", "count"),
+    [
+        # cdxgen lists src/app.js:3 and src/lib.js without a line.
+        ("golem", ("src/app.js", 3), 2),
+        ("golem", ("src/app.js", 8), 3),
+        ("golem", ("src/app.js", None), 2),
+        ("golem", ("src/lib.js", 8), 2),
+        ("golem", ("src/new.js", None), 3),
+        # atom names the line of the method that holds the use.
+        ("atom", ("src/app.js", 1), 2),
+        ("atom", ("src/new.js", 1), 3),
+    ],
+)
+def test_a_place_counts_once_whoever_names_it(tmp_path, analyzer, producer_name, line, count):
+    bom = _usage_bom(tmp_path / "bom.cdx.json", location="src/lib.js")
+    document = json.loads(bom.read_text(encoding="utf-8"))
+    document["components"][0]["evidence"]["occurrences"][1] = {"location": "src/app.js", "line": 3}
+    _write(bom, document)
+    # Two columns of one line are two records and one place.
+    uses = [
+        _record(
+            ["pkg:npm/used@1"],
+            producer_name=producer_name,
+            kind="usage",
+            discriminator=f"column{column}",
+            location=line,
+        )
+        for column in (1, 2)
+    ]
+    records = [*_cdxgen_records(bom, tmp_path), *uses]
+    res = analyzer(_options(tmp_path, records, bom_files=[bom])).process()
+    assert dict(res.direct_purls or {}) == {"pkg:npm/used@1": count}
+
+
+@pytest.mark.parametrize("analyzer", [FrameworkReachability, SemanticReachability])
+def test_uses_in_code_nothing_calls_are_no_usage_data_of_their_own(tmp_path, analyzer):
+    """Without another use, findings on other packages keep the priority they
+    have in a scan without usage data."""
+    records = [_use("uncalled", "kosi", "src/dead.kt", 5, kind="callstack")]
+    res = analyzer(_options(tmp_path, records)).process()
+    assert not res.direct_purls
+    assert res.success is False
+
+
+@pytest.mark.parametrize("analyzer", [FrameworkReachability, SemanticReachability])
+def test_a_crate_that_only_rusi_saw_in_the_code_is_used_directly(tmp_path, analyzer):
+    """cdxgen lists no occurrence of a crate when it did not run rusi, and
+    dep-scan runs rusi itself. The recording calls time 0.1.45 at line 12."""
+    from analysis_lib.evidence.adapters import rusi
+
+    recording = Path(__file__).resolve().parent / "data" / "rusi" / "rusi-rustsec-app.json"
+    result = rusi.extract(
+        recording.read_text(encoding="utf-8"),
+        source="rusi.json",
+        bom_components=[{"purl": "pkg:cargo/time@0.1.45"}],
+        extra_components=[{"purl": "pkg:cargo/rustsec-app@0.1.0"}],
+    )
+    res = analyzer(_options(tmp_path, result.records)).process()
+    assert dict(res.direct_purls or {}) == {"pkg:cargo/time@0.1.45": 1}
 
 
 def test_atom_usages_are_attributed_to_the_packages_they_call(tmp_path):

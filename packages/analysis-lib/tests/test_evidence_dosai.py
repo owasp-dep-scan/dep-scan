@@ -419,6 +419,36 @@ def test_issue_561_external_call_graph_node_is_reached_like_the_control(kind):
     assert record.producer.report_schema_version == "unknown"
 
 
+def test_a_reached_package_names_the_places_that_call_it():
+    """A namespace import can fit several packages and a data-flow edge can
+    be a call into another one, so neither place is a use of the package."""
+    places = [
+        {"Path": "Program.cs", "LineNumber": line, "ColumnNumber": column, "Kind": kind}
+        for line, column, kind in (
+            (1, 1, "Dependency"),
+            (9, 4, "CallGraphEdge"),
+            (9, 30, "CallGraphEdge"),
+            (12, 1, "DataFlowNode"),
+            (14, 1, "DataFlowEdge"),
+        )
+    ]
+    entry = {
+        "Purl": "pkg:nuget/Lib.A@1.0.0",
+        "Reachable": True,
+        "ReachabilityKind": "ExternalCallGraphNode",
+        "Confidence": "High",
+        "SourceLocations": places,
+    }
+    (record,) = _extract(_pr_report([entry])).records
+    assert record.attributes["directUses"] == [
+        {"file": "Program.cs", "line": 9},
+        {"file": "Program.cs", "line": 12},
+    ]
+    assert len(record.locations) == 5
+    (doubtful,) = _extract(_pr_report([{**entry, "Confidence": "Low"}])).records
+    assert "directUses" not in doubtful.attributes
+
+
 def test_external_call_graph_node_without_confidence_is_reached():
     # An ExternalCallGraphNode entry, Reachable true, no explicit
     # Confidence: the kind's default (High) decides the counting, and the

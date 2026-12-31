@@ -382,6 +382,41 @@ def _exploit_cve5_record():
     }
 
 
+@pytest.mark.parametrize(("gap", "direct"), [(False, "false"), (True, None)])
+def test_an_entry_says_nothing_about_a_use_that_may_have_been_missed(gap, direct):
+    from analysis_lib.prioritize import analyze_cve_vuln
+
+    purl = "pkg:npm/postcss@8.4.31"
+    vuln = {
+        "cve_id": "CVE-2026-41305",
+        "matched_by": purl,
+        "matching_vers": "vers:apache/>=0.0.0",
+        "purl_prefix": "pkg:npm/postcss",
+        "type": "npm",
+        "source_data": _exploit_cve5_record(),
+        "fix_version": "8.4.50",
+    }
+    _, vdict, _, _ = analyze_cve_vuln(
+        vuln,
+        reached_purls={"pkg:npm/other@1.0.0": 1},
+        direct_purls={},
+        reached_services={},
+        endpoint_reached_purls={},
+        optional_pkgs=[],
+        required_pkgs=[],
+        prebuild_purls={},
+        build_purls={},
+        postbuild_purls={},
+        purl_identities={},
+        bom_dependency_tree=[],
+        counts=Counts(),
+        usage_not_assessed={purl: "the analysis ended early"} if gap else {},
+    )
+    properties = {p["name"]: p["value"] for p in vdict["properties"]}
+    assert properties["depscan:usage_data"] == "true"
+    assert properties.get("depscan:direct") == direct
+
+
 def test_the_cve_fail_safe_direct_insight_names_reach_not_assessed():
     """analyze_cve_vuln used to render its fail-safe path (a direct or
     deployed dependency with known exploits, no traced flow) as "Reachable

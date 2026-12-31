@@ -993,6 +993,20 @@ def test_an_edge_to_a_library_function_with_a_purl_is_evidence(caller, reached):
     assert _answers(report, GSON)[:2] == (reached, {GSON})
 
 
+@pytest.mark.parametrize(
+    "library, expected", [(False, [{"file": "src/Main.kt", "line": 8}]), (True, None)]
+)
+def test_only_a_call_from_the_project_itself_is_a_direct_use(library, expected):
+    report = _graph_report(imports=[], usages=[])
+    graph = report["callGraph"]
+    graph["nodes"][0].update(external=library, filePath="src/Main.kt")
+    graph["nodes"].append({"id": "x", "canonicalName": "a.b.C.d", "external": True, "purl": GSON})
+    graph["edges"].append({"id": "e", "sourceId": "main", "targetId": "x", "line": 8})
+    report["tool"] = {"name": "kosi"}
+    (record,) = extract(report, source=SOURCE, bom_components=[{"purl": GSON}]).records
+    assert record.attributes.get("directUses") == expected
+
+
 # ---------------------------------------------------------------------------
 # libraries kosi could not follow
 # ---------------------------------------------------------------------------

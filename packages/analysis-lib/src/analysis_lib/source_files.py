@@ -56,8 +56,20 @@ _SOURCE_ROOT = re.compile(r"((?:^|.*?/)src/([^/]+)/(?:java|kotlin|scala|groovy)/
 #: The source sets such a build compiles for its tests, such as
 #: ``commonTest``, ``integrationTest``, ``testDebug`` and ``testFixtures``.
 _TEST_SOURCE_SET = re.compile(r"test([A-Z].*)?|.*Test")
+#: The directories that hold installed or copied libraries.
+_LIBRARY_DIRS = frozenset({"vendor", "node_modules", "bower_components", "site-packages"})
 #: The dotted test file names alone, such as ``mysql.test.php``.
 _DOTTED_TEST_FILE = re.compile(r"(^|/)[^/]*\.(test|spec)\.[^.]+$")
+
+
+def in_library_directory(relative_file: str) -> bool:
+    """Whether the source-root-relative file sits in a directory that holds
+    installed or copied libraries. A package directory of that name below a
+    source root such as ``src/main/kotlin`` is the project's own."""
+    path = str(relative_file or "").replace(os.sep, "/")
+    source_root = _SOURCE_ROOT.match(path)
+    directories = (source_root[1] if source_root else path).split("/")[:-1]
+    return not _LIBRARY_DIRS.isdisjoint(directories)
 
 
 def test_or_example_path(relative_file: str) -> Optional[str]:

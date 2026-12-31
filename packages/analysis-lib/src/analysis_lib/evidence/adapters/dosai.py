@@ -33,7 +33,9 @@ The sections this adapter reads become these records:
   entry's own; when an entry states none, the kind's default decides the
   counting, the record carries ``confidenceSource: "kind-default"`` and
   names the default in the ``confidenceDefault`` attribute, and
-  ``ExternalCallGraphNode`` and the data-flow kinds default to High. An
+  ``ExternalCallGraphNode`` and the data-flow kinds default to High. The
+  places in the source where the package is called are the ``directUses``
+  attribute of an entry that counts. An
   entry dosai calls not reachable becomes a negative ``no-path`` record.
 - ``ApiEndpoints`` and ``AttackSurface`` entry points become
   ``entry-point`` records with the exposure tier, the route and the trust
@@ -207,6 +209,11 @@ _MINIMAL_API_TIERS = ("cli", "mcp")
 #: Source-file extensions that count as evidence locations. Assembly paths
 #: dosai also lists are not source evidence.
 _SOURCE_EXT_RE = re.compile(r"\.(cs|vb|fs|fsx|fsi|r|rmd|qmd)$", re.IGNORECASE)
+
+#: The kinds of source location that are a call of the package itself. The
+#: other kinds are a namespace import, which can fit several packages, and
+#: the places that a value from the package passes later.
+_CALL_LOCATION_KINDS = frozenset({"CallGraphEdge", "DataFlowNode"})
 
 # The consumed sections of each report half, for shape validation and for
 # the per-half caveats. ``Diagnostics`` is a list of strings, the rest hold
@@ -1057,6 +1064,18 @@ def _package_reachability_record(pr: dict, half: str, ctx: _Context) -> Optional
         attributes["servicePurls"] = [purl]
     where = _Where(ctx.paths)
     locations = _source_locations(pr, where)
+    if counted:
+        calls = [
+            location
+            for location in as_list(pr.get("SourceLocations"))
+            if as_dict(location).get("Kind") in _CALL_LOCATION_KINDS
+        ]
+        places = dict.fromkeys(
+            (place.file, place.line)
+            for place in _source_locations({"SourceLocations": calls}, where)
+        )
+        if places:
+            attributes["directUses"] = [{"file": file, "line": line} for file, line in places]
     if verdict is False:
         record_kind, polarity, extra = "no-path", "negative", []
     else:
