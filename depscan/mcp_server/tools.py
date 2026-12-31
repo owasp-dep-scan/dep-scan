@@ -1798,6 +1798,9 @@ def run_scan_tool(args, roots, allow_scans=False, allow_propose=False):
             if message is not None:
                 raise ToolError(message)
             _apply_target_options(internal, given_target, kind, scan_args, resolution)
+            # A BOM can name a file outside the scanned directory for the
+            # scan to read. It is read only inside the roots.
+            internal.allowed_paths = list(roots)
             # The scan directory the run will write must resolve inside the
             # roots, whether the caller named it or the default chose it
             # (<cwd>/reports, or DEPSCAN_REPORTS_DIR): a real run never

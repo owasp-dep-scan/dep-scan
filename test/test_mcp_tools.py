@@ -3048,6 +3048,29 @@ def test_run_scan_real_run_with_allow_scans_records_secure_mode(
     assert (reports_dir / "depscan.manifest.json").is_file()
 
 
+def test_run_scan_confines_the_files_a_bom_names(open_session, tmp_path, scan_stubs, monkeypatch):
+    from depscan.lib import pipeline
+
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "app.py").write_text("import requests\n", encoding="utf-8")
+    received = []
+    create_bom = pipeline.create_bom
+
+    def recording(bom_file, src_dir, options=None):
+        received.append((options or {}).get("allowed_paths"))
+        return create_bom(bom_file, src_dir, options)
+
+    monkeypatch.setattr(pipeline, "create_bom", recording)
+    arguments = {"target": str(target), "execute": True, "reports_dir": str(tmp_path / "out")}
+
+    async def scenario(session):
+        return await call_document(session, "run_scan", arguments, "depscan-mcp-run_scan-output")
+
+    drive(open_session, scenario, (tmp_path,), allow_scans=True)
+    assert received == [[os.path.realpath(tmp_path)]]
+
+
 def test_run_scan_dry_run_confines_the_target(open_session, tmp_path, scan_stubs):
     inside = tmp_path / "inside"
     inside.mkdir()

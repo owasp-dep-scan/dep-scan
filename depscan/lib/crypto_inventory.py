@@ -39,7 +39,9 @@ from analysis_lib.evidence.adapters import path_below
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 
 from depscan.lib.config import UNIVERSAL_SCAN_TYPE
+from depscan.lib.logger import LOG
 from depscan.lib.scan_directory import CBOM_FILE
+from xbom_lib import tool_settings
 
 #: The CycloneDX version the CBOM is written at, the version the crypto
 #: components were generated for.
@@ -459,15 +461,27 @@ def dosai_crypto_pass(
         _tool_table_arguments,
         analysis_producer_dir,
     )
+    from depscan.lib.dotnet_restore import restore_gaps, restore_outputs
+    from depscan.lib.pipeline import _project_root_for
     from xbom_lib.dosai import run_dosai_crypto
 
     project_type = str(getattr(scan, "project_type", "") or "")
     out_dir = analysis_producer_dir(str(ctx.reports_dir), "dosai", project_type)
     options = getattr(ctx, "depscan_options", None) or {}
+    bom_dir = getattr(scan, "bom_dir", None) or ctx.reports_dir
+    restore = restore_outputs(
+        [
+            (_read_json(path), _project_root_for(scan, path, bom_dir) or tree)
+            for path in getattr(scan, "bom_files", None) or []
+        ],
+        tree,
+        options.get("allowed_paths"),
+    )
 
     result = run_dosai_crypto(
         tree,
         out_dir,
+        restore_outputs=restore.files,
         **_tool_table_arguments(options, "dosai"),
         **_accepted_exclude_argument(run_dosai_crypto, options),
     )
@@ -503,6 +517,16 @@ def dosai_crypto_pass(
         scan_root=tree,
     )
     run_block["version"] = result.version or "unknown"
+    restore.unsupported = result.restore_output_unsupported
+    reach = (getattr(scan, "adapter_results", None) or {}).get("dosai")
+    stated = {caveat.detail for caveat in reach.caveats} if reach else set()
+    for detail in restore_gaps(
+        restore, tree, extra_args=tool_settings.extra_args(options, "dosai")
+    ):
+        # The reachability run of this scan may have said so already.
+        if detail not in stated:
+            caveats.append({"kind": "coverage-gap", "detail": detail})
+            LOG.warning("dosai: %s.", detail)
     return adapter_result, run_block, caveats
 
 

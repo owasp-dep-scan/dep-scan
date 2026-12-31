@@ -936,6 +936,26 @@ async def test_scan_of_an_existing_directory_still_reaches_create_bom(
 
 
 @pytest.mark.asyncio
+async def test_scan_is_told_which_paths_the_server_may_read(client: QuartClient, tmp_path):
+    """A BOM can name a file outside the scanned directory, which the scan
+    reads only below the allowed paths."""
+    received = []
+
+    def create_bom(_bom_file, _source_dir, options):
+        received.append(options["allowed_paths"])
+        return type("BOMStatus", (), {"success": False, "primary": None})()
+
+    app.config["create_bom"] = create_bom
+    app.config["ALLOWED_PATHS"] = [str(tmp_path)]
+    await client.get(
+        "/scan",
+        query_string={"type": "dotnet", "path": str(tmp_path)},
+        headers={"X-Test-Remote-Addr": "127.0.0.1"},
+    )
+    assert received == [[str(tmp_path)]]
+
+
+@pytest.mark.asyncio
 async def test_scan_with_cdxgen_server_still_forwards_the_path(client: QuartClient):
     """A cdxgen server resolves the path on its own host, so it is not checked here."""
     calls = []

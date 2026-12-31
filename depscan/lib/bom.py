@@ -43,6 +43,7 @@ from depscan.lib.config import (
     SEMANTIC_REACHABILITY_ANALYZER,
     UNIVERSAL_SCAN_TYPE,
 )
+from depscan.lib.dotnet_restore import restore_gaps, restore_outputs
 from depscan.lib.exclusions import ExclusionSet, kept_targets, project_roots
 from depscan.lib.logger import LOG
 from depscan.lib.progress import tool_activity
@@ -1427,13 +1428,15 @@ def create_boms_per_root(
             f"{root_result.label} ({root_result.failure_reason})"
             for root_result, _results in per_root
         )
+    merged_results = _merge_root_adapter_results(per_root)
+    _log_restore_gaps(merged_results.get("dosai"))
     return BomResult(
         success=any_success,
         bom_files=all_bom_files,
         primary=None,
         extractor_failures=all_extractor_failures,
         not_assessed=all_not_assessed,
-        adapter_results=_merge_root_adapter_results(per_root),
+        adapter_results=merged_results,
         introspection_gate_missed=all_gate_missed,
         failure_reason=failure_reason,
         inventory_failure=_failed_projects(root_result for root_result, _results in per_root),
@@ -1966,6 +1969,8 @@ def _run_dosai_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
     pattern_packs = options.get("dotnet_pattern_packs") or DOSAI_PATTERN_PACKS_DEFAULT
     # dosai takes the patterns itself (``--exclude``, relative to its path).
     exclusion_args = _accepted_exclude_argument(run_dosai, options)
+    restore = options.get("dotnet_restore")
+    restore_args = {"restore_outputs": restore.files} if restore and restore.files else {}
     with tool_activity("dosai", _project_label(src_dir)):
         res = run_dosai(
             src_dir,
@@ -1973,8 +1978,11 @@ def _run_dosai_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             pattern_packs=pattern_packs,
             logger=LOG,
             **exclusion_args,
+            **restore_args,
             **_tool_table_arguments(options, "dosai"),
         )
+    if restore:
+        restore.unsupported = getattr(res, "restore_output_unsupported", False)
     _warn_missing_tool("dosai", res, options)
     if res.skipped or not res.success:
         if fail_on_error:
@@ -2378,6 +2386,7 @@ def _run_reachability_tool(
     source = _scan_relative(
         source or os.path.basename(cdxgen_report_path), options, cdxgen_report_path
     )
+    restore = None
     if report is not None:
         LOG.debug(
             "%s reachability: using cdxgen-produced report at %s",
@@ -2425,6 +2434,11 @@ def _run_reachability_tool(
             if fail_on_error:
                 raise ScanFailureError(skipped_reason)
             return not_assessed(skipped_reason)
+        if tool.name == "dosai":
+            restore = restore_outputs(
+                [(_json_load(bom_file, log=LOG), src_dir)], target, options.get("allowed_paths")
+            )
+            options = {**options, "dotnet_restore": restore}
         report = tool.run_fallback(target, bom_dir, options, _is_report_ok(tool), _json_load)
         source = _fallback_source_for(tool, options)
     if report is None:
@@ -2458,9 +2472,39 @@ def _run_reachability_tool(
             len(result.records),
             source,
         )
+        if restore:
+            _state_restore_gaps(result, restore, src_dir, options)
     else:
         LOG.warning("%s reachability was not assessed: %s", tool.name, result.reason)
     return result
+
+
+def _state_restore_gaps(result: AdapterResult, restore, src_dir, options) -> None:
+    """Add a caveat to the dosai result for the restore output dosai could not
+    read. A project of a per-project scan logs nothing: that scan logs the
+    caveats of all projects once."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    scan_root = options.get("scan_root")
+    result.caveats.extend(
+        EvidenceCaveat(kind="coverage-gap", detail=detail)
+        for detail in restore_gaps(
+            restore,
+            src_dir,
+            label_root=scan_root,
+            extra_args=tool_settings.extra_args(options, "dosai"),
+        )
+    )
+    if not scan_root:
+        _log_restore_gaps(result)
+
+
+def _log_restore_gaps(result: Optional[AdapterResult]) -> None:
+    """Log the restore output dosai could not read, the only coverage gaps a
+    dosai result has."""
+    for caveat in result.caveats if result else ():
+        if caveat.kind == "coverage-gap":
+            LOG.warning("dosai: %s.", caveat.detail)
 
 
 def _tool_table_arguments(options, tool: str) -> Dict[str, Any]:

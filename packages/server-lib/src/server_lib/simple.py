@@ -771,6 +771,7 @@ async def run_scan():
                                 "cdxgen_server": cdxgen_server,
                                 "profile": profile,
                                 "deep": deep,
+                                "allowed_paths": _allowlist("ALLOWED_PATHS"),
                                 **operator_settings,
                             },
                         )
