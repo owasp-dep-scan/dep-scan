@@ -14,10 +14,13 @@ Four kinds of evidence become records:
 2. Library usages (``usages[]``) become ``usage`` records. A call such as
    ``Request.Builder.url`` is joined to the file's imports to get a fully
    qualified name, then attributed to a BOM dependency. A use in a function
-   nothing calls (``enclosingFunctionId``, :class:`_CallGraph`) becomes a
-   ``callstack`` record, which shows the package is used and gives no reach.
+   no entry point reaches (``enclosingFunctionId``, :class:`_CallGraph`)
+   becomes a ``callstack`` record, which shows the package is used and gives
+   no reach. Unless nothing at all can run that function, the package is a
+   reach gap when nothing else reaches it, because the graph misses calls.
    So does an annotation, a type or a property (``usageKind``), because it
-   does not show that code of the library runs.
+   does not show that code of the library runs. An ``object`` counts like a
+   call, because its use runs the initializer of the object.
 3. Call-graph edges that end in an external, non-standard-library function
    become ``reached-flow`` records with the caller-to-callee two-node path.
    The resolved tier at the ``static`` call-graph mode keeps only workspace
@@ -28,11 +31,11 @@ Four kinds of evidence become records:
    counted as skipped, when it is a library function. The place of a call
    from the project's own function is the ``directUses`` attribute.
 4. API endpoints (``apiEndpoints[]``) become ``entry-point`` records. The
-   library whose annotation makes the handler serve the route is the
-   subject and the service of the record (:class:`_Routing`). Without one the
-   record names no package. The endpoint's own purl is the workspace module
-   that declares it, kept as the ``modulePurl`` attribute, so a route kosi
-   found does not count as a reached package.
+   libraries whose annotations route to the handler (``routedBy``) are the
+   subject and the services of the record. Without one the record names no
+   package. The endpoint's own purl is the workspace module that declares it,
+   kept as the ``modulePurl`` attribute, so a route kosi found does not count
+   as a reached package.
 
 Attribution of a use to a BOM dependency, in order: the ``libraryPurl`` of the
 use, the ``purl`` of the import it names, and the name. A purl that kosi
@@ -86,7 +89,7 @@ from __future__ import annotations
 import itertools
 import json
 import re
-from typing import Any, Collection, Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
+from typing import Any, Collection, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.evidence import (
     EvidenceCaveat,
@@ -424,15 +427,68 @@ class _CallGraph:
             for e in as_list(graph.get("reachability"))
             if isinstance(e, dict) and as_hashable_str(e.get("nodeId"))
         }
+        self._targets: Dict[Optional[str], Set[str]] = {}
+        for edge in map(as_dict, as_list(graph.get("edges"))):
+            target = as_hashable_str(edge.get("targetId"))
+            if target:
+                source = as_hashable_str(edge.get("sourceId"))
+                self._targets.setdefault(source, set()).add(target)
+        # A lambda belongs to the function that holds it: the two run together.
+        self._holder = {
+            node_id: as_str(node.get("canonicalName")).split("$lambda", 1)[0]
+            for node_id, node in self.nodes.items()
+        }
+        self._held: Dict[str, Set[str]] = {}
+        for node_id, name in self._holder.items():
+            self._held.setdefault(name, set()).add(node_id)
+        reached = [node_id for node_id in self.nodes if self._reached(node_id) is True]
+        # Without an entry point, "not reached" says nothing.
+        self._unreached: Collection[str] = frozenset()
+        self._unused: Collection[str] = frozenset()
+        if not reached:
+            return
+        # A handler runs on a request, also when kosi has no entry point for it.
+        handlers = self._handlers(report)
+        runs = self._run_from([*reached, *handlers])
+        self._unreached = {n for n in self.nodes if self._reached(n) is False} - runs
         diagnostics = as_list(report.get("diagnostics")) + as_list(graph.get("diagnostics"))
-        complete = (
-            any(entry.get("reached") is True for entry in self.reach.values())
-            and not as_dict(report.get("stats")).get("degraded")
-            and all(map(_keeps_graph_whole, diagnostics))
-        )
-        self._unused = self._never_called(report, graph) if complete else frozenset()
+        if not as_dict(report.get("stats")).get("degraded") and all(
+            map(_keeps_graph_whole, diagnostics)
+        ):
+            self._unused = self._never_called(report, handlers)
 
-    def _never_called(self, report: dict, graph: dict) -> Collection[str]:
+    def _reached(self, node_id: str) -> Any:
+        return self.reach.get(node_id, {}).get("reached")
+
+    def _handlers(self, report: dict) -> List[str]:
+        """The functions that handle a request, or hold the code that does."""
+        found: List[str] = []
+        for endpoint in map(as_dict, as_list(report.get("apiEndpoints"))):
+            handler = as_str(endpoint.get("handlerCanonicalName"))
+            found.extend(self._held.get(handler.split("$lambda", 1)[0], ()))
+        return found
+
+    def _run_from(
+        self,
+        waiting: List[Optional[str]],
+        calls: Optional[Dict[Optional[str], Set[str]]] = None,
+        by_name: Optional[Dict[str, Set[str]]] = None,
+    ) -> Set[Optional[str]]:
+        """``waiting`` and the functions they run: by an edge, as a lambda
+        they hold, and by a name in ``calls``."""
+        runs: Set[Optional[str]] = set()
+        while waiting:
+            caller = waiting.pop()
+            if caller in runs:
+                continue
+            runs.add(caller)
+            waiting.extend(self._targets.get(caller, ()))
+            waiting.extend(self._held.get(self._holder.get(caller, ""), ()) if caller else ())
+            for name in (calls or {}).get(caller, ()):
+                waiting.extend((by_name or {}).get(name, ()))
+        return runs
+
+    def _never_called(self, report: dict, handlers: List[str]) -> Collection[str]:
         """The functions that no entry point reaches and nothing else can run.
 
         kosi starts from the entry points it knows. A framework or a library
@@ -466,42 +522,17 @@ class _CallGraph:
                 continue
             caller = as_hashable_str(usage.get("enclosingFunctionId"))
             calls.setdefault(caller, set()).add(as_str(usage.get("simpleName")))
-        targets: Dict[Optional[str], Set[str]] = {}
-        for edge in map(as_dict, as_list(graph.get("edges"))):
-            target = as_hashable_str(edge.get("targetId"))
-            if target:
-                targets.setdefault(as_hashable_str(edge.get("sourceId")), set()).add(target)
-        # A lambda belongs to the function that holds it: the two run together.
-        holder = {
-            node_id: as_str(node.get("canonicalName")).split("$lambda", 1)[0]
-            for node_id, node in self.nodes.items()
-        }
-        held: Dict[str, Set[str]] = {}
         by_name: Dict[str, Set[str]] = {}
         for node_id, node in self.nodes.items():
-            held.setdefault(holder[node_id], set()).add(node_id)
             by_name.setdefault(as_str(node.get("name")), set()).add(node_id)
-        waiting: List[Optional[str]] = [None]
-        for endpoint in map(as_dict, as_list(report.get("apiEndpoints"))):
-            handler = as_str(endpoint.get("handlerCanonicalName"))
-            waiting.extend(held.get(handler.split("$lambda", 1)[0], ()))
+        waiting: List[Optional[str]] = [None, *handlers]
         for node_id in self.nodes:
-            entries = declared.get(holder[node_id])
-            if self.reach.get(node_id, {}).get("reached") is not False or not (
+            entries = declared.get(self._holder[node_id])
+            if self._reached(node_id) is not False or not (
                 entries and all(map(needs_caller, entries))
             ):
                 waiting.append(node_id)
-        may_run: Set[Optional[str]] = set()
-        while waiting:
-            caller = waiting.pop()
-            if caller in may_run:
-                continue
-            may_run.add(caller)
-            waiting.extend(targets.get(caller, ()))
-            waiting.extend(held.get(holder.get(caller, ""), ()) if caller else ())
-            for name in calls.get(caller, ()):
-                waiting.extend(by_name.get(name, ()))
-        return self.nodes.keys() - may_run
+        return self.nodes.keys() - self._run_from(waiting, calls, by_name)
 
     def node(self, node_id: Any) -> dict:
         key = as_hashable_str(node_id)
@@ -510,7 +541,12 @@ class _CallGraph:
     def use_kind(self, function_id: Any) -> str:
         """The record kind of a use inside a function: a ``callstack`` shows
         that the package is there and does not count as reached."""
-        return "callstack" if as_hashable_str(function_id) in self._unused else "usage"
+        return "callstack" if as_hashable_str(function_id) in self._unreached else "usage"
+
+    def may_run(self, function_id: Any) -> bool:
+        """Whether something may run a function that no entry point reaches."""
+        key = as_hashable_str(function_id)
+        return key in self._unreached and key not in self._unused
 
 
 #: The kinds of a use that calls nothing. A getter that a property use runs has
@@ -523,143 +559,12 @@ _NAMED_ONLY = (
     "which do not show whether its code runs"
 )
 
-_JAX_RS = ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "Path")
-
-#: The annotations that make a framework send requests to a function, by the
-#: ``framework`` of the endpoint, as kosi's endpoint models list them. A
-#: marker such as Spring's ``Controller`` only makes the class a component.
-_ROUTING_ANNOTATIONS: Dict[str, FrozenSet[str]] = {
-    framework: frozenset(
-        f"{package}.{name}" for package, names in packages.items() for name in names
-    )
-    for framework, packages in {
-        "azure-functions": {
-            "com.microsoft.azure.functions.annotation": ("FunctionName", "HttpTrigger")
-        },
-        "graphql": {
-            "com.netflix.graphql.dgs": ("DgsData", "DgsMutation", "DgsQuery", "DgsSubscription"),
-            "org.springframework.graphql.data.method.annotation": (
-                "BatchMapping",
-                "MutationMapping",
-                "QueryMapping",
-                "SchemaMapping",
-                "SubscriptionMapping",
-            ),
-        },
-        "micronaut": {
-            "io.micronaut.http.annotation": (
-                "Controller",
-                "CustomHttpMethod",
-                "Delete",
-                "Get",
-                "Head",
-                "Options",
-                "Patch",
-                "Post",
-                "Put",
-                "Trace",
-            )
-        },
-        "quarkus": {"jakarta.ws.rs": _JAX_RS, "javax.ws.rs": _JAX_RS},
-        "quarkus-reactive-routes": {"io.quarkus.vertx.web": ("Route", "RouteBase")},
-        "servlet": {
-            "jakarta.servlet.annotation": ("WebFilter", "WebServlet"),
-            "javax.servlet.annotation": ("WebFilter", "WebServlet"),
-        },
-        "spring-messaging": {
-            "io.awspring.cloud.sqs.annotation": ("SqsListener",),
-            "org.springframework.amqp.rabbit.annotation": ("RabbitListener",),
-            "org.springframework.jms.annotation": ("JmsListener",),
-            "org.springframework.kafka.annotation": ("KafkaListener",),
-            "org.springframework.messaging.handler.annotation": ("MessageMapping",),
-            "org.springframework.messaging.simp.annotation": ("SubscribeMapping",),
-            "org.springframework.scheduling.annotation": ("Scheduled",),
-        },
-        "spring-mvc": {
-            "org.springframework.web.bind.annotation": (
-                "DeleteMapping",
-                "GetMapping",
-                "PatchMapping",
-                "PostMapping",
-                "PutMapping",
-                "RequestMapping",
-            ),
-            "org.springframework.web.service.annotation": (
-                "DeleteExchange",
-                "GetExchange",
-                "HttpExchange",
-                "PatchExchange",
-                "PostExchange",
-                "PutExchange",
-            ),
-        },
-    }.items()
-}
-
-
-def _place(position: Any) -> Tuple[Any, ...]:
-    """A position of the report as a key."""
-    position = as_dict(position)
-    return as_str(position.get("filename")), position.get("line"), position.get("column")
-
-
-class _Routing:
-    """The libraries whose annotations make functions request handlers.
-
-    The report says which annotations stand on a declaration, and a use of
-    the kind ``annotation`` at the same place says which library one is from.
-    It does not say which of them routes, so that comes from
-    :data:`_ROUTING_ANNOTATIONS`, compared by full name."""
-
-    def __init__(self, report: dict, imports: Dict[str, List[dict]], bom: _Components) -> None:
-        self._declared: Dict[str, List[dict]] = {}
-        for entry in map(as_dict, as_list(report.get("declarations"))):
-            self._declared.setdefault(as_str(entry.get("canonicalName")), []).append(entry)
-        #: The libraries and the full names of the annotation at a place.
-        self._annotations: Dict[Tuple[Any, ...], Tuple[Set[str], Set[str]]] = {}
-        for usage in map(as_dict, as_list(report.get("usages"))):
-            if usage.get("usageKind") != "annotation":
-                continue
-            library = bom.named(usage.get("libraryPurl"))
-            if library:
-                in_file = imports.get(as_str(usage.get("filePath")), [])
-                name = as_str(usage.get("name"))
-                names = {name} | {full for _imp, full in _qualify_usage(usage, in_file)}
-                names |= {f"{as_str(i.get('name'))}.{name}" for i in in_file if i.get("star")}
-                self._annotations[_place(usage.get("position"))] = library, names
-
-    def _on(self, name: str, position: dict, routing: Collection[str]) -> Set[str]:
-        """The libraries that route to the function ``name`` by an annotation
-        on it or on its class."""
-        found: Set[str] = set()
-        for declared, line in ((name, position.get("line")), (name.rpartition(".")[0], None)):
-            entries = self._declared.get(declared, [])
-            # One name can stand for overloads and for classes of two modules.
-            here = [e for e in entries if e.get("filePath") == position.get("filename")] or entries
-            exact = [e for e in here if as_dict(e.get("position")).get("line") == line]
-            for entry in exact or here:
-                for annotation in map(as_dict, as_list(entry.get("annotations"))):
-                    library, names = self._annotations.get(
-                        _place(annotation.get("position")), (set(), set())
-                    )
-                    if names & set(routing):
-                        found |= library
-        return found
-
-    def libraries(self, endpoint: dict) -> Set[str]:
-        """The libraries that serve the route of ``endpoint``."""
-        routing = _ROUTING_ANNOTATIONS.get(as_str(endpoint.get("framework")))
-        handler = as_str(endpoint.get("handlerCanonicalName"))
-        if not routing or not handler or endpoint.get("foundBy") != "annotation":
-            return set()
-        found = self._on(handler, as_dict(endpoint.get("position")), routing)
-        if not found:
-            # A handler without a mapping has the one of the member it overrides.
-            for entry in self._declared.get(handler, []):
-                for overridden in filter(None, map(as_str, as_list(entry.get("overrides")))):
-                    found |= self._on(overridden, {}, routing)
-        return found
-
+#: Why the reach of a library with uses only in functions no entry point
+#: reaches is not known.
+_ONLY_UNREACHED = (
+    "kosi found uses of it only in functions that none of the entry points it knows reaches, and "
+    "its call graph can miss calls"
+)
 
 #: What kosi says when a budget stopped it before it had read every function.
 _BUDGET_CODES = frozenset({"analysis-time-budget", "rss-budget"})
@@ -1074,6 +979,7 @@ def extract(
             imports_by_file.setdefault(as_str(imp.get("filePath")), []).append(imp)
     used_imports: Set[int] = set()
     named_only: Set[str] = set()
+    unreached_only: Set[str] = set()
     exact = False
     for usage in as_list(report.get("usages")):
         if not isinstance(usage, dict):
@@ -1125,6 +1031,8 @@ def extract(
             EvidenceLocation(file=file, line=line, method=qualified or None) if file else None
         )
         kind = graph.use_kind(usage.get("enclosingFunctionId"))
+        if graph.may_run(usage.get("enclosingFunctionId")):
+            unreached_only |= purls
         if kind == "usage" and usage.get("usageKind") in _NAMING_KINDS:
             kind = "callstack"
             named_only |= purls
@@ -1175,6 +1083,8 @@ def extract(
                 "every root and became no record"
             )
             continue
+        if unreached and graph.may_run(source_id):
+            unreached_only |= purls
         callee = as_str(target.get("canonicalName"))
         caller = as_str(source_node.get("canonicalName"))
         where = _Locations(paths)
@@ -1225,7 +1135,6 @@ def extract(
     # whose annotation routes to the handler serves it. The endpoint's own purl
     # is the workspace module that declares it, kept as the modulePurl
     # attribute, so a route alone puts no package in the reached sets.
-    routing = _Routing(report, imports_by_file, bom)
     for ep in as_list(report.get("apiEndpoints")):
         if not isinstance(ep, dict):
             skipped.add("apiEndpoints entries are not JSON objects and became no record")
@@ -1247,7 +1156,15 @@ def extract(
         module_purl = reconcile_purl(ep.get("purl"), bom_index)
         if module_purl:
             attributes["modulePurl"] = module_purl
-        serving = tuple(sorted(routing.libraries(ep)))
+        serving = tuple(
+            sorted(
+                {
+                    purl
+                    for annotation in map(as_dict, as_list(ep.get("routedBy")))
+                    for purl in bom.named(annotation.get("libraryPurl"))
+                }
+            )
+        )
         if serving:
             attributes["servicePurls"] = list(serving)
         position = as_dict(ep.get("position"))
@@ -1291,6 +1208,8 @@ def extract(
 
     gaps = _unread_libraries(report, bom)
     ran = {p for record in records if counts_as_reached(record) for p in record.subject.purls}
+    for purl in unreached_only - ran:
+        gaps.setdefault(purl, _ONLY_UNREACHED)
     for purl in named_only - ran:
         gaps.setdefault(purl, _NAMED_ONLY)
     imports = [

@@ -920,6 +920,14 @@ def test_a_use_in_a_function_nothing_calls_is_a_use_and_no_reach():
     assert _answers(_graph_report(), GSON)[:2] == (set(), {GSON})
 
 
+def _call_into(report, caller, library=GSON):
+    graph = report["callGraph"]
+    graph["nodes"].append(
+        {"id": "x", "canonicalName": "a.b.C.d", "external": True, "purl": library}
+    )
+    graph["edges"].append({"id": "e", "sourceId": caller, "targetId": "x"})
+
+
 def _without_field(report):
     report["usages"] = [_use("Gson.toJson")]
 
@@ -968,20 +976,54 @@ def _no_graph(report):
     "change",
     [
         _without_field,
-        _called_by_main,
-        _overrides_a_library,
-        _annotated,
         _registers_an_endpoint,
         _holds_a_lambda_that_runs,
         _no_entry_point,
-        _missing_library,
-        _budget,
         _no_graph,
     ],
 )
 def test_a_call_graph_that_cannot_tell_keeps_the_use_as_reach(change):
     report = _graph_report()
     change(report)
+    assert _answers(report, GSON)[0] == {GSON}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [_called_by_main, _overrides_a_library, _annotated, _missing_library, _budget],
+)
+def test_a_use_in_an_unreached_function_that_may_run_has_unknown_reach(change):
+    """The use alone does not show reach, and the graph can miss the caller."""
+    report = _graph_report()
+    change(report)
+    reached, used, gaps = _answers(report, GSON)
+    assert (reached, used, set(gaps)) == (set(), {GSON}, {GSON})
+    assert "none of the entry points" in gaps[GSON]
+    # An edge into the library answers the same.
+    _call_into(report, "unused")
+    report["usages"] = [u for u in report["usages"] if u["name"] != "Gson.toJson"]
+    assert _answers(report, GSON)[0] == set() and set(_answers(report, GSON)[2]) == {GSON}
+    # A use in code that runs settles it.
+    report["usages"].append(_use("Gson.fromJson", "main"))
+    assert _answers(report, GSON) == ({GSON}, {GSON}, {})
+
+
+@pytest.mark.parametrize("callers", [None, [], ["public-api"], ["framework"]])
+@pytest.mark.parametrize("change", [lambda report: None, _annotated])
+def test_what_kosi_lists_as_possible_callers_decides_nothing(callers, change):
+    report = _graph_report()
+    change(report)
+    expected = _answers(report, GSON)
+    report["callGraph"]["reachability"][1]["possibleCallers"] = callers
+    assert _answers(report, GSON) == expected
+
+
+def test_a_function_that_a_handler_calls_runs():
+    report = _graph_report()
+    report["callGraph"]["nodes"].append({"id": "h", "canonicalName": "demo.handle"})
+    report["callGraph"]["reachability"].append({"nodeId": "h", "reached": False})
+    report["callGraph"]["edges"].append({"id": "o", "sourceId": "h", "targetId": "unused"})
+    report["apiEndpoints"] = [{"handlerCanonicalName": "demo.handle"}]
     assert _answers(report, GSON)[0] == {GSON}
 
 
@@ -1107,160 +1149,75 @@ def test_a_use_and_an_edge_at_one_place_are_one_direct_use():
     assert uses.finish(True) == {GSON: 1}
 
 
+@pytest.mark.parametrize("function", ["main", None])
+def test_an_object_used_as_a_value_counts_like_a_call(function):
+    report = _graph_report(usages=[_of(GSON, "Gson", function, "object")])
+    assert _answers(report, GSON) == ({GSON}, {GSON}, {})
+    dead = _graph_report(usages=[_of(GSON, "Gson", "unused", "object")])
+    assert _answers(dead, GSON)[:2] == (set(), {GSON})
+
+
 # ---------------------------------------------------------------------------
 # the library that serves a route
 # ---------------------------------------------------------------------------
 
 SPRING_WEB = "pkg:maven/org.springframework/spring-web@5.3.0"
-SPRING_CONTEXT = "pkg:maven/org.springframework/spring-context@5.3.0"
+JAX_RS = "pkg:maven/jakarta.ws.rs/jakarta.ws.rs-api@3.1.0"
 VALIDATION = "pkg:maven/jakarta.validation/jakarta.validation-api@3.0.2"
-BINDING = "org.springframework.web.bind.annotation"
 
 
-def _at(line, column=1):
-    return {"filename": MAIN, "line": line, "column": column}
-
-
-def _route_report(on_handler=(), on_class=(), imports=(), **endpoint):
-    """A handler ``demo.Api.get`` with annotations given as pairs of a library
-    and a name. The first ones stand on the function, the others on its class."""
-    lines = [(10, "demo.Api", on_class), (20, "demo.Api.get", on_handler)]
-    declarations, usages = [], []
-    for line, name, annotations in lines:
-        places = [_at(line - 1, column) for column in range(1, len(annotations) + 1)]
-        declarations.append(
-            {
-                "canonicalName": name,
-                "filePath": MAIN,
-                "position": _at(line),
-                "annotations": [
-                    {"name": short, "position": at}
-                    for (_lib, short), at in zip(annotations, places)
-                ],
-            }
-        )
-        for (library, short), at in zip(annotations, places):
-            usages.append(_of(library, short, None, "annotation", at["line"], at["column"]))
+def _route_report(*libraries, **endpoint):
+    """A handler that annotations of these libraries route to, and that has
+    another annotation."""
     route = {
         "framework": "spring-mvc",
         "foundBy": "annotation",
         "handlerCanonicalName": "demo.Api.get",
-        "position": _at(20),
+        "routedBy": [
+            {"name": "a.Get", "position": {}} | ({"libraryPurl": library} if library else {})
+            for library in libraries
+        ],
     }
-    return {
-        "imports": [_import(name) for name in imports],
-        "usages": usages,
-        "declarations": declarations,
-        "apiEndpoints": [route | endpoint],
-    }
+    usages = [
+        _of(library, "Get", None, "annotation") for library in (*libraries, VALIDATION) if library
+    ]
+    return {"tool": {"name": "kosi"}, "usages": usages, "apiEndpoints": [route | endpoint]}
 
 
-BOM = (SPRING_WEB, SPRING_CONTEXT, VALIDATION)
+BOM = (SPRING_WEB, JAX_RS, VALIDATION)
 
 
 def _entry_point(report):
-    report = {"tool": {"name": "kosi"}, **report}
     result = extract(report, source=SOURCE, bom_components=[{"purl": purl} for purl in BOM])
     (record,) = [r for r in result.records if r.kind == "entry-point"]
     return record
 
 
-@pytest.mark.parametrize(
-    "imports",
-    [[f"{BINDING}.GetMapping"], []],
-)
-def test_the_library_whose_annotation_routes_is_reached_and_serves(imports):
-    name = "GetMapping" if imports else f"{BINDING}.GetMapping"
-    others = [(VALIDATION, "Valid"), (SPRING_CONTEXT, "Transactional")]
-    imports = [*imports, "jakarta.validation.Valid", "org.springframework.stereotype.Controller"]
-    report = _route_report(
-        [(SPRING_WEB, name), *others], [(SPRING_CONTEXT, "Controller")], imports
-    )
+@pytest.mark.parametrize("libraries", [(SPRING_WEB,), (SPRING_WEB, SPRING_WEB, JAX_RS)])
+def test_the_libraries_that_route_to_a_handler_are_reached_and_serve(libraries):
+    report = _route_report(*libraries)
+    serving = sorted(set(libraries))
     record = _entry_point(report)
-    assert record.subject.purls == [SPRING_WEB]
-    assert record.attributes["servicePurls"] == [SPRING_WEB]
+    assert sorted(record.subject.purls) == serving
+    assert record.attributes["servicePurls"] == serving
     reached, _used, gaps = _answers(report, *BOM)
-    assert reached == {SPRING_WEB}
-    # The others are used, and nothing says that their code runs.
-    assert {SPRING_CONTEXT, VALIDATION} <= set(gaps)
-
-
-def test_a_star_import_can_name_the_routing_annotation():
-    report = _route_report([(SPRING_WEB, "GetMapping")])
-    report["imports"] = [_import(BINDING, SPRING_WEB, star=True)]
-    assert _entry_point(report).subject.purls == [SPRING_WEB]
-
-
-def test_the_annotation_of_the_class_can_route():
-    report = _route_report(
-        on_class=[(SPRING_WEB, "WebServlet")],
-        imports=["jakarta.servlet.annotation.WebServlet"],
-        framework="servlet",
-    )
-    assert _entry_point(report).subject.purls == [SPRING_WEB]
-
-
-def test_a_handler_takes_the_mapping_of_the_member_it_overrides():
-    mapping = [(SPRING_WEB, "GetMapping")]
-    report = _route_report(mapping, imports=[f"{BINDING}.GetMapping"])
-    implementation = {
-        "canonicalName": "demo.Impl.get",
-        "filePath": "src/Impl.kt",
-        "overrides": ["demo.Api.get"],
-    }
-    report["declarations"].append(implementation)
-    report["apiEndpoints"][0].update(handlerCanonicalName="demo.Impl.get", position={})
-    assert _entry_point(report).subject.purls == [SPRING_WEB]
-
-
-def _of_another_package(report):
-    report["imports"] = [_import("own.GetMapping")]
-
-
-def _on_another_function(report):
-    report["declarations"][1]["canonicalName"] = "demo.Api.other"
-
-
-def _on_an_overload(report):
-    report["declarations"].append(
-        {"canonicalName": "demo.Api.get", "filePath": MAIN, "position": _at(30)}
-    )
-    report["apiEndpoints"][0]["position"] = _at(30)
-
-
-def _of_another_framework(report):
-    report["apiEndpoints"][0]["framework"] = "micronaut"
-
-
-def _registered_in_code(report):
-    report["apiEndpoints"][0]["foundBy"] = "dsl"
-
-
-def _without_a_handler(report):
-    report["apiEndpoints"][0]["handlerCanonicalName"] = ""
-
-
-def _without_a_library(report):
-    del report["usages"][0]["libraryPurl"]
+    assert reached == set(serving)
+    # The other one is used, and nothing says that its code runs.
+    assert set(gaps) == {VALIDATION}
 
 
 @pytest.mark.parametrize(
-    "change",
+    "libraries, endpoint",
     [
-        _of_another_package,
-        _on_another_function,
-        _on_an_overload,
-        _of_another_framework,
-        _registered_in_code,
-        _without_a_handler,
-        _without_a_library,
+        ((), {}),
+        ((None,), {}),
+        (("pkg:maven/a/b@1",), {}),
+        ((SPRING_WEB,), {"routedBy": None}),
+        ((SPRING_WEB,), {"routedBy": "spring"}),
     ],
 )
-def test_without_a_known_routing_annotation_the_route_names_no_library(change):
-    report = _route_report([(SPRING_WEB, "GetMapping")], imports=[f"{BINDING}.GetMapping"])
-    assert _entry_point(report).subject.purls == [SPRING_WEB]
-    change(report)
-    record = _entry_point(report)
+def test_a_route_without_a_library_of_the_bom_names_none(libraries, endpoint):
+    record = _entry_point(_route_report(*libraries, **endpoint))
     assert record.subject.purls == []
     assert "servicePurls" not in record.attributes
 
