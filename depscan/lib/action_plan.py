@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
 from analysis_lib.findings.decisions import _split_purl, finding_intelligence_signals
+from analysis_lib.function_reach import match_label, match_strength
 from analysis_lib.go_build import build_label
 from depscan.lib import focus as focus_lib
 from depscan.lib import markdown_report
@@ -144,11 +145,14 @@ def _place_of(finding: Dict[str, Any], category: str, components: List[str]):
     return None
 
 
-def _signals(reach: str, intelligence: List[str], build: str = "") -> List[Dict[str, str]]:
+def _signals(
+    reach: str, intelligence: List[str], build: str = "", function: str = ""
+) -> List[Dict[str, str]]:
     """The "why" chips of one finding. The words for known exploitation,
     a proof of concept and reachability are the Markdown summary's.
-    ``build`` is the label of a Go module that is not in the build."""
-    item = {"reasons": {"reach": reach, "intelligence": intelligence}}
+    ``build`` is the label of a Go module that is not in the build, and
+    ``function`` that of a path to the vulnerable function."""
+    item = {"reasons": {"reach": reach, "intelligence": intelligence, "function": function}}
     words = markdown_report._signals(item)
     if "known-exploits" in intelligence and "public exploit" not in words:
         words.append("public exploit")
@@ -204,8 +208,12 @@ def _entry_from_item(item: Dict[str, Any], index: _Index) -> Dict[str, Any]:
         "fixed_versions": _strings(fix.get("fixedVersions")),
         "malware": category == "malware" or _s(reasons.get("focusRule")) == "malicious-package",
         "signals": _signals(
-            _s(reasons.get("reach")), _strings(reasons.get("intelligence")), build_label(finding)
+            _s(reasons.get("reach")),
+            _strings(reasons.get("intelligence")),
+            build_label(finding),
+            match_label(finding),
         ),
+        "function_match": match_strength(finding),
         "dom_id": f"finding-{position}" if position is not None else "",
         "place": _place_of(finding, category, components),
         "in_focus": True,
@@ -231,7 +239,13 @@ def _entry_from_finding(position: int, finding: Dict[str, Any], cluster_id: str)
         "recommendation": _s(fix.get("recommendation")),
         "fixed_versions": _strings(fix.get("fixed_versions")),
         "malware": category == "malware",
-        "signals": _signals(reach, finding_intelligence_signals(finding), build_label(finding)),
+        "signals": _signals(
+            reach,
+            finding_intelligence_signals(finding),
+            build_label(finding),
+            match_label(finding),
+        ),
+        "function_match": match_strength(finding),
         "dom_id": f"finding-{position}",
         "place": _place_of(finding, category, _strings(finding.get("components"))),
         "in_focus": False,
@@ -474,7 +488,9 @@ def _step(
     for entry in entries:
         chips.extend(entry["signals"])
     chips = list({chip["text"]: chip for chip in chips}.values())
-    if any(chip["text"] == "reachable" for chip in chips):
+    if any(chip["text"] == "reachable" for chip in chips) or any(
+        entry["function_match"] for entry in entries
+    ):
         chips = [chip for chip in chips if chip["text"] != "likely reachable"]
 
     projects = _unique([p for e in entries for p in e["projects"]])

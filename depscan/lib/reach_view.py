@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from analysis_lib.evidence import lookup
 from analysis_lib.evidence.query import NewerStoreError, OutdatedStoreError
 from analysis_lib.findings.exploitability import AXES
+from analysis_lib.function_reach import CALLEE, function_match, match_sentence
 from analysis_lib.go_build import build_label
 from depscan.lib import markdown_report, scan_directory, why
 from depscan.lib import resolve as resolve_lib
@@ -98,6 +99,13 @@ _REPORTED_BY_ANALYZER = "An analyzer reported this in what was scanned, without 
 _NOT_IN_BUILD_PRESENCE = (
     "The project declares the module, and golem loaded the whole build without it, so it "
     "probably does not ship."
+)
+
+
+#: What ``likely`` reach means when a path ends beside the vulnerable function.
+_CALLEE_REACH = (
+    "The project's code reaches a function that the vulnerable one uses. That does not show "
+    "that the vulnerable function is called."
 )
 
 
@@ -280,6 +288,42 @@ def _flow(places: Places, conn: sqlite3.Connection, record_id: str) -> Tuple[Any
         },
         "",
     )
+
+
+def _function_flow(places: Places, finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The path to a function of the advisory, in the form of :func:`_flow`.
+    The finding holds it, so it needs no evidence store."""
+    found = function_match(finding)
+    if not found or not found["path"]:
+        return None
+    steps: List[Dict[str, Any]] = [
+        {
+            "symbol": places.text(step["symbol"]),
+            "place": places.place(step["file"], step["line"]) if step["file"] else "",
+        }
+        for step in found["path"]
+    ]
+    total = len(steps) + found["omitted"]
+    head, tail = steps[:FIRST_STEPS], steps[-LAST_STEPS:]
+    hidden = total - len(head) - len(tail)
+    shown = [*head, {"gap": hidden}, *tail] if hidden > 0 else steps
+    return {
+        "id": "",
+        "producer": "golem",
+        "kind": "call graph path",
+        "confidence": "",
+        "traced": True,
+        "steps": shown,
+        "total": total,
+        "recorded": total,
+        "empty": 0,
+        "repeated": 0,
+        "start": steps[0]["place"] or steps[0]["symbol"],
+        "start_place": steps[0]["place"],
+        "end": steps[-1]["symbol"],
+        "file": "",
+        "caveats": [],
+    }
 
 
 def _sentence(flow: Dict[str, Any], package: str) -> str:
@@ -473,10 +517,17 @@ def _collect(
                 if witness not in flows:
                     flows[witness] = _flow(places, ctx.conn, witness)
                 flow, missing = flows[witness]
+            path = _function_flow(places, finding)
+            if path:
+                flow = path
+                if (function_match(finding) or {}).get("match") == CALLEE:
+                    axes[AXES.index("reach")]["meaning"] = _CALLEE_REACH
             package = markdown_report.package_label(components[0]) if components else ""
             facts[index] = {
                 "flow": flow,
-                "sentence": _sentence(flow, package)
+                "sentence": _clip(places.text(match_sentence(finding)))
+                if path
+                else _sentence(flow, package)
                 if flow
                 else f"No path: the module is {absent}."
                 if absent

@@ -939,6 +939,7 @@ def _merge_root_adapter_results(
         records = []
         caveats = []
         go_builds = []
+        call_graphs = []
         completed = 0
         refusals: List[Tuple[ProjectRootResult, AdapterResult]] = []
         for root_result, results in per_root:
@@ -949,6 +950,7 @@ def _merge_root_adapter_results(
                 completed += 1
                 records.extend(result.records)
                 caveats.extend(c for c in result.caveats if c not in caveats)
+                call_graphs.extend(result.call_graphs)
                 go_builds.extend(
                     dataclass_replace(build, bom_files=tuple(root_result.bom_files))
                     for build in result.go_builds
@@ -974,7 +976,11 @@ def _merge_root_adapter_results(
                 )
             )
         merged[name] = AdapterResult(
-            status="completed", records=records, caveats=caveats, go_builds=go_builds
+            status="completed",
+            records=records,
+            caveats=caveats,
+            go_builds=go_builds,
+            call_graphs=call_graphs,
         )
     return merged
 

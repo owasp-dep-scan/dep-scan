@@ -17,11 +17,14 @@ from analysis_lib.purls import comparable_purl, purl_type
 
 #: Reach values for the three reachability outcomes. A reached package is
 #: ``likely`` and not ``proven``: the analyzers show that code of the package
-#: is on an executed path, not that the vulnerable function is. A package
+#: is on an executed path, not that the vulnerable function is.
+#: ``REACH_FUNCTION`` is the value for a path to a function the advisory
+#: names (:mod:`analysis_lib.function_reach`). A package
 #: absent from a reached set is ``unknown``; ``unlikely`` and ``refuted`` would
 #: claim the code is not reached, which an analyzer that records only what it
 #: observed cannot show.
 REACH_REACHED = "likely"
+REACH_FUNCTION = "proven"
 REACH_NOT_OBSERVED = "unknown"
 REACH_NOT_ASSESSED = "not_assessed"
 #: A Go module that is not in the build golem analyzed. golem read the whole

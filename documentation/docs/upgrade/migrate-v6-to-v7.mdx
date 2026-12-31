@@ -173,6 +173,8 @@ dep-scan 7 uses vulnerability-db 7 (`appthreat-vulnerability-db>=7.0.14,<8`), wh
 
 - **Exposure is graded from services, not only from dosai for nuget packages.** Every CycloneDX service in a scan's BOMs is now kept as evidence and joined to the packages it runs on (by a dependency edge, then by a shared occurrence file), and the exposure axis follows a source list: dosai's tier answer for nuget packages when dosai ran, then an engine's own route answer (kosi, golem, rusi), then a joined service, then `not_assessed`. A vulnerable package a public unauthenticated service serves grades above the same package behind a stated-authenticated service; a service whose producer stated no authentication grades exposure `unknown` and names the service in the finding's evidence. Authentication guessed from call text (the atom path in cdxgen) is never read as stated. Grades of findings on packages a service joins to therefore differ from earlier alphas, which assessed exposure only for nuget; a package no service joins to keeps `not_assessed`. See [services and exposure](../targets/services).
 
+Go findings can read `proven` on reach. This needs a database that holds the affected packages and functions, which vulnerability-db 7.0.14 and later store, and it means that golem's call graph has [a path to a function the advisory names](../results/exploitability#paths-to-the-vulnerable-function). The findings schema has the new optional property `exploitability.vulnerable_function`, which the schema of earlier releases does not accept.
+
 ## Console output
 
 

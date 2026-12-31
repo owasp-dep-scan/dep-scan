@@ -305,7 +305,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
   data-components="{{ finding.components | join('\n') }}">
   <summary>
     <span><span class="badge sev-{{ finding.severity }}">{{ finding.severity }}</span></span>
-    <span><span class="badge grade-{{ finding.grade }}">{{ finding.grade }}</span>{% if finding.build_label %} <span class="muted small">{{ finding.build_label }}</span>{% endif %}</span>
+    <span><span class="badge grade-{{ finding.grade }}">{{ finding.grade }}</span>{% if finding.build_label %} <span class="muted small">{{ finding.build_label }}</span>{% endif %}{% if finding.function_label %} <span class="muted small">{{ finding.function_label }}</span>{% endif %}</span>
     <span class="f-main"><span class="f-rule">{{ finding.rule }}</span> <span class="f-title">{{ finding.title }}</span></span>
     <span class="f-pkg">{% if finding.place %}{% if finding.place.where %}<code>{{ finding.place.where }}</code>{% endif %}{% if finding.place.function %} <span class="muted">{{ finding.place.function }}</span>{% endif %}{% else %}{{ finding.package_label or "-" }}{% if finding.components | length > 1 %} <span class="muted">and {{ finding.components | length - 1 }} more</span>{% endif %}{% endif %}</span>
     <span class="f-fix">{% if finding.fix_versions %}{{ finding.fix_versions[0] }}{% else %}<span class="muted">none</span>{% endif %}</span>
@@ -361,7 +361,7 @@ exploitability axes, the rule, the fix and remedy cluster, and the triage decisi
       {% if flow.empty %}<p class="muted small">Steps of the record with neither a place nor a name, left out: {{ flow.empty }}.</p>{% endif %}
       {% if flow.repeated %}<p class="muted small">Steps of the record on the same line as the step listed beside them, left out: {{ flow.repeated }}.</p>{% endif %}
       {% for caveat in flow.caveats %}<p class="caveat">{{ caveat }}</p>{% endfor %}
-      <p class="muted small">Recorded by {{ flow.producer }}, kind {{ flow.kind }}, confidence {{ flow.confidence or "not stated" }}, record <code>{{ flow.id }}</code>.</p>
+      <p class="muted small">Recorded by {{ flow.producer }}, kind {{ flow.kind }}, confidence {{ flow.confidence or "not stated" }}{% if flow.id %}, record <code>{{ flow.id }}</code>{% endif %}.</p>
       {% endif %}
     </section>
     <section>

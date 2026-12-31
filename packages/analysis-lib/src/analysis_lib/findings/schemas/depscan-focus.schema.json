@@ -300,6 +300,10 @@
               "type": "string",
               "description": "Present only when the component is a Go module that is not in the build golem analyzed: the label with the platforms of the builds."
             },
+            "function": {
+              "type": "string",
+              "description": "Present only when golem's call graph has a path to a function the advisory names, or to one that such a function calls: the words for that match."
+            },
             "intelligence": {"type": "array", "items": {"type": "string"}},
             "movedByIntelligence": {"type": ["string", "null"]},
             "fix": {
