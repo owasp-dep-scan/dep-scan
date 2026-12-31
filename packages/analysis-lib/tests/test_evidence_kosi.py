@@ -799,6 +799,36 @@ def test_the_purl_kosi_resolved_comes_before_the_name(purl):
     assert gaps == {}
 
 
+@pytest.mark.parametrize("version", ["@2.8.5", "@2.8.6", "@2.9.0", "@unspecified", ""])
+def test_the_versions_of_a_library_come_from_the_bom(version):
+    """The build can choose another version than its files state."""
+    library = GSON.partition("@")[0]
+    bom = [f"{library}@2.8.5", f"{library}@2.8.6", GUAVA]
+    imported = {"imports": [_import("com.google.gson.Gson", library + version)]}
+    missing = "offline resolution could not locate 1 coordinate(s): com.google.code.gson:gson:"
+    unread = {
+        "diagnostics": [
+            {"code": "classpath-partial", "message": missing + (version[1:] or "?")},
+        ]
+    }
+    both = set(bom[:2])
+    assert _answers({**imported, "usages": [_use("Gson.toJson")]}, *bom) == (both, both, {})
+    assert set(_answers(imported, *bom)[2]) == both
+    assert set(_answers(unread, *bom)[2]) == both
+
+
+@pytest.mark.parametrize("version", ["@2.3.5", "@2.0.0", ""])
+def test_both_spellings_of_a_multiplatform_library_keep_every_version(version):
+    root = "pkg:maven/io.ktor/ktor-client-core"
+    bom = [f"{root}@2.3.4", f"{root}-jvm@2.3.5"]
+    for named in (root, f"{root}-jvm"):
+        report = {
+            "imports": [_import("io.ktor.client.HttpClient", named + version)],
+            "usages": [_use("HttpClient")],
+        }
+        assert _answers(report, *bom)[0] == set(bom)
+
+
 def test_an_extension_function_is_matched_by_its_own_name():
     imports = [_import("okhttp3.HttpUrl.Companion.toHttpUrlOrNull")]
     report = {"imports": imports, "usages": [_use("s.toHttpUrlOrNull")]}

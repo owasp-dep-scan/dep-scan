@@ -30,8 +30,10 @@ Four kinds of evidence become records:
    is kept as attack surface without counting as a reached package.
 
 Attribution of a name to a BOM dependency, in order: the ``purl`` kosi
-itself resolved; otherwise a match of the fully qualified name against the
-Maven group and artifact of each BOM component (see :func:`attribute_name`).
+itself resolved, which stands for every version of that library in the BOM
+because the BOM is the truth about versions; otherwise a match of the fully
+qualified name against the Maven group and artifact of each BOM component (see
+:func:`attribute_name`).
 Star imports attribute nothing, and an import that ties several artifacts
 attributes none. The match by name is a heuristic and is limited to what the
 coordinates reveal: a library whose Java package shares nothing with its
@@ -176,6 +178,11 @@ def _purl_without_version(purl: Optional[str]) -> str:
     return purl.split("?")[0].split("#")[0].split("@")[0]
 
 
+def _library(purl: str) -> str:
+    """The comparable purl without its version."""
+    return _purl_without_version(comparable_purl(purl))
+
+
 def build_bom_purl_index(
     bom_components: Optional[Iterable[dict]],
     extra_components: Optional[Iterable[dict]] = None,
@@ -315,24 +322,21 @@ class _Components:
 
     def __init__(self, components: List[dict], extra: List[dict]) -> None:
         self.index = build_bom_purl_index(components, extra_components=extra)
-        #: The Maven components, by comparable purl with and without version.
+        #: The Maven components, by comparable purl without version.
         self.maven: Dict[str, Set[str]] = {}
         for purl in build_bom_purl_index(components).values():
-            for key in (comparable_purl(purl), _purl_without_version(purl)):
-                self.maven.setdefault(key, set()).add(purl)
+            self.maven.setdefault(_library(purl), set()).add(purl)
         self._by_name: Dict[str, Tuple[Set[str], Set[str]]] = {}
 
     def named(self, purl: Any) -> Set[str]:
-        """The components a purl of the report names, in either spelling of a
-        Kotlin Multiplatform library. A version the BOM does not hold, such as
-        kosi's ``unspecified``, stands for every version it does."""
-        found: Set[str] = set()
-        for spelling in (comparable_purl(as_str(purl)), multiplatform_sibling(as_str(purl))):
-            found |= (
-                self.maven.get(spelling)
-                or self.maven.get(_purl_without_version(spelling))
-                or set()
-            )
+        """Every version the BOM holds of the library a purl of the report
+        names, in either spelling of a Kotlin Multiplatform library. The
+        version in the purl is not read: kosi takes it from the build files,
+        and Gradle or Maven can choose another one."""
+        library = _library(as_str(purl))
+        found = self.maven.get(library, set()) | self.maven.get(
+            multiplatform_sibling(library), set()
+        )
         root = None if found else reconcile_purl(purl, self.index)
         return {root} if root else found
 
@@ -517,8 +521,8 @@ def _unread_libraries(report: dict, bom: _Components) -> Dict[str, str]:
         if missing:
             for coordinate in missing[1].split(", "):
                 group, _, rest = coordinate.strip().partition(":")
-                artifact, _, version = rest.partition(":")
-                for purl in bom.named(f"pkg:maven/{group}/{artifact}@{version}"):
+                artifact = rest.partition(":")[0]
+                for purl in bom.named(f"pkg:maven/{group}/{artifact}"):
                     gaps.setdefault(
                         purl,
                         f"kosi did not find the jar of {group}:{artifact}, so it could not follow "
