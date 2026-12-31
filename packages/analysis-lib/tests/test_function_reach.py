@@ -21,7 +21,6 @@ from analysis_lib.function_reach import (
     go_function_name,
     match_label,
     match_sentence,
-    match_strength,
     path_lines,
 )
 from analysis_lib.merge import combine_vdrs, remove_extra_metadata
@@ -92,7 +91,6 @@ REACHED = [("app.main", "middle.Run"), ("middle.Run", "(*parser.Reader).Read")]
 def test_a_path_through_a_dependency_reaches_the_listed_method():
     found = _match(_graph(*REACHED))
     assert found.to_dict() == {
-        "match": "function",
         "function": "(*parser.Reader).Read",
         "path": [
             {"symbol": "app.main", "file": "main.go", "line": 7},
@@ -113,36 +111,14 @@ def test_the_shortest_path_wins():
 
 def test_a_cycle_ends():
     graph = _graph(*REACHED, ("(*parser.Reader).Read", "middle.Run"))
-    assert graph.match(LIB_PURL, _named("Reader.Read")).match == "function"
+    assert graph.match(LIB_PURL, _named("Reader.Read")) is not None
 
 
-def test_a_function_the_listed_one_calls_is_a_weaker_match():
+def test_a_path_to_a_helper_of_the_listed_function_does_not_count():
     graph = _graph(
         ("(*parser.Reader).Read", "parser.helper"),
         ("app.main", "middle.Run"),
         ("middle.Run", "parser.helper"),
-    )
-    found = _match(graph)
-    assert (found.match, found.function) == ("callee", "(*parser.Reader).Read")
-    assert found.path[-1]["symbol"] == "parser.helper"
-
-
-def test_another_package_of_the_module_is_within_the_boundary():
-    graph = _graph(("(*parser.Reader).Read", "parser/sub.Other"), ("app.main", "parser/sub.Other"))
-    assert graph.match(LIB_PURL, _named("Reader.Read")).match == "callee"
-
-
-@pytest.mark.parametrize("outside", ["middle.Run", "http.Get", "parser.init", "app.main"])
-def test_a_callee_outside_the_module_or_run_by_every_import_does_not_count(outside):
-    graph = _graph(("(*parser.Reader).Read", outside), ("app.main", outside))
-    assert graph.match(LIB_PURL, _named("Reader.Read")) is None
-
-
-def test_only_direct_callees_count():
-    graph = _graph(
-        ("(*parser.Reader).Read", "parser.helper"),
-        ("parser.helper", "parser/sub.Other"),
-        ("app.main", "parser/sub.Other"),
     )
     assert graph.match(LIB_PURL, _named("Reader.Read")) is None
 
@@ -153,7 +129,7 @@ def test_no_data_and_a_wholly_affected_component_are_not_compared(packages):
 
 
 def test_a_package_without_a_list_counts_except_for_its_initialization():
-    assert _graph(*REACHED).match(LIB_PURL, _named()).match == "function"
+    assert _graph(*REACHED).match(LIB_PURL, _named()) is not None
     assert _graph(("app.main", "parser.init")).match(LIB_PURL, _named()) is None
 
 
@@ -191,7 +167,7 @@ def test_the_version_of_a_replacement_counts():
 def test_the_standard_library_matches_the_component_of_that_name():
     graph = _graph(("app.main", "http.Get"))
     packages = _named("Get", path="net/http")
-    assert graph.match("pkg:golang/stdlib@v1.25.6", packages).match == "function"
+    assert graph.match("pkg:golang/stdlib@v1.25.6", packages) is not None
     assert graph.match("pkg:golang/net/http@v1.25.6", packages) is None
 
 
@@ -228,7 +204,7 @@ def test_the_strongest_match_of_several_reports_wins():
     weak = _graph(("(*parser.Reader).Read", "parser.helper"), ("app.main", "parser.helper"))
     strong = _graph(*REACHED)
     best = best_match([weak, strong], LIB_PURL, _named("Reader.Read"))
-    assert best is not None and best.match == "function"
+    assert best is not None
     assert best_match([], LIB_PURL, _named("Reader.Read")) is None
 
 
@@ -267,14 +243,6 @@ def test_a_path_to_the_function_makes_reach_proven():
     assert Exploitability.from_dict(document) == graded
 
 
-def test_the_weaker_match_makes_reach_likely():
-    graph = _graph(("(*parser.Reader).Read", "parser.helper"), ("app.main", "parser.helper"))
-    graded = _assess([graph], packages=_named("Reader.Read"))
-    assert graded.axes.reach == "likely"
-    assert graded.vulnerable_function is not None
-    assert graded.vulnerable_function["match"] == "callee"
-
-
 @pytest.mark.parametrize("reached", [(), (LIB_PURL,)])
 @pytest.mark.parametrize("packages", [None, [], _named("Never.Called")])
 def test_without_a_path_the_answer_stays(reached, packages):
@@ -309,17 +277,11 @@ def test_merged_entries_keep_the_packages_of_each_component_until_they_are_writt
 # --- what a document says ----------------------------------------------------
 
 
-def test_the_words_of_both_matches():
-    strong = _finding(_match(_graph(*REACHED)))
-    assert match_label(strong) == "vulnerable function reached"
-    assert match_strength(strong) == 2
-    assert "a path of 3 functions" in match_sentence(strong)
-    assert path_lines(strong)[0] == "app.main (main.go:7)"
-    graph = _graph(("(*parser.Reader).Read", "parser.helper"), ("app.main", "parser.helper"))
-    weak = _finding(_match(graph))
-    assert match_label(weak) == "likely reached, through code the vulnerable function uses"
-    assert match_strength(weak) == 1
-    assert "No path to a function the advisory names was found" in match_sentence(weak)
+def test_the_words_of_the_match():
+    finding = _finding(_match(_graph(*REACHED)))
+    assert match_label(finding) == "vulnerable function reached"
+    assert "a path of 3 functions" in match_sentence(finding)
+    assert path_lines(finding)[0] == "app.main (main.go:7)"
 
 
 @pytest.mark.parametrize(
@@ -327,15 +289,13 @@ def test_the_words_of_both_matches():
     [
         None,
         "text",
-        {"match": "other", "function": "f", "path": []},
-        {"match": "function", "function": 1, "path": []},
-        {"match": "function", "function": "f", "path": "x"},
-        {"match": "function", "function": "f", "path": [{"symbol": 1}]},
-        {"match": ["function"], "function": "f", "path": []},
+        {"path": []},
+        {"function": 1, "path": []},
+        {"function": "f", "path": "x"},
+        {"function": "f", "path": [{"symbol": 1}]},
     ],
 )
 def test_anything_but_the_written_form_is_dropped(found):
     finding = {"exploitability": {"vulnerable_function": found}}
     assert function_match(finding) is None
     assert (match_label(finding), match_sentence(finding), path_lines(finding)) == ("", "", [])
-    assert match_strength(finding) == 0

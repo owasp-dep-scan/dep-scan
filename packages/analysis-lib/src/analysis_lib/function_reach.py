@@ -3,12 +3,11 @@
 Some publishers name the functions a vulnerability is in, and
 ``vdb.lib.affected_packages`` returns them for one component. golem's call
 graph shows which functions the project's code can call, through any number
-of dependencies. This module joins the two:
+of dependencies. This module joins the two.
 
-- A path to a listed function is the match :data:`FUNCTION`.
-- A path to a function that a listed one calls, in the same module, is the
-  weaker match :data:`CALLEE`. The lists are often short, and the code with
-  the defect can be a helper that other functions use as well.
+A path counts only when it ends at a listed function. One that ends at a
+helper such a function calls does not: the path then comes from another caller
+of the helper, which says nothing about the listed function.
 
 Only a path says anything. The lists miss functions, and call graphs miss
 calls through reflection, plugins and some interfaces, so the absence of a
@@ -26,14 +25,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 
 from analysis_lib.purls import comparable_purl
 
-FUNCTION = "function"
-CALLEE = "callee"
-MATCHES = (FUNCTION, CALLEE)
-
-LABELS = {
-    FUNCTION: "vulnerable function reached",
-    CALLEE: "likely reached, through code the vulnerable function uses",
-}
+LABEL = "vulnerable function reached"
 
 #: The most steps of a path a finding holds. A longer path keeps both ends.
 MAX_STEPS = 32
@@ -93,7 +85,6 @@ class GoFunction:
 class FunctionMatch:
     """A path from the project's code to a function of an advisory."""
 
-    match: str
     #: The function the advisory lists.
     function: str
     #: The steps from the project's code to the end of the path.
@@ -102,11 +93,7 @@ class FunctionMatch:
     omitted: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
-        document: Dict[str, Any] = {
-            "match": self.match,
-            "function": self.function,
-            "path": self.path,
-        }
+        document: Dict[str, Any] = {"function": self.function, "path": self.path}
         if self.omitted:
             document["omitted"] = self.omitted
         return document
@@ -197,40 +184,16 @@ class CallGraph:
             default=None,
         )
 
-    def _callees(self, listed: List[int]) -> Dict[int, int]:
-        """The functions that a listed one calls in its own module, each with
-        the listed function. The standard library has no module boundary to
-        stay within, so its functions have none."""
-        callees: Dict[int, int] = {}
-        for caller in listed:
-            function = self.functions[caller]
-            if function.standard:
-                continue
-            for called in self.edges.get(caller, ()):
-                target = self.functions[called]
-                if target.module == function.module and not (
-                    target.standard or target.own or _is_init(target.name)
-                ):
-                    callees.setdefault(called, caller)
-        return callees
-
     def match(self, purl: str, packages: Optional[Iterable[Any]]) -> Optional[FunctionMatch]:
-        """The best match for one component and the packages an advisory names
+        """The shortest path for one component and the packages an advisory names
         for it, or None. None also stands for "nothing to compare"."""
         module, version = go_component(purl)
         if not module or not packages:
             return None
-        listed = self._listed(module, version, packages)
-        end = self._nearest(listed)
-        if end is not None:
-            return self._found(FUNCTION, self.functions[end], end)
-        callees = self._callees(listed)
-        end = self._nearest(callees)
-        if end is not None:
-            return self._found(CALLEE, self.functions[callees[end]], end)
-        return None
+        end = self._nearest(self._listed(module, version, packages))
+        return None if end is None else self._found(end)
 
-    def _found(self, match: str, listed: GoFunction, end: int) -> FunctionMatch:
+    def _found(self, end: int) -> FunctionMatch:
         reached = self._reached()
         indexes: List[int] = []
         step: Optional[int] = end
@@ -243,8 +206,7 @@ class CallGraph:
             half = MAX_STEPS // 2
             indexes = indexes[:half] + indexes[-half:]
         return FunctionMatch(
-            match=match,
-            function=listed.symbol[:MAX_NAME_LENGTH],
+            function=self.functions[end].symbol[:MAX_NAME_LENGTH],
             path=[self._step(self.functions[index]) for index in indexes],
             omitted=omitted,
         )
@@ -279,11 +241,11 @@ def _belongs(function: GoFunction, module: str, version: str) -> bool:
 def best_match(
     graphs: Iterable[CallGraph], purl: str, packages: Optional[Sequence[Any]]
 ) -> Optional[FunctionMatch]:
-    """The strongest match any of the graphs gives, the shortest path first."""
+    """The match with the shortest path in any of the graphs."""
     found = [match for graph in graphs if (match := graph.match(purl, packages))]
     return min(
         found,
-        key=lambda m: (MATCHES.index(m.match), len(m.path) + m.omitted, m.function),
+        key=lambda m: (len(m.path) + m.omitted, m.function),
         default=None,
     )
 
@@ -298,7 +260,7 @@ def function_match(finding: Any) -> Optional[Dict[str, Any]]:
     found = (
         exploitability.get("vulnerable_function") if isinstance(exploitability, Mapping) else None
     )
-    if not isinstance(found, Mapping) or found.get("match") not in MATCHES:
+    if not isinstance(found, Mapping):
         return None
     function, path = found.get("function"), found.get("path")
     if not isinstance(function, str) or not isinstance(path, list):
@@ -317,22 +279,14 @@ def function_match(finding: Any) -> Optional[Dict[str, Any]]:
         )
     omitted = found.get("omitted")
     return {
-        "match": found["match"],
         "function": function[:MAX_NAME_LENGTH],
         "path": steps,
         "omitted": omitted if isinstance(omitted, int) and omitted > 0 else 0,
     }
 
 
-def match_strength(finding: Any) -> int:
-    """2 for a path to a listed function, 1 for the weaker match, else 0."""
-    found = function_match(finding)
-    return len(MATCHES) - MATCHES.index(found["match"]) if found else 0
-
-
 def match_label(finding: Any) -> str:
-    found = function_match(finding)
-    return LABELS[found["match"]] if found else ""
+    return LABEL if function_match(finding) else ""
 
 
 def match_sentence(finding: Any) -> str:
@@ -341,16 +295,9 @@ def match_sentence(finding: Any) -> str:
     if not found:
         return ""
     steps = len(found["path"]) + found["omitted"]
-    length = f"a path of {steps} functions"
-    if found["match"] == FUNCTION:
-        return (
-            f"golem's call graph has {length} from the project's code to {found['function']}, "
-            "which the advisory names."
-        )
-    end = found["path"][-1]["symbol"] if found["path"] else "a function"
     return (
-        f"golem's call graph has {length} from the project's code to {end}. The advisory names "
-        f"{found['function']}, which calls it. No path to a function the advisory names was found."
+        f"golem's call graph has a path of {steps} functions from the project's code to "
+        f"{found['function']}, which the advisory names."
     )
 
 
@@ -369,9 +316,7 @@ def path_lines(finding: Any) -> List[str]:
 
 
 __all__: List[str] = [
-    "CALLEE",
-    "FUNCTION",
-    "LABELS",
+    "LABEL",
     "MAX_STEPS",
     "CallGraph",
     "FunctionMatch",
@@ -381,6 +326,5 @@ __all__: List[str] = [
     "go_function_name",
     "match_label",
     "match_sentence",
-    "match_strength",
     "path_lines",
 ]

@@ -890,7 +890,6 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             document["notInBuild"] = {"targets": targets, "sentence": build_sentence(finding)}
         if found := function_match(finding):
             document["vulnerableFunction"] = {
-                "match": found["match"],
                 "function": found["function"],
                 "sentence": match_sentence(finding),
                 "path": path_lines(finding),

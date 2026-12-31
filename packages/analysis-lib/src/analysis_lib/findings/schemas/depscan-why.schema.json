@@ -1521,10 +1521,9 @@
             "vulnerableFunction": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["match", "function", "sentence", "path"],
-              "description": "Present only when golem's call graph has a path to a function the advisory names, or to one that such a function calls.",
+              "required": ["function", "sentence", "path"],
+              "description": "Present only when golem's call graph has a path to a function the advisory names.",
               "properties": {
-                "match": {"enum": ["function", "callee"]},
                 "function": {"type": "string"},
                 "sentence": {"type": "string"},
                 "path": {"type": "array", "items": {"type": "string"}}

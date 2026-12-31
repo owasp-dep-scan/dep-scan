@@ -14,10 +14,7 @@ from depscan.lib import report as report_lib
 from depscan.lib.pipeline import _finding_assessed
 from test.scan_fixtures import workspace_scan
 
-WORDS = {
-    "function": "vulnerable function reached",
-    "callee": "likely reached, through code the vulnerable function uses",
-}
+WORDS = "vulnerable function reached"
 PATH = [
     {"symbol": "app.main", "file": "main.go", "line": 7},
     {"symbol": "middle.Run"},
@@ -25,36 +22,36 @@ PATH = [
 ]
 
 
-def _exploitability(match, path=PATH):
+def _exploitability(path=PATH):
     return {
         "axes": {
             "presence": "proven",
-            "reach": "proven" if match == "function" else "likely",
+            "reach": "proven",
             "exposure": "not_assessed",
             "barrier": "not_assessed",
         },
         "grade": "moderate",
         "rule": "reached",
         "sources": {"presence": ["vdb", "golem"], "reach": ["golem"]},
-        "vulnerable_function": {"match": match, "function": "parser.Listed", "path": path},
+        "vulnerable_function": {"function": "parser.Listed", "path": path},
     }
 
 
-@pytest.fixture(params=["function", "callee"])
-def scan(request, tmp_path):
+@pytest.fixture
+def scan(tmp_path):
     """A saved scan whose first vulnerability holds a path."""
     target = workspace_scan(tmp_path / "scan")
     path = target / scan_directory.FINDINGS_FILE
     document = json.loads(path.read_text(encoding="utf-8"))
     finding = next(f for f in document["findings"] if f["category"] == "vulnerability")
     finding["severity"] = "critical"
-    finding["exploitability"] = _exploitability(request.param)
+    finding["exploitability"] = _exploitability()
     finding["properties"] = [
         {"name": "depscan:deployed", "value": "true"},
         {"name": "depscan:intel:exploits", "value": "true"},
     ]
     path.write_text(json.dumps(document), encoding="utf-8")
-    return target, finding, request.param
+    return target, finding
 
 
 def test_the_finding_is_valid(scan):
@@ -62,54 +59,53 @@ def test_the_finding_is_valid(scan):
 
 
 def test_why_shows_the_path(scan):
-    target, finding, match = scan
+    target, finding = scan
     document = api.why(api.load_scan(str(target)), finding["id"])
     validate("depscan-why", document)
-    assert document["vulnerableFunction"]["match"] == match
+    assert document["vulnerableFunction"]["function"] == "parser.Listed"
     text = why_render.render_text(document)
     assert "app.main (main.go:7)" in text and "(*parser.Reader).Read" in text
 
 
 def test_the_html_page_shows_the_path_in_place_of_the_package_witness(scan):
-    target, _, match = scan
+    target, _ = scan
     out = target.parent / "page.html"
     assert report_lib.run_report_command([str(target), "--format", "html", "-o", str(out)]) == 0
     html = out.read_text(encoding="utf-8")
-    assert f'<span class="muted small">{WORDS[match]}</span>' in html
+    assert f'<span class="muted small">{WORDS}</span>' in html
     assert "a path of 3 functions from the project" in html
     assert "middle.Run" in html and "record <code></code>" not in html
 
 
 def test_focus_names_the_match(scan):
-    _, finding, match = scan
+    _, finding = scan
     document = focus_lib.build_focus([finding])
     validate("depscan-focus", document)
     (item,) = document["items"]
-    assert item["reasons"]["function"] == WORDS[match]
-    assert WORDS[match] in " ".join("\n".join(focus_render._focus_lines(document)).split())
+    assert item["reasons"]["function"] == WORDS
+    assert WORDS in " ".join("\n".join(focus_render._focus_lines(document)).split())
 
 
-@pytest.mark.parametrize("match", WORDS)
-def test_the_match_takes_the_place_of_the_reach_words(match):
-    reach = _exploitability(match)["axes"]["reach"]
-    words = markdown_report._signals({"reasons": {"reach": reach, "function": WORDS[match]}})
-    assert words == [WORDS[match]]
-    chips = action_plan._signals(reach, [], "", WORDS[match])
-    assert [chip["text"] for chip in chips] == [WORDS[match]]
+def test_the_match_takes_the_place_of_the_reach_words():
+    reach = _exploitability()["axes"]["reach"]
+    words = markdown_report._signals({"reasons": {"reach": reach, "function": WORDS}})
+    assert words == [WORDS]
+    chips = action_plan._signals(reach, [], "", WORDS)
+    assert [chip["text"] for chip in chips] == [WORDS]
 
 
 def test_sarif_and_vex_name_the_match(scan):
-    _, finding, match = scan
+    _, finding = scan
     text = json.dumps(build_runs([finding], driver_version="7"))
-    assert WORDS[match] in text
+    assert WORDS in text
     status = vex_status(finding)
     assert "a path of 3 functions" in status.cyclonedx["detail"]
 
 
 def test_a_copy_with_a_path_never_replaces_a_more_severe_one():
-    severe = {"exploitability": {**_exploitability("function"), "grade": "high"}}
+    severe = {"exploitability": {**_exploitability(), "grade": "high"}}
     del severe["exploitability"]["vulnerable_function"]
-    plain = {"exploitability": {**_exploitability("function")}}
+    plain = {"exploitability": {**_exploitability()}}
     del plain["exploitability"]["vulnerable_function"]
-    path = {"exploitability": _exploitability("function")}
+    path = {"exploitability": _exploitability()}
     assert _finding_assessed(severe) > _finding_assessed(path) > _finding_assessed(plain)

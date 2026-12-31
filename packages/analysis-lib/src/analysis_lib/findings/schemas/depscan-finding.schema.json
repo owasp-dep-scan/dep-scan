@@ -416,13 +416,9 @@
         "vulnerable_function": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["match", "function", "path"],
-          "description": "Present only when golem's call graph has a path from the project's code to a function the advisory names, or to one that such a function calls in the same module. Its absence says nothing: the published lists and the call graph both miss functions.",
+          "required": ["function", "path"],
+          "description": "Present only when golem's call graph has a path from the project's code to a function the advisory names. Its absence says nothing: the published lists and the call graph both miss functions.",
           "properties": {
-            "match": {
-              "enum": ["function", "callee"],
-              "description": "function: the path ends at a function the advisory names. callee: it ends at a function that a named one calls, which is a weaker match."
-            },
             "function": {
               "type": "string",
               "maxLength": 512,

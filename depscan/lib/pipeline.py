@@ -78,7 +78,7 @@ from analysis_lib.evidence import store as evidence_store
 from analysis_lib.evidence.adapters import AdapterResult, bom_tool_version, path_below
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.vdr_write import render_entries
-from analysis_lib.function_reach import match_strength
+from analysis_lib.function_reach import function_match
 from analysis_lib.purls import component_identity
 from analysis_lib.reachability import get_reachability_impl
 from analysis_lib.search import get_pkgs_by_scope, is_searchable
@@ -9820,7 +9820,7 @@ def _collect_exploitability(ctx, vdr_result):
             axes.get("reach") != "not_assessed",
             sum(value != "not_assessed" for value in axes.values()),
             -_rank(decision_lib.GRADE_ORDER, str(exploitability.grade or "")),
-            match_strength({"exploitability": exploitability.to_dict()}),
+            function_match({"exploitability": exploitability.to_dict()}) is not None,
         )
 
     for key, exploitability in (vdr_result.exploitability or {}).items():
@@ -9843,7 +9843,7 @@ def _finding_assessed(finding):
         axes.get("reach") != "not_assessed",
         sum(value != "not_assessed" for value in axes.values()),
         -_rank(decision_lib.GRADE_ORDER, grade),
-        match_strength(finding),
+        function_match(finding) is not None,
     )
 
 

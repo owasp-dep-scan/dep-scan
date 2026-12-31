@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from analysis_lib.evidence import lookup
 from analysis_lib.evidence.query import NewerStoreError, OutdatedStoreError
 from analysis_lib.findings.exploitability import AXES
-from analysis_lib.function_reach import CALLEE, function_match, match_sentence
+from analysis_lib.function_reach import function_match, match_sentence
 from analysis_lib.go_build import build_label
 from depscan.lib import markdown_report, scan_directory, why
 from depscan.lib import resolve as resolve_lib
@@ -99,13 +99,6 @@ _REPORTED_BY_ANALYZER = "An analyzer reported this in what was scanned, without 
 _NOT_IN_BUILD_PRESENCE = (
     "The project declares the module, and golem loaded the whole build without it, so it "
     "probably does not ship."
-)
-
-
-#: What ``likely`` reach means when a path ends beside the vulnerable function.
-_CALLEE_REACH = (
-    "The project's code reaches a function that the vulnerable one uses. That does not show "
-    "that the vulnerable function is called."
 )
 
 
@@ -520,8 +513,6 @@ def _collect(
             path = _function_flow(places, finding)
             if path:
                 flow = path
-                if (function_match(finding) or {}).get("match") == CALLEE:
-                    axes[AXES.index("reach")]["meaning"] = _CALLEE_REACH
             package = markdown_report.package_label(components[0]) if components else ""
             facts[index] = {
                 "flow": flow,

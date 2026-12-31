@@ -155,7 +155,7 @@ class Exploitability(_SchemaObject):
     #: the reports name none.
     not_in_build: Optional[List[str]] = None
     #: Set only when golem's call graph has a path to a function the advisory
-    #: names, or to one such a function calls:
+    #: names:
     #: :meth:`analysis_lib.function_reach.FunctionMatch.to_dict`.
     vulnerable_function: Optional[Dict[str, Any]] = None
 

@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
 from analysis_lib.findings.decisions import _split_purl, finding_intelligence_signals
-from analysis_lib.function_reach import match_label, match_strength
+from analysis_lib.function_reach import match_label, function_match
 from analysis_lib.go_build import build_label
 from depscan.lib import focus as focus_lib
 from depscan.lib import markdown_report
@@ -213,7 +213,7 @@ def _entry_from_item(item: Dict[str, Any], index: _Index) -> Dict[str, Any]:
             build_label(finding),
             match_label(finding),
         ),
-        "function_match": match_strength(finding),
+        "function_match": bool(function_match(finding)),
         "dom_id": f"finding-{position}" if position is not None else "",
         "place": _place_of(finding, category, components),
         "in_focus": True,
@@ -245,7 +245,7 @@ def _entry_from_finding(position: int, finding: Dict[str, Any], cluster_id: str)
             build_label(finding),
             match_label(finding),
         ),
-        "function_match": match_strength(finding),
+        "function_match": bool(function_match(finding)),
         "dom_id": f"finding-{position}",
         "place": _place_of(finding, category, _strings(finding.get("components"))),
         "in_focus": False,
