@@ -10,8 +10,8 @@ and the reached-set contract: the reached purls and service purls the
 records count for each recording are pinned below, checked against the
 reports by hand, and must not change.
 
-kosi's ``apiEndpoints`` become ``entry-point`` records that name no
-package, so the pinned reached sets hold with them in place.
+The recordings name no library of a use, so their ``entry-point`` records name
+no package and the pinned reached sets hold with them in place.
 """
 
 import json
@@ -27,6 +27,7 @@ from analysis_lib.evidence.adapters.kosi import (
     is_kosi_report,
     reconcile_purl,
 )
+from analysis_lib.reachability import _DirectUses
 
 DATA = Path(__file__).parent / "data" / "kosi"
 SOURCE = "analysis/kosi/kosi.json"
@@ -1015,6 +1016,253 @@ def test_only_a_call_from_the_project_itself_is_a_direct_use(library, expected):
     report["tool"] = {"name": "kosi"}
     (record,) = extract(report, source=SOURCE, bom_components=[{"purl": GSON}]).records
     assert record.attributes.get("directUses") == expected
+
+
+# ---------------------------------------------------------------------------
+# the library and the kind of a use
+# ---------------------------------------------------------------------------
+
+NAMING_KINDS = ("annotation", "type", "property")
+
+
+def _of(library, name, function="main", kind="call", line=5, column=1):
+    """A use as kosi writes it since it names the library of each use."""
+    usage = _use(name, function) | {"usageKind": kind}
+    usage["position"] = {"filename": MAIN, "line": line, "column": column}
+    return usage | ({"libraryPurl": library} if library else {})
+
+
+@pytest.mark.parametrize("version", ["2.8.5", "9.9"])
+def test_the_library_of_the_use_comes_before_import_and_name(version):
+    library = GSON.replace("2.8.5", version)
+    both = [GSON, GSON.replace("2.8.5", "2.8.6")]
+    usages = [_of(library, "com.google.common.collect.Lists.of"), _of(library, "Lists.of")]
+    imports = [_import("com.google.common.collect.Lists", GUAVA)]
+    reached, _used, gaps = _answers(_graph_report(imports=imports, usages=usages), *both, GUAVA)
+    assert reached == set(both)
+    # The uses are not those of the import.
+    assert set(gaps) == {GUAVA}
+
+
+def test_an_import_counts_as_used_by_the_uses_of_its_library():
+    imports = [_import("com.google.gson.Gson", GSON), _import("com.google.common.Own", GUAVA)]
+    usages = [_of(GSON, "Gson.toJson"), _of(GSON, "own.Own")]
+    reached, _used, gaps = _answers(_graph_report(imports=imports, usages=usages), GSON, GUAVA)
+    assert reached == {GSON}
+    assert set(gaps) == {GUAVA}
+
+
+@pytest.mark.parametrize("library, unused", [(GSON, set()), (GUAVA, {GSON})])
+def test_a_star_import_counts_as_used_by_the_uses_of_its_library(library, unused):
+    imports = [_import("com.google.gson", GSON, star=True)]
+    report = _graph_report(imports=imports, usages=[_of(library, "Gson.toJson", "unused")])
+    reached, used, gaps = _answers(report, GSON, GUAVA)
+    assert (reached, used, set(gaps)) == (set(), {library}, unused)
+
+
+@pytest.mark.parametrize("library", [None, "pkg:maven/a/b@1"])
+def test_without_a_library_of_the_bom_the_import_decides(library):
+    report = _graph_report(usages=[_of(library, "Gson.toJson")])
+    assert _answers(report, GSON) == ({GSON}, {GSON}, {})
+
+
+@pytest.mark.parametrize("kind", NAMING_KINDS)
+def test_a_use_that_calls_nothing_is_a_use_with_unknown_reach(kind):
+    named = _of(GSON, "Gson", kind=kind)
+    reached, used, gaps = _answers(_graph_report(usages=[named]), GSON)
+    assert (reached, used, set(gaps)) == (set(), {GSON}, {GSON})
+    assert "annotation, a type or a property" in gaps[GSON]
+    # Outside every function kosi cannot tell either.
+    named = _of(GSON, "Gson", None, kind)
+    assert set(_answers(_graph_report(usages=[named]), GSON)[2]) == {GSON}
+    called = [named, _of(GSON, "Gson.toJson")]
+    assert _answers(_graph_report(usages=called), GSON) == ({GSON}, {GSON}, {})
+
+
+@pytest.mark.parametrize("kind", NAMING_KINDS)
+def test_uses_of_every_kind_in_functions_nothing_calls_are_no_gap(kind):
+    dead = [_of(GSON, "Gson", "unused", kind), _of(GSON, "Gson.toJson", "unused")]
+    assert _answers(_graph_report(usages=dead), GSON) == (set(), {GSON}, {})
+    live = [*dead, _of(GSON, "Gson", "main", kind)]
+    assert set(_answers(_graph_report(usages=live), GSON)[2]) == {GSON}
+
+
+def test_a_name_that_calls_nothing_runs_no_function_of_that_name():
+    usages = [_of(GSON, "Gson.toJson", "unused"), _of(GUAVA, "a.unused", "main", "property")]
+    assert _answers(_graph_report(usages=usages), GSON, GUAVA)[0] == set()
+
+
+def test_a_use_and_an_edge_at_one_place_are_one_direct_use():
+    report = _graph_report(usages=[_of(GSON, "Gson.toJson"), _of(GSON, "Gson", kind="type")])
+    graph = report["callGraph"]
+    graph["nodes"][0]["filePath"] = MAIN
+    graph["nodes"].append({"id": "x", "canonicalName": "a.b.C.d", "external": True, "purl": GSON})
+    graph["edges"].append({"id": "e", "sourceId": "main", "targetId": "x", "line": 5})
+    report["tool"] = {"name": "kosi"}
+    records = extract(report, source=SOURCE, bom_components=[{"purl": GSON}]).records
+    assert sorted(r.kind for r in records) == ["callstack", "reached-flow", "usage"]
+    uses = _DirectUses(set(), {})
+    for record in records:
+        uses.add(record)
+    assert uses.finish(True) == {GSON: 1}
+
+
+# ---------------------------------------------------------------------------
+# the library that serves a route
+# ---------------------------------------------------------------------------
+
+SPRING_WEB = "pkg:maven/org.springframework/spring-web@5.3.0"
+SPRING_CONTEXT = "pkg:maven/org.springframework/spring-context@5.3.0"
+VALIDATION = "pkg:maven/jakarta.validation/jakarta.validation-api@3.0.2"
+BINDING = "org.springframework.web.bind.annotation"
+
+
+def _at(line, column=1):
+    return {"filename": MAIN, "line": line, "column": column}
+
+
+def _route_report(on_handler=(), on_class=(), imports=(), **endpoint):
+    """A handler ``demo.Api.get`` with annotations given as pairs of a library
+    and a name. The first ones stand on the function, the others on its class."""
+    lines = [(10, "demo.Api", on_class), (20, "demo.Api.get", on_handler)]
+    declarations, usages = [], []
+    for line, name, annotations in lines:
+        places = [_at(line - 1, column) for column in range(1, len(annotations) + 1)]
+        declarations.append(
+            {
+                "canonicalName": name,
+                "filePath": MAIN,
+                "position": _at(line),
+                "annotations": [
+                    {"name": short, "position": at}
+                    for (_lib, short), at in zip(annotations, places)
+                ],
+            }
+        )
+        for (library, short), at in zip(annotations, places):
+            usages.append(_of(library, short, None, "annotation", at["line"], at["column"]))
+    route = {
+        "framework": "spring-mvc",
+        "foundBy": "annotation",
+        "handlerCanonicalName": "demo.Api.get",
+        "position": _at(20),
+    }
+    return {
+        "imports": [_import(name) for name in imports],
+        "usages": usages,
+        "declarations": declarations,
+        "apiEndpoints": [route | endpoint],
+    }
+
+
+BOM = (SPRING_WEB, SPRING_CONTEXT, VALIDATION)
+
+
+def _entry_point(report):
+    report = {"tool": {"name": "kosi"}, **report}
+    result = extract(report, source=SOURCE, bom_components=[{"purl": purl} for purl in BOM])
+    (record,) = [r for r in result.records if r.kind == "entry-point"]
+    return record
+
+
+@pytest.mark.parametrize(
+    "imports",
+    [[f"{BINDING}.GetMapping"], []],
+)
+def test_the_library_whose_annotation_routes_is_reached_and_serves(imports):
+    name = "GetMapping" if imports else f"{BINDING}.GetMapping"
+    others = [(VALIDATION, "Valid"), (SPRING_CONTEXT, "Transactional")]
+    imports = [*imports, "jakarta.validation.Valid", "org.springframework.stereotype.Controller"]
+    report = _route_report(
+        [(SPRING_WEB, name), *others], [(SPRING_CONTEXT, "Controller")], imports
+    )
+    record = _entry_point(report)
+    assert record.subject.purls == [SPRING_WEB]
+    assert record.attributes["servicePurls"] == [SPRING_WEB]
+    reached, _used, gaps = _answers(report, *BOM)
+    assert reached == {SPRING_WEB}
+    # The others are used, and nothing says that their code runs.
+    assert {SPRING_CONTEXT, VALIDATION} <= set(gaps)
+
+
+def test_a_star_import_can_name_the_routing_annotation():
+    report = _route_report([(SPRING_WEB, "GetMapping")])
+    report["imports"] = [_import(BINDING, SPRING_WEB, star=True)]
+    assert _entry_point(report).subject.purls == [SPRING_WEB]
+
+
+def test_the_annotation_of_the_class_can_route():
+    report = _route_report(
+        on_class=[(SPRING_WEB, "WebServlet")],
+        imports=["jakarta.servlet.annotation.WebServlet"],
+        framework="servlet",
+    )
+    assert _entry_point(report).subject.purls == [SPRING_WEB]
+
+
+def test_a_handler_takes_the_mapping_of_the_member_it_overrides():
+    mapping = [(SPRING_WEB, "GetMapping")]
+    report = _route_report(mapping, imports=[f"{BINDING}.GetMapping"])
+    implementation = {
+        "canonicalName": "demo.Impl.get",
+        "filePath": "src/Impl.kt",
+        "overrides": ["demo.Api.get"],
+    }
+    report["declarations"].append(implementation)
+    report["apiEndpoints"][0].update(handlerCanonicalName="demo.Impl.get", position={})
+    assert _entry_point(report).subject.purls == [SPRING_WEB]
+
+
+def _of_another_package(report):
+    report["imports"] = [_import("own.GetMapping")]
+
+
+def _on_another_function(report):
+    report["declarations"][1]["canonicalName"] = "demo.Api.other"
+
+
+def _on_an_overload(report):
+    report["declarations"].append(
+        {"canonicalName": "demo.Api.get", "filePath": MAIN, "position": _at(30)}
+    )
+    report["apiEndpoints"][0]["position"] = _at(30)
+
+
+def _of_another_framework(report):
+    report["apiEndpoints"][0]["framework"] = "micronaut"
+
+
+def _registered_in_code(report):
+    report["apiEndpoints"][0]["foundBy"] = "dsl"
+
+
+def _without_a_handler(report):
+    report["apiEndpoints"][0]["handlerCanonicalName"] = ""
+
+
+def _without_a_library(report):
+    del report["usages"][0]["libraryPurl"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _of_another_package,
+        _on_another_function,
+        _on_an_overload,
+        _of_another_framework,
+        _registered_in_code,
+        _without_a_handler,
+        _without_a_library,
+    ],
+)
+def test_without_a_known_routing_annotation_the_route_names_no_library(change):
+    report = _route_report([(SPRING_WEB, "GetMapping")], imports=[f"{BINDING}.GetMapping"])
+    assert _entry_point(report).subject.purls == [SPRING_WEB]
+    change(report)
+    record = _entry_point(report)
+    assert record.subject.purls == []
+    assert "servicePurls" not in record.attributes
 
 
 # ---------------------------------------------------------------------------

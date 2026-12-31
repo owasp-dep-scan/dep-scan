@@ -16,6 +16,8 @@ Four kinds of evidence become records:
    qualified name, then attributed to a BOM dependency. A use in a function
    nothing calls (``enclosingFunctionId``, :class:`_CallGraph`) becomes a
    ``callstack`` record, which shows the package is used and gives no reach.
+   So does an annotation, a type or a property (``usageKind``), because it
+   does not show that code of the library runs.
 3. Call-graph edges that end in an external, non-standard-library function
    become ``reached-flow`` records with the caller-to-callee two-node path.
    The resolved tier at the ``static`` call-graph mode keeps only workspace
@@ -25,15 +27,18 @@ Four kinds of evidence become records:
    any other when the caller is the project's own function, and no record,
    counted as skipped, when it is a library function. The place of a call
    from the project's own function is the ``directUses`` attribute.
-4. API endpoints (``apiEndpoints[]``) become ``entry-point`` records that
-   name no package: the endpoint's purl is the workspace module that
-   declares it, kept as the ``modulePurl`` attribute, so a route kosi found
-   is kept as attack surface without counting as a reached package.
+4. API endpoints (``apiEndpoints[]``) become ``entry-point`` records. The
+   library whose annotation makes the handler serve the route is the
+   subject and the service of the record (:class:`_Routing`). Without one the
+   record names no package. The endpoint's own purl is the workspace module
+   that declares it, kept as the ``modulePurl`` attribute, so a route kosi
+   found does not count as a reached package.
 
-Attribution of a name to a BOM dependency, in order: the ``purl`` kosi
-itself resolved, which stands for every version of that library in the BOM
-because the BOM is the truth about versions; otherwise a match of the fully
-qualified name against the Maven group and artifact of each BOM component (see
+Attribution of a use to a BOM dependency, in order: the ``libraryPurl`` of the
+use, the ``purl`` of the import it names, and the name. A purl that kosi
+resolved stands for every version of that library in the BOM
+because the BOM is the truth about versions. The name is matched, fully
+qualified, against the Maven group and artifact of each BOM component (see
 :func:`attribute_name`).
 Star imports attribute nothing, and an import that ties several artifacts
 attributes none. The match by name is a heuristic and is limited to what the
@@ -43,8 +48,9 @@ never reached.
 
 ``AdapterResult.reach_gaps`` names the packages the report cannot answer for:
 the libraries kosi did not find, every library when a budget left functions
-out, the libraries an import could belong to equally well, and the ones
-imported without a recorded call.
+out, the libraries an import could belong to equally well, the ones imported
+without a recorded use, and the ones used only as an annotation, a type or a
+property.
 
 Every usage that attributes to a BOM package is its own record, so each
 call site keeps its location. A call into the workspace or the standard
@@ -80,7 +86,7 @@ from __future__ import annotations
 import itertools
 import json
 import re
-from typing import Any, Collection, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Collection, Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.evidence import (
     EvidenceCaveat,
@@ -104,6 +110,7 @@ from analysis_lib.evidence.adapters import (
     not_assessed,
 )
 from analysis_lib.purls import comparable_purl, multiplatform_sibling
+from analysis_lib.reachability import counts_as_reached
 
 PRODUCER_NAME = "kosi"
 
@@ -454,8 +461,9 @@ class _CallGraph:
             )
 
         calls: Dict[Optional[str], Set[str]] = {}
-        for usage in as_list(report.get("usages")):
-            usage = as_dict(usage)
+        for usage in map(as_dict, as_list(report.get("usages"))):
+            if usage.get("usageKind") in _NAMING_KINDS:
+                continue
             caller = as_hashable_str(usage.get("enclosingFunctionId"))
             calls.setdefault(caller, set()).add(as_str(usage.get("simpleName")))
         targets: Dict[Optional[str], Set[str]] = {}
@@ -503,6 +511,154 @@ class _CallGraph:
         """The record kind of a use inside a function: a ``callstack`` shows
         that the package is there and does not count as reached."""
         return "callstack" if as_hashable_str(function_id) in self._unused else "usage"
+
+
+#: The kinds of a use that calls nothing. A getter that a property use runs has
+#: its edge in the call graph.
+_NAMING_KINDS = frozenset({"annotation", "type", "property"})
+
+#: Why the reach of a library with only such uses is not known.
+_NAMED_ONLY = (
+    "kosi found no call to it that can run, only uses as an annotation, a type or a property, "
+    "which do not show whether its code runs"
+)
+
+_JAX_RS = ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "Path")
+
+#: The annotations that make a framework send requests to a function, by the
+#: ``framework`` of the endpoint, as kosi's endpoint models list them. A
+#: marker such as Spring's ``Controller`` only makes the class a component.
+_ROUTING_ANNOTATIONS: Dict[str, FrozenSet[str]] = {
+    framework: frozenset(
+        f"{package}.{name}" for package, names in packages.items() for name in names
+    )
+    for framework, packages in {
+        "azure-functions": {
+            "com.microsoft.azure.functions.annotation": ("FunctionName", "HttpTrigger")
+        },
+        "graphql": {
+            "com.netflix.graphql.dgs": ("DgsData", "DgsMutation", "DgsQuery", "DgsSubscription"),
+            "org.springframework.graphql.data.method.annotation": (
+                "BatchMapping",
+                "MutationMapping",
+                "QueryMapping",
+                "SchemaMapping",
+                "SubscriptionMapping",
+            ),
+        },
+        "micronaut": {
+            "io.micronaut.http.annotation": (
+                "Controller",
+                "CustomHttpMethod",
+                "Delete",
+                "Get",
+                "Head",
+                "Options",
+                "Patch",
+                "Post",
+                "Put",
+                "Trace",
+            )
+        },
+        "quarkus": {"jakarta.ws.rs": _JAX_RS, "javax.ws.rs": _JAX_RS},
+        "quarkus-reactive-routes": {"io.quarkus.vertx.web": ("Route", "RouteBase")},
+        "servlet": {
+            "jakarta.servlet.annotation": ("WebFilter", "WebServlet"),
+            "javax.servlet.annotation": ("WebFilter", "WebServlet"),
+        },
+        "spring-messaging": {
+            "io.awspring.cloud.sqs.annotation": ("SqsListener",),
+            "org.springframework.amqp.rabbit.annotation": ("RabbitListener",),
+            "org.springframework.jms.annotation": ("JmsListener",),
+            "org.springframework.kafka.annotation": ("KafkaListener",),
+            "org.springframework.messaging.handler.annotation": ("MessageMapping",),
+            "org.springframework.messaging.simp.annotation": ("SubscribeMapping",),
+            "org.springframework.scheduling.annotation": ("Scheduled",),
+        },
+        "spring-mvc": {
+            "org.springframework.web.bind.annotation": (
+                "DeleteMapping",
+                "GetMapping",
+                "PatchMapping",
+                "PostMapping",
+                "PutMapping",
+                "RequestMapping",
+            ),
+            "org.springframework.web.service.annotation": (
+                "DeleteExchange",
+                "GetExchange",
+                "HttpExchange",
+                "PatchExchange",
+                "PostExchange",
+                "PutExchange",
+            ),
+        },
+    }.items()
+}
+
+
+def _place(position: Any) -> Tuple[Any, ...]:
+    """A position of the report as a key."""
+    position = as_dict(position)
+    return as_str(position.get("filename")), position.get("line"), position.get("column")
+
+
+class _Routing:
+    """The libraries whose annotations make functions request handlers.
+
+    The report says which annotations stand on a declaration, and a use of
+    the kind ``annotation`` at the same place says which library one is from.
+    It does not say which of them routes, so that comes from
+    :data:`_ROUTING_ANNOTATIONS`, compared by full name."""
+
+    def __init__(self, report: dict, imports: Dict[str, List[dict]], bom: _Components) -> None:
+        self._declared: Dict[str, List[dict]] = {}
+        for entry in map(as_dict, as_list(report.get("declarations"))):
+            self._declared.setdefault(as_str(entry.get("canonicalName")), []).append(entry)
+        #: The libraries and the full names of the annotation at a place.
+        self._annotations: Dict[Tuple[Any, ...], Tuple[Set[str], Set[str]]] = {}
+        for usage in map(as_dict, as_list(report.get("usages"))):
+            if usage.get("usageKind") != "annotation":
+                continue
+            library = bom.named(usage.get("libraryPurl"))
+            if library:
+                in_file = imports.get(as_str(usage.get("filePath")), [])
+                name = as_str(usage.get("name"))
+                names = {name} | {full for _imp, full in _qualify_usage(usage, in_file)}
+                names |= {f"{as_str(i.get('name'))}.{name}" for i in in_file if i.get("star")}
+                self._annotations[_place(usage.get("position"))] = library, names
+
+    def _on(self, name: str, position: dict, routing: Collection[str]) -> Set[str]:
+        """The libraries that route to the function ``name`` by an annotation
+        on it or on its class."""
+        found: Set[str] = set()
+        for declared, line in ((name, position.get("line")), (name.rpartition(".")[0], None)):
+            entries = self._declared.get(declared, [])
+            # One name can stand for overloads and for classes of two modules.
+            here = [e for e in entries if e.get("filePath") == position.get("filename")] or entries
+            exact = [e for e in here if as_dict(e.get("position")).get("line") == line]
+            for entry in exact or here:
+                for annotation in map(as_dict, as_list(entry.get("annotations"))):
+                    library, names = self._annotations.get(
+                        _place(annotation.get("position")), (set(), set())
+                    )
+                    if names & set(routing):
+                        found |= library
+        return found
+
+    def libraries(self, endpoint: dict) -> Set[str]:
+        """The libraries that serve the route of ``endpoint``."""
+        routing = _ROUTING_ANNOTATIONS.get(as_str(endpoint.get("framework")))
+        handler = as_str(endpoint.get("handlerCanonicalName"))
+        if not routing or not handler or endpoint.get("foundBy") != "annotation":
+            return set()
+        found = self._on(handler, as_dict(endpoint.get("position")), routing)
+        if not found:
+            # A handler without a mapping has the one of the member it overrides.
+            for entry in self._declared.get(handler, []):
+                for overridden in filter(None, map(as_str, as_list(entry.get("overrides")))):
+                    found |= self._on(overridden, {}, routing)
+        return found
 
 
 #: What kosi says when a budget stopped it before it had read every function.
@@ -917,6 +1073,7 @@ def extract(
         if isinstance(imp, dict) and as_str(imp.get("name")) not in workspace:
             imports_by_file.setdefault(as_str(imp.get("filePath")), []).append(imp)
     used_imports: Set[int] = set()
+    named_only: Set[str] = set()
     exact = False
     for usage in as_list(report.get("usages")):
         if not isinstance(usage, dict):
@@ -924,18 +1081,34 @@ def extract(
             continue
         exact = exact or "enclosingFunctionId" in usage
         file_path = as_str(usage.get("filePath"))
-        matches = _qualify_usage(usage, imports_by_file.get(file_path, []))
-        purls = set()
+        file_imports = imports_by_file.get(file_path, [])
+        matches = _qualify_usage(usage, file_imports)
+        # The library kosi resolved comes before the one the name suggests.
+        library = bom.named(usage.get("libraryPurl"))
+        purls = set(library)
         qualified = ""
+        if library:
+            # A wildcard names no use, but the library of one tells.
+            used_imports.update(
+                id(imp)
+                for imp in file_imports
+                if imp.get("star") and bom.named(imp.get("purl")) & library
+            )
         for imp, cand in matches:
-            used_imports.add(id(imp))
-            # The library kosi resolved comes before the one the name suggests.
             attributed = bom.named(imp.get("purl")) or bom.owners(as_str(imp.get("name")))[0]
+            if library and attributed:
+                attributed = attributed & library
+                if not attributed:
+                    # The name fits, but the import is of another library.
+                    continue
+            used_imports.add(id(imp))
             if attributed:
                 purls |= attributed
                 qualified = qualified or cand
         name = as_str(usage.get("name"))
-        if not matches and name.count(".") > 1:
+        if library:
+            qualified = qualified or name
+        elif not matches and name.count(".") > 1:
             # A use can spell the whole name and need no import.
             purls = bom.owners(name)[0]
             qualified = name
@@ -952,6 +1125,9 @@ def extract(
             EvidenceLocation(file=file, line=line, method=qualified or None) if file else None
         )
         kind = graph.use_kind(usage.get("enclosingFunctionId"))
+        if kind == "usage" and usage.get("usageKind") in _NAMING_KINDS:
+            kind = "callstack"
+            named_only |= purls
         for purl in sorted(purls):
             records.append(
                 build_record(
@@ -1045,10 +1221,11 @@ def extract(
         )
 
     # --- api endpoint records ------------------------------------------------
-    # An endpoint is attack surface kosi found in the workspace. Its record
-    # names no package: the endpoint's purl is the workspace module that
-    # declares it, kept as the modulePurl attribute, so finding a route does
-    # not by itself put a package in the reached sets.
+    # An endpoint is attack surface kosi found in the workspace. The library
+    # whose annotation routes to the handler serves it. The endpoint's own purl
+    # is the workspace module that declares it, kept as the modulePurl
+    # attribute, so a route alone puts no package in the reached sets.
+    routing = _Routing(report, imports_by_file, bom)
     for ep in as_list(report.get("apiEndpoints")):
         if not isinstance(ep, dict):
             skipped.add("apiEndpoints entries are not JSON objects and became no record")
@@ -1070,6 +1247,9 @@ def extract(
         module_purl = reconcile_purl(ep.get("purl"), bom_index)
         if module_purl:
             attributes["modulePurl"] = module_purl
+        serving = tuple(sorted(routing.libraries(ep)))
+        if serving:
+            attributes["servicePurls"] = list(serving)
         position = as_dict(ep.get("position"))
         where = _Locations(paths)
         file = where.file(position.get("filename"))
@@ -1085,6 +1265,7 @@ def extract(
                 producer=producer,
                 kind="entry-point",
                 discriminator=neutral_discriminator(ep, paths),
+                purls=serving,
                 locations=tuple(loc for loc in (location,) if loc),
                 attributes=attributes or None,
                 caveats=tuple(where.caveats(base_caveats)),
@@ -1109,6 +1290,9 @@ def extract(
             )
 
     gaps = _unread_libraries(report, bom)
+    ran = {p for record in records if counts_as_reached(record) for p in record.subject.purls}
+    for purl in named_only - ran:
+        gaps.setdefault(purl, _NAMED_ONLY)
     imports = [
         (imp, id(imp) in used_imports) for entries in imports_by_file.values() for imp in entries
     ]

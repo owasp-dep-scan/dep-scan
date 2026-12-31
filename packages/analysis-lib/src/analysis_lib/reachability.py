@@ -118,7 +118,7 @@ def _is_direct_use(record: Evidence, sources: Set[str]) -> bool:
 USE_PRODUCERS = frozenset({"atom", "dosai", "golem", "kosi", "rusi"})
 
 #: The record kinds that are such a use themselves. kosi writes a use in a
-#: function that nothing calls as a ``callstack``.
+#: function that nothing calls, or one that calls nothing, as a ``callstack``.
 _USE_KINDS = frozenset({"usage", "callstack"})
 
 
@@ -178,10 +178,11 @@ class _DirectUses:
 
         A place counts once, whoever names it. A use without a line can be
         any use of the package in its file, and so can a use atom names. They
-        count when nothing else names the package in that file. Uses in code
-        that nothing calls are the only ones a scan can have when ``reached``
-        is false and cdxgen lists none. They do not make usage data of their
-        own, so findings on other packages keep their priority."""
+        count when nothing else names the package in that file. When
+        ``reached`` is false and cdxgen lists none, a scan can only have uses
+        that show no running code, such as those in a function nothing calls.
+        They do not make usage data of their own, so findings on other
+        packages keep their priority."""
         if not reached and not self.counts:
             return self.counts
         known: Dict[Tuple[str, str], Set[Optional[int]]] = defaultdict(set)
