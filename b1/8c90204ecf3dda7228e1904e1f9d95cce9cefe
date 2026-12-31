@@ -1,0 +1,24 @@
+packages/analysis-lib/tests/test_evidence_rusi.py
+  s_ba44fc66fe0e57::t_c4ca88549644bd 496-520
+  s_ba44fc66fe0e57::t_bb71de1edbb29e 521-523
+packages/analysis-lib/src/analysis_lib/evidence/adapters/rusi.py
+  s_ba44fc66fe0e57::t_c4ca88549644bd 413-419,442-444,462-471,850-851,855-856,859,865,869
+documentation/docs/results/reachability.mdx
+  s_ba44fc66fe0e57::t_46c0ace5b58d96 56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b18c90204ecf3dda7228e1904e1f9d95cce9cefe",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
