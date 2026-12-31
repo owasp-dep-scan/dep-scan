@@ -944,7 +944,9 @@ def test_action_ids_and_titles_match_cdxgens():
     )
     assert [tuple(block) for block in blocks] == list(ACTIONS)
     rules = dict(re.findall(r'"(PQC-\d+)":\s*"([^"]+)"', text))
-    assert rules == RULE_ACTIONS
+    # A released cdxgen may lack rules that a later one has.
+    assert rules
+    assert rules.items() <= RULE_ACTIONS.items()
 
 
 # --- one builder, every surface ----------------------------------------------------

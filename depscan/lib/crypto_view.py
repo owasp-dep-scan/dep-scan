@@ -2567,7 +2567,9 @@ IR_8547_MIGRATION_CLASSES = (
     "quantum-vulnerable-public-key",
     "quantum-vulnerable-signature",
     "quantum-vulnerable-key-establishment",
+    "key-transport-not-approved",
     "below-minimum-strength",
+    "legacy-hash-construction",
     "dsa-generation-not-approved",
 )
 
@@ -3330,7 +3332,9 @@ CLASS_WORDS = {
     "quantum-vulnerable-public-key": "quantum-vulnerable public key",
     "quantum-vulnerable-signature": "quantum-vulnerable signature",
     "quantum-vulnerable-key-establishment": "quantum-vulnerable key establishment",
+    "key-transport-not-approved": "RSA key transport, not approved",
     "below-minimum-strength": "below the minimum strength",
+    "legacy-hash-construction": "built on a deprecated hash",
     "dsa-generation-not-approved": "DSA key generation, not approved",
     "hash-sha1": "SHA-1 hash",
 }

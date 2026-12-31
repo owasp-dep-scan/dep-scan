@@ -79,6 +79,9 @@ RULE_ACTIONS = {
     "PQC-010": "triage",
     "PQC-011": "update",
     "PQC-012": "update",
+    "PQC-013": "update",
+    "PQC-014": "update",
+    "PQC-015": "update",
 }
 
 #: The cbom-security and cbom-compliance migration rules and their
@@ -97,12 +100,19 @@ _OTHER_RULE_ACTIONS = {
 #: they are signatures, keys or material.
 _SIGNATURE_CLASSES = ("quantum-vulnerable-signature",)
 
+#: The classes of an algorithm that establishes keys, as cdxgen's
+#: ``KEY_ESTABLISHMENT_CLASSES`` lists them.
+_KEY_ESTABLISHMENT_CLASSES = (
+    "quantum-vulnerable-key-establishment",
+    "key-transport-not-approved",
+)
+
 #: The classes of a classically asymmetric algorithm, as cdxgen's
 #: ``CLASSICAL_ASYMMETRIC_CLASSES`` lists them.
 _CLASSICAL_ASYMMETRIC_CLASSES = (
     "quantum-vulnerable-public-key",
     "quantum-vulnerable-signature",
-    "quantum-vulnerable-key-establishment",
+    *_KEY_ESTABLISHMENT_CLASSES,
     "below-minimum-strength",
 )
 
@@ -248,7 +258,7 @@ def _placements(facts: Mapping[str, Any]) -> List[Tuple[str, str]]:
         # key itself; cdxgen notes the key as key material, not as a scheme.
         placed.append(("resign", NOTE_RESIGN_SIGNATURE))
     if (
-        klass == "quantum-vulnerable-key-establishment"
+        klass in _KEY_ESTABLISHMENT_CLASSES
         and not _text(facts, "cdx:crypto:pqc:hybridConstituent")
         and not _text(facts, "tlsReachable")
         and not any(action == "tls" for action, _note in placed)
