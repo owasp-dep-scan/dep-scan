@@ -1,0 +1,78 @@
+depscan/lib/bom.py
+  s_ba44fc66fe0e57::t_b8bd88412fa357 861,1351,1357-1368,2170-2171,2181
+  s_ba44fc66fe0e57::t_f30e475d978f3c 51,221-223,241
+  s_ba44fc66fe0e57::t_0e89750e594b09 297-324,333-334,839,3309-3317,3347,3353,3360-3361,3363,3366-3372,3494-3501,3521-3526
+documentation/docs/results/coverage.mdx
+  s_ba44fc66fe0e57::t_4841c106abf9e3 35
+packages/analysis-lib/src/analysis_lib/evidence/adapters/rusi.py
+  s_ba44fc66fe0e57::t_29706aed245aa5 27-32,38-43,53-55,65,163-165,167-170,173,176-178,181-266,272-274,276-277,279-281,283-284,288,291-292,294-299,381-383,385-420,425-431,444-450,453,456,564,578,587-589,632-641,660-662,666-686,692-696,715-726,728,730-731,734-738,761,764,766-767,778,782,800-801,825,830,832,834-835,845-848,861,866-867,880,886,893,913-914,924-927,938,971,973,976
+  s_ba44fc66fe0e57::t_b8bd88412fa357 384
+depscan/lib/verdict_words.py
+  s_ba44fc66fe0e57::t_b8bd88412fa357 88
+  s_ba44fc66fe0e57::t_f1c08297479ea0 8,57-87,89-111,128-138,207-208
+documentation/docs/integrate/sarif-code-scanning.mdx
+  s_ba44fc66fe0e57::t_4841c106abf9e3 25-26
+test/test_inventory_failure.py
+  s_ba44fc66fe0e57::t_fd18dda6beb8eb 86
+  s_ba44fc66fe0e57::t_c8103d5f416207 17,164-213
+  s_ba44fc66fe0e57::t_ecf78a4bb8c7ff 1-16,18-85,87-163,214-260
+depscan/lib/store_rebuild.py
+  s_ba44fc66fe0e57::t_b8bd88412fa357 484-485
+documentation/docs/results/reachability.mdx
+  s_ba44fc66fe0e57::t_4841c106abf9e3 56-57
+packages/analysis-lib/src/analysis_lib/evidence/adapters/boundaries.py
+  s_ba44fc66fe0e57::t_b8bd88412fa357 430,438-442,444-447,454-455
+test/test_component_roles.py
+  s_ba44fc66fe0e57::t_c3c557ed0052de 283-288
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_ba44fc66fe0e57::t_b8bd88412fa357 37
+  s_ba44fc66fe0e57::t_29706aed245aa5 294-296
+depscan/lib/sarif.py
+  s_ba44fc66fe0e57::t_f30e475d978f3c 26
+  s_ba44fc66fe0e57::t_207acf13f00df4 225,244,256-264,272,284,317
+depscan/lib/pipeline.py
+  s_ba44fc66fe0e57::t_f30e475d978f3c 83-84,153
+  s_ba44fc66fe0e57::t_2199a276c59b90 270-272,1721-1723,2222-2227,3821,3842,3978,3991,3994,10034-10043,10045
+documentation/docs/results/scan-directory.mdx
+  s_ba44fc66fe0e57::t_4841c106abf9e3 169-170
+packages/analysis-lib/tests/test_evidence_rusi.py
+  s_ba44fc66fe0e57::t_b8bd88412fa357 26,336,341-345,348,350-351,354,357-361,363-364,366,369-388,390-540,544,548-551
+  s_ba44fc66fe0e57::t_fd18dda6beb8eb 18,389
+depscan/lib/report.py
+  s_ba44fc66fe0e57::t_f30e475d978f3c 33,65
+  s_ba44fc66fe0e57::t_5204764ad52b1f 298,351-372,958
+depscan/api.py
+  s_ba44fc66fe0e57::t_a2df3fb8feddf9 732-735
+depscan/lib/focus.py
+  s_ba44fc66fe0e57::t_b1ec4df3bc35cd 57-61,337,341-347,1066
+depscan/lib/html_report.py
+  s_ba44fc66fe0e57::t_be87458f2276aa 769
+depscan/lib/markdown_report.py
+  s_ba44fc66fe0e57::t_3a55ee42de57fe 415-416,446-450,746-747
+depscan/lib/scan_directory.py
+  s_ba44fc66fe0e57::t_e2da05419c033f 1135-1136,1158-1161
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_ba44fc66fe0e57::t_65d5d63094ed02 995,1001-1004,1018-1027
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus.schema.json
+  s_ba44fc66fe0e57::t_5492e94ec39e8a 204-209
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_ba44fc66fe0e57::t_961f00dbafee15 731-740
+packages/analysis-lib/src/analysis_lib/search.py
+  s_ba44fc66fe0e57::t_ece2f06469affb 363-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9e469853f4b15d367a4d986571e18d77cd70ff1e",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
