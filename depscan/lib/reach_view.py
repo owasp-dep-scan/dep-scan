@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from analysis_lib.evidence import lookup
 from analysis_lib.evidence.query import NewerStoreError, OutdatedStoreError
 from analysis_lib.findings.exploitability import AXES
-from analysis_lib.function_reach import function_match, match_sentence
+from analysis_lib.function_reach import function_match, match_sentence, package_sentence
 from analysis_lib.go_build import build_label
 from depscan.lib import markdown_report, scan_directory, why
 from depscan.lib import resolve as resolve_lib
@@ -522,6 +522,8 @@ def _collect(
                 if flow
                 else f"No path: the module is {absent}."
                 if absent
+                else _clip(places.text(package_sentence(finding)))
+                if reach["value"] in REACHED_VALUES and package_sentence(finding)
                 else _without_flow(reach["value"], reach["reason"], missing, problem),
                 "axes": axes,
                 "grade": _grade_sentence(ctx, exploitability, rules),

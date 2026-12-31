@@ -109,3 +109,57 @@ def test_a_copy_with_a_path_never_replaces_a_more_severe_one():
     del plain["exploitability"]["vulnerable_function"]
     path = {"exploitability": _exploitability()}
     assert _finding_assessed(severe) > _finding_assessed(path) > _finding_assessed(plain)
+
+
+# --- a package of the standard library ----------------------------------------
+
+
+@pytest.fixture
+def scan_with(tmp_path):
+    """Writes a saved scan whose first vulnerability has the given reach."""
+
+    def write(reach, **fields):
+        target = workspace_scan(tmp_path / "std")
+        path = target / scan_directory.FINDINGS_FILE
+        document = json.loads(path.read_text(encoding="utf-8"))
+        finding = next(f for f in document["findings"] if f["category"] == "vulnerability")
+        exploitability = _exploitability()
+        del exploitability["vulnerable_function"]
+        exploitability["axes"]["reach"] = reach
+        finding["exploitability"] = {**exploitability, **fields}
+        path.write_text(json.dumps(document), encoding="utf-8")
+        validate("depscan-finding", finding)
+        return target, finding
+
+    return write
+
+
+def _html(target):
+    out = target.parent / "page.html"
+    assert report_lib.run_report_command([str(target), "--format", "html", "-o", str(out)]) == 0
+    return out.read_text(encoding="utf-8")
+
+
+def test_the_reports_name_the_reached_package(scan_with):
+    target, finding = scan_with("likely", vulnerable_packages=["net/http"])
+    document = api.why(api.load_scan(str(target)), finding["id"])
+    validate("depscan-why", document)
+    assert document["vulnerablePackages"]["packages"] == ["net/http"]
+    words = "golem reaches code of net/http"
+    assert words in " ".join(why_render.render_text(document).split())
+    assert words in _html(target)
+    assert words in vex_status(finding).cyclonedx["detail"]
+
+
+def test_the_reports_say_why_reach_is_not_assessed(scan_with):
+    reason = "the advisory data names no package of the standard library"
+    target, finding = scan_with("not_assessed", reach_not_assessed=reason)
+    document = api.why(api.load_scan(str(target)), finding["id"])
+    assert document["axes"]["reach"]["notAssessed"] == reason
+    assert reason in _html(target)
+
+
+def test_a_copy_that_says_why_reach_is_not_assessed_stays():
+    plain = {"exploitability": {"axes": {"reach": "not_assessed"}, "grade": "moderate"}}
+    said = {"exploitability": {**plain["exploitability"], "reach_not_assessed": "a reason"}}
+    assert _finding_assessed(said) > _finding_assessed(plain)

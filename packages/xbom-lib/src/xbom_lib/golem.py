@@ -237,19 +237,17 @@ def get_golem_version(binary: str, logger: Optional[Logger] = None) -> Optional[
     return None
 
 
-_ROOTS_FLAG_SUPPORT: dict = {}
+def _lists_flags(
+    binary: str, flags: Sequence[str], known: dict, logger: Optional[Logger] = None
+) -> bool:
+    """Whether ``golem analyze -h`` lists all of ``flags``.
 
-
-def golem_supports_roots(binary: str, logger: Optional[Logger] = None) -> bool:
-    """Return True if ``binary`` accepts ``--roots`` and ``--reachable-symbols``.
-
-    Releases before the call-graph rework reject both flags and abort, so the
-    flags are only passed after ``golem analyze -h`` lists them. Asking the
-    binary is more reliable than comparing version strings, since a source
-    build reports ``dev``. The answer is remembered per binary path.
-    """
-    if binary in _ROOTS_FLAG_SUPPORT:
-        return _ROOTS_FLAG_SUPPORT[binary]
+    A release rejects a flag it does not know and stops, so a flag is only
+    passed after the help lists it. Asking the binary is more reliable than
+    comparing version strings, since a source build reports ``dev``. ``known``
+    remembers the answer for each binary path."""
+    if binary in known:
+        return known[binary]
     supported = False
     try:
         cp = subprocess.run(
@@ -263,43 +261,33 @@ def golem_supports_roots(binary: str, logger: Optional[Logger] = None) -> bool:
             timeout=30,
         )
         text = cp.stdout or ""
-        supported = bool(re.search(r"^\s+-{1,2}roots\b", text, re.M)) and bool(
-            re.search(r"^\s+-{1,2}reachable-symbols\b", text, re.M)
-        )
+        supported = all(re.search(rf"^\s+-{{1,2}}{flag}\b", text, re.M) for flag in flags)
     except (OSError, subprocess.SubprocessError) as e:
         if logger:
             logger.debug("golem analyze -h failed: %s", e)
-    _ROOTS_FLAG_SUPPORT[binary] = supported
+    known[binary] = supported
     return supported
 
 
+_ROOTS_FLAG_SUPPORT: dict = {}
 _OFFLINE_FLAG_SUPPORT: dict = {}
+_STDLIB_FLAG_SUPPORT: dict = {}
+
+
+def golem_supports_roots(binary: str, logger: Optional[Logger] = None) -> bool:
+    """Return True if ``binary`` accepts ``--roots`` and ``--reachable-symbols``."""
+    return _lists_flags(binary, ("roots", "reachable-symbols"), _ROOTS_FLAG_SUPPORT, logger)
 
 
 def golem_supports_offline(binary: str, logger: Optional[Logger] = None) -> bool:
-    """Return True if ``golem analyze`` documents ``--offline``. Older
-    releases reject the flag, so they rely on the environment alone. The answer
-    is remembered per binary path."""
-    if binary in _OFFLINE_FLAG_SUPPORT:
-        return _OFFLINE_FLAG_SUPPORT[binary]
-    supported = False
-    try:
-        cp = subprocess.run(
-            build_command([binary, "analyze", "-h"]),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env=tool_env(),
-            shell=False,
-            encoding="utf-8",
-            check=False,
-            timeout=30,
-        )
-        supported = bool(re.search(r"^\s+-{1,2}offline\b", cp.stdout or "", re.M))
-    except (OSError, subprocess.SubprocessError) as e:
-        if logger:
-            logger.debug("golem analyze -h failed: %s", e)
-    _OFFLINE_FLAG_SUPPORT[binary] = supported
-    return supported
+    """Return True if ``binary`` accepts ``--offline``. Older releases rely on
+    the environment alone."""
+    return _lists_flags(binary, ("offline",), _OFFLINE_FLAG_SUPPORT, logger)
+
+
+def golem_supports_stdlib(binary: str, logger: Optional[Logger] = None) -> bool:
+    """Return True if ``binary`` accepts ``--include-stdlib``."""
+    return _lists_flags(binary, ("include-stdlib",), _STDLIB_FLAG_SUPPORT, logger)
 
 
 # ---------------------------------------------------------------------------
@@ -563,6 +551,7 @@ def _build_golem_args(
     max_paths_per_symbol: int = DEFAULT_MAX_PATHS_PER_SYMBOL,
     extra_args: Sequence[str] = (),
     offline: bool = False,
+    include_stdlib: bool = False,
 ) -> list:
     """Build the ``golem analyze`` argument list.
 
@@ -573,8 +562,10 @@ def _build_golem_args(
 
     ``roots`` becomes ``--roots`` (comma-separated) and
     ``reachable_symbols_file`` becomes ``--reachable-symbols`` with
-    ``--max-paths-per-symbol``. Both default to off so callers that talk to an
-    older golem build never pass flags it rejects; :func:`run_golem` decides.
+    ``--max-paths-per-symbol``. ``include_stdlib`` adds the standard library
+    to the report, which the reach of its advisories is read from. All default
+    to off so callers that talk to an older golem build never pass flags it
+    rejects; :func:`run_golem` decides.
     """
     workers = _dataflow_worker_count()
     # A deep run (the internal ``deep`` option) trades breadth for per-slice
@@ -619,6 +610,8 @@ def _build_golem_args(
         "--dataflow-skip-generated",
         "--dataflow-skip-tests",
     ]
+    if include_stdlib:
+        args.append("--include-stdlib")
     if roots:
         args += ["--roots", ",".join(roots)]
     if reachable_symbols_file:
@@ -764,6 +757,7 @@ def run_golem(
         reachable_symbols_file=symbols_file,
         extra_args=extra_args,
         offline=network_mode == "offline" and golem_supports_offline(binary, logger=logger),
+        include_stdlib=golem_supports_stdlib(binary, logger=logger),
     )
     full_cmd = [binary] + args
 

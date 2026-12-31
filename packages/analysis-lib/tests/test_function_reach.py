@@ -21,7 +21,9 @@ from analysis_lib.function_reach import (
     go_function_name,
     match_label,
     match_sentence,
+    package_sentence,
     path_lines,
+    reached_packages,
 )
 from analysis_lib.merge import combine_vdrs, remove_extra_metadata
 from analysis_lib.normalize import dedup
@@ -299,3 +301,258 @@ def test_anything_but_the_written_form_is_dropped(found):
     finding = {"exploitability": {"vulnerable_function": found}}
     assert function_match(finding) is None
     assert (match_label(finding), match_sentence(finding), path_lines(finding)) == ("", "", [])
+
+
+# --- the packages of the standard library -------------------------------------
+
+STDLIB = "pkg:golang/stdlib@v1.22.0"
+
+
+def _std(label, package):
+    return _node(label, package, standard=True)
+
+
+STD_NODES = [
+    *NODES[:5],
+    _std("http.Get", "net/http"),
+    _std("tls.Dial", "crypto/tls"),
+    _std("http.init", "net/http"),
+    _std("fmt.Println", "fmt"),
+    _std("xml.Decode", "encoding/xml"),
+]
+PRINTS = ("app.main", "fmt.Println")
+
+
+def _std_graph(
+    *calls,
+    stdlib=True,
+    uses=(),
+    live=None,
+    live_standard=None,
+    nodes=STD_NODES,
+    runtime=None,
+    diagnostics=(),
+):
+    """The call graph of a report golem wrote with or without the standard
+    library. ``live`` and ``live_standard`` are the packages its
+    dispatch-aware graph reaches."""
+    report = {
+        "tool": {"name": "golem"},
+        "options": {"directory": "/src", "includeStdlib": stdlib},
+        "runtime": {
+            "targetGoos": "linux",
+            "targetGoarch": "amd64",
+            "modulesComplete": True,
+            **(runtime or {}),
+        },
+        "callGraph": {"nodes": nodes, "edges": [{"sourceId": s, "targetId": t} for s, t in calls]},
+        "usages": [{"standard": True, "packagePath": path, "name": "X"} for path in uses],
+        "diagnostics": [{"kind": kind, "message": "text"} for kind in diagnostics],
+    }
+    if live is not None or live_standard is not None:
+        report["dataFlow"] = {
+            "sliceReachability": {
+                "status": "computed",
+                "algorithm": "rta",
+                "reachablePackages": live or [APP],
+                "reachableStandardPackages": live_standard,
+            }
+        }
+    result = extract(report, source="semantics.slices.json", source_root="/src")
+    assert result.status == "completed", result.reason
+    assert not any(r.subject.purls for r in result.records)
+    return result.call_graphs[0]
+
+
+def _assess_std(graphs, packages, analyzers=("golem",), reached=(LIB_PURL,), gaps=None):
+    vuln: Dict[str, Any] = {"id": "CVE-2026-0002", "affects": [{"ref": STDLIB}]}
+    if packages is not None:
+        vuln["affected_packages"] = {STDLIB: packages}
+    scope = ReachScope(
+        analyzers=list(analyzers),
+        reached=set(reached),
+        succeeded=True,
+        reached_by={"golem": set(reached)},
+        gaps=gaps or {},
+    )
+    inputs = ExploitabilityInputs(rules=load_rules(), scope=scope, call_graphs=graphs)
+    graded = annotate_exploitability([vuln], inputs)[("CVE-2026-0002", STDLIB)]
+    document = json.loads(json.dumps(graded.to_dict()))
+    assert Exploitability.from_dict(document) == graded
+    return graded
+
+
+HTTP = _named("Client.Never", path="net/http")
+
+
+def test_a_path_to_a_listed_function_of_the_standard_library_is_proven():
+    graded = _assess_std([_std_graph(("app.main", "http.Get"))], _named("Get", path="net/http"))
+    assert (graded.axes.reach, graded.axes.presence) == ("proven", "proven")
+    assert graded.vulnerable_function and graded.vulnerable_packages is None
+
+
+@pytest.mark.parametrize(
+    "graph",
+    [
+        _std_graph(("app.main", "http.Get")),
+        _std_graph(PRINTS, uses=["net/http"]),
+        # A dependency that golem's dispatch-aware graph reaches.
+        _std_graph(PRINTS, ("middle.Run", "http.Get"), live=[MIDDLE]),
+        _std_graph(PRINTS, ("middle.Run", "tls.Dial"), ("tls.Dial", "http.Get"), live=[MIDDLE]),
+    ],
+)
+def test_a_reached_package_without_a_listed_function_is_likely(graph):
+    graded = _assess_std([graph], HTTP)
+    assert (graded.axes.reach, graded.axes.presence) == ("likely", "proven")
+    assert graded.vulnerable_packages == ["net/http"]
+    assert graded.sources is not None and "golem" in graded.sources["reach"]
+    finding = {"exploitability": graded.to_dict()}
+    assert reached_packages(finding) == ["net/http"]
+    assert "net/http" in package_sentence(finding)
+
+
+def test_a_package_golem_reaches_through_an_interface_is_likely():
+    # No call of the report leads to crypto/tls.
+    graph = _std_graph(PRINTS, live_standard=["fmt", "crypto/tls"])
+    graded = _assess_std([graph], _named("Conn.Never", path="crypto/tls"))
+    assert (graded.axes.reach, graded.vulnerable_packages) == ("likely", ["crypto/tls"])
+
+
+#: A build that does not have net/http.
+SMALL_NODES = [*NODES[:5], _std("fmt.Println", "fmt")]
+
+
+@pytest.mark.parametrize(
+    "graph",
+    [
+        _std_graph(PRINTS),
+        # An import runs the initialization, whatever the code then uses.
+        _std_graph(PRINTS, ("app.main", "http.init"), ("http.init", "http.Get")),
+        # A dependency nothing drives into.
+        _std_graph(PRINTS, ("middle.Run", "http.Get"), live=[APP]),
+    ],
+)
+@pytest.mark.parametrize("reached", [(LIB_PURL,), ()])
+def test_a_compiled_in_package_that_is_not_reached_is_not_assessed(graph, reached):
+    graded = _assess_std([graph], HTTP, reached=reached)
+    assert (graded.axes.reach, graded.axes.presence) == ("not_assessed", "likely")
+    assert graded.vulnerable_packages is None
+    assert graded.reach_not_assessed == (
+        "net/http is compiled into the build, and golem's call graph does not follow calls "
+        "through interfaces"
+    )
+
+
+def test_the_reason_does_not_blame_interfaces_when_golem_follows_them():
+    graph = _std_graph(PRINTS, live_standard=["fmt"])
+    graded = _assess_std([graph], HTTP)
+    assert graded.axes.reach == "not_assessed"
+    assert graded.reach_not_assessed and "reflection" in graded.reach_not_assessed
+
+
+@pytest.mark.parametrize("reached", [(LIB_PURL,), ()])
+@pytest.mark.parametrize(
+    "path",
+    # An internal package cannot be there without the package that uses it.
+    ["net/http", "net/http/internal/http2"],
+)
+def test_a_package_the_build_does_not_have_is_not_observed(reached, path):
+    graph = _std_graph(PRINTS, nodes=SMALL_NODES)
+    graded = _assess_std([graph], _named("F", path=path), reached=reached)
+    assert (graded.axes.reach, graded.axes.presence) == ("unknown", "likely")
+    assert graded.reach_not_assessed is None and graded.vulnerable_packages is None
+
+
+@pytest.mark.parametrize(
+    "fields, reason",
+    [
+        ({"runtime": {"modulesComplete": None}}, "does not say"),
+        ({"runtime": {"modulesComplete": False}}, "every package of the build"),
+        ({"runtime": {"cgoOnlyImports": ["example.com/zstd"]}}, "with cgo"),
+        ({"diagnostics": ["recurse"]}, "every module"),
+        ({"diagnostics": ["package"]}, "errors in the code"),
+    ],
+)
+def test_a_package_that_may_be_missing_from_the_report_is_not_assessed(fields, reason):
+    graph = _std_graph(PRINTS, nodes=SMALL_NODES, **fields)
+    whole = _std_graph(PRINTS, nodes=SMALL_NODES)
+    for graphs in ([graph], [whole, graph]):
+        graded = _assess_std(graphs, HTTP)
+        assert graded.axes.reach == "not_assessed"
+        assert graded.reach_not_assessed and reason in graded.reach_not_assessed
+
+
+@pytest.mark.parametrize(
+    "path, cgo, reach",
+    [
+        ("runtime/cgo", False, "not_assessed"),
+        ("runtime/cgo", True, "unknown"),
+        ("net/http", False, "unknown"),
+    ],
+)
+def test_the_runtime_of_cgo_is_not_assessed_when_golem_ran_without_cgo(path, cgo, reach):
+    graph = _std_graph(PRINTS, nodes=SMALL_NODES, runtime={"cgoEnabled": cgo})
+    graded = _assess_std([graph], _named("F", path=path))
+    assert graded.axes.reach == reach
+    assert ("golem ran without it" in (graded.reach_not_assessed or "")) == (
+        not cgo and "cgo" in path
+    )
+
+
+@pytest.mark.parametrize(
+    "graphs, packages, reason",
+    [
+        ([_std_graph(("app.main", "http.Get"))], None, "names no package"),
+        (
+            [_std_graph(("app.main", "http.Get"), stdlib=False)],
+            HTTP,
+            "without the standard library",
+        ),
+        (
+            [_std_graph(PRINTS, nodes=SMALL_NODES), _std_graph(PRINTS, stdlib=False)],
+            HTTP,
+            "without the standard library",
+        ),
+        ([], HTTP, "without the standard library"),
+        ([_std_graph(nodes=NODES[:5])], HTTP, "without the standard library"),
+        # Internal packages move from one Go version to the next.
+        (
+            [_std_graph(PRINTS)],
+            _named("F", path="crypto/internal/nistec"),
+            "crypto/internal/nistec",
+        ),
+        (
+            [_std_graph(("app.main", "http.Get"))],
+            _named("Client.Never", path="net/http", goos=["windows"]),
+            "another platform",
+        ),
+    ],
+)
+def test_without_having_looked_reach_is_not_assessed(graphs, packages, reason):
+    graded = _assess_std(graphs, packages)
+    assert (graded.axes.reach, graded.axes.presence) == ("not_assessed", "likely")
+    assert graded.reach_not_assessed and reason in graded.reach_not_assessed
+    assert "reach" not in (graded.sources or {}) and "reach" in (graded.unassessed or [])
+
+
+def test_a_project_without_a_report_may_use_the_package():
+    graph = _std_graph(PRINTS, nodes=SMALL_NODES)
+    graded = _assess_std([graph], HTTP, gaps={STDLIB: "golem did not analyze the project b"})
+    assert graded.axes.reach == "not_assessed"
+    assert graded.reach_not_assessed == "golem did not analyze the project b"
+
+
+def test_a_report_that_reaches_the_package_outweighs_one_without_the_standard_library():
+    graphs = [_std_graph(PRINTS, stdlib=False), _std_graph(("app.main", "http.Get"))]
+    assert _assess_std(graphs, HTTP).axes.reach == "likely"
+
+
+def test_without_golem_the_standard_library_is_graded_as_before():
+    graded = _assess_std([], HTTP, analyzers=(), reached=())
+    assert graded.axes.reach == "not_assessed" and graded.reach_not_assessed is None
+
+
+@pytest.mark.parametrize("found", [None, "net/http", [], [1], {"a": 1}])
+def test_only_a_list_of_names_is_read_back(found):
+    finding = {"exploitability": {"vulnerable_packages": found}}
+    assert reached_packages(finding) == [] and package_sentence(finding) == ""

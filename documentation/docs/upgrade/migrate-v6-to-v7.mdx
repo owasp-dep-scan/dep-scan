@@ -175,6 +175,8 @@ dep-scan 7 uses vulnerability-db 7 (`appthreat-vulnerability-db>=7.0.15,<8`), wh
 
 Go findings can read `proven` on reach. This needs a database that holds the affected packages and functions, which vulnerability-db 7.0.14 and later store, and it means that golem's call graph has [a path to a function the advisory names](../results/exploitability#paths-to-the-vulnerable-function). The findings schema has the new optional property `exploitability.vulnerable_function`, which the schema of earlier releases does not accept.
 
+Findings on the Go standard library are graded for each advisory, by the packages it names. Earlier alphas gave them all the same answer, `unknown` when golem reached any module and `not_assessed` when it reached none. Now `unknown` means that the build holds none of the packages. When golem could not analyze all Go modules of a repository, a module without evidence is `not_assessed` too. Grades change both ways, and the new optional properties `exploitability.vulnerable_packages` and `exploitability.reach_not_assessed` hold the reached packages or the reason; see [the Go standard library](../results/exploitability#the-go-standard-library).
+
 ## Console output
 
 

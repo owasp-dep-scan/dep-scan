@@ -9,7 +9,7 @@ is the comparison the rest of the tool uses.
 """
 
 import re
-from typing import Any, Mapping
+from typing import Any, Dict, Iterable, Mapping, Optional, Set
 from urllib.parse import unquote
 
 from packageurl import PackageURL
@@ -116,3 +116,58 @@ def purl_type(ref: str) -> str:
     """The lower-case purl type of ``ref``, or an empty string."""
     head = comparable_purl(ref).split("/", 1)[0]
     return head[4:].lower() if head.lower().startswith("pkg:") else ""
+
+
+#: The purl types whose names are written in lower case in a package URL.
+#: cdxgen follows the rule, while an analyzer can write a name as its
+#: registry or source file does (``github.com/ProtonMail/go-crypto``). npm is
+#: not among them: it holds old packages whose names differ only in case and
+#: that are different packages (``JSONStream`` and ``jsonstream``).
+_LOWER_CASE_TYPES = frozenset(
+    {"bitbucket", "composer", "github", "gitlab", "golang", "hex", "nuget", "pypi"}
+)
+
+
+def _name_of(comparable: str) -> str:
+    """A comparable purl without its version."""
+    at = comparable.find("@", comparable.rfind("/") + 1)
+    return comparable if at == -1 else comparable[:at]
+
+
+def folded_purl(purl: str) -> str:
+    """:func:`comparable_purl` with the name in lower case for the types whose
+    names are written so. A purl a user typed is compared in this form, since
+    people copy a name as its registry or source file spells it."""
+    comparable = comparable_purl(purl)
+    if purl_type(purl) not in _LOWER_CASE_TYPES:
+        return comparable
+    name = _name_of(comparable)
+    return name.lower() + comparable[len(name) :]
+
+
+def spelling_index(purls: Iterable[str]) -> Dict[str, str]:
+    """The purls of a BOM by their lower-case form, with and without the
+    version, for :func:`bom_spelling`. Names of one BOM that differ only in
+    case are left out, since a third spelling could mean either."""
+    names: Dict[str, Set[str]] = {}
+    known = []
+    for purl in purls:
+        comparable = comparable_purl(purl)
+        if purl_type(purl) in _LOWER_CASE_TYPES:
+            name = _name_of(comparable)
+            names.setdefault(name.lower(), set()).add(name)
+            known.append((comparable.lower(), name.lower(), purl))
+    index: Dict[str, str] = {}
+    for comparable, name, purl in known:
+        if len(names[name]) == 1:
+            index.setdefault(comparable, purl)
+            index.setdefault(name, purl)
+    return index
+
+
+def bom_spelling(purl: str, index: Mapping[str, str]) -> Optional[str]:
+    """The purl of the BOM that differs from ``purl`` at most in the case of
+    its letters, its qualifiers and its subpath, or None. A purl without a
+    version finds any version of the package. Callers look for an exact match
+    first."""
+    return index.get(comparable_purl(purl).lower())

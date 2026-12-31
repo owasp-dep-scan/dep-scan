@@ -66,6 +66,7 @@ from analysis_lib.evidence.adapters import (
     build_record,
     guard_extract,
 )
+from analysis_lib.purls import bom_spelling, spelling_index
 
 #: The plugins whose reports this contract covers, with the rule id prefix
 #: each one's findings carry.
@@ -271,7 +272,12 @@ def extract(
     producer_block = EvidenceProducer(
         name=producer, version=producer_version or "unknown", report_schema_version="1"
     )
+    bom_components, extra_components = list(bom_components or []), list(extra_components or [])
     vendored = build_vendored_index(bom_components, extra_components=extra_components)
+    listed = [
+        as_str(as_dict(component).get("purl")) for component in bom_components + extra_components
+    ]
+    spellings = spelling_index(purl for purl in listed if purl)
     records = []
     dropped: List[str] = []
     for index, item in enumerate(findings or []):
@@ -288,6 +294,8 @@ def extract(
         line = as_line(item.get("line"))
         flow = as_list(item.get("flow"))
         purl = as_str(item.get("purl")) or None
+        if purl and purl not in listed:
+            purl = bom_spelling(purl, spellings) or purl
         purls = (purl,) if purl else ()
         if not purls and file:
             vpurl = vendored_purl(file, vendored)

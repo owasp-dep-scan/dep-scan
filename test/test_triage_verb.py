@@ -626,17 +626,25 @@ def test_set_with_a_case_variant_replaces_the_entry_it_would_shadow(tmp_path):
     assert written["result"] == "updated"
     listing = api.triage_entries(file=file)
     assert [(e["state"], e["author"]) for e in listing["entries"]] == [("not_affected", "bob")]
-    api.triage_set(advisory="CVE-1", purl="pkg:npm/lodash@4.17.20", **common)
+    api.triage_set(advisory="CVE-1", purl="pkg:pypi/django@4.2.0", **common)
     written = api.triage_set(
         file=file,
         state="in_triage",
         author="carol",
         advisory="CVE-1",
-        purl="pkg:npm/Lodash@4.17.20",
+        purl="pkg:pypi/Django@4.2.0",
     )
     assert written["result"] == "updated"
     handles = [entry["handle"] for entry in api.triage_entries(file=file)["entries"]]
     assert len(handles) == len(set(handles)) == 2
+
+
+def test_set_for_an_npm_name_in_another_case_keeps_the_other_decision(tmp_path):
+    common = {"file": str(tmp_path / "decisions.toml"), "state": "exploitable", "author": "alice"}
+    for name in ("JSONStream", "jsonstream"):
+        api.triage_set(advisory="CVE-1", purl=f"pkg:npm/{name}", **common)
+    entries = api.triage_entries(file=common["file"])["entries"]
+    assert len({entry["handle"] for entry in entries}) == 2
 
 
 def test_approving_a_proposal_replaces_the_decision_it_contradicts(tmp_path, monkeypatch, capsys):

@@ -811,6 +811,24 @@ def test_atom_usages_are_attributed_by_the_module_names_cdxgen_declares(tmp_path
     assert any("the module yaml" in r.caveats[-1].detail for r in attributed)
 
 
+def test_binary_reachability_compares_module_names_without_case(tmp_path):
+    framework = "pkg:golang/github.com/gofiber/fiber@v2.0.0"
+    build = _write(
+        tmp_path / "build.cdx.json", {"components": [{"type": "framework", "purl": framework}]}
+    )
+    deployed = _write(
+        tmp_path / "post.cdx.json",
+        {
+            "metadata": {"lifecycles": [{"phase": "post-build"}]},
+            "components": [
+                {"type": "library", "purl": "pkg:golang/github.com/GoFiber/Fiber@v2.0.0"}
+            ],
+        },
+    )
+    res = SemanticReachability(_options(tmp_path, [], bom_files=[build, deployed])).process()
+    assert (res.reached_purls or {}) == {framework: 1}
+
+
 def test_binary_reachability_still_reaches_post_build_frameworks(tmp_path):
     """A post-build BOM keeps its binary reachability: a post-build purl
     that matches a framework-typed component counts as reached through the

@@ -13,6 +13,11 @@ Only a path says anything. The lists miss functions, and call graphs miss
 calls through reflection, plugins and some interfaces, so the absence of a
 path is never an answer and no caller may read it as one.
 
+The standard library is one component for some 200 packages, so its use says
+nothing about one advisory. :func:`standard_reach` compares the packages an
+advisory names with those the project and its dependencies reach, and with
+those that are compiled into the build at all.
+
 Reports and findings are untrusted. What a finding repeats of a path has a
 limit, and what is read back from a finding document is checked.
 """
@@ -21,8 +26,21 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import (
+    AbstractSet,
+    Any,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+)
 
+from analysis_lib.go_build import RAN_WITHOUT_CGO
 from analysis_lib.purls import comparable_purl
 
 LABEL = "vulnerable function reached"
@@ -30,9 +48,13 @@ LABEL = "vulnerable function reached"
 #: The most steps of a path a finding holds. A longer path keeps both ends.
 MAX_STEPS = 32
 MAX_NAME_LENGTH = 512
+#: The most packages of the standard library a finding names.
+MAX_PACKAGES = 20
 
 STDLIB = "stdlib"
 _PURL_PREFIX = "pkg:golang/"
+#: The package of the standard library that only a build with cgo has.
+_CGO_RUNTIME = "runtime/cgo"
 
 
 def go_component(purl: Any) -> Tuple[str, str]:
@@ -105,7 +127,16 @@ class CallGraph:
     ``edges`` maps the index of a function to the functions it calls.
     ``relative`` turns a file name of the report into the one a finding may
     show, or into None. The search from the project's code runs once, when
-    the first advisory asks."""
+    the first advisory asks.
+
+    ``standard_uses`` are the packages of the standard library the project's
+    source uses, or None when golem ran without the standard library.
+    ``live`` are the packages golem's dispatch-aware graph reaches, or None
+    when it has no such verdict. ``live_standard`` are the packages of the
+    standard library in the same graph, or None when golem does not list
+    them. ``missing`` says why a package that the report does not hold may be
+    in the build, and is empty when the report holds them all. ``cgo`` is
+    False when golem ran without cgo."""
 
     def __init__(
         self,
@@ -114,11 +145,22 @@ class CallGraph:
         goos: str = "",
         goarch: str = "",
         relative: Optional[Callable[[Any], Optional[str]]] = None,
+        standard_uses: Optional[Iterable[str]] = None,
+        live: Optional[AbstractSet[str]] = None,
+        live_standard: Optional[AbstractSet[str]] = None,
+        missing: str = "",
+        cgo: bool = True,
     ) -> None:
         self.functions = functions
         self.edges = edges
         self.platform = {"goos": goos, "goarch": goarch}
         self._relative = relative or (lambda value: None)
+        self._standard_uses = standard_uses
+        self._live = live
+        self._live_standard = live_standard
+        self._missing = missing
+        self._cgo = cgo
+        self._standard: Optional[Set[str]] = None
         self._came_from: Optional[Dict[int, Optional[int]]] = None
         self._depth: Dict[int, int] = {}
         self._packages: Optional[Dict[str, List[int]]] = None
@@ -176,6 +218,88 @@ class CallGraph:
                     found.append(index)
         return found
 
+    def standard_packages(self) -> Set[str]:
+        """The packages of the standard library that the project or a
+        dependency it reaches uses, in lower case. Empty when golem ran
+        without the standard library.
+
+        golem's dispatch-aware graph follows calls through interfaces and
+        lists what it reaches, except in older versions. The calls of the
+        report are followed as well. A dependency then counts as it does for
+        its own reach: by its package, when the dispatch-aware graph reaches
+        that. The initialization of a package is not followed, since every
+        import runs it."""
+        if self._standard is None:
+            self._standard = set()
+            if self._standard_uses is not None:
+                seen = {i for i, function in enumerate(self.functions) if self._starts(function)}
+                queue = list(seen)
+                while queue:
+                    for called in self.edges.get(queue.pop(), ()):
+                        if called not in seen and not _is_init(self.functions[called].name):
+                            seen.add(called)
+                            queue.append(called)
+                self._standard.update(path.lower() for path in self._standard_uses)
+                self._standard.update(path.lower() for path in self._live_standard or ())
+                self._standard.update(
+                    self.functions[index].package.lower()
+                    for index in seen
+                    if self.functions[index].standard
+                )
+        return self._standard
+
+    def _starts(self, function: GoFunction) -> bool:
+        if function.own or function.standard:
+            return function.own
+        live = self._live is None or function.package in self._live
+        return live and not _is_init(function.name)
+
+    def reached_standard(self, packages: Iterable[Any]) -> Set[str]:
+        """The paths among ``packages`` that are reached and affected on the
+        platform of the report."""
+        used = self.standard_packages()
+        return {
+            package["path"]
+            for package in packages
+            if _has_path(package) and package["path"].lower() in used and self._applies(package)
+        }
+
+    def standard_gap(self, packages: Iterable[Any]) -> str:
+        """Why the report cannot say that the build uses none of
+        ``packages``, or an empty string when it holds none of them and lacks
+        nothing."""
+        if self._standard_uses is None or not any(f.standard for f in self.functions):
+            return "golem ran without the standard library"
+        for package in filter(_has_path, packages):
+            path = package["path"][:80]
+            if self._of_package(package["path"]):
+                if not self._applies(package):
+                    return f"{path} is affected on another platform than the one golem analyzed"
+                if self._live_standard is None:
+                    return (
+                        f"{path} is compiled into the build, and golem's call graph does not "
+                        "follow calls through interfaces"
+                    )
+                return (
+                    f"{path} is compiled into the build, and golem found no call to it but can "
+                    "miss some, such as those through reflection"
+                )
+            if self._missing:
+                return self._missing
+            if not self._cgo and package["path"].lower() == _CGO_RUNTIME:
+                return RAN_WITHOUT_CGO
+            if self._lacks_internal(package["path"]):
+                return f"the Go version golem ran with may not have the internal package {path}"
+        return ""
+
+    def _lacks_internal(self, path: str) -> bool:
+        """Whether the package is an internal one that the report does not
+        hold, although it holds the packages that can import it."""
+        parent, found, _ = f"/{path.lower()}/".partition("/internal/")
+        if not found or self._of_package(path):
+            return False
+        return any(f"/{name}/".startswith(f"{parent}/") for name in self._packages or ())
+
     def _nearest(self, candidates: Iterable[int]) -> Optional[int]:
         reached = self._reached()
         return min(
@@ -221,6 +345,10 @@ class CallGraph:
         return step
 
 
+def _has_path(package: Any) -> bool:
+    return isinstance(package, Mapping) and isinstance(package.get("path"), str)
+
+
 def _belongs(function: GoFunction, module: str, version: str) -> bool:
     """Whether the function is code of the component.
 
@@ -248,6 +376,49 @@ def best_match(
         key=lambda m: (len(m.path) + m.omitted, m.function),
         default=None,
     )
+
+
+@dataclass
+class StandardReach:
+    """What golem's reports say about the standard library packages of one
+    advisory. Neither field is set when the build holds none of them."""
+
+    #: The packages the advisory names that are reached.
+    packages: List[str] = field(default_factory=list)
+    #: Why the reports cannot answer.
+    not_assessed: str = ""
+
+
+def is_standard_library(purl: Any) -> bool:
+    return go_component(purl)[0] == STDLIB
+
+
+def standard_reach(
+    graphs: Iterable[CallGraph], packages: Optional[Sequence[Any]]
+) -> StandardReach:
+    """Which of the standard library packages an advisory names are reached
+    in any of the graphs.
+
+    A package that is compiled into the build and not reached is not
+    assessed, because a call graph misses calls. Only a package that no build
+    holds has nothing to run. golem reads the standard library of the Go
+    version it ran with. A public package stays in every later version, but
+    an internal one can have moved, and golem then looked for a package that
+    is not there."""
+    graphs = list(graphs)
+    if not packages:
+        return StandardReach(
+            not_assessed="the advisory data names no package of the standard library"
+        )
+    reached = {
+        path[:MAX_NAME_LENGTH] for graph in graphs for path in graph.reached_standard(packages)
+    }
+    if reached:
+        return StandardReach(packages=sorted(reached)[:MAX_PACKAGES])
+    if not graphs:
+        return StandardReach(not_assessed="golem ran without the standard library")
+    gaps = (graph.standard_gap(packages) for graph in graphs)
+    return StandardReach(not_assessed=next(filter(None, gaps), ""))
 
 
 # --- what a finding document says --------------------------------------------
@@ -301,6 +472,29 @@ def match_sentence(finding: Any) -> str:
     )
 
 
+def reached_packages(finding: Any) -> List[str]:
+    """The standard library packages of the advisory a finding document says
+    are reached, checked like :func:`function_match`."""
+    exploitability = finding.get("exploitability") if isinstance(finding, Mapping) else None
+    found = (
+        exploitability.get("vulnerable_packages") if isinstance(exploitability, Mapping) else None
+    )
+    if not isinstance(found, list) or not all(isinstance(name, str) for name in found):
+        return []
+    return [name[:MAX_NAME_LENGTH] for name in found[:MAX_PACKAGES]]
+
+
+def package_sentence(finding: Any) -> str:
+    """What the reached packages mean, for the pages that explain a finding."""
+    names = reached_packages(finding)
+    if not names:
+        return ""
+    return (
+        f"golem reaches code of {', '.join(names)}, which the advisory names, from the project "
+        "or a dependency it uses. It has no path to a function the advisory names."
+    )
+
+
 def path_lines(finding: Any) -> List[str]:
     """The path as text, one line for each step."""
     found = function_match(finding)
@@ -321,10 +515,15 @@ __all__: List[str] = [
     "CallGraph",
     "FunctionMatch",
     "GoFunction",
+    "StandardReach",
     "best_match",
     "function_match",
     "go_function_name",
+    "is_standard_library",
     "match_label",
     "match_sentence",
+    "package_sentence",
     "path_lines",
+    "reached_packages",
+    "standard_reach",
 ]

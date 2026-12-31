@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
-from analysis_lib.function_reach import match_sentence
+from analysis_lib.function_reach import match_sentence, package_sentence
 from analysis_lib.go_build import build_label
 
 if TYPE_CHECKING:
@@ -224,7 +224,7 @@ def _generated_detail(finding: Dict[str, Any], row: Optional[str] = None) -> str
         )
     elif row == "exposure":
         parts.append("the exposure axis is refuted: no untrusted input reaches the path")
-    if row in (None, "grade") and (path := match_sentence(finding)):
+    if row in (None, "grade") and (path := match_sentence(finding) or package_sentence(finding)):
         parts.append(path.rstrip("."))
     evidence = _evidence_ids(finding)
     producers = _producers(finding)

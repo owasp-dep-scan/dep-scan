@@ -13,6 +13,10 @@ shows the module inside something that was built or installed. golem usually
 loads without cgo, and lists the packages that the same build contains only with
 cgo. A module that provides one of them is never called absent.
 
+:func:`missing_code` says whether a report lacks code of the project. cdxgen
+joins the reports of several modules, and a module that is not among them may
+use anything.
+
 Reports and BOMs are untrusted. What is read here has a size limit, and what
 a finding repeats of it is limited to build names of a fixed form.
 """
@@ -34,6 +38,17 @@ MAX_CGO_IMPORTS = 100_000
 MAX_PATH_LENGTH = 2048
 #: The most builds a finding names.
 MAX_TARGETS = 20
+
+#: The diagnostics that name a module or a package that is not in the report.
+#: golem writes them, and so does cdxgen when it joins the reports of several
+#: modules.
+_NOT_LOADED = frozenset({"recurse", "workspace", "load", "missing-module"})
+#: The diagnostics for code golem loaded and could not analyze: a package with
+#: errors has no function bodies.
+_NOT_ANALYZED = frozenset({"package", "go-version"})
+
+#: Why a package that only a build with cgo has is not in the report.
+RAN_WITHOUT_CGO = "with cgo the build has more packages, and golem ran without it"
 
 LABEL = "not in this build"
 WITHOUT_CGO = "without cgo"
@@ -115,6 +130,48 @@ def _read_cgo_imports(runtime: Mapping[str, Any]) -> Optional[Tuple[str, ...]]:
     return tuple(sorted({path.lower() for path in listed}))
 
 
+def _diagnostic_kinds(section: Any) -> Set[str]:
+    listed = section.get("diagnostics") if isinstance(section, dict) else None
+    return {
+        str(entry.get("kind"))
+        for entry in (listed if isinstance(listed, list) else [])
+        if isinstance(entry, dict)
+    }
+
+
+def missing_code(report: Mapping[str, Any]) -> str:
+    """Why the project may have code that golem's report says nothing about,
+    or an empty string. Without that code, nothing can be called unused."""
+    kinds = _diagnostic_kinds(report)
+    runtime = report.get("runtime")
+    if kinds & _NOT_LOADED:
+        return "golem did not analyze every module of the project"
+    if isinstance(runtime, dict) and runtime.get("modulesComplete") is False:
+        return "golem did not load every package of the build"
+    if kinds & _NOT_ANALYZED:
+        return "golem found errors in the code and could not analyze all of it"
+    graph = report.get("callGraph")
+    if isinstance(graph, dict) and not graph.get("nodes"):
+        if "callgraph" in _diagnostic_kinds(graph):
+            return "golem could not build a call graph"
+    return ""
+
+
+def missing_packages(report: Mapping[str, Any]) -> str:
+    """Why a package that the report does not hold may still be in the
+    build, or an empty string."""
+    reason = missing_code(report)
+    if reason:
+        return reason
+    runtime = report.get("runtime")
+    runtime = runtime if isinstance(runtime, dict) else {}
+    if runtime.get("modulesComplete") is not True:
+        return "golem's report does not say whether it holds every package of the build"
+    if _read_cgo_imports(runtime) != ():
+        return RAN_WITHOUT_CGO
+    return ""
+
+
 def _split(purl: Any) -> Tuple[str, str]:
     """The lower-case module path and the version of a golang purl, or two
     empty strings."""
@@ -128,9 +185,11 @@ def _split(purl: Any) -> Tuple[str, str]:
 def read_build(report: Mapping[str, Any]) -> GoBuild:
     """The modules a golem report lists.
 
-    The list is complete only when ``runtime.modulesComplete`` is ``true``
-    and every entry could be read, those of ``runtime.cgoOnlyImports``
-    included. An older report has no such field."""
+    The list is complete only when ``runtime.modulesComplete`` is ``true``,
+    no diagnostic names a module that was left out, and every entry could be
+    read, those of ``runtime.cgoOnlyImports`` included. An older report has no
+    such field. In a joined report the field can be that of one module, so an
+    error in a package then counts as well."""
     runtime = report.get("runtime")
     runtime = runtime if isinstance(runtime, dict) else {}
     listed = report.get("modules")
@@ -138,6 +197,11 @@ def read_build(report: Mapping[str, Any]) -> GoBuild:
     complete = runtime.get("modulesComplete") is True and 0 < len(listed) <= MAX_MODULES
     cgo_imports = _read_cgo_imports(runtime)
     complete = complete and cgo_imports is not None
+    kinds = _diagnostic_kinds(report)
+    roots = report.get("rootModules")
+    joined = isinstance(roots, list) and len(roots) > 1
+    if kinds & _NOT_LOADED or (joined and kinds & _NOT_ANALYZED):
+        complete = False
     modules: Dict[str, Set[str]] = {}
     for entry in listed[:MAX_MODULES] if complete else []:
         path = entry.get("path") if isinstance(entry, dict) else None

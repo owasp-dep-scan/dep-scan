@@ -40,7 +40,13 @@ from analysis_lib.findings.exploitability import (
     load_rules,
 )
 from analysis_lib.findings.placement import Placement
-from analysis_lib.function_reach import function_match, match_sentence, path_lines
+from analysis_lib.function_reach import (
+    function_match,
+    match_sentence,
+    package_sentence,
+    path_lines,
+    reached_packages,
+)
 from analysis_lib.go_build import build_sentence, build_targets
 
 from depscan.lib import placement as placement_lib
@@ -489,6 +495,9 @@ def _axis_reason(ctx: Context, axis: str, finding: Dict[str, Any], value: str) -
             )
         return _analyzer_reasons(ctx, "dosai") or "dosai did not assess this package"
     if axis == "reach":
+        stated = as_dict(finding.get("exploitability")).get("reach_not_assessed")
+        if stated and isinstance(stated, str):
+            return clip(stated, 240)
         subject = "package" if ecosystem else "finding"
         return _analyzer_reasons(ctx, None) or (
             f"no reachability analyzer assessed this {subject}"
@@ -555,7 +564,8 @@ def axis_documents(
     documents: Dict[str, Any] = {}
     for axis in AXES:
         value = axes.get(axis)
-        reason_key = ("reason", axis, ecosystem, str(value))
+        stated = str(exploitability.get("reach_not_assessed")) if axis == "reach" else ""
+        reason_key = ("reason", axis, ecosystem, str(value), stated)
         if reason_key not in memo:
             memo[reason_key] = _axis_reason(ctx, axis, finding, str(value))
         reason = memo[reason_key]
@@ -893,6 +903,11 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
                 "function": found["function"],
                 "sentence": match_sentence(finding),
                 "path": path_lines(finding),
+            }
+        if names := reached_packages(finding):
+            document["vulnerablePackages"] = {
+                "packages": names,
+                "sentence": package_sentence(finding),
             }
     coverage = finding.get("coverage") if isinstance(finding.get("coverage"), dict) else {}
     document["coverage"] = {

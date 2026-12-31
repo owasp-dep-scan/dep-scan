@@ -783,3 +783,52 @@ def test_a_malformed_engine_verdict_in_a_join_item_states_a_gap_not_an_exception
         )
         assert axes["value"] == "unknown"
         assert "presence" not in axes
+
+
+@pytest.mark.parametrize(
+    "fields, reason",
+    [
+        ({}, ""),
+        ({"diagnostics": [{"kind": "recurse"}]}, "did not analyze every module"),
+        ({"diagnostics": [{"kind": "package"}]}, "errors in the code"),
+        ({"runtime": {"modulesComplete": False}}, "every package of the build"),
+    ],
+)
+def test_a_package_is_not_dead_when_golem_lacks_code_of_the_project(monkeypatch, fields, reason):
+    """The code that is missing from the report may use the package. The
+    other report of the scan being whole does not change that."""
+    item = {
+        "Engine": "golem",
+        "File": f"{SOURCE_ROOT}/seal.go",
+        "LineNumber": 8,
+        "Reach": {
+            "granularity": "package",
+            "engineRootVerdict": {"nodesInPackage": 3, "reachableNodesInPackage": 0},
+        },
+    }
+    monkeypatch.setattr(
+        crypto_reach, "_crypto_reach_document", lambda reports: (_join_document(item), "")
+    )
+    record = _record("golem", "occurrence", file="seal.go", line=8)
+    crypto_reach.attach_crypto_reach(
+        [record],
+        engine_reports=[("golem", "a.json", {}), ("golem", "b.json", fields)],
+        source_roots=[SOURCE_ROOT],
+    )
+    attrs = _attrs_of(record)
+    if reason:
+        assert attrs[crypto_reach.REACH_ATTR] == "not_assessed"
+        assert reason in attrs[crypto_reach.REACH_REASON_ATTR]
+        assert crypto_reach.PRESENCE_ATTR not in attrs
+    else:
+        assert attrs[crypto_reach.REACH_ATTR] == attrs[crypto_reach.PRESENCE_ATTR] == "unlikely"
+
+
+def test_a_flow_to_an_endpoint_counts_when_golem_lacks_code_of_the_project():
+    reach = {
+        "granularity": "package",
+        "engineRootVerdict": {"nodesInPackage": 3, "reachableNodesInPackage": 0},
+        "flowsThroughPackageReachEndpoints": ["/export"],
+    }
+    axes = crypto_reach._axes_from_join_item({"Engine": "golem", "Reach": reach}, "a gap")
+    assert axes["value"] == "likely"

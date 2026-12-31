@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from analysis_lib.packages import bom_components, get_pkg_list
+from analysis_lib.packages import bom_components, get_pkg_list, versionify_postbuild_purls
 
 #: One document holding every component position and type the filter
 #: decides about: a kept top-level library, a skipped top-level ``data``
@@ -193,3 +193,28 @@ def test_unversioned_post_build_packages_no_bom_knows_are_kept(tmp_path):
         "sha2",
         "vendored",
     ]
+
+
+FOLDED = "pkg:golang/github.com/azuread/library@v1.6.0"
+CAPITALS = "pkg:golang/github.com/AzureAD/library@v1.6.0"
+
+
+@pytest.mark.parametrize("deployed", [CAPITALS, CAPITALS.split("@")[0]])
+def test_a_deployed_module_is_known_by_the_spelling_of_the_build_bom_too(deployed):
+    purls = versionify_postbuild_purls({}, {FOLDED: ["build"]}, {deployed: ["post"]})
+    assert purls == {deployed: ["post"], FOLDED: ["post"]}
+
+
+@pytest.mark.parametrize(
+    "build, deployed",
+    [
+        # Another version of the module.
+        ({FOLDED: ["build"]}, CAPITALS.replace("v1.6.0", "v1.7.0")),
+        # Two modules that differ only in case.
+        ({FOLDED: ["a"], FOLDED.replace("azuread", "Azuread"): ["b"]}, CAPITALS),
+        # An ecosystem whose names tell upper from lower case.
+        ({"pkg:maven/com.acme/lib@1.0": ["build"]}, "pkg:maven/com.Acme/lib@1.0"),
+    ],
+)
+def test_only_the_same_package_takes_the_other_spelling(build, deployed):
+    assert versionify_postbuild_purls({}, build, {deployed: ["post"]}) == {deployed: ["post"]}

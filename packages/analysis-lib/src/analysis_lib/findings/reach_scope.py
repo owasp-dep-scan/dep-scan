@@ -160,6 +160,10 @@ class ReachScope:
             return None
         return targets
 
+    def gap(self, ref: str) -> str:
+        """Why the analyzers may have missed a use of ``ref``, or ""."""
+        return self.gaps.get(comparable_purl(ref), "")
+
     def observed(self, analyzers: List[str]) -> bool:
         """Whether any of ``analyzers`` reached something at all."""
         return any(self._reached_of(name) for name in analyzers)
@@ -184,7 +188,7 @@ def assess_reach(scope: Optional[ReachScope], ref: str) -> Tuple[str, List[str]]
         return REACH_NOT_ASSESSED, []
     if scope.reaches(ref, covering):
         return REACH_REACHED, covering
-    if comparable_purl(ref) in scope.gaps:
+    if scope.gap(ref):
         return REACH_NOT_ASSESSED, []
     return REACH_NOT_OBSERVED, covering
 

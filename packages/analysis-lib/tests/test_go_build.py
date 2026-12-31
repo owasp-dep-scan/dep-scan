@@ -11,7 +11,9 @@ from analysis_lib.evidence.adapters import build_record
 from analysis_lib.evidence.adapters.golem import extract
 from analysis_lib.findings.exploitability import (
     ExploitabilityInputs,
+    PackageEvidence,
     annotate_exploitability,
+    exploitability_for,
     load_rules,
 )
 from analysis_lib.findings.model import Exploitability
@@ -23,6 +25,7 @@ from analysis_lib.go_build import (
     build_label,
     build_sentence,
     build_targets,
+    missing_code,
     not_in_build,
     read_build,
 )
@@ -393,3 +396,62 @@ def test_the_schema_accepts_only_platform_names():
         ["linux/amd64, without cgo", "darwin/arm64", "without cgo"]
     )
     assert not check.is_valid(["<b>/x"]) and not check.is_valid("linux/amd64")
+
+
+# --- a report that lacks code ---------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["recurse", "workspace", "load", "missing-module"])
+def test_a_report_without_one_of_the_modules_proves_nothing(kind):
+    report = {**_report(), "diagnostics": [{"kind": kind, "message": "text"}]}
+    assert _absent(_bom(ABSENT), report) == {}
+    assert missing_code(report) == "golem did not analyze every module of the project"
+
+
+def test_an_error_in_a_package_leaves_the_module_list_of_one_module_whole():
+    report = {**_report(), "diagnostics": [{"kind": "package", "message": "undefined: x"}]}
+    assert _absent(_bom(ABSENT), report)
+    assert "errors in the code" in missing_code(report)
+    # A joined report says it is complete when one of the modules is.
+    report["rootModules"] = [{"path": "example.com/a"}, {"path": "example.com/b"}]
+    assert _absent(_bom(ABSENT), report) == {}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"diagnostics": None},
+        {"diagnostics": "text"},
+        {"diagnostics": ["text", {"kind": ["recurse"]}, {"kind": "memsafe"}]},
+        {"dataFlow": {"diagnostics": [{"kind": "seam"}, {"kind": "dataflow-budget"}]}},
+        {"callGraph": {"diagnostics": [{"kind": "callgraph"}], "nodes": [{"id": "a"}]}},
+    ],
+)
+def test_other_diagnostics_do_not_mean_missing_code(fields):
+    report = {**_report(), **fields}
+    assert missing_code(report) == "" and _absent(_bom(ABSENT), report)
+
+
+def test_a_report_without_a_call_graph_lacks_code():
+    report = {**_report(), "callGraph": {"diagnostics": [{"kind": "callgraph"}]}}
+    assert missing_code(report) == "golem could not build a call graph"
+
+
+@pytest.mark.parametrize("kind, reach", [("recurse", "not_assessed"), ("memsafe", "unknown")])
+def test_a_library_without_evidence_may_be_used_in_the_missing_code(kind, reach):
+    report = {**_report(), "diagnostics": [{"kind": kind, "message": "text"}]}
+    components = [{"purl": USED}, {"purl": OTHER}]
+    result = extract(report, source="semantics.slices.json", bom_components=components)
+    scope = ReachScope(
+        analyzers=["golem"], succeeded=True, reached_by={"golem": {USED}}, gaps=result.reach_gaps
+    )
+    graded = {
+        purl: exploitability_for(PackageEvidence(ref=purl, scope=scope), load_rules())
+        for purl in (USED, OTHER)
+    }
+    assert graded[USED].axes.reach == "likely" and graded[USED].reach_not_assessed is None
+    assert graded[OTHER].axes.reach == reach
+    assert graded[OTHER].reach_not_assessed == (
+        "golem did not analyze every module of the project" if kind == "recurse" else None
+    )

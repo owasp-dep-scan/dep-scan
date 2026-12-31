@@ -48,7 +48,7 @@ from depscan.lib.logger import LOG
 from depscan.lib.progress import tool_activity
 from depscan.lib.utils import cleanup_license_string
 from dataclasses import dataclass, field, replace as dataclass_replace
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from depscan.lib.projects import ProjectRoot
 
@@ -974,6 +974,20 @@ def _root_label(root: str, src_dir: str) -> str:
     return rel.replace(os.sep, "/")
 
 
+def _go_components(bom_files: Iterable[str]) -> Set[str]:
+    """The comparable purls of the Go components in the documents of a root."""
+    from analysis_lib.packages import bom_components
+    from analysis_lib.purls import comparable_purl
+
+    purls = set()
+    for path in bom_files:
+        for component in bom_components(json_load(path, log=LOG) if os.path.isfile(path) else {}):
+            purl = comparable_purl(component.get("purl") or "")
+            if purl.startswith("pkg:golang/"):
+                purls.add(purl)
+    return purls
+
+
 def _merge_root_adapter_results(
     per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]],
 ) -> Dict[str, AdapterResult]:
@@ -986,6 +1000,10 @@ def _merge_root_adapter_results(
     failure's reason. The module lists of the golem reports keep the BOM
     documents of their root, so a module is only missed in the project that
     declares it.
+
+    The modules of a root golem could not analyze are named in
+    ``reach_gaps``: the report of another root says nothing about their use
+    there.
     """
     from analysis_lib.evidence import EvidenceCaveat
 
@@ -1034,6 +1052,10 @@ def _merge_root_adapter_results(
                     ),
                 )
             )
+            if name == "golem":
+                reason = f"golem did not analyze the project {root_result.label}"
+                for purl in _go_components(root_result.bom_files):
+                    reach_gaps.setdefault(purl, reason)
         merged[name] = AdapterResult(
             status="completed",
             records=records,

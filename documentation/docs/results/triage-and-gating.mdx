@@ -52,7 +52,8 @@ date-times (`expires = 2027-03-01T00:00:00Z`); a TOML local date such as
 
 A triage entry selects findings by `finding` (a `dsf1:` fingerprint from the
 findings document) or by `advisory` with `purl`, compared the way the
-findings compare: case and qualifiers fold, a version in the purl pins it,
+findings compare: case and qualifiers fold, except the case of an npm name
+(`JSONStream` and `jsonstream` are two packages), a version in the purl pins it,
 and `version_range` narrows with a vers range whose scheme matches the purl
 type. A `dsf1` id leaves the component version out, and findings whose
 declaring manifest is unknown share it, so a `finding` selector selects

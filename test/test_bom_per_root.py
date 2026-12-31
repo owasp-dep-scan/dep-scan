@@ -756,3 +756,26 @@ def test_the_golem_reports_of_several_projects_keep_their_documents():
         ]
     )["golem"]
     assert [b.bom_files for b in merged.go_builds] == [("one.cdx.json",), ("two.cdx.json",)]
+
+
+def test_the_modules_of_a_project_golem_did_not_analyze_are_gaps(tmp_path):
+    from analysis_lib.evidence.adapters import AdapterResult, not_assessed
+
+    def root(name, result, *purls):
+        document = _bom(tmp_path / f"{name}.json", [{"purl": p, "name": "x"} for p in purls], [])
+        return ProjectRootResult(root=name, safe_name=name, label=name, bom_files=[document]), {
+            "golem": result,
+            "kosi": result,
+        }
+
+    roots = [
+        root("one", AdapterResult(status="completed"), "pkg:golang/example.com/x@v1.0.0"),
+        root(
+            "two", not_assessed("no report"), "pkg:golang/example.com/y@v1.0.0", "pkg:npm/z@1.0.0"
+        ),
+    ]
+    merged = bom_lib._merge_root_adapter_results(roots)
+    assert merged["golem"].reach_gaps == {
+        "pkg:golang/example.com/y@v1.0.0": "golem did not analyze the project two"
+    }
+    assert merged["kosi"].reach_gaps == {}

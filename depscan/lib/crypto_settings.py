@@ -12,7 +12,7 @@ key is refused with the valid keys named, before a scan starts.
 
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from analysis_lib.purls import comparable_purl
+from analysis_lib.purls import folded_purl
 
 #: The keys the ``[crypto]`` table carries.
 CRYPTO_KEYS = (
@@ -183,7 +183,7 @@ def purl_listed(wanted: str, listed: str) -> bool:
     entry lists. Both are compared without percent-encoding, qualifiers
     and subpath (cdxgen writes ``?type=jar``), and an entry with no
     version stands for every version of the package."""
-    left, right = comparable_purl(wanted), comparable_purl(listed)
+    left, right = folded_purl(wanted), folded_purl(listed)
     if left == right:
         return True
     listed_name, listed_version = _split_version(right)

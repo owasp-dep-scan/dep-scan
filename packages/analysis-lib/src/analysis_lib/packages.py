@@ -16,7 +16,7 @@ from collections import defaultdict
 
 from analysis_lib import get_all_bom_files
 from analysis_lib.matchbasis import version_less
-from analysis_lib.purls import comparable_purl
+from analysis_lib.purls import bom_spelling, comparable_purl, spelling_index
 from analysis_lib.search import package_without_purl, versionless_package
 from custom_json_diff.lib.utils import json_load
 
@@ -240,6 +240,9 @@ def get_lifecycle(lifecycles):
 def versionify_postbuild_purls(prebuild_purls, build_purls, postbuild_purls):
     matcher_purls = {}
     mpostbuild_purls = {}
+    # The two BOMs can differ in the case of a name, and a finding can carry
+    # either spelling.
+    spellings = spelling_index([*prebuild_purls, *build_purls])
     for p in prebuild_purls.keys():
         matcher_purls[p.split("@")[0]] = p
     for p in build_purls.keys():
@@ -249,6 +252,8 @@ def versionify_postbuild_purls(prebuild_purls, build_purls, postbuild_purls):
             mpostbuild_purls[matcher_purls.get(k)] = v
         else:
             mpostbuild_purls[k] = v
+            if spelled := bom_spelling(k, spellings):
+                mpostbuild_purls.setdefault(spelled, v)
     return mpostbuild_purls
 
 

@@ -449,6 +449,56 @@ def test_reconciler_behaviour_is_unchanged():
     assert reconcile_purl("pkg:golang/github.com/foo_bar@v1.0.0", index) is None
 
 
+CRYPTO = "pkg:golang/github.com/protonmail/go-crypto"
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["@v1.5.2", "@v1.5.2#openpgp/packet", "", "@v1.5.1"],
+)
+def test_a_module_path_with_capitals_finds_its_lower_case_component(written):
+    index = build_bom_purl_index([{"purl": f"{CRYPTO}@v1.5.2"}])
+    golem = f"pkg:golang/github.com/ProtonMail/go-crypto{written}"
+    assert reconcile_purl(golem, index) == f"{CRYPTO}@v1.5.2"
+
+
+def test_capitals_keep_the_version_apart():
+    index = build_bom_purl_index([{"purl": f"{CRYPTO}@v1.1.0"}, {"purl": f"{CRYPTO}@v1.5.2"}])
+    golem = "pkg:golang/github.com/ProtonMail/go-crypto@v1.5.2#openpgp"
+    assert reconcile_purl(golem, index) == f"{CRYPTO}@v1.5.2"
+
+
+def test_modules_that_differ_only_in_case_stay_apart():
+    upper, lower = "pkg:golang/example.com/Foo/Bar@v1.0.0", "pkg:golang/example.com/foo/bar@v2.0.0"
+    index = build_bom_purl_index([{"purl": lower}, {"purl": upper}])
+    assert reconcile_purl(upper + "#sub", index) == upper
+    assert reconcile_purl(lower, index) == lower
+    assert reconcile_purl("pkg:golang/example.com/FOO/bar@v1.0.0", index) is None
+
+
+def test_uses_of_a_module_with_capitals_become_records():
+    path = "github.com/ProtonMail/go-crypto"
+    purl = f"pkg:golang/{path}@v1.5.2"
+    module = {"path": path, "version": "v1.5.2", "purl": purl}
+    report = {
+        "tool": {"name": "golem"},
+        "modules": [{"path": "example.com/app", "main": True}, module],
+        "usages": [{"name": "ReadKeyRing", "packagePath": f"{path}/openpgp", "module": module}],
+        "callGraph": {
+            "nodes": [
+                {"id": "a", "label": "app.main", "packagePath": "example.com/app"},
+                {"id": "b", "label": "openpgp.Read", "packagePath": f"{path}/openpgp"},
+            ],
+            "edges": [{"sourceId": "a", "targetId": "b", "sinkPurl": purl + "#openpgp"}],
+        },
+    }
+    result = extract(report, source=SOURCE, bom_components=[{"purl": f"{CRYPTO}@v1.5.2"}])
+    assert [(r.kind, r.subject.purls) for r in result.records] == [
+        ("reached-flow", [f"{CRYPTO}@v1.5.2"]),
+        ("usage", [f"{CRYPTO}@v1.5.2"]),
+    ]
+
+
 def test_bom_index_ignores_non_golang_components_and_holds_the_root():
     index = build_bom_purl_index(
         [{"purl": "pkg:npm/express@4.21.2"}, {"purl": "pkg:golang/github.com/x/y@v1.0.0"}],

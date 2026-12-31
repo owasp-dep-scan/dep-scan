@@ -647,6 +647,33 @@ def test_run_golem_writes_reachable_symbols_file(stub_binary, monkeypatch, tmp_p
         assert fp.read() == "yaml.Unmarshal\n"
 
 
+@pytest.mark.parametrize(
+    ("help_text", "expected"),
+    [
+        ("  -include-stdlib\n    \tinclude standard library usages\n", True),
+        ("  -dir string\n", False),
+    ],
+)
+def test_run_golem_includes_the_standard_library_when_the_help_lists_it(
+    stub_binary, monkeypatch, tmp_path, help_text, expected
+):
+    from subprocess import CompletedProcess
+
+    out_path = str(tmp_path / "golem.json")
+    captured = _capture_run(monkeypatch, out_path)
+    analyze = golem_mod.subprocess.run
+
+    def run(cmd, **kwargs):
+        if "-h" in cmd:
+            return CompletedProcess(args=cmd, returncode=0, stdout=help_text, stderr="")
+        return analyze(cmd, **kwargs)
+
+    monkeypatch.setattr(golem_mod, "_STDLIB_FLAG_SUPPORT", {})
+    monkeypatch.setattr("subprocess.run", run)
+    assert run_golem(str(tmp_path), out_path).success
+    assert ("--include-stdlib" in captured["args"]) is expected
+
+
 def test_run_golem_skips_root_flags_on_older_golem(stub_binary, monkeypatch, tmp_path):
     """A golem without --roots must not be handed flags it rejects."""
     out_path = str(tmp_path / "golem.json")

@@ -158,6 +158,12 @@ class Exploitability(_SchemaObject):
     #: names:
     #: :meth:`analysis_lib.function_reach.FunctionMatch.to_dict`.
     vulnerable_function: Optional[Dict[str, Any]] = None
+    #: Set only when golem reaches packages of the Go standard library that
+    #: the advisory names, and no function it names.
+    vulnerable_packages: Optional[List[str]] = None
+    #: Why golem could not say whether a Go package, or a package of the Go
+    #: standard library, is reached.
+    reach_not_assessed: Optional[str] = None
 
 
 @dataclass

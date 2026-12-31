@@ -413,6 +413,19 @@
           },
           "description": "Present only when the component is a Go module that is not in the build golem analyzed. Names the platforms of the builds, and is empty when the reports name none. It says nothing about a build for another platform."
         },
+        "vulnerable_packages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {"type": "string", "maxLength": 512},
+          "description": "Present only for the Go standard library, when golem reaches packages the advisory names from the project or a dependency it uses, and no function the advisory names. Holds the import paths of those packages."
+        },
+        "reach_not_assessed": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Present only for a Go component, when golem ran and could not say whether it is reached. For the standard library this is about the packages of the advisory. States the reason."
+        },
         "vulnerable_function": {
           "type": "object",
           "additionalProperties": false,

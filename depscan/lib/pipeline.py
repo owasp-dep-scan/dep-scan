@@ -9840,7 +9840,8 @@ def _collect_exploitability(ctx, vdr_result):
     the same order the findings fold in. A Go module that is not in the build
     golem analyzed comes after any other answer: the other type found it
     somewhere golem did not look, such as in an npm package. Among equal
-    answers the one with a path to the vulnerable function stays.
+    answers the one with a path to the vulnerable function stays, then the
+    one that says why reach was not assessed.
     """
 
     def assessed(exploitability):
@@ -9851,6 +9852,7 @@ def _collect_exploitability(ctx, vdr_result):
             sum(value != "not_assessed" for value in axes.values()),
             -_rank(decision_lib.GRADE_ORDER, str(exploitability.grade or "")),
             function_match({"exploitability": exploitability.to_dict()}) is not None,
+            exploitability.reach_not_assessed is not None,
         )
 
     for key, exploitability in (vdr_result.exploitability or {}).items():
@@ -9874,6 +9876,7 @@ def _finding_assessed(finding):
         sum(value != "not_assessed" for value in axes.values()),
         -_rank(decision_lib.GRADE_ORDER, grade),
         function_match(finding) is not None,
+        exploitability.get("reach_not_assessed") is not None,
     )
 
 

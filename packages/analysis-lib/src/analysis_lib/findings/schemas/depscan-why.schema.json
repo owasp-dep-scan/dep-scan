@@ -1525,6 +1525,16 @@
                 "sentence": {"type": "string"}
               }
             },
+            "vulnerablePackages": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["packages", "sentence"],
+              "description": "Present only when golem reaches packages of the Go standard library that the advisory names.",
+              "properties": {
+                "packages": {"type": "array", "items": {"type": "string"}},
+                "sentence": {"type": "string"}
+              }
+            },
             "vulnerableFunction": {
               "type": "object",
               "additionalProperties": false,

@@ -901,14 +901,15 @@ def _name_matcher(text: str) -> Callable[[str], bool]:
 
 def _purl_matcher(text: str, with_version: bool) -> Callable[[str], bool]:
     """A test for whether a BOM purl is the package ``text`` names: the
-    same comparable form with a version, any version without one."""
-    from analysis_lib.purls import comparable_purl
+    same comparable form with a version, any version without one. Case does
+    not count in the names a package URL writes in lower case."""
+    from analysis_lib.purls import folded_purl
 
-    wanted = comparable_purl(text)
+    wanted = folded_purl(text)
     head = lookup.split_purl_version(wanted)[0]
 
     def matches(purl: str) -> bool:
-        comparable = comparable_purl(purl)
+        comparable = folded_purl(purl)
         if with_version:
             return comparable == wanted
         return lookup.split_purl_version(comparable)[0] == head

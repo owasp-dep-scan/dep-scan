@@ -23,6 +23,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from analysis_lib.evidence.store import comparable_of
 from analysis_lib.findings.handles import HANDLE_DIGEST_LENGTH
+from analysis_lib.purls import folded_purl
 from analysis_lib.reachability import UNCOUNTED_CONFIDENCE
 
 #: How many bound parameters one statement carries; SQLite's default limit is
@@ -78,9 +79,10 @@ def comparables_for_purl(conn: sqlite3.Connection, purl: str) -> List[str]:
     Qualifiers and subpath are not part of the comparable form, so they
     narrow nothing here; the caller reads them from the declared purls."""
     comparable = _typed_lower(comparable_of(purl))
-    head, version = split_purl_version(comparable)
+    version = split_purl_version(comparable)[1]
+    tables = ("component", "finding_component", "evidence_subject")
     found = set()
-    for table in ("component", "finding_component", "evidence_subject"):
+    for table in tables:
         if version is not None:
             sql = f"SELECT DISTINCT comparable FROM {table} WHERE comparable = ?"
             params: Tuple[Any, ...] = (comparable,)
@@ -95,6 +97,15 @@ def comparables_for_purl(conn: sqlite3.Connection, purl: str) -> List[str]:
             # not, so the version prefix is compared exactly.
             if row[0] == comparable or row[0].startswith(comparable + "@"):
                 found.add(row[0])
+    if not found:
+        # The purl may spell a name with capitals where the BOM has none.
+        wanted = folded_purl(comparable)
+        for table in tables:
+            sql = f"SELECT DISTINCT comparable FROM {table} WHERE comparable LIKE ? ESCAPE '~'"
+            for (known,) in conn.execute(sql, (_like_escape(wanted) + "%",)):
+                folded = folded_purl(known)
+                if wanted in (folded, split_purl_version(folded)[0]):
+                    found.add(known)
     return sorted(found)
 
 

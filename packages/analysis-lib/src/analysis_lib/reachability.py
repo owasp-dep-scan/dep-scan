@@ -37,7 +37,7 @@ from analysis_lib.evidence import (
 )
 from analysis_lib.evidence.adapters import SourcePaths, as_list, build_record, path_below
 from analysis_lib.evidence.store import iter_records as stream_evidence
-from analysis_lib.purls import comparable_purl
+from analysis_lib.purls import bom_spelling, comparable_purl, spelling_index
 from analysis_lib.source_files import (
     PHP_SOURCE_EXTENSIONS,
     in_library_directory,
@@ -1654,10 +1654,13 @@ class SemanticReachability(FrameworkReachability):
             purl_no_version = strip_version(p)
             versionless_purls.add(purl_no_version)
             normalized_to_original_purl[purl_no_version] = p
+        spellings = spelling_index(versionless_purls)
         for purl in postbuild_purls:
             purl_no_version = strip_version(purl)
             if is_endpoint_filterable(purl_no_version):
                 continue
+            if purl_no_version not in versionless_purls:
+                purl_no_version = bom_spelling(purl_no_version, spellings) or ""
             if purl_no_version in versionless_purls:
                 reached_purls[normalized_to_original_purl[purl_no_version]] += 1
                 # Could this be endpoint reachable.

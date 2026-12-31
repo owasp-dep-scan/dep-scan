@@ -36,6 +36,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from analysis_lib.evidence import Evidence, EvidenceCaveat
 from analysis_lib.evidence.adapters.rusi import without_disabled
 from analysis_lib.evidence.service_facts import authentication_from_words, is_outbound
+from analysis_lib.go_build import missing_code
 from analysis_lib.reachability import counts_as_reached
 from analysis_lib.source_files import test_or_example_path
 
@@ -317,7 +318,7 @@ def _join_items(document: Mapping[str, Any]) -> List[Mapping[str, Any]]:
     return items
 
 
-def _axes_from_join_item(reach: Mapping[str, Any]) -> Dict[str, Any]:
+def _axes_from_join_item(reach: Mapping[str, Any], gap: str = "") -> Dict[str, Any]:
     """One joined item's reach answer, mapped onto the axis attributes.
 
     A state of ``reachable-from-endpoint`` is ``likely`` and names the
@@ -325,7 +326,9 @@ def _axes_from_join_item(reach: Mapping[str, Any]) -> Dict[str, Any]:
     an endpoint behind it is ``unknown`` at that granularity: the site may
     sit on a flow no entry point reaches. The engine's dead verdict (golem:
     no node of the package is reachable from the roots) is ``unlikely`` and
-    sets Presence ``unlikely`` with it. Everything else keeps
+    sets Presence ``unlikely`` with it. ``gap`` says why golem's report lacks
+    code of the project. That code may use the package, so the dead verdict
+    is then ``not_assessed`` with the gap as the reason. Everything else keeps
     ``not_assessed`` with the state as the reason, so a join that could not
     anchor the record never reads as an answer.
     """
@@ -347,7 +350,8 @@ def _axes_from_join_item(reach: Mapping[str, Any]) -> Dict[str, Any]:
         endpoints = answer.get("flowsThroughPackageReachEndpoints") or []
         nodes = verdict.get("nodesInPackage") or 0
         reachable = verdict.get("reachableNodesInPackage")
-        if nodes and reachable == 0:
+        dead = bool(nodes) and reachable == 0
+        if dead and not gap:
             return {
                 "value": "unlikely",
                 "granularity": granularity,
@@ -363,6 +367,8 @@ def _axes_from_join_item(reach: Mapping[str, Any]) -> Dict[str, Any]:
                 "granularity": granularity,
                 "evidence": {"endpoints": endpoints, "package": answer.get("package")},
             }
+        if dead:
+            return {"value": "not_assessed", "reason": gap}
         if on_flow:
             return {
                 "value": "unknown",
@@ -499,14 +505,17 @@ def _relative_to_root(file: str, roots: Sequence[str]) -> str:
     return path
 
 
-def _apply_join(records: Iterable[Evidence], index: _JoinIndex, reason: str) -> None:
+def _apply_join(
+    records: Iterable[Evidence], index: _JoinIndex, reason: str, gap: str = ""
+) -> None:
     """Attach the join answers to the golem, rusi and kosi records.
 
     The join never overwrites an answer the record already carries, so
     attaching twice gives the same records as attaching once. A record the
     join has no item for states which side was missing: the whole engine
     when its report gave the join nothing to read, the record's own place
-    when its engine joined but has nothing at this place."""
+    when its engine joined but has nothing at this place. ``gap`` says why
+    golem's reports lack code of the project."""
     for record in records:
         if record.producer.name not in ("golem", "rusi", "kosi"):
             continue
@@ -546,7 +555,7 @@ def _apply_join(records: Iterable[Evidence], index: _JoinIndex, reason: str) -> 
                 reason="the crypto-reach join has no item for this record's place",
             )
             continue
-        axes = _axes_from_join_item(item)
+        axes = _axes_from_join_item(item, gap)
         if not axes:
             _set_reach(
                 record,
@@ -562,6 +571,7 @@ def _apply_join(records: Iterable[Evidence], index: _JoinIndex, reason: str) -> 
             engine="atom-tools",
             granularity=str(axes.get("granularity") or ""),
             evidence=axes.get("evidence"),
+            reason=str(axes.get("reason") or ""),
         )
         if axes.get("presence"):
             _set_presence(record, value="unlikely", evidence=str(axes.get("presence_evidence")))
@@ -994,7 +1004,13 @@ def attach_crypto_reach(
             "join did not run for their records"
         )
         caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
-    _apply_join(crypto, _JoinIndex(document, source_roots), reason)
+    gaps = (
+        missing_code(report)
+        for producer, _path, report in engine_reports
+        if producer == "golem" and isinstance(report, dict)
+    )
+    gap = next(filter(None, gaps), "")
+    _apply_join(crypto, _JoinIndex(document, source_roots), reason, gap)
 
     flows = _FlowIndex(atom_records)
     _apply_atom_flows(crypto, flows, atom_ran)

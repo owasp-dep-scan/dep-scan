@@ -282,3 +282,18 @@ def test_two_findings_that_share_a_fingerprint_at_different_lines_stay_two_findi
         [*records, *_extract([first], "rusi", source="analysis/other.json").records]
     )
     assert len(twice) == 2
+
+
+@pytest.mark.parametrize(
+    "listed, expected",
+    [
+        ("pkg:golang/github.com/acme/lib@v1.0.0", "pkg:golang/github.com/acme/lib@v1.0.0"),
+        ("pkg:golang/github.com/other/lib@v1.0.0", "pkg:golang/github.com/Acme/lib@v1.0.0"),
+    ],
+)
+def test_a_finding_takes_the_bom_spelling_of_its_module(golem_report, listed, expected):
+    report = copy.deepcopy(golem_report)
+    key = "memorySafetyFindings" if "memorySafetyFindings" in report else "memory_safety_findings"
+    report[key][0]["purl"] = "pkg:golang/github.com/Acme/lib@v1.0.0"
+    result = _extract(report, "golem", bom_components=[{"purl": listed}])
+    assert result.records[0].subject.purls == [expected]
