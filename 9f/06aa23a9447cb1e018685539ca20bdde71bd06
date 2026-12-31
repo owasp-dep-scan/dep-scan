@@ -1,0 +1,73 @@
+test/test_action_plan.py
+  s_ba44fc66fe0e57::t_7a0153beed6521 14
+  s_ba44fc66fe0e57::t_a7fe0b4ca097ca 231
+packages/analysis-lib/src/analysis_lib/suggestions.py
+  s_ba44fc66fe0e57::t_02af719a10141c 254-255,329,338
+  s_ba44fc66fe0e57::t_ab4858c3679a60 42,330-331
+packages/analysis-lib/src/analysis_lib/merge.py
+  s_ba44fc66fe0e57::t_ab4858c3679a60 169-176,207
+  s_ba44fc66fe0e57::t_18eecd75cbc465 17
+packages/analysis-lib/src/analysis_lib/output.py
+  s_ba44fc66fe0e57::t_ab4858c3679a60 545,642,644-645
+  s_ba44fc66fe0e57::t_64ea15dd6518fc 15
+packages/analysis-lib/src/analysis_lib/prioritize.py
+  s_ba44fc66fe0e57::t_ab4858c3679a60 661-662
+  s_ba44fc66fe0e57::t_02af719a10141c 46-52,657-660,663,915
+documentation/docs/results/prioritization.mdx
+  s_ba44fc66fe0e57::t_155320a42b9235 104
+  s_ba44fc66fe0e57::t_9c9545ee724caa 105
+depscan/lib/action_plan.py
+  s_ba44fc66fe0e57::t_64ea15dd6518fc 24,351,354
+packages/analysis-lib/src/analysis_lib/findings/clusters.py
+  s_ba44fc66fe0e57::t_02af719a10141c 76-81,1914,2390-2391,2414,2530-2531,2545,2742-2745
+  s_ba44fc66fe0e57::t_ab4858c3679a60 1913,2389,2412-2413
+  s_ba44fc66fe0e57::t_7a0153beed6521 2385-2388
+packages/analysis-lib/src/analysis_lib/notices.py
+  s_ba44fc66fe0e57::t_02af719a10141c 1-28,30-32,34-43,55-64
+  s_ba44fc66fe0e57::t_ab4858c3679a60 44-54
+  s_ba44fc66fe0e57::t_7a0153beed6521 29,33
+packages/analysis-lib/tests/test_notices.py
+  s_ba44fc66fe0e57::t_155320a42b9235 4,6-37,94-121,164
+  s_ba44fc66fe0e57::t_7a0153beed6521 69,239-265
+  s_ba44fc66fe0e57::t_ce6ab9b806fdae 5,78,125-126
+  s_ba44fc66fe0e57::t_3f83e5bef1ff68 1-3,38-68,70-77,79-93,122-124,127-163,165-238,266-274
+packages/analysis-lib/src/analysis_lib/vex/vulnerabilities.py
+  s_ba44fc66fe0e57::t_64ea15dd6518fc 181-182,189-191
+  s_ba44fc66fe0e57::t_ab4858c3679a60 20
+  s_ba44fc66fe0e57::t_56797721be3950 188
+packages/analysis-lib/src/analysis_lib/findings/build.py
+  s_ba44fc66fe0e57::t_02af719a10141c 129
+  s_ba44fc66fe0e57::t_64ea15dd6518fc 36
+documentation/docs/integrate/vdr.mdx
+  s_ba44fc66fe0e57::t_d8cde75a55b36a 60-61
+documentation/docs/integrate/vex-csaf.mdx
+  s_ba44fc66fe0e57::t_b6205b82eed19c 154
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_ba44fc66fe0e57::t_ccbae6eea43f91 125
+packages/analysis-lib/pyproject.toml
+  s_ba44fc66fe0e57::t_fd9c0146aca5cd 9
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-focus.schema.json
+  s_ba44fc66fe0e57::t_b97858414ba1e7 475
+packages/server-lib/pyproject.toml
+  s_ba44fc66fe0e57::t_e4d4f469069c4a 9
+pyproject.toml
+  s_ba44fc66fe0e57::t_3be66ac45a6b31 9
+uv.lock
+  s_ba44fc66fe0e57::t_ff4797bdfae8be 111,125,127,855,888,1614
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9f06aa23a9447cb1e018685539ca20bdde71bd06",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
