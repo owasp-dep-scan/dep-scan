@@ -493,6 +493,34 @@ def test_code_the_build_leaves_out_is_kept_but_not_reached():
     assert TIME_03 in _reached(_extract_two_versions(active))
 
 
+def test_a_call_matched_by_its_name_alone_reaches_nothing():
+    report = _two_versions_report(matchedByName=True)
+    report["usages"], report["data_flow"]["slices"] = [], []
+    result = _extract_two_versions(report)
+    assert _reached(result) == set()
+    assert [record.kind for record in result.records] == ["callsite"]
+    [record] = result.records
+    assert record.subject.purls
+    assert record.attributes["matchedByName"] is True
+    assert "directUses" not in record.attributes
+    assert not record.path
+    certain = _two_versions_report(matchedByName=False)
+    certain["usages"], certain["data_flow"]["slices"] = [], []
+    assert _reached(_extract_two_versions(certain))
+
+
+def test_dependencies_without_sources_are_a_gap_of_the_analysis():
+    message = (
+        "the sources of some dependencies are not in the cargo home or a vendor directory"
+        " (2): latency-budget@0.1.0, reqwest@0.13.5"
+    )
+    assert ("coverage-gap", f"rusi diagnostic: {message}") in _caveats_of(
+        ("missing-source", message)
+    )
+    assert not any(kind == "budget" for kind, _ in _caveats_of(("missing-source", message)))
+    assert any(kind == "coverage-gap" for kind, _ in _caveats_of(("missing-source", "")))
+
+
 def test_a_call_into_another_crate_names_the_place_of_the_call():
     """All calls of one function share the target node and its position, so
     the place comes from the edge and the function that holds the call."""

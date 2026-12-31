@@ -410,6 +410,13 @@ def cfg_disabled(entry: dict) -> bool:
     return entry.get("cfgDisabled") is True
 
 
+def matched_by_name(edge: dict) -> bool:
+    """Whether nothing but the name of the function connects the call with the
+    target of this edge. The call may as well go to another function of that
+    name, so the edge shows no reach."""
+    return edge.get("matchedByName") is True
+
+
 def without_disabled(report: dict) -> dict:
     """The report without the call edges and data flows of code that is not in
     the build, for a reader that follows them. The same object when there are
@@ -432,7 +439,9 @@ def _marker_caveats(report: dict) -> Tuple[List[EvidenceCaveat], Set[str]]:
     can land on the records about exactly that target. Of the others, one
     that states a timeout or a cut/budget limit of rusi hides evidence
     anywhere in the report, so it becomes a producer-level
-    ``timeout``/``budget`` caveat. rusi reports its cut of the call
+    ``timeout``/``budget`` caveat. Dependencies whose sources rusi did not
+    find become a ``coverage-gap`` caveat, because calls into them may name no
+    crate. rusi reports its cut of the call
     candidates under the resolution kind too, without a target.
     """
     caveats: List[EvidenceCaveat] = []
@@ -449,6 +458,16 @@ def _marker_caveats(report: dict) -> Tuple[List[EvidenceCaveat], Set[str]]:
             if kind in ("resolution", "") and _CALL_TARGET in message:
                 if target := message.rsplit(_CALL_TARGET, 1)[-1].strip():
                     targets.add(target)
+                continue
+            if kind == "missing-source":
+                caveats.append(
+                    EvidenceCaveat(
+                        kind="coverage-gap",
+                        detail=f"rusi diagnostic: {message}"
+                        if message
+                        else "rusi did not find the sources of some dependencies",
+                    )
+                )
                 continue
             limit = _limit_kind(kind, message)
             if limit:
@@ -828,22 +847,26 @@ def extract(
             EvidencePathNode(file=file, line=line, method=callee or None, symbol=callee or None),
         )
         disabled = cfg_disabled(e)
+        by_name = matched_by_name(e)
+        reached = not disabled and not by_name
         attributes = {"servicePurls": []}
         if disabled:
             attributes["cfgDisabled"] = True
+        if by_name:
+            attributes["matchedByName"] = True
         callers = set(crates.resolve(source_node.get("purl")))
         used_in = paths.relative(source_node.get("file_path"))
-        if not disabled and used_in and callers & workspace and not callers & set(edge_purls):
+        if reached and used_in and callers & workspace and not callers & set(edge_purls):
             attributes["directUses"] = [{"file": used_in, "line": as_line(e.get("line"))}]
         records.append(
             build_record(
                 source=source,
                 producer=producer,
-                kind="callsite" if disabled else "reached-flow",
+                kind="reached-flow" if reached else "callsite",
                 discriminator=neutral_discriminator(e, paths, [p.to_dict() for p in path]),
                 purls=tuple(sorted(edge_purls)),
                 locations=tuple(loc for loc in (location,) if loc),
-                path=() if disabled else path,
+                path=path if reached else (),
                 attributes=attributes,
                 caveats=tuple(caveats),
             )
