@@ -766,6 +766,7 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
                 "notAssessedFindings": _int("notAssessedFindings"),
                 "notAssessedStagesTotal": _int("notAssessedStagesTotal"),
                 "notAssessedComponents": _int("notAssessedComponents"),
+                "incompleteInventories": _l(verdict.get("incompleteInventories")),
             }
         ),
         "excluded_summary": exclusion_summary(

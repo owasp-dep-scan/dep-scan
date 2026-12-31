@@ -5,7 +5,7 @@ Markdown and ``depscan why`` views all take their words from here, so a
 reader sees the same sentence wherever the verdict appears.
 """
 
-from typing import Any, List, Mapping
+from typing import Any, Dict, List, Mapping, Optional
 
 
 #: Plain words for each exclusion reason, for sentences and tables a person
@@ -54,6 +54,61 @@ def beyond_limit(verdict: Mapping[str, Any]) -> int:
     return max(0, candidates - listed - same_upgrade_count(verdict))
 
 
+def inventory_failures(manifest: Optional[Mapping[str, Any]]) -> Dict[str, str]:
+    """The project types whose inventory failed, in whole or in part, with
+    the reason, from the inventory stages of the scan manifest."""
+    failures: Dict[str, str] = {}
+    for stage in (manifest or {}).get("stages") or []:
+        if isinstance(stage, Mapping) and stage.get("name") == "inventory":
+            if reason := stage.get("inventoryFailure"):
+                failures.setdefault(str(stage.get("projectType") or "unknown"), str(reason))
+    return failures
+
+
+def no_vulnerabilities_line(
+    project_type: str,
+    *,
+    searchable: Optional[int] = None,
+    unchecked: Optional[int] = 0,
+    failure: Optional[str] = None,
+) -> str:
+    """The result line of a project type without a vulnerability finding.
+
+    ``searchable`` is the number of components with an identifier the
+    database is searched by, ``None`` when it is not known. ``unchecked`` is
+    the number of those the database could not check, ``None`` when there are
+    some and the number is not known. ``failure`` says why the inventory of
+    the type failed. The line reads as a clean result only when the inventory
+    did not fail and there was something to check."""
+    named = "" if project_type == "bom" else f" for project type '{project_type}'"
+    if failure:
+        owner = "the BOM" if project_type == "bom" else f"project type '{project_type}'"
+        reason = failure.rstrip(". ")
+        if searchable == 0:
+            return f"The components of {owner} could not be checked for vulnerabilities: {reason}."
+        checked = "the components that were checked"
+        if searchable is not None and unchecked is not None and searchable > unchecked:
+            checked = f"the {_count(searchable - unchecked, 'component')} that could be checked"
+        return (
+            f"The components of {owner} could not all be checked for vulnerabilities: "
+            f"{reason}. None was found in {checked}."
+        )
+    if searchable == 0:
+        return (
+            f"No components to check for vulnerabilities{named}: the BOM lists none with an "
+            "identifier the database is searched by (a package URL or a CPE)."
+        )
+    if unchecked is None:
+        return f"No vulnerabilities found{named} among the components the database checked."
+    if unchecked:
+        verb = "was" if unchecked == 1 else "were"
+        return (
+            f"No vulnerabilities found{named} among the components the database "
+            f"checked; {_count(unchecked, 'component')} {verb} not checked."
+        )
+    return f"No vulnerabilities found{named}."
+
+
 def coverage_sentence(verdict: Mapping[str, Any]) -> str:
     """What could not be assessed, or an empty string when everything was."""
     na_findings = int(verdict.get("notAssessedFindings") or 0)
@@ -70,10 +125,17 @@ def coverage_sentence(verdict: Mapping[str, Any]) -> str:
         noun = "analysis step" if na_stages == 1 else "analysis steps"
         verb = "did not run or was" if na_stages == 1 else "did not run or were"
         parts.append(f"{na_stages:,} {noun} {verb} incomplete")
-    if not parts:
-        return ""
-    text = " and ".join(parts)
-    return text[0].upper() + text[1:] + "."
+    sentences = []
+    if types := [str(name) for name in verdict.get("incompleteInventories") or []]:
+        noun = "project type" if len(types) == 1 else "project types"
+        sentences.append(
+            f"The inventory of {noun} {', '.join(types)} failed, so components may be "
+            "missing from the scan."
+        )
+    if parts:
+        text = " and ".join(parts)
+        sentences.append(text[0].upper() + text[1:] + ".")
+    return " ".join(sentences)
 
 
 def unevaluated_words(expectations: Any) -> str:
@@ -142,6 +204,8 @@ def verdict_sentence(verdict: Mapping[str, Any], unevaluated: str = "") -> str:
     parts: List[str] = []
     if total == 0 and int(verdict.get("notAssessedComponents") or 0):
         parts.append("No findings need your attention among the components the database checked.")
+    elif total == 0 and verdict.get("incompleteInventories"):
+        parts.append("No findings need your attention among what the scan could check.")
     elif total == 0:
         parts.append("No findings need your attention: the scan found none.")
     elif focus_count == 0:

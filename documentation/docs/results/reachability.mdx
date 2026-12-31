@@ -53,6 +53,8 @@ flowchart TD
     direct --> grade
 ```
 
+rusi may name a crate without its version. When the BOM lists several versions of that crate, dep-scan attributes the call to the version the calling package depends on in the BOM's dependency graph. When the graph does not decide, the call counts for every version, so that a reached version is never left out. Crate names are matched exactly apart from `-` and `_`, so a type called `Time` is not taken for the crate `time`. Calls and flows that rusi marks with `cfgDisabled` sit in files the build configuration leaves out, such as a test module or a feature that is off. They stay in the evidence store as call sites and do not count as reached.
+
 Because every adapter normalizes to the same record shape, a Java atom record and a Go golem record are indistinguishable to the engine, the explainer and the MCP tools. A record that states `Low` confidence never counts as reached, whatever its producer: dep-scan keeps the record with its stated confidence but adds no purl to the reached set and lets it witness no finding.
 
 ## The two analyzers

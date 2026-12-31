@@ -34,6 +34,7 @@ import os
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import Evidence, EvidenceCaveat
+from analysis_lib.evidence.adapters.rusi import without_disabled
 from analysis_lib.evidence.service_facts import authentication_from_words, is_outbound
 from analysis_lib.reachability import counts_as_reached
 from analysis_lib.source_files import test_or_example_path
@@ -290,6 +291,9 @@ def _crypto_reach_document(
     for producer, path, report in reports:
         if producer not in ("golem", "rusi", "kosi") or not isinstance(report, dict):
             continue
+        if producer == "rusi":
+            # A call or flow of code that is not in the build reaches nothing.
+            report = without_disabled(report)
         try:
             inputs.append(
                 SurfaceInput(report=parse_report(report, source_file=path), raw=report, path=path)

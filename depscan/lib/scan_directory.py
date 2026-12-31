@@ -1132,6 +1132,8 @@ class ScanDirectory:
         outputs: Optional[List[Dict[str, Any]]] = None,
         notAssessed: Optional[List[str]] = None,
         analyzer: Optional[str] = None,
+        inventoryFailure: Optional[str] = None,
+        searchableComponents: Optional[int] = None,
     ) -> None:
         """Append one stage entry, in the order the stages ran.
 
@@ -1153,6 +1155,10 @@ class ScanDirectory:
             entry["analyzers"] = analyzers
         if outputs is not None:
             entry["outputs"] = outputs
+        if inventoryFailure:
+            entry["inventoryFailure"] = inventoryFailure
+        if searchableComponents is not None:
+            entry["searchableComponents"] = searchableComponents
         if notAssessed:
             entry["notAssessed"] = list(notAssessed)
         self.stages.append(entry)

@@ -30,6 +30,7 @@ from typing import List, Optional, Tuple
 from analysis_lib.terminal import clean, markup_safe
 from analysis_lib import VdrAnalysisKV
 from analysis_lib.component_roles import finding_roles
+from analysis_lib.dbcoverage import unchecked_component_count
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.clusters import saved_replacements
 from analysis_lib.output import (
@@ -61,6 +62,7 @@ from depscan.commands.output import (
     print_json_document,
 )
 from depscan.lib.logger import LOG, console
+from depscan.lib.verdict_words import no_vulnerabilities_line
 
 
 def register_arguments(parser: argparse.ArgumentParser) -> None:
@@ -293,7 +295,7 @@ def _graded_pairs(findings, vulnerabilities):
     return pairs
 
 
-def _render_results(tscan, findings=None) -> None:
+def _render_results(tscan, findings=None, manifest=None) -> None:
     """Print the results table and summary stats of one project type.
 
     The table is the one the scan itself printed, rendered from the VDR the
@@ -346,9 +348,28 @@ def _render_results(tscan, findings=None) -> None:
             )
         )
     if not tscan.vulnerabilities:
-        console.print(
-            f"No vulnerabilities found for project type '{markup_safe(tscan.project_type)}'."
-        )
+        console.print(markup_safe(_no_vulnerabilities_line(tscan.project_type, manifest)))
+
+
+def _no_vulnerabilities_line(project_type, manifest) -> str:
+    """The result line of a type without a vulnerability finding, with what
+    the manifest says its inventory and the database left unchecked. The
+    manifest counts the unchecked components of the whole scan only."""
+    stage = next(
+        (
+            entry
+            for entry in (manifest or {}).get("stages") or []
+            if entry.get("name") == "inventory" and entry.get("projectType") == project_type
+        ),
+        {},
+    )
+    coverage = ((manifest or {}).get("database") or {}).get("coverage")
+    return no_vulnerabilities_line(
+        project_type,
+        searchable=stage.get("searchableComponents"),
+        unchecked=None if unchecked_component_count(coverage) else 0,
+        failure=stage.get("inventoryFailure"),
+    )
 
 
 def _render_binary_review(result) -> None:
@@ -934,7 +955,7 @@ def run_report_args(args: argparse.Namespace) -> int:
     decisions_lib.print_block(expectations, len(result.findings))
     if effective_level >= 2:
         for tscan in result.types:
-            _render_results(tscan, result.findings)
+            _render_results(tscan, result.findings, result.manifest)
         _render_binary_review(result)
         _render_supply_chain(result)
         _render_crypto(result)

@@ -54,7 +54,11 @@ from analysis_lib.purls import comparable_purl
 from depscan.lib import placement as placement_lib
 from depscan.lib import resolve as resolve_lib
 from depscan.lib import scan_directory, scan_facts
-from depscan.lib.verdict_words import unevaluated_words, verdict_sentence
+from depscan.lib.verdict_words import (
+    inventory_failures,
+    unevaluated_words,
+    verdict_sentence,
+)
 
 SCHEMA_VERSION = "1"
 
@@ -330,7 +334,15 @@ def manifest_not_assessed(
         "notAssessedComponents": unchecked_component_count(
             ((manifest or {}).get("database") or {}).get("coverage")
         ),
+        **_incomplete_inventories(manifest),
     }
+
+
+def _incomplete_inventories(manifest: Optional[Mapping[str, Any]]) -> Dict[str, List[str]]:
+    """The verdict's field naming the project types whose inventory failed;
+    empty when none did."""
+    failed = sorted(inventory_failures(manifest))
+    return {"incompleteInventories": failed} if failed else {}
 
 
 def _gate_summary(expectations: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -1051,6 +1063,7 @@ def build_focus(
         "notAssessedStages": na_stages,
         "notAssessedStagesTotal": na_stages_total,
         "notAssessedComponents": na_components,
+        **_incomplete_inventories(manifest),
         "gate": _gate_summary(expectations),
         "baseline": _baseline_summary(scoped_findings, expectations),
         "sentence": "",

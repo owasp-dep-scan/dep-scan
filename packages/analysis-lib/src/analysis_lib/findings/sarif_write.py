@@ -992,13 +992,16 @@ def log_from_findings(
     scope_of: Optional[Callable[[Mapping[str, Any]], str]] = None,
     known_scopes: Sequence[str] = (),
     skipped: Optional[List[str]] = None,
+    warnings: Sequence[str] = (),
 ) -> List[Dict[str, Any]]:
     """The SARIF log documents the findings produce, at most one per
     ``MAX_RUNS_PER_FILE`` runs and per ``MAX_UPLOAD_BYTES`` of gzipped
     text. A scan whose findings fit the caps produces exactly one
     document. ``skipped``, when given, collects the findings the log left
-    out for want of a rule or an id, for the caller to log and count. The
-    other arguments are :func:`build_runs`'s."""
+    out for want of a rule or an id, for the caller to log and count.
+    ``warnings`` say what the scan could not check; every run carries them
+    as tool notifications, so that a run without results does not read as a
+    clean one. The other arguments are :func:`build_runs`'s."""
     runs = build_runs(
         findings,
         advisory_entries=advisory_entries,
@@ -1012,6 +1015,16 @@ def log_from_findings(
         known_scopes=known_scopes,
         skipped=skipped,
     )
+    if warnings:
+        for run in runs:
+            run["invocations"] = [
+                {
+                    "executionSuccessful": True,
+                    "toolExecutionNotifications": [
+                        {"level": "warning", "message": {"text": text}} for text in warnings
+                    ],
+                }
+            ]
     return [build_log(group) for group in split_files(runs)]
 
 

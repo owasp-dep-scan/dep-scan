@@ -80,7 +80,8 @@ from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.vdr_write import render_entries
 from analysis_lib.purls import component_identity
 from analysis_lib.reachability import get_reachability_impl
-from analysis_lib.search import get_pkgs_by_scope
+from analysis_lib.search import get_pkgs_by_scope, is_searchable
+from analysis_lib.terminal import markup_safe
 from analysis_lib.vdr import VDRAnalyzer
 from analysis_lib.vex.emit import export_csaf
 from custom_json_diff.lib.utils import file_write, json_load
@@ -149,6 +150,7 @@ from depscan.lib.logger import DEBUG, LOG, console, log_console
 from depscan.lib import boundary_inventory
 from depscan.lib import memory_safety as memory_safety_lib
 from depscan.lib.progress import tool_activity
+from depscan.lib.verdict_words import no_vulnerabilities_line
 
 
 def get_all_bom_files(from_dir):
@@ -265,6 +267,9 @@ class TypeScan:
     build_state_candidates: List[str] = field(default_factory=list)
     # Why BOM generation failed for this type; the scan goes on to the next.
     inventory_error: Optional[str] = None
+    #: Why the inventory failed in whole or in part, although the scan may go
+    #: on with the components other documents list.
+    inventory_failure: Optional[str] = None
     bom_files: List[str] = field(default_factory=list)
     nominated_bom_file: Optional[str] = None
     bom_file: Optional[str] = None
@@ -1713,6 +1718,9 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             getattr(ctx, "all_pkg_vulnerabilities", []),
             driver_version=get_version(),
             source_root=str(getattr(ctx, "source_root", "") or ""),
+            warnings=sarif_lib.inventory_warnings(
+                {"stages": getattr(scan_dir, "stages", None) or []}
+            ),
         )
         if hasattr(scan_dir, "record_stage"):
             scan_dir.record_stage(
@@ -2211,8 +2219,12 @@ def _database_build_date() -> Optional[str]:
     return str(created) if created else None
 
 
-def _component_phrase(count: int) -> str:
-    return f"{count:,} component was" if count == 1 else f"{count:,} components were"
+def searchable_count(ctx, scan) -> int:
+    """How many components of this scan, the scanned project included, have
+    an identifier the database is searched by."""
+    order = (getattr(ctx, "depscan_options", None) or {}).get("search_order")
+    packages = [*(getattr(scan, "pkg_list", None) or []), *_unlisted_projects(scan)]
+    return sum(1 for pkg in packages if is_searchable(pkg, order))
 
 
 def _unchecked_count(ctx, scan) -> int:
@@ -3806,6 +3818,7 @@ def _produce_boms(ctx, scan):
         scan.generated_bom_files = list(bom_result.bom_files)
         scan.nominated_bom_file = bom_result.primary
         scan.not_assessed = list(getattr(bom_result, "not_assessed", None) or [])
+        scan.inventory_failure = getattr(bom_result, "inventory_failure", None)
         scan.introspection_gate_missed = list(
             getattr(bom_result, "introspection_gate_missed", None) or []
         )
@@ -3826,6 +3839,7 @@ def _produce_boms(ctx, scan):
             or f"the BOM for the {scan.project_type} type was not created; the type's "
             "packages were not scanned"
         )
+        scan.inventory_failure = scan.inventory_error
         LOG.error(
             "No BOM for project type '%s': %s%s",
             scan.project_type,
@@ -3961,7 +3975,7 @@ def _load_packages(ctx, scan):
             "Collected %d packages from %d project BOMs", len(scan.pkg_list), len(scan.bom_files)
         )
     # An empty package list is reported whatever its source. Matching zero
-    # packages would print "No vulnerabilities found", which reads as clean.
+    # packages would check nothing at all.
     if not scan.pkg_list:
         if ctx.args.fail_on_error:
             LOG.error(
@@ -3974,9 +3988,10 @@ def _load_packages(ctx, scan):
                 "and --fail-on-error is set."
             )
         LOG.warning(
-            "No packages were found for project type '%s'. Generate the BOM separately "
+            "No packages were found for project type '%s'%s. Generate the BOM separately "
             "and pass it as the target, or try `--bom-engine CdxgenImageBasedGenerator`.",
             scan.project_type,
+            f": {scan.inventory_failure}" if scan.inventory_failure else "",
         )
         for name in _component_roles(ctx, scan).projects:
             LOG.info(
@@ -10016,15 +10031,18 @@ def stage_analysis_vdr(ctx, scan):
         # A result line, so it goes where the results go: the stdout console.
         # A scan whose database could not check some of its components has
         # not found nothing: the line says how many were left unchecked.
-        unchecked = _unchecked_count(ctx, scan)
-        scope = "" if scan.project_type == "bom" else f" for project type '{scan.project_type}'"
-        if unchecked:
-            console.print(
-                f"No vulnerabilities found{scope} among the components the database "
-                f"checked; {_component_phrase(unchecked)} not checked."
+        # A failed inventory, or one with nothing to look up, is not a clean
+        # result either.
+        console.print(
+            markup_safe(
+                no_vulnerabilities_line(
+                    scan.project_type,
+                    searchable=searchable_count(ctx, scan),
+                    unchecked=_unchecked_count(ctx, scan),
+                    failure=getattr(scan, "inventory_failure", None),
+                )
             )
-        else:
-            console.print(f"No vulnerabilities found{scope}.")
+        )
     scan.summary = summary
     if vdr_result.pkg_vulnerabilities:
         ctx.all_pkg_vulnerabilities += rendered or vdr_result.pkg_vulnerabilities

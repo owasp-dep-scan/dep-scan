@@ -15,6 +15,7 @@ do not count, so the pinned reached sets hold with them in place.
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -22,7 +23,7 @@ from analysis_lib.evidence.adapters import STATUS_COMPLETED, STATUS_NOT_ASSESSED
 from analysis_lib.evidence.adapters.rusi import (
     build_bom_purl_index,
     extract,
-    reconcile_purl,
+    without_disabled,
 )
 
 DATA = Path(__file__).parent / "data" / "rusi"
@@ -332,59 +333,222 @@ def test_unexpected_object_shape_is_a_record_skipped_caveat():
     assert skipped
 
 
-def test_reconciler_behaviour_is_unchanged():
-    """The name-based reconciliation, owned by the
-    adapter."""
+def test_a_crate_with_one_version_is_matched_by_name():
     bom = [
         {"purl": "pkg:cargo/sqlx@0.6.2"},
         {"purl": "pkg:cargo/time@0.1.45"},
     ]
-    index = build_bom_purl_index(bom)
-    # the critical pin: an unversioned rusi external maps to the BOM's
-    # versioned purl, and the BOM version wins over a rusi version
-    assert reconcile_purl("pkg:cargo/sqlx", index) == "pkg:cargo/sqlx@0.6.2"
-    assert reconcile_purl("pkg:cargo/sqlx@9.9.9", index) == "pkg:cargo/sqlx@0.6.2"
-    assert reconcile_purl("pkg:cargo/time@0.1.45", index) == "pkg:cargo/time@0.1.45"
+    crates = build_bom_purl_index(bom)
+    assert crates.resolve("pkg:cargo/sqlx") == ("pkg:cargo/sqlx@0.6.2",)
+    # a version the BOM does not list loses no evidence
+    assert crates.resolve("pkg:cargo/sqlx@9.9.9") == ("pkg:cargo/sqlx@0.6.2",)
+    assert crates.resolve("pkg:cargo/time@0.1.45") == ("pkg:cargo/time@0.1.45",)
     # stdlib pseudo-crates are dropped unconditionally
     for pseudo in ("pkg:cargo/std", "pkg:cargo/fs", "pkg:cargo/core", "pkg:cargo/alloc"):
-        assert reconcile_purl(pseudo, index) is None
+        assert crates.resolve(pseudo) == ()
     # an unmatched crate name cannot correspond to a BOM component
-    assert reconcile_purl("pkg:cargo/serde", index) is None
-    assert reconcile_purl("pkg:npm/express@4.22.2", index) is None
-    assert reconcile_purl("not-a-purl", index) is None
-    assert reconcile_purl("", index) is None
-    assert reconcile_purl(None, index) is None
+    for unmatched in ("pkg:cargo/serde", "pkg:npm/express@4.22.2", "not-a-purl", "", None):
+        assert crates.resolve(unmatched) == ()
 
 
-def test_reconciler_dash_underscore_normalization():
+def test_crate_names_match_across_dash_and_underscore():
     """Cargo ``-`` in the manifest matches ``_`` in the module path, both
     directions."""
-    idx = build_bom_purl_index(
-        [{"purl": "pkg:cargo/vulnerable-web-app@0.1.0", "name": "vulnerable-web-app"}]
+    crates = build_bom_purl_index(
+        [
+            {"purl": "pkg:cargo/vulnerable-web-app@0.1.0", "name": "vulnerable-web-app"},
+            {"purl": "pkg:cargo/some_lib@1.0.0", "name": "some_lib"},
+        ]
     )
-    assert reconcile_purl("pkg:cargo/vulnerable_web_app@0.1.0", idx) == (
-        "pkg:cargo/vulnerable-web-app@0.1.0"
+    assert crates.resolve("pkg:cargo/vulnerable_web_app@0.1.0") == (
+        "pkg:cargo/vulnerable-web-app@0.1.0",
     )
-    idx2 = build_bom_purl_index([{"purl": "pkg:cargo/some_lib@1.0.0", "name": "some_lib"}])
-    assert reconcile_purl("pkg:cargo/some-lib", idx2) == "pkg:cargo/some_lib@1.0.0"
+    assert crates.resolve("pkg:cargo/some-lib") == ("pkg:cargo/some_lib@1.0.0",)
 
 
-def test_reconciler_is_case_insensitive_and_decodes_percent_encoding():
-    idx = build_bom_purl_index([{"purl": "pkg:cargo/SQLx@0.6.2", "name": "SQLx"}])
-    assert reconcile_purl("pkg:cargo/sqlx", idx) == "pkg:cargo/SQLx@0.6.2"
-    idx2 = build_bom_purl_index([{"purl": "pkg:cargo/foo-bar@1.0.0"}])
-    # decoding must not corrupt a plain name
-    assert reconcile_purl("pkg:cargo/foo-bar", idx2) == "pkg:cargo/foo-bar@1.0.0"
+def test_a_type_name_is_not_the_crate_of_the_same_lowercase_name():
+    crates = build_bom_purl_index(
+        [{"purl": "pkg:cargo/time@0.1.45"}, {"purl": "pkg:cargo/Inflector@0.11.4"}]
+    )
+    assert crates.resolve("pkg:cargo/Time") == ()
+    assert crates.resolve("pkg:cargo/time") == ("pkg:cargo/time@0.1.45",)
+    # The library of a crate published with a capital is imported in lower case.
+    assert crates.resolve("pkg:cargo/inflector") == ("pkg:cargo/Inflector@0.11.4",)
+
+
+APP, CHRONO = "pkg:cargo/app@0.1.0", "pkg:cargo/chrono@0.4.19"
+TIME_01, TIME_03 = "pkg:cargo/time@0.1.45", "pkg:cargo/time@0.3.40"
+#: The bom-refs differ from the purls, as they may in any BOM.
+TWO_TIMES = [{"purl": purl, "bom-ref": f"ref:{purl}"} for purl in (TIME_01, TIME_03, CHRONO)]
+APP_GRAPH = [
+    {"ref": f"ref:{APP}", "dependsOn": [f"ref:{TIME_03}", f"ref:{CHRONO}"]},
+    {"ref": f"ref:{CHRONO}", "dependsOn": [f"ref:{TIME_01}"]},
+]
+
+
+def _two_versions_report(target="pkg:cargo/time", caller=APP, **edge) -> dict[str, Any]:
+    symbol = "time::OffsetDateTime::parse"
+    return {
+        "tool": {"name": "rusi", "version": "5.0.0"},
+        "options": {"directory": "/src/app"},
+        "packages": [
+            {
+                "name": "app",
+                "purl": APP,
+                "module": {"name": "app", "version": "0.1.0", "workspace_member": True},
+            }
+        ],
+        "call_graph": {
+            "nodes": [
+                {"id": "a", "qualified_name": "app::main", "purl": caller},
+                {
+                    "id": "b",
+                    "qualified_name": symbol,
+                    "purl": target,
+                    "position": {"filename": "src/main.rs", "line": 4},
+                },
+            ],
+            "edges": [{"id": "e", "source_id": "a", "target_id": "b", **edge}],
+        },
+        "usages": [
+            {
+                "name": symbol,
+                "kind": "call",
+                "purl": caller,
+                "position": {"filename": "src/main.rs", "line": 4},
+            }
+        ],
+        "data_flow": {
+            "nodes": [
+                {"id": "n", "name": symbol, "purl": caller, "category": "http-request"},
+            ],
+            "slices": [{"id": "s", "rule_name": "r", "node_ids": ["n"], "purls": [caller]}],
+        },
+    }
+
+
+def _extract_two_versions(report, dependencies=APP_GRAPH):
+    return extract(
+        report,
+        source=SOURCE,
+        bom_components=TWO_TIMES,
+        extra_components=[{"purl": APP, "bom-ref": f"ref:{APP}"}],
+        bom_dependencies=dependencies,
+    )
+
+
+def _subjects(result):
+    """The time versions of every record, by record kind."""
+    out = {}
+    for record in result.records:
+        times = {purl for purl in record.subject.purls if "/time@" in purl}
+        out.setdefault(record.kind, []).append(times)
+    return out
+
+
+@pytest.mark.parametrize(
+    "report, dependencies, expected",
+    [
+        # the version rusi states wins over the graph
+        (_two_versions_report(target=TIME_01), APP_GRAPH, {TIME_01}),
+        (_two_versions_report(targetPurl=TIME_01), APP_GRAPH, {TIME_01}),
+        # without one, the version the calling package depends on
+        (_two_versions_report(), APP_GRAPH, {TIME_03}),
+        (_two_versions_report(caller=CHRONO), APP_GRAPH, {TIME_01}),
+        # a graph that does not say loses nothing
+        (_two_versions_report(), None, {TIME_01, TIME_03}),
+        (_two_versions_report(), [{"ref": APP, "dependsOn": [CHRONO]}], {TIME_01, TIME_03}),
+        (
+            _two_versions_report(),
+            [{"ref": APP, "dependsOn": [TIME_01, TIME_03]}],
+            {TIME_01, TIME_03},
+        ),
+        # a type called Time is not the crate
+        (_two_versions_report(target="pkg:cargo/Time"), APP_GRAPH, set()),
+    ],
+)
+def test_the_version_of_a_crate_the_bom_lists_twice(report, dependencies, expected):
+    result = _extract_two_versions(report, dependencies)
+    subjects = _subjects(result)
+    assert [times for times in subjects["callsite"]] == [expected]
+    # the slice and, when the edge names a crate, the edge
+    assert len(subjects["reached-flow"]) == (2 if expected else 1)
+    assert all(times == expected for times in subjects["reached-flow"])
+
+
+def test_code_the_build_leaves_out_is_kept_but_not_reached():
+    report = _two_versions_report(cfgDisabled=True)
+    report["usages"][0]["cfgDisabled"] = True
+    report["data_flow"]["slices"][0]["cfgDisabled"] = True
+    result = _extract_two_versions(report)
+    assert _reached(result) == set()
+    assert _services(result) == set()
+    assert [record.kind for record in result.records] == ["callsite"] * 3
+    for record in result.records:
+        assert record.subject.purls
+        assert record.attributes["cfgDisabled"] is True
+        assert not record.path
+    # only the value true marks code as left out
+    active = _two_versions_report(cfgDisabled=False)
+    assert TIME_03 in _reached(_extract_two_versions(active))
+
+
+def test_without_disabled_leaves_out_edges_and_slices_only():
+    report = _two_versions_report()
+    assert without_disabled(report) is report
+    report["call_graph"]["edges"][0]["cfgDisabled"] = True
+    report["data_flow"]["slices"][0]["cfgDisabled"] = True
+    active = without_disabled(report)
+    assert active["call_graph"]["edges"] == []
+    assert active["data_flow"]["slices"] == []
+    assert active["call_graph"]["nodes"] == report["call_graph"]["nodes"]
+    assert active["usages"] == report["usages"]
+    assert len(report["call_graph"]["edges"]) == 1
+
+
+def _caveats_of(*diagnostics):
+    report = _two_versions_report()
+    report["call_graph"]["diagnostics"] = [
+        {"kind": kind, "message": message} for kind, message in diagnostics
+    ]
+    return [(caveat.kind, caveat.detail) for caveat in _extract_two_versions(report).caveats]
+
+
+def test_a_method_named_like_a_limit_is_no_limit_of_the_analysis():
+    caveats = _caveats_of(
+        ("resolution", "unresolved or external call target connect_timeout"),
+        ("resolution", "unresolved or external call target truncate"),
+        ("missing-passthrough", "taint may be lost at 'connect_timeout' (observed 5 times)"),
+        ("import-resolution", "glob import `timeout::*` targets a module outside this workspace"),
+        ("macro", "timeout! bodies were not analyzed in 1 file(s) (for example src/budget.rs)"),
+    )
+    assert caveats == [
+        ("unresolved-call-sites", "rusi could not resolve calls to connect_timeout, truncate")
+    ]
+
+
+@pytest.mark.parametrize(
+    "kind, message, expected",
+    [
+        ("resolution", "88 ambiguous call sites were truncated to at most 8 edges", "budget"),
+        ("macro", "the token budget of the package's macros was exceeded", "budget"),
+        ("timeout", "stopped while reading call target foo", "timeout"),
+        ("dataflow", "timeout after 30 s in `run`", "timeout"),
+    ],
+)
+def test_a_limit_of_rusi_itself_is_still_a_caveat(kind, message, expected):
+    assert _caveats_of((kind, message)) == [(expected, f"rusi diagnostic: {message}")]
 
 
 def test_bom_index_ignores_non_cargo_components_and_holds_the_root():
-    index = build_bom_purl_index(
+    crates = build_bom_purl_index(
         [{"purl": "pkg:npm/express@4.21.2"}, {"purl": "pkg:cargo/time@0.1.45"}],
         extra_components=[{"purl": "pkg:cargo/rustsec-app@0.1.0"}],
     )
-    assert index["time"] == "pkg:cargo/time@0.1.45"
-    assert index["rustsec-app"] == "pkg:cargo/rustsec-app@0.1.0"
-    assert "express" not in index
+    assert crates.purls == {
+        "time": ["pkg:cargo/time@0.1.45"],
+        "rustsec-app": ["pkg:cargo/rustsec-app@0.1.0"],
+    }
 
 
 # --- usages ------------------------------------------------------------------

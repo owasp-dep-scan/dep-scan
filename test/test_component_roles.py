@@ -280,7 +280,12 @@ def test_a_project_without_components_is_named_in_the_log(tmp_path, caplog, monk
         args = SimpleNamespace(bom=None, fail_on_error=False)
         ctx = SimpleNamespace(purl_pkg_list=[], args=args, src_dir=str(tmp_path / "none"))
         scan = SimpleNamespace(
-            bom_dir=None, bom_file=str(bom), bom_files=[], project_type="js", project_roots=None
+            bom_dir=None,
+            bom_file=str(bom),
+            bom_files=[],
+            project_type="js",
+            project_roots=None,
+            inventory_failure=None,
         )
         assert pipeline._load_packages(ctx, scan) is False
     assert "is not matched against advisories: the BOM lists no components" in caplog.text

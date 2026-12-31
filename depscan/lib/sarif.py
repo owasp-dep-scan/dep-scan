@@ -23,6 +23,7 @@ from analysis_lib.findings.sarif_write import (
 from analysis_lib.purls import comparable_purl
 
 from depscan.lib.logger import LOG
+from depscan.lib.verdict_words import inventory_failures
 
 #: The name of the first SARIF file in the scan directory; the next ones
 #: continue ``depscan-2.sarif`` and so on.
@@ -221,6 +222,7 @@ def _documents(
     vulns: Iterable[Mapping[str, Any]],
     driver_version: str,
     source_root: str,
+    warnings: Sequence[str] = (),
 ) -> List[Dict[str, Any]]:
     """The SARIF documents of a scan directory, logging the findings left
     out for want of an id."""
@@ -239,6 +241,7 @@ def _documents(
         scope_of=scope_of,
         known_scopes=known_scopes,
         skipped=skipped,
+        warnings=warnings,
     )
     if skipped:
         LOG.warning(
@@ -250,6 +253,15 @@ def _documents(
     return documents
 
 
+def inventory_warnings(manifest: Optional[Mapping[str, Any]]) -> List[str]:
+    """One sentence for each project type whose inventory failed."""
+    return [
+        f"The inventory of project type {name} failed, so components may be missing "
+        f"from the scan: {reason}"
+        for name, reason in inventory_failures(manifest).items()
+    ]
+
+
 def write_scan_sarif(
     reports_dir: str,
     findings: Sequence[Mapping[str, Any]],
@@ -257,6 +269,7 @@ def write_scan_sarif(
     *,
     driver_version: str = "",
     source_root: str = "",
+    warnings: Sequence[str] = (),
 ) -> List[str]:
     """Write the SARIF files of a scan into its scan directory and return
     their names, relative, in order.
@@ -268,7 +281,7 @@ def write_scan_sarif(
     this scan wrote."""
     clear_stale_files(reports_dir)
     documents = _documents(
-        str(reports_dir), findings, vulns, driver_version, str(source_root or "")
+        str(reports_dir), findings, vulns, driver_version, str(source_root or ""), warnings
     )
     written: List[str] = []
     for index, document in enumerate(documents):
@@ -301,5 +314,6 @@ def saved_scan_documents(
         [vuln for tscan in result.types for vuln in tscan.vulnerabilities],
         driver_version,
         source_root,
+        inventory_warnings(result.manifest),
     )
     return documents, max(len(documents), 1)

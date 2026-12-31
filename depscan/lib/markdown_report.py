@@ -412,7 +412,8 @@ def _headline(focus_doc: Mapping[str, Any]) -> str:
 
 def _context_line(focus_doc: Mapping[str, Any], new_ids: Optional[set]) -> Optional[str]:
     """One sentence on what changed in this pull request, when a baseline
-    was used, and on findings that could not be assessed."""
+    was used, on inventories that failed, and on findings that could not be
+    assessed."""
     verdict = focus_doc["verdict"]
     sentences: List[str] = []
     baseline = verdict.get("baseline") or {}
@@ -442,6 +443,11 @@ def _context_line(focus_doc: Mapping[str, Any], new_ids: Optional[set]) -> Optio
         else:
             verb = "is" if new_in_focus == 1 else "are"
             sentences.append(f"{new_in_focus:,} of them {verb} new in this pull request.")
+    if types := verdict.get("incompleteInventories"):
+        names = _and_join([escape_md(name, 80) for name in types])
+        sentences.append(
+            f"The inventory of {names} failed, so components may be missing from the scan."
+        )
     not_assessed = int(verdict.get("notAssessedFindings") or 0)
     if not_assessed:
         reasons = verdict.get("notAssessedByReason") or {}
@@ -737,6 +743,8 @@ def _detail_counts(focus_doc: Mapping[str, Any]) -> Optional[str]:
     verdict = focus_doc["verdict"]
     total = int(verdict["total"])
     if not total:
+        if verdict.get("incompleteInventories"):
+            return "The scan found no findings among the components it could check."
         return "The scan found no findings."
     parts = []
     if verdict["focusCount"]:

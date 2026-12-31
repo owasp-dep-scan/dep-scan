@@ -201,6 +201,12 @@
           "minimum": 0,
           "description": "The distinct components the vulnerability database could not check, from the manifest's database coverage. They carry no findings, so a scan with none still reads as incomplete."
         },
+        "incompleteInventories": {
+          "type": "array",
+          "items": {"type": "string"},
+          "uniqueItems": true,
+          "description": "The project types whose inventory failed, in whole or in part, so that components may be missing from the scan. Absent when no inventory failed."
+        },
         "gate": {
           "type": "object",
           "additionalProperties": false,

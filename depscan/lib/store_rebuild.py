@@ -481,6 +481,8 @@ def _read_tool_report_records(
     else:
         kwargs["bom_components"] = components
         kwargs["extra_components"] = extra
+        if tool.name == "rusi":
+            kwargs["bom_dependencies"] = bom_data.get("dependencies")
     reads.append((relative, adapter.extract(report, **kwargs)))
     return True
 

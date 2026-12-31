@@ -728,6 +728,16 @@
           },
           "description": "The capability names the stage needed or assessed, named the way depscan doctor names them."
         },
+        "inventoryFailure": {
+          "type": "string",
+          "minLength": 1,
+          "description": "On an inventory stage: why the inventory of the project type failed, in whole or in part. Components may be missing, so the absence of findings is no clean result for this type. Absent when the inventory did not fail."
+        },
+        "searchableComponents": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "On an inventory stage: how many components have an identifier the database is searched by, a package URL or a CPE. Absent when the type produced no packages."
+        },
         "notAssessed": {
           "type": "array",
           "items": {

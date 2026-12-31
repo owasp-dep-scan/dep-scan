@@ -360,6 +360,19 @@ def _with_go_stdlib_purls(pkg_list: List[Dict[str, Any]]) -> List[Dict[str, Any]
     return searched
 
 
+def is_searchable(pkg: Dict[str, Any], search_order: Optional[str] = None) -> bool:
+    """Whether the component carries an identifier the search looks up under
+    ``search_order``: a purl or a CPE, or the one kind a ``purl``, ``cpe`` or
+    ``url`` order is limited to. A cryptographic asset, for one, has none."""
+    ref = pkg.get("bom-ref")
+    purl = pkg.get("purl") or (isinstance(ref, str) and ref.startswith(_GO_STDLIB_REF))
+    if search_order == "purl":
+        return bool(purl)
+    if search_order in ("cpe", "url"):
+        return bool(pkg.get(search_order))
+    return bool(purl or pkg.get("cpe"))
+
+
 def find_vulns(
     project_type: str | None,
     pkg_list: List[Dict[str, Any]],

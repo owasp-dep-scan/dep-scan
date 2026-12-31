@@ -24,15 +24,22 @@ Four kinds of evidence become records:
    subject is the called crate only when the call graph names that exact
    qualified symbol.
 
-rusi emits versioned purls only for workspace packages; external crates get
-unversioned ``pkg:cargo/<name>``. The Cargo BOM is keyed at versioned
-purls, so the reconciliation matches by crate NAME (mirroring rusi's own
-``-``/``_`` normalization and percent-encoding) onto the BOM's versioned
-purls. Rust standard-library pseudo-crates (``fs``, ``std``, ``core`` ...)
+A rusi purl is matched to the BOM's versioned purls by crate name, exactly
+apart from ``-`` and ``_``, and by version when rusi states one. rusi may
+leave the version of an external crate out (``pkg:cargo/<name>``). When the
+BOM lists several versions of such a crate, the record is about the ones
+the calling package depends on in the BOM's dependency graph, and about
+every version when the graph does not say. Rust standard-library pseudo-crates (``fs``, ``std``, ``core`` ...)
 never correspond to real dependencies, and a call into one is not dependency
 evidence. Every other report object that makes no record (a slice or edge
 that names only crates the BOM does not carry, an entry that is not a JSON
 object) is counted in one ``record-skipped`` caveat per reason.
+
+A slice, edge or usage with ``"cfgDisabled": true`` sits in a file the build
+configuration leaves out: a test module, a feature that is off or another
+operating system. It becomes a ``callsite`` record with the attribute
+``cfgDisabled``, which counts neither as reached nor as presence. An absent
+field means that the code is in the build.
 
 File paths are relative to the analysed directory rusi names
 (``options.directory``) or the caller's source root; a file in the manifest
@@ -43,8 +50,9 @@ path, and any other absolute path is left out with a
 and spell the roots the same way wherever the report was produced.
 
 rusi's ``diagnostics`` (top level, and per section) travel with the
-records: a diagnostic about the analysis running out of time or cutting
-call candidates is a ``timeout``/``budget`` caveat on the producer result
+records: a diagnostic in which rusi says that the analysis ran out of time
+or cut call candidates (not one that only names a function such as
+``connect_timeout``) is a ``timeout``/``budget`` caveat on the producer result
 and on every record, since either can hide evidence anywhere; a resolution
 diagnostic (an unresolved or external call target) is an
 ``unresolved-call-sites`` caveat on the producer result and on the records
@@ -54,6 +62,7 @@ whose slice names, callee or usage name are exactly that target.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import unquote
 
@@ -151,62 +160,143 @@ def is_rusi_report(report) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _parse_purl(purl: Optional[str]) -> Tuple[str, str]:
-    """Split ``pkg:<type>/<name>[@<version>][?qualifiers]`` into (name, type).
+def _parse_versioned_purl(purl: Optional[str]) -> Tuple[str, str, str]:
+    """Split ``pkg:<type>/<name>[@<version>][?qualifiers]`` into (name,
+    version, type).
 
-    Returns ("", "") for non-purl / malformed input. ``name`` is URL-decoded
-    and version/qualifiers stripped; only the final path segment is kept,
-    which mirrors the BOM component name for type=cargo.
+    Returns empty strings for what a malformed or non-purl input does not
+    state. The name and version are URL-decoded and the qualifiers and
+    subpath are left out; only the final path segment is kept, which mirrors
+    the BOM component name for type=cargo.
     """
     if not isinstance(purl, str) or not purl.startswith("pkg:"):
-        return "", ""
+        return "", "", ""
     body = purl[len("pkg:") :]
     ptype, _, rest = body.partition("/")
-    if not rest:
-        return "", ptype
-    rest = rest.split("?", 1)[0]
-    name_segment = rest.rsplit("/", 1)[-1]
-    name = name_segment.split("@", 1)[0]
-    return unquote(name), ptype
+    rest = rest.split("#", 1)[0].split("?", 1)[0]
+    name, _, version = rest.rsplit("/", 1)[-1].partition("@")
+    return unquote(name), unquote(version), ptype
 
 
-def _normalize_crate_name(name: str) -> str:
-    """Normalize a cargo crate name for matching.
+def _parse_purl(purl: Optional[str]) -> Tuple[str, str]:
+    """The (name, type) of a purl, see :func:`_parse_versioned_purl`."""
+    name, _, ptype = _parse_versioned_purl(purl)
+    return name, ptype
 
-    Cargo manifest names use ``-`` but Rust code / module paths use ``_``
-    (``vulnerable-web-app`` vs ``vulnerable_web_app``); rusi's own
-    ``package_purl_index`` indexes both forms. Canonical form is lowercase
-    with ``_`` -> ``-``.
-    """
-    return (name or "").replace("_", "-").lower()
+
+def _crate_key(name: str) -> str:
+    """The form crate names are matched in. A Cargo manifest may write ``-``
+    where a Rust path has ``_`` (``vulnerable-web-app`` and
+    ``vulnerable_web_app``). The case is kept, because a Rust path is
+    case-sensitive: ``Time`` is a type and never the crate ``time``."""
+    return (name or "").replace("_", "-")
+
+
+class BomCrates:
+    """The crates of a BOM with every version it lists, and which of them
+    each crate depends on."""
+
+    def __init__(self) -> None:
+        #: Crate key to the purls the BOM lists for it, in BOM order.
+        self.purls: Dict[str, List[str]] = {}
+        self._folded: Dict[str, List[str]] = {}
+        #: Purl to the purls it depends on.
+        self._depends: Dict[str, Set[str]] = {}
+
+    def add(self, name: str, purl: str) -> None:
+        """List ``purl`` as a version of the crate ``name``."""
+        key = _crate_key(name)
+        known = self.purls.setdefault(key, [])
+        if not known:
+            self._folded.setdefault(key.lower(), []).append(key)
+        if purl not in known:
+            known.append(purl)
+
+    def add_dependencies(self, dependencies: Any, purl_of_ref: Dict[str, str]) -> None:
+        """Read the BOM's ``dependencies``, whose refs ``purl_of_ref`` maps
+        to purls."""
+        for entry in as_list(dependencies):
+            entry = as_dict(entry)
+            purl = purl_of_ref.get(as_str(entry.get("ref")))
+            if not purl:
+                continue
+            targets = (purl_of_ref.get(as_str(ref)) for ref in as_list(entry.get("dependsOn")))
+            self._depends.setdefault(purl, set()).update(t for t in targets if t)
+
+    def named(self, name: str) -> List[str]:
+        """The purls of the crate a Rust path or manifest calls ``name``.
+
+        A crate published with capital letters (``Inflector``) is usually
+        imported in lower case, so a lower case name without an exact match
+        finds it. A name with a capital is matched exactly only."""
+        key = _crate_key(name)
+        if key in self.purls:
+            return self.purls[key]
+        if key != key.lower():
+            return []
+        return [purl for match in self._folded.get(key, []) for purl in self.purls[match]]
+
+    def resolve(self, rusi_purl: Any, callers: Iterable[str] = ()) -> Tuple[str, ...]:
+        """The BOM purls a rusi purl stands for, none when the BOM does not
+        carry the crate or the name is a standard-library pseudo-crate.
+
+        The version rusi states decides when the BOM lists it. Otherwise it
+        is the versions the crates in ``callers`` (BOM purls) depend on, and
+        when the graph names none, every version the BOM lists, so that a
+        reached version is never lost."""
+        name, version, ptype = _parse_versioned_purl(rusi_purl)
+        if ptype != "cargo" or not name or _is_stdlib_name(name):
+            return ()
+        purls = self.named(name)
+        if version:
+            stated = [p for p in purls if _parse_versioned_purl(p)[1] == version]
+            if stated:
+                return tuple(stated)
+        if len(purls) > 1:
+            depended: Set[str] = set()
+            for caller in callers:
+                depended |= self._depends.get(caller, set())
+            used = [purl for purl in purls if purl in depended]
+            if used:
+                return tuple(used)
+        return tuple(purls)
+
+
+def _is_stdlib_name(name: str) -> bool:
+    return _crate_key(name) in RUST_STDLIB_PSEUDO_CRATES
 
 
 def build_bom_purl_index(
     bom_components: Optional[Iterable[dict]],
     extra_components: Optional[Iterable[dict]] = None,
-) -> Dict[str, str]:
-    """Build a ``normalized-crate-name -> versioned purl`` index from a BOM.
+    dependencies: Any = None,
+) -> BomCrates:
+    """The crates of a BOM, for :meth:`BomCrates.resolve`.
 
-    Indexes every component whose purl parses as type ``cargo``. When a
-    component's purl is missing or odd, its declared ``name`` is indexed
+    Lists every component whose purl parses as type ``cargo``. When a
+    component's purl is missing or odd, its declared ``name`` is listed
     when the component still looks like a cargo component (through the
-    purl-prefixed ``bom-ref``). If two components share a normalized name,
-    the first seen wins. ``extra_components`` accepts the metadata.component
-    root, so the workspace purl is always in the index.
+    purl-prefixed ``bom-ref``). ``extra_components`` accepts the
+    metadata.component root, so the workspace purl is always included.
+    ``dependencies`` is the BOM's own dependency graph.
     """
-    index: Dict[str, str] = {}
+    crates = BomCrates()
+    purl_of_ref: Dict[str, str] = {}
     for c in list(bom_components or []) + list(extra_components or []):
         if not isinstance(c, dict):
             continue
-        purl = c.get("purl", "")
+        purl = as_str(c.get("purl"))
         name, ptype = _parse_purl(purl)
         if ptype != "cargo" or not name:
-            cname = c.get("name", "")
-            if cname and _looks_like_cargo_component(c):
-                index.setdefault(_normalize_crate_name(cname), purl)
+            name = as_str(c.get("name")) if _looks_like_cargo_component(c) else ""
+        if not name or not purl:
             continue
-        index.setdefault(_normalize_crate_name(name), purl)
-    return index
+        crates.add(name, purl)
+        for ref in (purl, as_str(c.get("bom-ref"))):
+            if ref:
+                purl_of_ref.setdefault(ref, purl)
+    crates.add_dependencies(dependencies, purl_of_ref)
+    return crates
 
 
 def _looks_like_cargo_component(c: dict) -> bool:
@@ -217,23 +307,6 @@ def _looks_like_cargo_component(c: dict) -> bool:
         return True
     bom_ref = c.get("bom-ref", "") or ""
     return "pkg:cargo/" in str(bom_ref)
-
-
-def reconcile_purl(rusi_purl: Optional[str], bom_index: Dict[str, str]) -> Optional[str]:
-    """Map a rusi purl onto a BOM versioned purl by crate NAME.
-
-    Non-cargo, malformed and empty purls map to nothing; stdlib and rustc
-    pseudo-crates are dropped unconditionally; an unmatched name maps to
-    nothing, because an unmatched rusi purl cannot correspond to a BOM
-    component and emitting it would only add noise.
-    """
-    name, ptype = _parse_purl(rusi_purl)
-    if ptype != "cargo" or not name:
-        return None
-    nkey = _normalize_crate_name(name)
-    if nkey in RUST_STDLIB_PSEUDO_CRATES:
-        return None
-    return bom_index.get(nkey)
 
 
 # ---------------------------------------------------------------------------
@@ -305,15 +378,57 @@ def _parse_report(report) -> Tuple[Optional[Any], Optional[str]]:
     return report, None
 
 
+#: The names of program elements, files and patterns in a diagnostic's
+#: message: quoted text, paths and macro names. They say what the diagnostic
+#: is about and not what limited the analysis.
+_PROGRAM_NAMES = re.compile(r"`[^`]*`|(?<!\w)'[^']*'(?!\w)|\"[^\"]*\"|\S*(?:::|[/\\])\S*|\w+!")
+
+#: What the message of a diagnostic about one unresolved call ends with: this
+#: and the call target.
+_CALL_TARGET = "call target "
+
+
+def _limit_kind(kind: str, message: str) -> Optional[str]:
+    """``timeout`` or ``budget`` when a diagnostic says that a limit of rusi
+    itself cut the analysis short, else ``None``."""
+    text = f"{kind} {_PROGRAM_NAMES.sub(' ', message)}".lower()
+    if "timeout" in text:
+        return "timeout"
+    if any(word in text for word in ("truncat", "budget", "capped", "exceeded")):
+        return "budget"
+    return None
+
+
+def cfg_disabled(entry: dict) -> bool:
+    """Whether rusi says that the build configuration leaves the file of this
+    report object out."""
+    return entry.get("cfgDisabled") is True
+
+
+def without_disabled(report: dict) -> dict:
+    """The report without the call edges and data flows of code that is not in
+    the build, for a reader that follows them. The same object when there are
+    none."""
+    out = dict(report)
+    for section, key in (("call_graph", "edges"), ("data_flow", "slices")):
+        entries = as_list(as_dict(report.get(section)).get(key))
+        kept = [e for e in entries if not (isinstance(e, dict) and cfg_disabled(e))]
+        if len(kept) != len(entries):
+            out[section] = {**report[section], key: kept}
+    return report if out == report else out
+
+
 def _marker_caveats(report: dict) -> Tuple[List[EvidenceCaveat], Set[str]]:
     """The caveats rusi's diagnostics carry, in the order the report lists
     them, plus the call targets the resolution diagnostics name.
 
-    A diagnostic whose kind or message names a timeout or a cut/budget limit
-    hides evidence anywhere in the report, so it becomes a producer-level
-    ``timeout``/``budget`` caveat. A resolution diagnostic names one
-    unresolved call target and is collected separately, with the target it
-    names, so the caveat can land on the records about that exact target.
+    A resolution diagnostic that names one unresolved call target is
+    collected with that target, whatever the target is called, so the caveat
+    can land on the records about exactly that target. Of the others, one
+    that states a timeout or a cut/budget limit of rusi hides evidence
+    anywhere in the report, so it becomes a producer-level
+    ``timeout``/``budget`` caveat. rusi reports its cut of the call
+    candidates under the resolution kind too, without a target.
     """
     caveats: List[EvidenceCaveat] = []
     targets: Set[str] = set()
@@ -326,29 +441,21 @@ def _marker_caveats(report: dict) -> Tuple[List[EvidenceCaveat], Set[str]]:
                 continue
             kind = as_str(diag.get("kind"))
             message = as_str(diag.get("message"))
-            haystack = f"{kind} {message}".lower()
-            if "timeout" in haystack:
-                caveats.append(
-                    EvidenceCaveat(
-                        kind="timeout",
-                        detail=f"rusi diagnostic: {message}"
-                        if message
-                        else "rusi reported a timeout",
-                    )
-                )
-            elif any(word in haystack for word in ("truncat", "budget", "capped", "exceeded")):
-                caveats.append(
-                    EvidenceCaveat(
-                        kind="budget",
-                        detail=f"rusi diagnostic: {message}"
-                        if message
-                        else "rusi reported a budget limit",
-                    )
-                )
-            elif kind == "resolution" or "call target" in haystack:
-                target = message.rsplit("call target ", 1)[-1].strip()
-                if target and target != message:
+            if kind in ("resolution", "") and _CALL_TARGET in message:
+                if target := message.rsplit(_CALL_TARGET, 1)[-1].strip():
                     targets.add(target)
+                continue
+            limit = _limit_kind(kind, message)
+            if limit:
+                stated = "a timeout" if limit == "timeout" else "a budget limit"
+                caveats.append(
+                    EvidenceCaveat(
+                        kind=limit,
+                        detail=f"rusi diagnostic: {message}"
+                        if message
+                        else f"rusi reported {stated}",
+                    )
+                )
     if targets:
         caveats.append(
             EvidenceCaveat(
@@ -454,7 +561,7 @@ def _section_problem(report: dict) -> Optional[str]:
 
 def _is_stdlib_purl(purl: Any) -> bool:
     name, ptype = _parse_purl(purl)
-    return ptype == "cargo" and _normalize_crate_name(name) in RUST_STDLIB_PSEUDO_CRATES
+    return ptype == "cargo" and _is_stdlib_name(name)
 
 
 @guard_extract(PRODUCER_NAME)
@@ -468,6 +575,7 @@ def extract(
     source_root: Optional[str] = None,
     scan_root: Optional[str] = None,
     evinse_index=None,
+    bom_dependencies: Any = None,
 ) -> AdapterResult:
     """One rusi report as evidence records.
 
@@ -476,7 +584,9 @@ def extract(
     ``producer_version`` is the rusi tool version when the caller knows it;
     the report's own ``tool.version`` is used otherwise. ``bom_components``
     and ``extra_components`` (the metadata.component root) feed the purl
-    reconciliation index. ``source_root`` is the scanned source directory
+    reconciliation index, and ``bom_dependencies``, the BOM's dependency
+    graph, tells which version of a crate the calling package uses.
+    ``source_root`` is the scanned source directory
     as the caller knows it; record paths are relative to it or to the
     directory rusi names in the report, whichever holds the file. The
     result is the records, or not-assessed with the reason: a report that
@@ -519,7 +629,16 @@ def extract(
     backend = as_str(options.get("backend")) or None
     paths = _source_paths(report, source_root, scan_root)
 
-    bom_index = build_bom_purl_index(bom_components, extra_components=extra_components)
+    crates = build_bom_purl_index(
+        bom_components, extra_components=extra_components, dependencies=bom_dependencies
+    )
+    # The analysed packages: the crates whose code calls the others.
+    workspace = {
+        purl
+        for package in as_list(report.get("packages"))
+        if as_dict(as_dict(package).get("module")).get("workspace_member")
+        for purl in crates.resolve(as_dict(package).get("purl"))
+    }
 
     cg = as_dict(report.get("call_graph"))
     cg_nodes = {
@@ -538,19 +657,43 @@ def extract(
         key = as_hashable_str(node_id)
         return nodes.get(key, {}) if key else {}
 
-    # symbol -> reconciled purl, from call-graph edges to external crates.
+    # symbol -> calling crates -> reconciled purls, from call-graph edges to
+    # external crates. The callers are kept because two of them may use two
+    # versions of one crate.
     # Matching is by QUALIFIED NAME only (``sqlx::query``), never the bare
     # short name (``query``): two crates can expose a same-named fn, so a
     # short-name key would mis-attribute one crate's call to the other.
-    symbol_to_purl: Dict[str, str] = {}
+    symbols: Dict[str, Dict[Tuple[str, ...], Tuple[str, ...]]] = {}
+
+    def called(edge: dict) -> Tuple[str, ...]:
+        """The BOM purls of the crate a call-graph edge calls. The target
+        node is shared by all calls of a function, so a version the edge
+        itself states is the closer one."""
+        callers = crates.resolve(node(cg_nodes, edge.get("source_id")).get("purl"))
+        named = as_str(node(cg_nodes, edge.get("target_id")).get("purl"))
+        own = as_str(edge.get("targetPurl"))
+        if named and _parse_versioned_purl(own)[1]:
+            named = own
+        return crates.resolve(named, callers)
+
+    def purls_of_symbol(symbol: str, callers: Iterable[str]) -> Set[str]:
+        """The crates that ``symbol`` belongs to in the code of ``callers``,
+        or in any code when the call graph has no call of it from them."""
+        by_caller = symbols.get(symbol, {})
+        wanted = set(callers)
+        own = [purls for caller, purls in by_caller.items() if wanted & set(caller)]
+        return {purl for purls in own or by_caller.values() for purl in purls}
+
     for e in as_list(cg.get("edges")):
         if not isinstance(e, dict):
             continue
         tgt = node(cg_nodes, e.get("target_id"))
-        vpurl = reconcile_purl(tgt.get("purl"), bom_index)
         qualified = as_str(tgt.get("qualified_name"))
-        if vpurl and qualified:
-            symbol_to_purl.setdefault(qualified, vpurl)
+        purls = called(e)
+        if purls and qualified:
+            caller = crates.resolve(node(cg_nodes, e.get("source_id")).get("purl"))
+            by_caller = symbols.setdefault(qualified, {})
+            by_caller[caller] = tuple(dict.fromkeys((*by_caller.get(caller, ()), *purls)))
 
     skipped = SkipTally()
     records = []
@@ -569,32 +712,30 @@ def extract(
         sink_category = as_str(sl.get("sink_category"))
         names: List[Any] = [sl.get("source_name"), sl.get("sink_name")]
 
-        for rp in as_list(sl.get("purls")):
-            vp = reconcile_purl(rp, bom_index)
-            if vp:
-                flow_purls.add(vp)
-        for key in ("sourcePurl", "targetPurl"):
-            vp = reconcile_purl(sl.get(key), bom_index)
-            if vp:
-                flow_purls.add(vp)
+        slice_nodes = [node(df_nodes, nid) for nid in as_list(sl.get("node_ids"))]
+        stated = [*as_list(sl.get("purls")), sl.get("sourcePurl"), sl.get("targetPurl")]
+        # The analysed crates the flow passes through, whose dependencies say
+        # which version of another crate it enters.
+        callers = {
+            purl
+            for named in (*stated, *(n.get("purl") for n in slice_nodes))
+            for purl in crates.resolve(named)
+            if purl in workspace
+        }
+        for named in stated:
+            flow_purls.update(crates.resolve(named, callers))
         for key in ("source_name", "sink_name"):
-            nm = as_str(sl.get(key))
-            if nm in symbol_to_purl:
-                flow_purls.add(symbol_to_purl[nm])
+            flow_purls |= purls_of_symbol(as_str(sl.get(key)), callers)
 
-        for nid in as_list(sl.get("node_ids")):
-            n = node(df_nodes, nid)
-            npurl = reconcile_purl(n.get("purl"), bom_index)
+        for n in slice_nodes:
+            node_purls = crates.resolve(n.get("purl"), callers)
             nm = as_str(n.get("name"))
             names.append(nm)
-            sym_purl = symbol_to_purl.get(nm)
-            if sym_purl:
-                flow_purls.add(sym_purl)
-            if npurl:
-                flow_purls.add(npurl)
-            tag_purl = sym_purl or npurl
-            node_category = as_str(n.get("category")) or (sink_category if sym_purl else "")
-            if tag_purl:
+            symbol_purls = purls_of_symbol(nm, set(node_purls) & workspace or callers)
+            flow_purls |= symbol_purls
+            flow_purls.update(node_purls)
+            node_category = as_str(n.get("category")) or (sink_category if symbol_purls else "")
+            for tag_purl in sorted(symbol_purls) or node_purls:
                 service_pairs.append((tag_purl, node_category))
             pos = as_dict(n.get("position"))
             function = as_str(n.get("function"))
@@ -617,10 +758,13 @@ def extract(
         represented = {purl for purl, _ in service_pairs}
         for m in sorted(flow_purls - represented):
             service_pairs.append((m, sink_category))
+        disabled = cfg_disabled(sl)
         attributes = {
             "ruleId": rule_name,
-            "servicePurls": _service_purls(service_pairs, flow_purls),
+            "servicePurls": [] if disabled else _service_purls(service_pairs, flow_purls),
         }
+        if disabled:
+            attributes["cfgDisabled"] = True
         if backend:
             attributes["backend"] = backend
         caveats = where.caveats(base_caveats)
@@ -631,11 +775,11 @@ def extract(
             build_record(
                 source=source,
                 producer=producer,
-                kind="reached-flow",
+                kind="callsite" if disabled else "reached-flow",
                 discriminator=neutral_discriminator(sl, paths, [p.to_dict() for p in path_nodes]),
                 purls=tuple(sorted(flow_purls)),
                 locations=tuple(locations),
-                path=tuple(path_nodes),
+                path=() if disabled else tuple(path_nodes),
                 attributes=attributes,
                 caveats=tuple(caveats),
             )
@@ -653,8 +797,8 @@ def extract(
         # dependency evidence and is not a record the report fails to give.
         if not rpurl or _is_stdlib_purl(rpurl):
             continue
-        vpurl = reconcile_purl(rpurl, bom_index)
-        if not vpurl:
+        edge_purls = called(e)
+        if not edge_purls:
             skipped.add(
                 "call_graph.edges entries call a crate this BOM does not carry and became no record"
             )
@@ -678,16 +822,17 @@ def extract(
             EvidencePathNode(method=caller or None, symbol=caller or None),
             EvidencePathNode(file=file, line=line, method=callee or None, symbol=callee or None),
         )
+        disabled = cfg_disabled(e)
         records.append(
             build_record(
                 source=source,
                 producer=producer,
-                kind="reached-flow",
+                kind="callsite" if disabled else "reached-flow",
                 discriminator=neutral_discriminator(e, paths, [p.to_dict() for p in path]),
-                purls=(vpurl,),
+                purls=tuple(sorted(edge_purls)),
                 locations=tuple(loc for loc in (location,) if loc),
-                path=path,
-                attributes={"servicePurls": []},
+                path=() if disabled else path,
+                attributes={"servicePurls": [], **({"cfgDisabled": True} if disabled else {})},
                 caveats=tuple(caveats),
             )
         )
@@ -697,9 +842,10 @@ def extract(
         if not isinstance(ep, dict):
             skipped.add("api_endpoints entries are not JSON objects and became no record")
             continue
-        fw_vpurl = reconcile_purl(ep.get("purl"), bom_index)
-        handler_vpurl = bom_index.get(_normalize_crate_name(as_str(ep.get("package_path"))))
-        if not fw_vpurl and not handler_vpurl:
+        handlers = tuple(crates.named(as_str(ep.get("package_path"))))
+        frameworks = tuple(sorted(crates.resolve(ep.get("purl"), handlers)))
+        handlers = tuple(sorted(purl for purl in handlers if purl not in frameworks))
+        if not frameworks and not handlers:
             skipped.add("api_endpoints entries resolve to no BOM crate purl and became no record")
             continue
         path_ = as_str(ep.get("path"))
@@ -712,13 +858,13 @@ def extract(
         # endpoint exposes. The crate that holds the handler is reached
         # through the endpoint but is not a service, so it is named in the
         # entry point's attributes and gets a reached-flow record of its own.
-        attributes: Dict[str, Any] = {"servicePurls": [fw_vpurl] if fw_vpurl else []}
+        attributes: Dict[str, Any] = {"servicePurls": list(frameworks)}
         for key, field in (("method", "method"), ("route", "path"), ("handler", "handler")):
             value = as_str(ep.get(field))
             if value:
                 attributes[key] = value
-        if handler_vpurl and handler_vpurl != fw_vpurl:
-            attributes["handlerPurl"] = handler_vpurl
+        if handlers:
+            attributes["handlerPurl"] = handlers[0]
         # rusi states the authentication it recognised per endpoint, as
         # golem does; keeping the word lets the exposure grading tell an
         # authenticated route from one rusi could not classify.
@@ -731,20 +877,20 @@ def extract(
                 producer=producer,
                 kind="entry-point",
                 discriminator=neutral_discriminator(ep, paths),
-                purls=(fw_vpurl,) if fw_vpurl else (),
+                purls=frameworks,
                 locations=ep_locations,
                 attributes=attributes,
                 caveats=caveats,
             )
         )
-        if handler_vpurl and handler_vpurl != fw_vpurl:
+        if handlers:
             records.append(
                 build_record(
                     source=source,
                     producer=producer,
                     kind="reached-flow",
                     discriminator=neutral_discriminator(ep, paths, "handler"),
-                    purls=(handler_vpurl,),
+                    purls=handlers,
                     locations=ep_locations,
                     attributes={"servicePurls": [], "handlerOf": path_ or handler},
                     caveats=caveats,
@@ -764,7 +910,8 @@ def extract(
         name = as_str(usage.get("name"))
         where = _Locations(paths)
         location = where.location(usage.get("position"), name)
-        callee_purl = symbol_to_purl.get(name)
+        caller_purls = crates.resolve(usage.get("purl"))
+        callee_purls = purls_of_symbol(name, caller_purls)
         attributes: Dict[str, Any] = {}
         for key, field in (
             ("usageKind", "kind"),
@@ -774,9 +921,10 @@ def extract(
             value = as_str(usage.get(field))
             if value:
                 attributes[key] = value
-        caller_purl = reconcile_purl(usage.get("purl"), bom_index)
-        if caller_purl:
-            attributes["callerPurl"] = caller_purl
+        if caller_purls:
+            attributes["callerPurl"] = caller_purls[0]
+        if cfg_disabled(usage):
+            attributes["cfgDisabled"] = True
         caveats = where.caveats(base_caveats)
         unresolved = _unresolved_caveat(unresolved_targets, [name])
         if unresolved:
@@ -787,7 +935,7 @@ def extract(
                 producer=producer,
                 kind="callsite",
                 discriminator=neutral_discriminator(usage, paths),
-                purls=(callee_purl,) if callee_purl else (),
+                purls=tuple(sorted(callee_purls)),
                 locations=tuple(loc for loc in (location,) if loc),
                 attributes=attributes or None,
                 caveats=tuple(caveats),
@@ -820,8 +968,10 @@ def extract(
 
 __all__ = [
     "PRODUCER_NAME",
+    "BomCrates",
     "build_bom_purl_index",
+    "cfg_disabled",
     "extract",
     "is_rusi_report",
-    "reconcile_purl",
+    "without_disabled",
 ]
