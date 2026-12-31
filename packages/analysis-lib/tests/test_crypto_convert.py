@@ -153,7 +153,7 @@ def test_kind_mapping_table():
     for rule in ("CBS-001", "CBS-003", "CBC-001", "GOLEM-CRYPTO-WEAK-MD5", "weak-digest", ""):
         assert crypto_kind_for_rule(rule) == "misuse"
     shipped = set(audit_rules())
-    assert len(shipped) == 26
+    assert len(shipped) == 27
     for rule in shipped:
         expected = (
             "migration" if rule in {"CBS-007", "CBS-008", "CBC-005", "CBC-006"} else "misuse"
@@ -732,11 +732,11 @@ def test_an_engine_finding_keeps_its_recommendation_apart_from_the_audit_mitigat
 
 
 def test_the_rule_tables_list_every_rule_of_the_shipped_packs():
-    """The ids the helpers list are the ids of cdxgen's crypto packs when
-    the pack files are at hand next to the installed cdxgen; the counts
-    hold either way."""
-    assert len(audit_rules()) == 26
-    assert len(pqc_rules()) == 12
+    """The helpers list every id of cdxgen's crypto packs when the pack files
+    are at hand next to the installed cdxgen, which may be older and lack the
+    latest rules. The counts hold either way."""
+    assert len(audit_rules()) == 27
+    assert len(pqc_rules()) == 15
     pack_dir = _cdxgen_rules_dir()
     if pack_dir is None:
         pytest.skip("cdxgen's rule packs are not installed here")
@@ -747,7 +747,8 @@ def test_the_rule_tables_list_every_rule_of_the_shipped_packs():
         ids.update(
             re.findall(r"^- id: ((?:CBS|CBC|PQC)-\d+)$", (pack_dir / name).read_text(), re.M)
         )
-    assert ids == set(audit_rules()) | set(pqc_rules())
+    assert ids
+    assert ids <= set(audit_rules()) | set(pqc_rules())
 
 
 def _cdxgen_rules_dir():

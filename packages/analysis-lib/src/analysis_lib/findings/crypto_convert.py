@@ -136,6 +136,9 @@ MIGRATION_RULES = frozenset(
         "PQC-010",
         "PQC-011",
         "PQC-012",
+        "PQC-013",
+        "PQC-014",
+        "PQC-015",
     }
 )
 
@@ -152,14 +155,14 @@ def crypto_kind_for_rule(rule: str) -> str:
 
 
 def audit_rules() -> List[str]:
-    """Every audit rule id the shipped ``cbom-security`` pack carries, for
+    """Every rule id of the ``cbom-security`` and ``cbom-compliance`` packs, for
     the tests that walk the table against them."""
-    return [f"CBS-{n:03d}" for n in range(1, 14)] + [f"CBC-{n:03d}" for n in range(1, 14)]
+    return [f"CBS-{n:03d}" for n in range(1, 14)] + [f"CBC-{n:03d}" for n in range(1, 15)]
 
 
 def pqc_rules() -> List[str]:
     """Every rule id of the shipped ``cbom-pqc`` pack."""
-    return [f"PQC-{n:03d}" for n in range(1, 13)]
+    return [f"PQC-{n:03d}" for n in range(1, 16)]
 
 
 def _rule(record: Evidence) -> str:
