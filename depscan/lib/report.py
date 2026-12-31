@@ -30,7 +30,7 @@ from typing import List, Optional, Tuple
 from analysis_lib.terminal import clean, markup_safe
 from analysis_lib import VdrAnalysisKV
 from analysis_lib.component_roles import finding_roles
-from analysis_lib.dbcoverage import unchecked_component_count
+from analysis_lib.dbcoverage import unchecked_component_count, without_purl_lines
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.clusters import saved_replacements
 from analysis_lib.output import (
@@ -956,6 +956,9 @@ def run_report_args(args: argparse.Namespace) -> int:
     if effective_level >= 2:
         for tscan in result.types:
             _render_results(tscan, result.findings, result.manifest)
+        coverage = (manifest.get("database") or {}).get("coverage")
+        for line in without_purl_lines(coverage):
+            console.print(markup_safe(line))
         _render_binary_review(result)
         _render_supply_chain(result)
         _render_crypto(result)

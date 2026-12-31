@@ -153,6 +153,34 @@ class CategoryDocs:
     action: str
 
 
+#: The next step of the ``binary-hardening`` rules that a rebuild with another
+#: compiler option does not fix. The hardening of the binary is no barrier for
+#: them either.
+RULE_ACTIONS = {
+    "CHECK_ANDROID_DEBUGGABLE": (
+        "Distribute the release variant, or remove android:debuggable from the manifest."
+    ),
+    "CHECK_ANDROID_CLEARTEXT_TRAFFIC": (
+        "Deny cleartext traffic in the base-config of the network security configuration and "
+        "permit it only for the domains that need it."
+    ),
+    "CHECK_ANDROID_USER_CA_TRUSTED": (
+        "Move the user certificates element of the network security configuration into "
+        "debug-overrides."
+    ),
+    "CHECK_ANDROID_PIN_SET": (
+        "Update the pins and the expiration date of the pin-set, and add a pin for a backup key."
+    ),
+    "CHECK_STUBBED_TLS_VERIFY": (
+        "Do not ship or install this library. Compare it with the copy from the official build "
+        "of the same version, and find out where it was changed."
+    ),
+    "CHECK_STUBBED_FUNCTIONS": (
+        "Compare the file with the one its publisher released, and look at the functions the "
+        "finding names in a disassembler."
+    ),
+}
+
 #: The finding categories with their display order and their per-surface
 #: text, the one description of what each category means on a report. An
 #: ``isolation`` entry exists although nothing in this release produces an

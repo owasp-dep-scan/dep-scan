@@ -1066,7 +1066,12 @@ def why_component(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             total,
             f"evidence.db: located records of kind {', '.join(lookup.USAGE_SITE_KINDS)} about {comparable}",
         )
-        if total == 0:
+        if candidate.get("purl") is None:
+            ctx.note(
+                "why the component is in the scan and where it is used",
+                "the evidence store knows a component by its package URL, and this one has none",
+            )
+        elif total == 0:
             _note_no_usage(ctx, shown)
     findings = [
         finding
@@ -1116,7 +1121,13 @@ def _note_not_assessed_component(ctx: Context, coverage: Dict[str, Any], compara
     identity mapping does not know, or a snapshot version it cannot
     compare. The manifest's ``notAssessedComponents`` entries carry the
     reason token; the words are the shared ones."""
-    from analysis_lib.dbcoverage import NO_VERSION, not_assessed_reason_text
+    from analysis_lib.dbcoverage import (
+        NO_VERSION,
+        component_key_of,
+        not_assessed_reason_text,
+        replaced_modules,
+        without_purl_entries,
+    )
 
     for entry in coverage.get("notAssessedComponents") or []:
         if not isinstance(entry, dict):
@@ -1134,6 +1145,17 @@ def _note_not_assessed_component(ctx: Context, coverage: Dict[str, Any], compara
         ctx.note(
             "whether the component has known vulnerabilities",
             f"the database could not check it ({not_assessed_reason_text(NO_VERSION)}); "
+            "it was not assessed",
+        )
+    for entry in without_purl_entries(coverage):
+        if comparable != component_key_of(entry):
+            continue
+        replaces = replaced_modules(entry)
+        stands_for = f"; the build uses it in place of {', '.join(replaces)}" if replaces else ""
+        ctx.note(
+            "whether the component has known vulnerabilities",
+            "the database could not check it "
+            f"({not_assessed_reason_text(str(entry.get('reason')))}{stands_for}); "
             "it was not assessed",
         )
 

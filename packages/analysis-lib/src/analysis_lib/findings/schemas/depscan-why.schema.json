@@ -457,6 +457,13 @@
             "string",
             "null"
           ]
+        },
+        "replaces": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The Go module versions the build uses this component in place of, from the BOM's internal:go_replaced_module properties. Absent when there is none."
         }
       },
       "required": [

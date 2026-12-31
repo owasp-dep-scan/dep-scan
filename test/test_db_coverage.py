@@ -19,10 +19,12 @@ import json
 import os
 import shutil
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from analysis_lib import search
 from analysis_lib.dbcoverage import (
     DATA_MISSING,
     NO_ADVISORY_SOURCE,
@@ -1444,3 +1446,212 @@ def test_a_json_scan_keeps_stdout_one_document_and_says_components_were_not_chec
     assert code == 0
     assert isinstance(json.loads(captured.out), dict)
     assert "Database lookup: 3 component(s)" in captured.err
+
+
+# -- packages without a package URL ----------------------------------------------
+
+
+def _local_module(name="golang.org/x/text", replaced="golang.org/x/text@v0.3.5"):
+    """A Go module built from a local folder, as blint 4.2.3 writes it."""
+    return {
+        "type": "library",
+        "name": name,
+        "bom-ref": f"go-local/{name}",
+        "scope": "required",
+        "properties": [
+            {"name": "internal:go_module_source", "value": "local"},
+            {"name": "internal:go_replacement_path", "value": "./shim"},
+            {"name": "internal:go_replaced_module", "value": replaced},
+        ],
+    }
+
+
+def _recorded(components, **kwargs):
+    """The coverage record of a search over ``components``."""
+    from analysis_lib.dbcoverage import DatabaseCoverage
+
+    coverage = DatabaseCoverage()
+    search.find_vulns("go", components, coverage_sink=coverage, **kwargs)
+    return coverage
+
+
+def test_a_local_go_module_is_named_with_what_it_replaces(complete_db_env):
+    """The record lists it with its reason and counts it, and leaves the
+    stage and so every requirement alone."""
+    from analysis_lib.dbcoverage import LOCAL_SOURCE, unchecked_component_count
+
+    coverage = _recorded([_local_module()])
+    manifest = coverage.to_manifest()
+    assert manifest["componentsWithoutPurl"] == [
+        {
+            "name": "golang.org/x/text",
+            "reason": LOCAL_SOURCE,
+            "bomRef": "go-local/golang.org/x/text",
+            "localPath": "./shim",
+            "replaces": ["golang.org/x/text@v0.3.5"],
+        }
+    ]
+    assert unchecked_component_count(manifest) == 1
+    assert coverage.unchecked_components(["go-local/golang.org/x/text"])
+    assert not coverage.missing_lines() + coverage.not_assessed_lines()
+    (line,) = coverage.summary_lines()
+    assert line.startswith("Database lookup: 1 component(s) were not assessed")
+    assert (
+        "1 built from a local folder: golang.org/x/text (in place of golang.org/x/text@v0.3.5)"
+        in line
+    )
+
+
+@pytest.mark.parametrize("fuzzy", [False, True])
+def test_a_local_go_module_is_never_searched(monkeypatch, fuzzy):
+    asked = []
+    monkeypatch.setattr(search, "search_expanded", lambda pkg, *a, **k: asked.append(pkg))
+    monkeypatch.setattr(search, "_multiplatform_rows", lambda *a: [])
+    monkeypatch.setattr(
+        search, "find_vulns_batched", lambda pkgs, *a, **k: asked.extend(pkgs) or []
+    )
+    coverage = _recorded([_local_module()], fuzzy_search=fuzzy)
+    assert asked == []
+    assert len(coverage.without_purl) == 1
+
+
+def test_only_packages_without_an_identifier_are_listed(complete_db_env):
+    """What is no package, what the search can look up otherwise, the Go
+    standard library and the project's own members are left out."""
+    from analysis_lib.dbcoverage import NO_PURL
+
+    coverage = _recorded(
+        [
+            {"type": "library", "name": "vendored", "version": "1.2", "bom-ref": "lib-1"},
+            {"type": "library", "name": "bare"},
+            {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib:1.2.8:*:*:*:*:*:*:*"},
+            {"type": "library", "name": "hosted", "url": "https://github.com/acme/hosted"},
+            {"type": "library", "name": "go", "version": "1.27.5", "bom-ref": STDLIB_REF},
+            {
+                "type": "library",
+                "name": "member",
+                "properties": [{"name": "internal:is_workspace", "value": "true"}],
+            },
+            *(
+                {"type": kind, "name": kind}
+                for kind in (
+                    "application",
+                    "cryptographic-asset",
+                    "data",
+                    "file",
+                    "framework",
+                    "machine-learning-model",
+                    "operating-system",
+                )
+            ),
+        ]
+    )
+    assert coverage.to_manifest()["componentsWithoutPurl"] == [
+        {"name": "bare", "reason": NO_PURL},
+        {"name": "vendored", "reason": NO_PURL, "version": "1.2", "bomRef": "lib-1"},
+    ]
+
+
+STDLIB_REF = "pkg:golang/stdlib@v1.27.5"
+
+
+def test_a_module_of_two_project_types_is_listed_once(complete_db_env):
+    """The versions either BOM says it replaces are kept, and the entry of
+    go.mod, which has a purl, stays its own component."""
+    from analysis_lib.dbcoverage import DatabaseCoverage
+
+    coverage = DatabaseCoverage()
+    declared = {
+        "type": "library",
+        "name": "golang.org/x/text",
+        "purl": "pkg:golang/golang.org/x/text",
+    }
+    for replaced in ("golang.org/x/text@v0.3.5", "golang.org/x/text@v0.3.7"):
+        search.find_vulns(
+            "go", [_local_module(replaced=replaced), dict(declared)], coverage_sink=coverage
+        )
+    manifest = coverage.to_manifest()
+    (entry,) = manifest["componentsWithoutPurl"]
+    assert entry["replaces"] == ["golang.org/x/text@v0.3.5", "golang.org/x/text@v0.3.7"]
+    assert manifest["versionlessComponents"] == ["pkg:golang/golang.org/x/text"]
+    assert len(coverage.unchecked_components()) == 2
+
+
+def test_an_android_library_without_a_version_has_one_reason():
+    """No version would make it assessable, so it is not listed a second time
+    for having none."""
+    from analysis_lib.dbcoverage import NO_ADVISORY_SOURCE, DatabaseCoverage
+
+    purl = "pkg:android/libdemo.so?abi=arm64-v8a"
+    coverage = DatabaseCoverage()
+    coverage.note_not_assessed(purl, NO_ADVISORY_SOURCE)
+    coverage.note_versionless_components([{"type": "library", "purl": purl}])
+    assert coverage.versionless == set()
+
+
+def test_names_in_the_coverage_lines_are_cleaned_and_capped():
+    from analysis_lib.dbcoverage import without_purl_lines
+
+    entries = [{"name": f"mod{i}\x1b[31m\n", "reason": "local-source"} for i in range(7)]
+    coverage = {"componentsWithoutPurl": [*entries, None, {"name": 3}, {"reason": "no-purl"}]}
+    (line,) = without_purl_lines(coverage)
+    assert line.startswith("7 component(s) were not assessed: mod0[31m")
+    assert "\x1b" not in line and "\n" not in line
+    assert "and 2 more" in line
+    assert without_purl_lines({"componentsWithoutPurl": "x"}) == without_purl_lines(None) == []
+
+
+def test_a_scan_names_a_local_go_module_in_every_report(
+    offline_scan_env, monkeypatch, tmp_path, capfd
+):
+    """The console, the text and HTML reports, the VDR, the focus document,
+    ``why`` and the manifest name the module; no finding is made up for it and
+    the exit code stays 0."""
+    import jsonschema
+    from analysis_lib.findings.schemas import load_schema
+
+    local = _local_module("github.com/BurntSushi/toml", "github.com/BurntSushi/toml@v0.3.1")
+    bom = _write_bom(tmp_path / "local.cdx.json", [NPM_PURL])
+    document = json.loads(Path(bom).read_text())
+    document["components"].append(local)
+    Path(bom).write_text(json.dumps(document))
+    reports = tmp_path / "local"
+    assert (
+        _run_cli(monkeypatch, ["scan", bom, "--offline", "-o", str(reports), "--no-banner"]) == 0
+    )
+    captured = capfd.readouterr()
+    label = "github.com/BurntSushi/toml (in place of github.com/BurntSushi/toml@v0.3.1)"
+    manifest = json.loads((reports / "depscan.manifest.json").read_text())
+    jsonschema.validate(
+        manifest["database"]["coverage"],
+        load_schema("depscan-manifest")["$defs"]["database"]["properties"]["coverage"],
+    )
+    (entry,) = manifest["database"]["coverage"]["componentsWithoutPurl"]
+    assert entry["name"] == "github.com/BurntSushi/toml"
+    assert label in captured.err
+    for name in ("depscan.txt", "depscan.html"):
+        text = " ".join((reports / name).read_text(encoding="utf-8").split())
+        assert label in text, name
+    findings = json.loads((reports / "depscan.findings.json").read_text())["findings"]
+    assert not [f for f in findings if "toml" in json.dumps(f)]
+    vdr = json.loads(next(reports.glob("*.vdr.json")).read_text())
+    (component,) = [c for c in vdr["components"] if c["name"] == "github.com/BurntSushi/toml"]
+    assert {"name": "depscan:database:not-assessed", "value": "local-source"} in component[
+        "properties"
+    ]
+    assert _run_cli(monkeypatch, ["report", str(reports), "--level", "2"]) == 0
+    assert label in " ".join(capfd.readouterr().out.split())
+    # Its name, the module it stands for and its handle all find it.
+    handle = None
+    for query in ("toml", "pkg:golang/github.com/BurntSushi/toml@v0.3.1", None):
+        assert _run_cli(monkeypatch, ["why", query or handle, str(reports), "--format=json"]) == 0
+        explained = json.loads(capfd.readouterr().out)
+        jsonschema.validate(explained, load_schema("depscan-why"))
+        assert explained["kind"] == "component"
+        assert explained["component"]["purl"] is None
+        assert "in place of github.com/BurntSushi/toml@v0.3.1" in json.dumps(explained)
+        handle = explained["component"]["handle"]
+    assert _run_cli(monkeypatch, ["why", "toml", str(reports)]) == 0
+    text = capfd.readouterr().out
+    assert "github.com/BurntSushi/toml (no package URL)" in text
+    assert "no project declares it" not in text

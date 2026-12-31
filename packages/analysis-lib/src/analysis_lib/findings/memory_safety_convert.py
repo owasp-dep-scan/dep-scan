@@ -187,6 +187,11 @@ def _weakness_finding(record: Evidence, occurrence: int = 0) -> Optional[Finding
         identity = attributes.get("functionIdentity")
         if identity:
             properties.append(FindingProperty(name="blint:functionIdentity", value=str(identity)))
+        if location.offset is None and attributes.get("address"):
+            # A place in an unlinked object is a section and an offset.
+            properties.append(
+                FindingProperty(name="blint:place", value=str(attributes["address"]))
+            )
         slice_index = attributes.get("slice")
         if isinstance(slice_index, int) and not isinstance(slice_index, bool):
             properties.append(FindingProperty(name="blint:slice", value=str(slice_index)))
@@ -539,5 +544,7 @@ def _weakness_identity(record: Evidence):
         tuple(sorted(record.subject.purls)),
         file,
         line,
-        offset if isinstance(offset, int) and not isinstance(offset, bool) else None,
+        offset
+        if isinstance(offset, int) and not isinstance(offset, bool)
+        else attributes.get("address"),
     )

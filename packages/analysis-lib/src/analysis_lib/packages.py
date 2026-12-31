@@ -15,6 +15,9 @@ import os
 from collections import defaultdict
 
 from analysis_lib import get_all_bom_files
+from analysis_lib.matchbasis import version_less
+from analysis_lib.purls import comparable_purl
+from analysis_lib.search import package_without_purl, versionless_package
 from custom_json_diff.lib.utils import json_load
 
 
@@ -157,6 +160,7 @@ def get_all_pkg_list(from_dir):
     seen_bom_refs = set()
     # Retain the identity evidences to identify the file to patch
     component_identities = defaultdict(list)
+    unversioned = []
     for file_path in bom_files:
         pkg_list, lifecycles = get_pkg_list(file_path)
         lifecycle_mode = get_lifecycle(lifecycles)
@@ -165,18 +169,35 @@ def get_all_pkg_list(from_dir):
             if isinstance(identity_evidences, dict):
                 identity_evidences = [identity_evidences]
             purl = pkg.get("purl")
-            # Ignore unversioned components in post-build
+            # An unversioned component in post-build counts only when no BOM
+            # knows its version.
             if lifecycle_mode == "post-build" and purl and "@" not in purl:
+                if versionless_package(pkg):
+                    unversioned.append(pkg)
                 continue
             bom_ref = pkg.get("bom-ref") or purl
             if not bom_ref:
+                # A package that nothing identifies is still reported as not
+                # assessed.
+                if package_without_purl(pkg):
+                    unique_packages.append(pkg)
                 continue
             component_identities[bom_ref] += identity_evidences
             if bom_ref not in seen_bom_refs:
                 unique_packages.append(pkg)
                 seen_bom_refs.add(bom_ref)
+    names = {
+        version_less(comparable_purl(pkg["purl"])) for pkg in unique_packages if pkg.get("purl")
+    }
+    for pkg in unversioned:
+        name = comparable_purl(pkg["purl"])
+        if name not in names:
+            names.add(name)
+            unique_packages.append(pkg)
     for comp in unique_packages:
         ref = comp.get("bom-ref") or comp.get("purl")
+        if not ref:
+            continue
         identity_evidences = component_identities[ref]
         comp["evidence"] = {"identity": identity_evidences}
     return unique_packages

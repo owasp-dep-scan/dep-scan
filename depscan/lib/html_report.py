@@ -614,9 +614,14 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
                 "components": len(components),
             }
         )
-    # The components a complete database said it cannot check, with the
-    # shared sentence for their reason token.
-    from analysis_lib.dbcoverage import NO_VERSION, not_assessed_reason_text
+    # The components that could not be checked, with the shared sentence for
+    # their reason token.
+    from analysis_lib.dbcoverage import (
+        NO_VERSION,
+        not_assessed_reason_text,
+        without_purl_entries,
+        without_purl_label,
+    )
 
     not_assessed = []
     for entry in _l(coverage.get("notAssessedComponents")):
@@ -634,6 +639,15 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
                 "purl": _s(purl) or "-",
                 "reason": NO_VERSION,
                 "reason_text": not_assessed_reason_text(NO_VERSION),
+            }
+        )
+    for entry in without_purl_entries(coverage):
+        reason = _s(entry.get("reason")) or "-"
+        not_assessed.append(
+            {
+                "purl": without_purl_label(entry),
+                "reason": reason,
+                "reason_text": not_assessed_reason_text(reason),
             }
         )
     return {

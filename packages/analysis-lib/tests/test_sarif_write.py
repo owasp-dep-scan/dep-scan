@@ -599,3 +599,27 @@ def test_messages_never_say_none_and_never_double_a_period():
     document = one_log([dotted])
     message = document["runs"][0]["results"][0]["message"]["text"]
     assert "lodash.. " not in message and "lodash." in message
+
+
+def test_android_and_tampering_rules_name_their_own_next_step():
+    """A rebuild with another compiler option fixes none of these."""
+    for rule, words in (
+        ("CHECK_ANDROID_DEBUGGABLE", "android:debuggable"),
+        ("CHECK_ANDROID_CLEARTEXT_TRAFFIC", "cleartext traffic"),
+        ("CHECK_ANDROID_USER_CA_TRUSTED", "debug-overrides"),
+        ("CHECK_ANDROID_PIN_SET", "backup key"),
+        ("CHECK_STUBBED_TLS_VERIFY", "official build"),
+        ("CHECK_STUBBED_FUNCTIONS", "publisher"),
+    ):
+        finding = {
+            "id": "dsf1:" + "a" * 64,
+            "category": "binary-hardening",
+            "rule": rule,
+            "title": "t",
+            "severity": "high",
+            "locations": [{"binary": "app.apk"}],
+        }
+        (run,) = build_runs([finding])
+        (entry,) = run["tool"]["driver"]["rules"]
+        assert words in entry["help"]["text"]
+        assert "hardening option" not in json.dumps(run)

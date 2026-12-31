@@ -2234,8 +2234,10 @@ def _unchecked_count(ctx, scan) -> int:
     coverage = getattr(ctx, "database_coverage", None)
     if coverage is None:
         return 0
-    purls = [pkg.get("purl") for pkg in (getattr(scan, "pkg_list", None) or [])]
-    return len(coverage.unchecked_components(p for p in purls if isinstance(p, str)))
+    from analysis_lib.dbcoverage import package_key
+
+    keys = [package_key(pkg) for pkg in (getattr(scan, "pkg_list", None) or [])]
+    return len(coverage.unchecked_components(key for key in keys if key))
 
 
 def record_database_coverage(ctx) -> None:
@@ -10053,7 +10055,7 @@ def stage_analysis_vdr(ctx, scan):
                 ds_version,
                 rendered,
                 vdr_file,
-                component_gaps=coverage.component_gaps() if coverage is not None else None,
+                component_gaps=coverage.component_reasons() if coverage is not None else None,
             )
             vdr_result.pkg_vulnerabilities = rendered
             LOG.debug(f"The VDR file '{vdr_file}' was created successfully.")
@@ -10194,6 +10196,17 @@ def _scan_requested_blint_reviews(ctx) -> bool:
         blint_reviews_requested({**ctx.depscan_options, "project_type": [project_type]})
         for project_type in (ctx.project_types or [None])
     )
+
+
+def _render_components_without_purl(ctx, *, target=None) -> None:
+    """Name the packages the database could not be asked about because the
+    BOM gives them no package URL, so that ``depscan.txt`` carries them."""
+    from analysis_lib.dbcoverage import without_purl_lines
+
+    coverage = getattr(ctx, "database_coverage", None)
+    out = target if target is not None else console
+    for line in without_purl_lines(coverage.to_manifest() if coverage is not None else None):
+        out.print(markup_safe(line))
 
 
 def _render_binary_review(ctx, *, target=None) -> None:
@@ -10419,6 +10432,7 @@ def stage_render_reports(ctx):
     args = ctx.args
     rec = _level2_console(ctx)
     rec.record = True
+    _render_components_without_purl(ctx, target=rec)
     _render_binary_review(ctx, target=rec)
     _render_supply_chain(ctx, target=rec)
     _render_crypto(ctx, target=rec)

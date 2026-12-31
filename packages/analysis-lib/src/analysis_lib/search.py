@@ -319,6 +319,49 @@ _PACKAGE_COMPONENT_TYPES = ("", "library", "framework")
 _WORKSPACE_MEMBER_PROPERTIES = ("internal:is_workspace", "cdx:npm:isWorkspace")
 
 
+def component_properties(pkg: Dict[str, Any], name: str) -> List[str]:
+    """The values of a BOM component's properties of one name, in order."""
+    properties = pkg.get("properties")
+    return [
+        str(prop["value"])
+        for prop in (properties if isinstance(properties, list) else [])
+        if isinstance(prop, dict) and prop.get("name") == name and prop.get("value")
+    ]
+
+
+def _own_member(pkg: Dict[str, Any]) -> bool:
+    """Whether the component is a member of the scanned project's workspace."""
+    return any(
+        value.lower() == "true"
+        for name in _WORKSPACE_MEMBER_PROPERTIES
+        for value in component_properties(pkg, name)
+    )
+
+
+def local_go_module(pkg: Dict[str, Any]) -> bool:
+    """Whether blint says the Go module was compiled from a local folder. It
+    has no version and no purl, because its code can differ from every
+    published version, so no search may match it by its name."""
+    return not pkg.get("purl") and "local" in component_properties(
+        pkg, "internal:go_module_source"
+    )
+
+
+def package_without_purl(pkg: Dict[str, Any]) -> bool:
+    """Whether the component is a library the search has nothing to look up
+    for: no purl, no CPE and no repository URL. The Go standard library, which
+    is looked up by its bom-ref, and the project's own workspace members are
+    not, and neither is anything that is no library."""
+    if local_go_module(pkg):
+        return True
+    return (
+        str(pkg.get("type") or "") in ("", "library")
+        and not is_searchable(pkg)
+        and not pkg.get("url")
+        and not _own_member(pkg)
+    )
+
+
 def versionless_package(pkg: Dict[str, Any]) -> bool:
     """Whether the component is a third-party package whose purl has no
     version, so the search leaves it unchecked. Applications, files,
@@ -329,13 +372,7 @@ def versionless_package(pkg: Dict[str, Any]) -> bool:
         return False
     if str(pkg.get("type") or "") not in _PACKAGE_COMPONENT_TYPES:
         return False
-    properties = pkg.get("properties")
-    return not any(
-        isinstance(prop, dict)
-        and prop.get("name") in _WORKSPACE_MEMBER_PROPERTIES
-        and str(prop.get("value")).lower() == "true"
-        for prop in (properties if isinstance(properties, list) else [])
-    )
+    return not _own_member(pkg)
 
 
 _GO_STDLIB_REF = "pkg:golang/stdlib@"
@@ -438,7 +475,9 @@ def find_vulns(
     range, and a name-only match would flood. The skip is recorded on
     ``coverage_sink`` when there is one, and logged as a warning otherwise.
     Without fuzzy search, a purl with no version is not searched either; a
-    package skipped for that reason is recorded on ``coverage_sink``.
+    package skipped for that reason is recorded on ``coverage_sink``, and so
+    is a library with nothing to look up. A Go module that was built from a
+    local folder is never searched.
 
     :returns: raw_results, pkg_aliases, purl_aliases
     """
@@ -466,7 +505,12 @@ def find_vulns(
         pkg_list = [pkg for pkg in pkg_list if not version_source_not_package(pkg)]
     else:
         pkg_list = list(pkg_list or [])
-    pkg_list = _with_go_stdlib_purls(pkg_list)
+    if coverage_sink is not None:
+        # The fuzzy search asks for any other component by its name.
+        coverage_sink.note_components_without_purl(
+            filter(local_go_module if fuzzy_search else package_without_purl, pkg_list)
+        )
+    pkg_list = _with_go_stdlib_purls([pkg for pkg in pkg_list if not local_go_module(pkg)])
     if fuzzy_search:
         for pkg in pkg_list:
             tmp_expanded, pkg_aliases, tmp_purl_aliases = generate_variations(pkg, pkg_aliases)

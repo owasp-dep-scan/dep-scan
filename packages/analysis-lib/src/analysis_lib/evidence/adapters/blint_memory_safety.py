@@ -162,7 +162,9 @@ def finding_problem(item: Any) -> Optional[str]:
     fingerprint, the instruction address and the function: the fields the
     record and the finding converter need. The CWE is the integer blint
     writes (the ``CWE-<number>`` spelling is accepted with it), the
-    address is the hex or decimal string blint writes or an integer. The
+    address is the hex or decimal string blint writes or an integer, and in
+    an unlinked COFF object, where nothing has an address, the section and
+    offset take its place. The
     title, the finding id, the source position and the trace are checked
     for their type when present but not required, so a blint that stops
     writing one of them does not have its findings dropped whole.
@@ -177,7 +179,7 @@ def finding_problem(item: Any) -> Optional[str]:
         text = str(cwe or "").strip().upper()
         if not (text.startswith("CWE-") and text[4:].isdigit()):
             return "the finding carries no readable cwe"
-    if _offset_of(item.get("address")) is None:
+    if _offset_of(item.get("address")) is None and _section_place(item) is None:
         return "the finding carries no readable address"
     function = item.get("function")
     if not isinstance(function, dict) or not (
@@ -185,6 +187,21 @@ def finding_problem(item: Any) -> Optional[str]:
     ):
         return "the finding names no function"
     return None
+
+
+def _section_place(item: dict) -> Optional[str]:
+    """The place a ``section_location`` names in a COFF object, spelled as
+    blint does: ``.text[1]+0x13`` is the section, its number and the offset.
+    The address blint makes up for its own listing is left out."""
+    place = as_dict(item.get("section_location"))
+    if not isinstance(place, dict):
+        return None
+    section = as_str(place.get("section"))
+    offset = as_int_or_none(place.get("section_offset"))
+    if not section or offset is None or offset < 0:
+        return None
+    number = as_int_or_none(place.get("section_index"))
+    return f"{section}{'' if number is None else f'[{number}]'}+{offset:#x}"
 
 
 def _function_of(item: dict) -> dict:
@@ -366,7 +383,7 @@ def _suppressed(document: dict) -> Tuple[int, List[Dict[str, Any]]]:
     shown = []
     for entry in entries:
         rule_id = as_str(entry.get("rule_id"))
-        address = as_str(entry.get("address"))
+        address = as_str(entry.get("address")) or _section_place(entry)
         function = as_str(entry.get("function"))
         if not (rule_id and address and function):
             continue
@@ -554,7 +571,7 @@ def extract(
             "title": as_str(item.get("title")),
             "fingerprint": as_str(item.get("fingerprint")),
             "findingId": as_str(item.get("finding_id")),
-            "address": as_str(item.get("address")) or item.get("address"),
+            "address": as_str(item.get("address")) or item.get("address") or _section_place(item),
             "offset": offset,
             "functionIdentity": _identity_of(item),
             "functionStart": as_str(function.get("start")),

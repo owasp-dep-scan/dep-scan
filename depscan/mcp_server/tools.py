@@ -63,6 +63,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
 from analysis_lib import analyzers as analyzers_lib
+from analysis_lib.dbcoverage import without_purl_lines
 from analysis_lib.evidence import lookup
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings import handles
@@ -745,6 +746,12 @@ def coverage_tool(args, roots, allow_scans=False, allow_propose=False):
         for caveat in analyzer.get("caveats") or []:
             if isinstance(caveat, dict) and caveat.get("detail"):
                 not_assessed.append({**place, "reason": str(caveat["detail"])})
+    # These components leave the database stage completed, so no stage line
+    # names them.
+    coverage = ((manifest or {}).get("database") or {}).get("coverage")
+    not_assessed.extend(
+        {"stage": "database", "reason": line} for line in without_purl_lines(coverage)
+    )
     checks_not_run: List[Dict[str, Any]] = []
     for stage in stages:
         name = str(stage.get("name") or "")

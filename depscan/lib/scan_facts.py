@@ -26,6 +26,10 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 DECLARATION_PROPERTY = "cdx:evidence:occurrences:declaration"
 SOURCE_FILE_PROPERTY = "internal:SrcFile"
 
+#: The property blint records on a Go module that a build used in place of
+#: another one, with that module and version.
+REPLACED_MODULE_PROPERTY = "internal:go_replaced_module"
+
 #: The longest dependency path ``why`` reports, and how many BOMs the index
 #: cache holds. A longer path is cut and says so.
 MAX_PATH_HOPS = 12
@@ -41,6 +45,7 @@ class BomComponent:
     scope: Optional[str]
     declared_in: List[str] = field(default_factory=list)
     found_in: List[str] = field(default_factory=list)
+    replaces: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -105,7 +110,12 @@ def _read(path: str) -> Optional[BomIndex]:
         found = list(dict.fromkeys(_property_values(component, SOURCE_FILE_PROPERTY)))
         scope = component.get("scope") if isinstance(component.get("scope"), str) else None
         components[ref] = BomComponent(
-            ref=ref, purl=purl, scope=scope, declared_in=declared, found_in=found
+            ref=ref,
+            purl=purl,
+            scope=scope,
+            declared_in=declared,
+            found_in=found,
+            replaces=list(dict.fromkeys(_property_values(component, REPLACED_MODULE_PROPERTY))),
         )
         if purl:
             by_purl.setdefault(purl, []).append(ref)
@@ -178,6 +188,7 @@ class Declaration:
     path: List[str]
     path_truncated: bool
     unknown_reason: Optional[str]
+    replaces: List[str] = field(default_factory=list)
 
 
 def _find_path(index: BomIndex, target_refs: List[str]) -> Optional[List[str]]:
@@ -341,4 +352,5 @@ def declaration_of(
         path=path,
         path_truncated=truncated,
         unknown_reason=reason,
+        replaces=component.replaces if component is not None else [],
     )

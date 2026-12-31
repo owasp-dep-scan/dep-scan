@@ -33,7 +33,7 @@ A risk the cdx-audit supply-chain audit reported on a dependency: a deprecated o
 
 ## Binary-hardening
 
-A hardening gap in a binary: a missing position-independent layout, a missing stack-canary or RELRO setting, a function the binary exposes that it need not. blint's review of a binary or an Android app is the producer, and on a container scan the audit's `rootfs-hardening` pack lands here too. Rebuild the binary with the hardening option the check names; the [binaries targets page](../targets/binaries) lists the compiler and linker switches per toolchain.
+A hardening gap in a binary: a missing position-independent layout, a missing stack-canary or RELRO setting, a function the binary exposes that it need not. blint's review of a binary or an Android app is the producer, and on a container scan the audit's `rootfs-hardening` pack lands here too. Rebuild the binary with the hardening option the check names, unless the finding is about the app's manifest or network security configuration (`CHECK_ANDROID_DEBUGGABLE`, `CHECK_ANDROID_CLEARTEXT_TRAFFIC`, `CHECK_ANDROID_USER_CA_TRUSTED`, `CHECK_ANDROID_PIN_SET`) or about machine code that was changed after the build (`CHECK_STUBBED_TLS_VERIFY`, `CHECK_STUBBED_FUNCTIONS`), whose SARIF help names its own next step; the [binaries targets page](../targets/binaries) lists the compiler and linker switches per toolchain.
 
 ## Mobile
 

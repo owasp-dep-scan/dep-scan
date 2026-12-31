@@ -13,7 +13,10 @@ setup and the search path observed:
   when the tables are absent,
 - the individual components a complete database says it cannot check: a
   type it holds no rows for, a C/C++ recipe its identity mapping does not
-  know, or a snapshot version it cannot compare.
+  know, or a snapshot version it cannot compare,
+- the packages the search has nothing to look up for: those without a
+  version, and those without a package URL, such as a Go module that was
+  built from a local folder.
 
 The record travels on the scan context: the database stage fills the shard
 store, flavor and build-date parts, and the matching stage records every
@@ -30,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.matchbasis import php_locators, version_less
+from analysis_lib.terminal import clean
 from vdb.lib.php_identities import is_wordpress_feed_locator
 from vdb.lib.shard_store import GROUP_SHARDS, purl_type_of
 
@@ -54,6 +58,12 @@ VERSION_NOT_COMPARABLE = "version-not-comparable"
 NO_ADVISORY_SOURCE = "no-advisory-source"
 #: A package whose purl carries no version, which the search leaves out.
 NO_VERSION = "no-version"
+#: A Go module that was compiled from a local folder, through a ``replace``
+#: directive or a ``go.work`` workspace. blint names it without a version and
+#: without a purl.
+LOCAL_SOURCE = "local-source"
+#: A package with no purl, CPE or repository URL to ask the database by.
+NO_PURL = "no-purl"
 
 #: What each not-assessed reason means, in the words the manifest, the
 #: console, ``depscan why`` and the HTML report share. The tokens are the
@@ -72,6 +82,11 @@ NOT_ASSESSED_REASONS = {
         "libraries; the Android rows a database can hold are for the platform"
     ),
     NO_VERSION: "the component's purl has no version to match against advisory ranges",
+    LOCAL_SOURCE: (
+        "a module built from a local folder can differ from every published version, so no "
+        "published version stands for it"
+    ),
+    NO_PURL: "the BOM gives no package URL, CPE or repository URL to look it up by",
 }
 
 #: The vdb ``lookup_coverage`` status a complete database answers with, and
@@ -89,12 +104,86 @@ _NOT_ASSESSED_LABELS = {
     IDENTITY_UNKNOWN: "with no identity mapping",
     VERSION_NOT_COMPARABLE: "with a snapshot version",
     NO_ADVISORY_SOURCE: "with no advisory source",
+    LOCAL_SOURCE: "built from a local folder",
+    NO_PURL: "with no package URL",
 }
+
+#: How many components without a purl a line names before it counts the rest.
+_MAX_NAMED = 5
 
 
 def not_assessed_reason_text(token: str) -> str:
     """The shared sentence for one not-assessed reason token."""
     return NOT_ASSESSED_REASONS.get(token, f"the database could not check it ({token})")
+
+
+def package_key(component: Any) -> Optional[str]:
+    """What the coverage record knows a BOM component by: its purl, failing
+    that its bom-ref, failing that its name and version. None when it has
+    none of them."""
+    if not isinstance(component, dict):
+        return None
+    for field_name in ("purl", "bom-ref"):
+        value = component.get(field_name)
+        if isinstance(value, str) and value:
+            return value
+    name = component.get("name")
+    if not isinstance(name, str) or not name:
+        return None
+    version = component.get("version")
+    return f"{name}@{version}" if isinstance(version, str) and version else name
+
+
+def without_purl_entries(coverage: Any) -> List[Dict[str, Any]]:
+    """The readable ``componentsWithoutPurl`` entries of a manifest's
+    ``database.coverage`` block."""
+    entries = coverage.get("componentsWithoutPurl") if isinstance(coverage, dict) else None
+    return [
+        entry
+        for entry in (entries if isinstance(entries, list) else [])
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"]
+    ]
+
+
+def component_key_of(entry: Dict[str, Any]) -> str:
+    """The :func:`package_key` of a ``componentsWithoutPurl`` entry."""
+    return package_key({**entry, "bom-ref": entry.get("bomRef")}) or entry["name"]
+
+
+def replaced_modules(entry: Dict[str, Any]) -> List[str]:
+    """The module versions a ``componentsWithoutPurl`` entry stands for."""
+    replaces = entry.get("replaces")
+    return [r for r in (replaces if isinstance(replaces, list) else []) if isinstance(r, str)]
+
+
+def without_purl_label(entry: Dict[str, Any]) -> str:
+    """One ``componentsWithoutPurl`` entry as a line names it: the name with
+    the version, and the module versions it was built in place of."""
+    label = entry["name"]
+    if entry.get("version"):
+        label += f"@{entry['version']}"
+    if replaces := replaced_modules(entry):
+        label += f" (in place of {', '.join(replaces)})"
+    return clean(label.replace("\n", " "))
+
+
+def without_purl_lines(coverage: Any) -> List[str]:
+    """One line per reason for the components a manifest lists without a
+    purl, with their count, the reason and the first names."""
+    grouped: Dict[str, List[str]] = {}
+    for entry in without_purl_entries(coverage):
+        grouped.setdefault(str(entry.get("reason")), []).append(without_purl_label(entry))
+    return [
+        f"{len(labels)} component(s) were not assessed: {_named(labels)}. "
+        f"Reason: {not_assessed_reason_text(token)}."
+        for token, labels in sorted(grouped.items())
+    ]
+
+
+def _named(labels: List[str]) -> str:
+    """The first labels of a list, with the number of the rest."""
+    more = len(labels) - _MAX_NAMED
+    return ", ".join(labels[:_MAX_NAMED]) + (f" and {more} more" if more > 0 else "")
 
 
 APP_FLAVOR_PREFIX = "app"
@@ -177,6 +266,10 @@ class DatabaseCoverage:
     #: listed as not checked, and they do not mark the database stage, so
     #: no requirement or exit code depends on them.
     versionless: Set[str] = field(default_factory=set)
+    #: The packages the BOM gives no purl, by :func:`package_key`, as the
+    #: manifest lists them. Like the versionless ones they do not mark the
+    #: database stage.
+    without_purl: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     #: The components a complete database says it cannot check, by BOM purl,
     #: with their reason token: a type it holds no rows for
     #: (:data:`DATA_MISSING`), a recipe its identity mapping does not know
@@ -347,11 +440,41 @@ class DatabaseCoverage:
 
     def note_versionless_components(self, components: Iterable[Any]) -> None:
         """Record the packages whose purl has no version, which the search
-        does not match."""
+        does not match. One the database could not check at any version keeps
+        that reason alone."""
+        gaps = self.component_gaps()
         for component in components or []:
             purl = component.get("purl") if isinstance(component, dict) else None
-            if isinstance(purl, str) and purl.startswith("pkg:"):
+            if isinstance(purl, str) and purl.startswith("pkg:") and purl not in gaps:
                 self.versionless.add(purl)
+
+    def note_components_without_purl(self, components: Iterable[Any]) -> None:
+        """Record the packages the BOM gives no purl. A component two BOMs
+        list is one entry, with what either says it was built in place of."""
+        from analysis_lib.search import component_properties, local_go_module
+
+        for component in components or []:
+            key = package_key(component)
+            if key is None:
+                continue
+            entry = self.without_purl.setdefault(
+                key,
+                {
+                    "name": str(component.get("name") or key),
+                    "reason": LOCAL_SOURCE if local_go_module(component) else NO_PURL,
+                },
+            )
+            for target, source in (("version", "version"), ("bomRef", "bom-ref")):
+                if isinstance(component.get(source), str) and component[source]:
+                    entry.setdefault(target, component[source])
+            for folder in component_properties(component, "internal:go_replacement_path"):
+                entry.setdefault("localPath", folder)
+            replaces = {
+                *entry.get("replaces", []),
+                *component_properties(component, "internal:go_replaced_module"),
+            }
+            if replaces:
+                entry["replaces"] = sorted(replaces)
 
     def note_not_assessed(self, purl: str, token: str) -> None:
         """Record one component the database said it cannot check, with the
@@ -568,12 +691,22 @@ class DatabaseCoverage:
         gaps.update(self.not_assessed)
         return gaps
 
+    def component_reasons(self) -> Dict[str, str]:
+        """Every component that was not assessed, by :func:`package_key`, with
+        the reason token: the database's gaps, and the packages the search had
+        no version or no package URL to look up by."""
+        reasons = {purl: NO_VERSION for purl in self.versionless}
+        reasons.update((key, entry["reason"]) for key, entry in self.without_purl.items())
+        reasons.update(self.component_gaps())
+        return reasons
+
     def unchecked_components(self, purls: Optional[Iterable[str]] = None) -> Set[str]:
         """The components the database could not check: those of a type it
         holds no data for and those a complete database said it cannot
-        check, by BOM purl. ``purls`` limits the answer to the components
-        of one package list."""
-        unchecked = set(self.not_assessed) | self.versionless
+        check, by BOM purl, and by :func:`package_key` for a package
+        without one. ``purls`` limits the answer to the components of one
+        package list."""
+        unchecked = set(self.not_assessed) | self.versionless | set(self.without_purl)
         for components in self.uncovered.values():
             unchecked.update(components)
         if purls is not None:
@@ -645,6 +778,10 @@ class DatabaseCoverage:
             ]
         if self.versionless:
             document["versionlessComponents"] = sorted(self.versionless)
+        if self.without_purl:
+            document["componentsWithoutPurl"] = [
+                dict(entry) for _key, entry in sorted(self.without_purl.items())
+            ]
         return document
 
     def missing_lines(self) -> List[str]:
@@ -710,13 +847,20 @@ class DatabaseCoverage:
                 f"Database coverage: {len(uncovered)} purl type(s) with no local data "
                 f"({types}), {count} component(s) not assessed. Fix: {fix}."
             )
-        if self.not_assessed:
-            grouped = self._not_assessed_by_reason()
-            count = len(self.not_assessed)
-            detail = ", ".join(
+        if self.not_assessed or self.without_purl:
+            count = len(self.not_assessed) + len(self.without_purl)
+            groups = [
                 f"{len(purls)} {_NOT_ASSESSED_LABELS.get(token, token)}"
-                for token, purls in grouped
-            )
+                for token, purls in self._not_assessed_by_reason()
+            ]
+            named: Dict[str, List[str]] = {}
+            for _key, entry in sorted(self.without_purl.items()):
+                named.setdefault(entry["reason"], []).append(without_purl_label(entry))
+            groups += [
+                f"{len(labels)} {_NOT_ASSESSED_LABELS[token]}: {_named(labels)}"
+                for token, labels in sorted(named.items())
+            ]
+            detail = "; ".join(groups) if named else ", ".join(groups)
             lines.append(
                 f"Database lookup: {count} component(s) were not assessed because the "
                 f"database could not check them ({detail}). Their components carry the "
@@ -785,7 +929,7 @@ def unchecked_component_count(coverage: Any) -> int:
         if isinstance(entry, dict) and isinstance(entry.get("purl"), str):
             purls.add(entry["purl"])
     purls.update(c for c in coverage.get("versionlessComponents") or [] if isinstance(c, str))
-    return len(purls)
+    return len(purls) + len(without_purl_entries(coverage))
 
 
 def _rounded(value: Any) -> Optional[float]:
@@ -832,6 +976,7 @@ def components_by_type(pkg_list: List[Dict[str, Any]]) -> Dict[str, List[str]]:
 
 __all__ = [
     "APP_FLAVOR_PREFIX",
+    "component_key_of",
     "OS_TYPES",
     "DATA_MISSING",
     "DATA_STALE",
@@ -839,6 +984,8 @@ __all__ = [
     "VERSION_NOT_COMPARABLE",
     "NO_ADVISORY_SOURCE",
     "NO_VERSION",
+    "LOCAL_SOURCE",
+    "NO_PURL",
     "NOT_ASSESSED_REASONS",
     "DatabaseCoverage",
     "MATCHING_CAPABILITY",
@@ -846,6 +993,11 @@ __all__ = [
     "metadata_reason",
     "missing_data_reason",
     "not_assessed_reason_text",
+    "package_key",
+    "replaced_modules",
     "stale_shard_reason",
     "unchecked_component_count",
+    "without_purl_entries",
+    "without_purl_label",
+    "without_purl_lines",
 ]

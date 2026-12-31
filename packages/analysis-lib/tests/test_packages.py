@@ -150,3 +150,46 @@ def test_oci_properties_and_dependency_tree_tolerate_malformed_sections(tmp_path
     listing = tmp_path / "list-bom.json"
     listing.write_text(json.dumps({"metadata": "x"}), encoding="utf-8")
     assert retrieve_oci_properties(None, str(tmp_path)) == {"oci:image:Id": "abc"}
+
+
+def test_unversioned_post_build_packages_no_bom_knows_are_kept(tmp_path):
+    """A post-build package without a version is loaded when no BOM lists it
+    with one, so that it is reported as not assessed. A package that nothing
+    identifies is kept for the same reason; a file is not."""
+    from analysis_lib.packages import get_all_pkg_list
+
+    (tmp_path / "sbom-build.cdx.json").write_text(
+        json.dumps(
+            {
+                "metadata": {"lifecycles": [{"phase": "build"}]},
+                "components": [
+                    {
+                        "type": "library",
+                        "name": "sha2",
+                        "version": "0.10.8",
+                        "purl": "pkg:cargo/sha2@0.10.8",
+                        "bom-ref": "pkg:cargo/sha2@0.10.8",
+                    }
+                ],
+            }
+        )
+    )
+    (tmp_path / "sbom-postbuild.cdx.json").write_text(
+        json.dumps(
+            {
+                "metadata": {"lifecycles": [{"phase": "post-build"}]},
+                "components": [
+                    {"type": "library", "name": "sha2", "purl": "pkg:cargo/sha2"},
+                    {"type": "library", "name": "ring", "purl": "pkg:cargo/ring"},
+                    {"type": "file", "name": "a.so", "purl": "pkg:generic/a.so"},
+                    {"type": "library", "name": "vendored"},
+                    {"type": "file", "name": "main.rs"},
+                ],
+            }
+        )
+    )
+    assert sorted(pkg["name"] for pkg in get_all_pkg_list(str(tmp_path))) == [
+        "ring",
+        "sha2",
+        "vendored",
+    ]

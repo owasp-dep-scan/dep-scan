@@ -195,7 +195,7 @@ def _fix_action(finding: Mapping[str, Any], advisory: Optional[Mapping[str, Any]
             )
     if advisory is not None and advisory.get("recommendation"):
         return str(advisory["recommendation"]).strip().rstrip(".") + "."
-    return _CATEGORY_ACTION.get(
+    return analyzers_lib.RULE_ACTIONS.get(str(finding.get("rule") or "")) or _CATEGORY_ACTION.get(
         str(finding.get("category") or ""),
         "Review the finding against its rule's documentation.",
     )
@@ -277,7 +277,8 @@ def _rule_action(group: Sequence[Mapping[str, Any]], advisory: Optional[Mapping[
         )
     if advisory is not None and advisory.get("recommendation"):
         return str(advisory["recommendation"]).strip().rstrip(".") + "."
-    return _CATEGORY_ACTION.get(
+    rule = str(group[0].get("rule") or "")
+    return analyzers_lib.RULE_ACTIONS.get(rule) or _CATEGORY_ACTION.get(
         str(group[0].get("category") or ""),
         "Review the finding against its rule's documentation.",
     )

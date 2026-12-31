@@ -976,3 +976,22 @@ def test_the_fix_section_shows_the_recommendation_with_its_warning():
     assert why_render.fix_lines({"fixedVersions": [], "recommendation": None}) == [
         "no fixed version is recorded"
     ]
+
+
+def test_a_declaration_names_the_module_version_it_replaces(tmp_path):
+    """blint records it on the replacement, so that a reader who looks for the
+    version go.mod requires finds what the build used instead."""
+    scan_dir = tmp_path / "scan"
+    shutil.copytree(Path(__file__).parent / "data" / "blint4-go-scan", scan_dir)
+    bom = scan_dir / "sbom-binary.cdx.json"
+    document = json.loads(bom.read_text(encoding="utf-8"))
+    (component,) = [c for c in document["components"] if "x/crypto@" in str(c.get("purl"))]
+    component["properties"] = [
+        {"name": "internal:go_replaced_module", "value": "golang.org/x/crypto@v0.40.0"}
+    ]
+    bom.write_text(json.dumps(document), encoding="utf-8")
+    explained = _why(api.load_scan(str(scan_dir)), component["purl"])
+    assert explained["declaredBy"]["items"][0]["replaces"] == ["golang.org/x/crypto@v0.40.0"]
+    assert "the build uses it in place of golang.org/x/crypto@v0.40.0" in why_render.render_text(
+        explained
+    )

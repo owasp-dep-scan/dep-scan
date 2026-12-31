@@ -1238,6 +1238,25 @@ def test_coverage_reports_stages_reasons_and_checks_not_run(open_session, make_s
     ]
 
 
+def test_coverage_names_the_packages_without_a_purl(open_session, make_scan_dir):
+    """They leave the database stage completed, so the stage lines alone
+    would not name them."""
+    scan_dir = make_scan_dir("local")
+    path = scan_dir / "depscan.manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["database"].setdefault("coverage", {"uncoveredTypes": [], "staleShards": []})[
+        "componentsWithoutPurl"
+    ] = [{"name": "golang.org/x/text", "reason": "local-source", "replaces": ["a@v1"]}]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    document = drive(open_session, _coverage_target(scan_dir), (scan_dir.parent,))
+    (reason,) = [
+        entry["reason"]
+        for entry in document["notAssessedReasons"]
+        if "golang.org/x/text" in entry["reason"]
+    ]
+    assert "golang.org/x/text (in place of a@v1)" in reason
+
+
 def test_coverage_of_a_directory_without_a_manifest_is_empty(open_session, make_scan_dir):
     scanned = make_scan_dir("plain")
     bare = scanned.parent.parent / "bare-vdr"
