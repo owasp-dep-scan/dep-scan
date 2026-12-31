@@ -1,0 +1,27 @@
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_ba44fc66fe0e57::t_1606d7765e98bb 125
+packages/analysis-lib/pyproject.toml
+  s_ba44fc66fe0e57::t_efbb45b9a103e8 9
+packages/server-lib/pyproject.toml
+  s_ba44fc66fe0e57::t_c7151cf18bba6b 9
+pyproject.toml
+  s_ba44fc66fe0e57::t_222c2c17443447 9,57,65
+uv.lock
+  s_ba44fc66fe0e57::t_2e09a1750199e9 111,125,127,277,297,299,855,888,1614,1617-1618
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c6626cfba2de8d0b14ef5ad124c5ef861e47dbb6",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
