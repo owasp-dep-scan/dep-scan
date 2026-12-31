@@ -1,0 +1,28 @@
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_ba44fc66fe0e57::t_2d3afe22e1850d 17,19
+  s_ba44fc66fe0e57::t_b48fa80e861370 15
+packages/analysis-lib/src/analysis_lib/evidence/adapters/kosi.py
+  s_ba44fc66fe0e57::t_6fe2cda8b78a7e 17-20,436-448,450-453,455-461,463-479,481-491,528,530-531,535,544-549,562-567,982,1034-1035,1086-1087,1211-1212
+  s_ba44fc66fe0e57::t_38a45aada619e0 22-23,34-35,92,430-435,449,480,1159-1167
+  s_ba44fc66fe0e57::t_5769e3765a8cf8 36-38
+packages/analysis-lib/tests/test_evidence_kosi.py
+  s_ba44fc66fe0e57::t_6fe2cda8b78a7e 923-930,991-1026,1156-1157
+  s_ba44fc66fe0e57::t_5769e3765a8cf8 1152-1155,1159,1165,1169-1171,1176-1179,1181-1184,1187,1196-1199,1201-1202,1204-1206,1210,1212-1216,1219-1220
+  s_ba44fc66fe0e57::t_0cce8a45ba14a0 1027-1029,1158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9a9829786c34ceb67a309f4e7822194c40a4bdbb",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
