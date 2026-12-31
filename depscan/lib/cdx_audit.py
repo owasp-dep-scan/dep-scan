@@ -35,8 +35,8 @@ class CdxAuditLocation:
     """Where cdx-audit was found, or why it was not.
 
     ``source`` is ``"env"`` when ``CDX_AUDIT_CMD`` named the command,
-    ``"path"`` when it came from PATH and ``"cdxgen"`` when it sits beside
-    the cdxgen install. ``reason`` says why ``path`` is None.
+    ``"cdxgen"`` when it belongs to the cdxgen install and ``"path"`` when it
+    came from PATH. ``reason`` says why ``path`` is None.
     """
 
     path: Optional[str] = None
@@ -52,16 +52,30 @@ NOT_FOUND_REASON = (
 
 
 def _beside_cdxgen() -> Optional[str]:
-    """The cdx-audit command in the ``bin`` directory of the cdxgen install
-    dep-scan uses, where the cdxgen npm package ships it."""
+    """The cdx-audit command of the cdxgen install dep-scan uses.
+
+    npm puts the commands of one package into one directory, for a global
+    install, for a project's ``node_modules/.bin`` and for ``npx`` alike, so
+    the command beside cdxgen is taken first. It is left alone when both are
+    links into different packages, because it then belongs to another cdxgen.
+    A cdxgen that was started from its package, or linked without its
+    siblings, has the script in the package. Windows cannot start a script,
+    so only a command counts there.
+    """
     try:
         from xbom_lib.cdxgen import find_cdxgen_cmd
+        from xbom_lib.plugins import cdxgen_package_dirs
     except ImportError:
         return None
     cdxgen_cmd = find_cdxgen_cmd() or find_cdxgen_cmd(False)
     if not cdxgen_cmd:
         return None
     resolved = find_executable(str(cdxgen_cmd)) or str(cdxgen_cmd)
+    if not os.path.isfile(resolved):
+        # A bare name that is not on PATH would point into the current
+        # directory, which can be the scanned project.
+        return None
+    packages = [os.path.realpath(package) for package in cdxgen_package_dirs(resolved)]
     directory = os.path.dirname(os.path.abspath(resolved))
     names = (
         ("cdx-audit.cmd", "cdx-audit.exe", "cdx-audit")
@@ -70,16 +84,31 @@ def _beside_cdxgen() -> Optional[str]:
     )
     for name in names:
         candidate = os.path.join(directory, name)
-        if os.path.isfile(candidate):
+        if os.path.isfile(candidate) and not _of_another_package(candidate, packages):
             return candidate
+    if sys.platform != "win32":
+        for package in packages:
+            script = os.path.join(package, "bin", "audit.js")
+            if os.path.isfile(script) and os.access(script, os.X_OK):
+                return script
     return None
+
+
+def _of_another_package(command: str, packages: List[str]) -> bool:
+    """Whether ``command`` is a link into a package that is none of
+    ``packages``. False when either side is not known."""
+    script_dir = os.path.dirname(os.path.realpath(command))
+    if not packages or not os.path.islink(command):
+        return False
+    return os.path.dirname(script_dir) not in packages
 
 
 def locate_cdx_audit() -> CdxAuditLocation:
     """Locate the cdx-audit command; the doctor and the scan share this.
 
-    The ``CDX_AUDIT_CMD`` environment variable wins, then ``cdx-audit`` on
-    PATH, then the binary beside the cdxgen install dep-scan already found.
+    The ``CDX_AUDIT_CMD`` environment variable wins, then the command of the
+    cdxgen install dep-scan uses, then ``cdx-audit`` on PATH. A cdx-audit of
+    another version can lack the rules for what this cdxgen writes.
     A ``CDX_AUDIT_CMD`` that names neither an existing file nor a command on
     PATH is reported as not found with the value it named, rather than
     falling through to another install the user did not ask for. PATH is
@@ -94,12 +123,12 @@ def locate_cdx_audit() -> CdxAuditLocation:
         return CdxAuditLocation(
             reason=f"cdx-audit was not found: CDX_AUDIT_CMD names {env_cmd}, which does not exist"
         )
+    own = _beside_cdxgen()
+    if own:
+        return CdxAuditLocation(path=own, source="cdxgen")
     on_path = find_executable("cdx-audit")
     if on_path:
         return CdxAuditLocation(path=on_path, source="path")
-    beside = _beside_cdxgen()
-    if beside:
-        return CdxAuditLocation(path=beside, source="cdxgen")
     return CdxAuditLocation(reason=NOT_FOUND_REASON)
 
 

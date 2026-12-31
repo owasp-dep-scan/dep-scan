@@ -939,3 +939,40 @@ def test_the_cve_fail_safe_insight_for_a_deployed_only_package_says_deployed():
     ]
     assert any("Deployed dependency with known exploits, reach not assessed" in i for i in plain)
     assert not any("Direct dependency with known exploits" in i for i in plain)
+
+
+@pytest.mark.parametrize("used, label", [(0, "Required dependency"), (2, "Used in 2 locations")])
+def test_a_required_package_is_not_called_direct_without_a_recorded_use(used, label):
+    """The scope ``required`` covers transitive packages too, so the insight
+    and ``depscan:direct`` never contradict each other."""
+    from analysis_lib.prioritize import analyze_cve_vuln
+
+    purl = "pkg:npm/postcss@8.4.31"
+    vuln = {
+        "cve_id": "CVE-2026-41305",
+        "matched_by": purl,
+        "matching_vers": "vers:apache/>=0.0.0",
+        "purl_prefix": "pkg:npm/postcss",
+        "type": "npm",
+        "source_data": _exploit_cve5_record(),
+        "fix_version": "8.4.50",
+    }
+    _, vdict, _, _ = analyze_cve_vuln(
+        vuln,
+        reached_purls={"pkg:npm/other@1.0.0": 1},
+        direct_purls={purl: used} if used else {},
+        reached_services={},
+        endpoint_reached_purls={},
+        optional_pkgs=[],
+        required_pkgs=[purl],
+        prebuild_purls={},
+        build_purls={},
+        postbuild_purls={},
+        purl_identities={},
+        bom_dependency_tree=[],
+        counts=Counts(),
+    )
+    properties = {p["name"]: p["value"] for p in vdict["properties"]}
+    insights = properties["depscan:insights"].split("\\n")
+    assert properties["depscan:direct"] == ("true" if used else "false")
+    assert label in insights and "Direct dependency" not in insights

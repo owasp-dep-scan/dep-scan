@@ -161,8 +161,8 @@ class Exploitability(_SchemaObject):
     #: Set only when golem reaches packages of the Go standard library that
     #: the advisory names, and no function it names.
     vulnerable_packages: Optional[List[str]] = None
-    #: Why golem could not say whether a Go package, or a package of the Go
-    #: standard library, is reached.
+    #: Why the analyzers that cover the package could not say whether it, or
+    #: a package of the Go standard library, is reached.
     reach_not_assessed: Optional[str] = None
 
 

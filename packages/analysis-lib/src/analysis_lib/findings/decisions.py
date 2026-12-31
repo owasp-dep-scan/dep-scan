@@ -1221,7 +1221,8 @@ def finding_direct_fact(finding: Dict[str, Any]) -> Optional[bool]:
     finding's project type produced reached or directly used packages and
     the component could be assessed. A finding written before the property existed answers true from its
     "Used in" or "Direct dependency with known exploits" insight and has no
-    answer otherwise. The "Direct dependency" insight alone does not count:
+    answer otherwise. The "Required dependency" insight, "Direct
+    dependency" in older findings, does not count:
     the analysis writes it for any package of the required scope, used or
     not."""
     recorded = _fact_property(finding, "depscan:direct")

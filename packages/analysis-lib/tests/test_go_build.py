@@ -26,6 +26,7 @@ from analysis_lib.go_build import (
     build_sentence,
     build_targets,
     missing_code,
+    modules_in_build,
     not_in_build,
     read_build,
 )
@@ -455,3 +456,52 @@ def test_a_library_without_evidence_may_be_used_in_the_missing_code(kind, reach)
     assert graded[OTHER].reach_not_assessed == (
         "golem did not analyze every module of the project" if kind == "recurse" else None
     )
+
+
+def _presence(report, ref, scope_name="optional"):
+    build = read_build(report)
+    absent = not_in_build([replace(build, bom_files=("bom.json",))], [("bom.json", _bom(ref))])
+    scope = ReachScope(
+        analyzers=["golem"],
+        succeeded=True,
+        reached_by={"golem": {OTHER}},
+        not_in_build=absent,
+        built=modules_in_build([build]),
+    )
+    component = {"purl": ref, "scope": scope_name}
+    evidence = PackageEvidence(ref=ref, scope=scope, bom_components=[component])
+    graded = exploitability_for(evidence, load_rules())
+    return graded.axes.presence, (graded.sources or {}).get("presence"), graded.not_in_build
+
+
+def _shipped(modules, tests: Any = False):
+    report = _report(modules)
+    report["runtime"]["tests"] = tests
+    return report
+
+
+def test_a_module_golem_lists_in_the_build_is_present_whatever_its_scope():
+    """cdxgen scopes every module optional that go.mod marks as indirect."""
+    proven = ("proven", ["vdb", "cdxgen", "golem"], None)
+    assert _presence(_shipped([USED]), USED) == proven
+    assert _presence(_shipped([USED]), USED, "excluded") == proven
+
+
+def test_a_module_that_is_not_in_the_build_stays_unlikely():
+    assert _presence(_shipped([USED]), ABSENT)[::2] == ("unlikely", ["linux/amd64"])
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        # A module of the tests is listed too, or golem does not say.
+        _shipped([USED], tests=True),
+        _shipped([USED], tests=None),
+        {**_shipped([USED]), "diagnostics": [{"kind": "load"}]},
+        # Another version, and a module whose code another one replaces.
+        _shipped([USED.rpartition("@")[0] + "@v9.9.9"]),
+        _shipped([_module(USED, replace=_module("pkg:golang/github.com/fork/lib@v1.0.1"))]),
+    ],
+)
+def test_a_list_that_does_not_prove_the_module_leaves_the_scope_to_decide(report):
+    assert _presence(report, USED)[0] == "unlikely"

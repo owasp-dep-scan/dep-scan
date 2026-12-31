@@ -31,9 +31,11 @@ on the record. It is never "unreachable": nothing that looked said no.
 
 import json
 import os
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 from analysis_lib.evidence import Evidence, EvidenceCaveat
+from analysis_lib.evidence.adapters import SourcePaths
+from analysis_lib.evidence.adapters.crypto import report_paths
 from analysis_lib.evidence.adapters.rusi import without_disabled
 from analysis_lib.evidence.service_facts import authentication_from_words, is_outbound
 from analysis_lib.go_build import missing_code
@@ -266,6 +268,20 @@ def _dosai_axes(record: Evidence, entry_points: Dict[str, Dict[str, Any]]) -> No
 # ---------------------------------------------------------------------------
 
 
+class EngineReport(NamedTuple):
+    """One golem, rusi or kosi report of a scan."""
+
+    producer: str
+    #: The absolute path of the report file.
+    path: str
+    report: Any
+    #: The directory of the project the report is about, None for a report
+    #: about the whole scanned tree.
+    project_root: Optional[str] = None
+    #: The ``source`` of the records made from the report.
+    source: str = ""
+
+
 def _crypto_reach_document(
     reports: Sequence[Tuple[str, str, Any]],
 ) -> Tuple[Optional[Dict[str, Any]], str]:
@@ -418,31 +434,36 @@ def _axes_from_join_item(reach: Mapping[str, Any], gap: str = "") -> Dict[str, A
     return {}
 
 
-class _JoinIndex:
-    """The joined items of one atom-tools document, found by place.
+#: The stage caveat when a report of the records was not joined.
+NOT_JOINED = (
+    "the golem, rusi and kosi reports were not read, so the crypto-reach "
+    "join did not run for their records"
+)
 
-    Items carry their file and line; records carry theirs. The engine
-    spells its files absolute against the scanned tree, so every item file
-    is folded to its source-root-relative form first. An exact
+
+class _JoinIndex:
+    """The joined items of one report, found by place.
+
+    Items carry their file and line; records carry theirs. golem spells its
+    files absolute, rusi and kosi relative to the project they ran in, and
+    the records of all of them are relative to the scanned tree. ``paths``
+    spells the item files the way the records of the report are spelled, so
+    two projects that both have a ``src/main.rs`` stay apart. An exact
     ``file:line`` pair wins, then the file, then a rule id, because a
     finding and its join item name the same rule even when their position
     spellings drift. Nothing here sums across engines: an item answers only
     for its own engine's records.
     """
 
-    def __init__(
-        self, document: Optional[Mapping[str, Any]], source_roots: Sequence[str] = ()
-    ) -> None:
-        roots = [str(root or "").replace(os.sep, "/").rstrip("/") for root in source_roots if root]
+    def __init__(self, document: Optional[Mapping[str, Any]], paths: SourcePaths) -> None:
         self.by_place: Dict[Tuple[str, str, Optional[int]], List[Mapping[str, Any]]] = {}
         self.by_file: Dict[Tuple[str, str], List[Mapping[str, Any]]] = {}
-        self.by_rule: Dict[Tuple[str, str], List[Mapping[str, Any]]] = {}
+        self.by_rule: Dict[Tuple[str, str], List[Tuple[Optional[str], Mapping[str, Any]]]] = {}
         self.engines: set = set()
-        self.roots = roots
         for item in _join_items(document or {}):
             engine = str(item.get("Engine") or "")
             self.engines.add(engine)
-            file = _relative_to_root(str(item.get("File") or ""), roots)
+            file = paths.relative(item.get("File"))
             line = item.get("LineNumber")
             if file:
                 self.by_place.setdefault(
@@ -451,7 +472,7 @@ class _JoinIndex:
                 self.by_file.setdefault((engine, file), []).append(item)
             rule = str(item.get("RuleId") or "")
             if rule:
-                self.by_rule.setdefault((engine, rule), []).append(item)
+                self.by_rule.setdefault((engine, rule), []).append((file, item))
 
     def has_items(self, engine: str) -> bool:
         """Whether the join read any item of this engine at all."""
@@ -481,8 +502,7 @@ class _JoinIndex:
         if rule:
             # The rule alone joins only where a place is missing: the same
             # rule at another place is another use with its own answer.
-            for item in self.by_rule.get((engine, rule)) or []:
-                item_file = _relative_to_root(str(item.get("File") or ""), self.roots)
+            for item_file, item in self.by_rule.get((engine, rule)) or []:
                 if not file or not item_file:
                     return item
         return None
@@ -491,18 +511,6 @@ class _JoinIndex:
 def _item_granularity(item: Mapping[str, Any]) -> str:
     answer = item.get("Reach")
     return str(answer.get("granularity") or "") if isinstance(answer, Mapping) else ""
-
-
-def _relative_to_root(file: str, roots: Sequence[str]) -> str:
-    """The file spelled relative to the source root it sits under, else its
-    forward-slash form: a record location never carries an absolute path."""
-    path = _fold_file(file)
-    for root in roots or []:
-        if not root:
-            continue
-        if path.startswith(root + "/"):
-            return path[len(root) + 1 :]
-    return path
 
 
 def _apply_join(
@@ -694,7 +702,8 @@ def _apply_atom_flows(records: Iterable[Evidence], flows: _FlowIndex, atom_ran: 
 
 def _apply_test_paths(records: Iterable[Evidence]) -> None:
     """Set Presence ``unlikely`` on the uses that sit in test or example
-    code, with that evidence, whatever producer wrote them.
+    code, with that evidence, whatever producer wrote them. A record with
+    several files is such a use only when all of them are.
 
     Reach keeps the engine's answer: a test the program never ships still
     reached its own assertion, and the axes stay independent. Presence is
@@ -708,7 +717,10 @@ def _apply_test_paths(records: Iterable[Evidence]) -> None:
         attrs = record.attributes if isinstance(record.attributes, dict) else {}
         if attrs.get(PRESENCE_ATTR) == "unlikely":
             continue
-        place = test_or_example_path(_record_file(record))
+        places = [
+            test_or_example_path(_fold_file(location.file)) for location in record.locations or []
+        ]
+        place = places[0] if places and all(places) else None
         if place:
             _set_presence(record, value="unlikely", evidence=f"the use sits in a {place}")
 
@@ -953,24 +965,45 @@ def _apply_tls_exposure(records: Iterable[Evidence]) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _records_by_report(
+    records: Sequence[Evidence], reports: Sequence[EngineReport]
+) -> Tuple[List[List[Evidence]], List[Evidence]]:
+    """The records each report answers for, and those of no report.
+
+    A record names the report it was made from in ``source``. An engine with
+    a single report answers for all its records."""
+    groups: List[List[Evidence]] = [[] for _ in reports]
+    rest: List[Evidence] = []
+    for record in records:
+        own = [i for i, r in enumerate(reports) if r.producer == record.producer.name]
+        if len(own) > 1:
+            own = [i for i in own if reports[i].source == record.source]
+        if len(own) == 1:
+            groups[own[0]].append(record)
+        else:
+            rest.append(record)
+    return groups, rest
+
+
 def attach_crypto_reach(
     records: Iterable[Any],
     *,
-    engine_reports: Sequence[Tuple[str, str, Any]] = (),
+    engine_reports: Sequence[EngineReport] = (),
     dosai_reports: Sequence[Any] = (),
     atom_records: Iterable[Any] = (),
-    source_roots: Sequence[str] = (),
+    scan_root: Optional[str] = None,
     dosai_ran: bool = False,
     atom_ran: bool = False,
 ) -> List[EvidenceCaveat]:
     """Attach every reach answer to the crypto records, and return the
     stage caveats.
 
-    ``engine_reports`` are the golem, rusi and kosi reports of this scan as
-    ``(producer, absolute report path, parsed report)`` triples,
+    ``engine_reports`` are the golem, rusi and kosi reports of this scan,
     ``dosai_reports`` the dosai crypto reports, ``atom_records`` the
-    records the atom adapter read for this type, ``source_roots`` the
-    trees the engine report files are spelled against. The dosai answers
+    records the atom adapter read for this type, and ``scan_root`` the
+    scanned tree the record files are relative to. Each engine report is
+    joined on its own and answers only for the records made from it, so the
+    reach of one project never lands on a use in another. The dosai answers
     are the engine's own, so they are attached whatever the joins did; the
     golem, rusi and kosi answers come from the atom-tools join; the cdxgen
     records take the atom flow answers. A record keeps the strongest
@@ -991,26 +1024,35 @@ def attach_crypto_reach(
             continue
         _dosai_axes(record, entry_points)
 
-    document, reason = _crypto_reach_document(engine_reports)
     engine_records = [
         record
         for record in crypto
         if record.producer.name in ("golem", "rusi", "kosi")
         and record.kind in ("occurrence", "weakness")
     ]
-    if engine_records and document is None:
-        detail = reason or (
-            "the golem, rusi and kosi reports were not read, so the crypto-reach "
-            "join did not run for their records"
-        )
-        caveats.append(EvidenceCaveat(kind="coverage-gap", detail=detail))
     gaps = (
-        missing_code(report)
-        for producer, _path, report in engine_reports
-        if producer == "golem" and isinstance(report, dict)
+        missing_code(entry.report)
+        for entry in engine_reports
+        if entry.producer == "golem" and isinstance(entry.report, dict)
     )
     gap = next(filter(None, gaps), "")
-    _apply_join(crypto, _JoinIndex(document, source_roots), reason, gap)
+    groups, unjoined = _records_by_report(engine_records, engine_reports)
+    details: List[str] = []
+    for entry, group in zip(engine_reports, groups):
+        if not group:
+            continue
+        document, reason = _crypto_reach_document([(entry.producer, entry.path, entry.report)])
+        if document is None:
+            details.append(reason or NOT_JOINED)
+        report = entry.report if isinstance(entry.report, dict) else {}
+        paths = report_paths(report, entry.producer, entry.project_root or scan_root, scan_root)
+        _apply_join(group, _JoinIndex(document, paths), reason, gap)
+    if unjoined:
+        details.append(NOT_JOINED)
+        _apply_join(unjoined, _JoinIndex(None, SourcePaths()), "", gap)
+    caveats.extend(
+        EvidenceCaveat(kind="coverage-gap", detail=detail) for detail in dict.fromkeys(details)
+    )
 
     flows = _FlowIndex(atom_records)
     _apply_atom_flows(crypto, flows, atom_ran)

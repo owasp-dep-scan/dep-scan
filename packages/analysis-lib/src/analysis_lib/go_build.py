@@ -13,6 +13,9 @@ shows the module inside something that was built or installed. golem usually
 loads without cgo, and lists the packages that the same build contains only with
 cgo. A module that provides one of them is never called absent.
 
+The other way round, :func:`modules_in_build` gives the modules that are in a
+build, whatever the scope of their component in the SBOM is.
+
 :func:`missing_code` says whether a report lacks code of the project. cdxgen
 joins the reports of several modules, and a module that is not among them may
 use anything.
@@ -25,7 +28,7 @@ import os
 import re
 from bisect import bisect_left
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Mapping, Optional, Set, Tuple
 
 from analysis_lib.component_roles import is_post_build, shipping_packages
 from analysis_lib.packages import bom_components
@@ -78,6 +81,10 @@ class GoBuild:
     #: The lower-case paths of the packages that the build contains only
     #: with cgo, sorted.
     cgo_imports: Tuple[str, ...] = ()
+    #: The :func:`component_key` of every module version whose code the build
+    #: holds. Empty unless the report says that golem left the tests out,
+    #: because a module that only a test imports does not ship.
+    built: FrozenSet[str] = frozenset()
 
     def covers(self, document: str) -> bool:
         own = {os.path.realpath(path) for path in self.bom_files or ()}
@@ -203,6 +210,7 @@ def read_build(report: Mapping[str, Any]) -> GoBuild:
     if kinds & _NOT_LOADED or (joined and kinds & _NOT_ANALYZED):
         complete = False
     modules: Dict[str, Set[str]] = {}
+    built: Set[str] = set()
     for entry in listed[:MAX_MODULES] if complete else []:
         path = entry.get("path") if isinstance(entry, dict) else None
         if not isinstance(path, str) or not path or len(path) > MAX_PATH_LENGTH:
@@ -217,6 +225,10 @@ def read_build(report: Mapping[str, Any]) -> GoBuild:
             for name in (module.get("path"), _split(module.get("purl"))[0]):
                 if isinstance(name, str) and 0 < len(name) <= MAX_PATH_LENGTH:
                     modules.setdefault(name.lower(), set()).add(version)
+        # The build holds the code of the replacement, not of the original.
+        code = entry.get("replace") or entry
+        if isinstance(code, dict) and isinstance(code.get("path"), str) and code.get("version"):
+            built.add(component_key(f"{_PURL_PREFIX}{code['path']}@{code['version']}"))
     platform = [
         part
         for part in (runtime.get("targetGoos"), runtime.get("targetGoarch"))
@@ -230,6 +242,7 @@ def read_build(report: Mapping[str, Any]) -> GoBuild:
         complete=complete,
         target=", ".join(target),
         cgo_imports=(cgo_imports or ()) if complete else (),
+        built=frozenset(built) if complete and runtime.get("tests") is False else frozenset(),
     )
 
 
@@ -261,6 +274,13 @@ def component_key(purl: str) -> str:
     """The form a component is looked up in. Two tools can write one module
     in different case or encoding."""
     return comparable_purl(purl).lower()
+
+
+def modules_in_build(builds: Iterable[GoBuild]) -> Set[str]:
+    """The Go modules that golem lists in one of its builds, by
+    :func:`component_key`. A report that may lack modules, or that includes
+    those of the tests, names none."""
+    return {key for build in builds for key in build.built}
 
 
 def not_in_build(

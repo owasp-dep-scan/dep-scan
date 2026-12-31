@@ -10,6 +10,8 @@ holds builds it by hand and says so.
 import json
 from pathlib import Path
 
+import pytest
+
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
 from analysis_lib.evidence.adapters import SkipTally, SourcePaths
 from analysis_lib.findings.crypto_convert import findings_from_crypto_records
@@ -647,3 +649,38 @@ def test_the_cbom_component_helper_relativises_paths_and_strips_material(tmp_pat
     )
     assert component["properties"][0]["value"].startswith(str(root)), "the input is not changed"
     assert tally.caveats()
+
+
+# ---------------------------------------------------------------------------
+# a project of a larger tree
+
+
+@pytest.mark.parametrize(
+    "location, on_disk, expected",
+    [
+        ("certs/x.pem", "certs/x.pem", "a/b/certs/x.pem"),
+        ("{project}/certs/x.pem", "certs/x.pem", "a/b/certs/x.pem"),
+        # The project holds a folder with its own name.
+        ("a/b/x.pem", "a/b/x.pem", "a/b/a/b/x.pem"),
+        ("{project}/a/b/x.pem", "a/b/x.pem", "a/b/a/b/x.pem"),
+        # The spelling of an image scan, below the root of the project.
+        ("/etc/x.pem", "etc/x.pem", "a/b/etc/x.pem"),
+    ],
+)
+def test_a_bom_location_names_the_project_folder_once(tmp_path, location, on_disk, expected):
+    project = tmp_path / "a" / "b"
+    (project / on_disk).parent.mkdir(parents=True)
+    (project / on_disk).write_text("")
+    component = _component("crypto/algorithm/RSA-2048", "RSA-2048", oid="1.2.840.113549.1.1.1")
+    named = location.format(project=project)
+    component["evidence"] = {"occurrences": [{"location": named, "line": 3}]}
+    result = crypto_adapter.extract_bom(
+        _bom(component),
+        source="bom",
+        language="rust",
+        source_root=str(project),
+        scan_root=str(tmp_path),
+    )
+    ((record,),) = [result.records]
+    assert [(at.file, at.line) for at in record.locations] == [(expected, 3)]
+    assert record.attributes["location"] == f"{expected}:3"

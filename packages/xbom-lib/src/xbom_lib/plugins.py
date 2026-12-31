@@ -176,6 +176,21 @@ def _shim_script_dirs(shim_path: str) -> List[str]:
     return dirs
 
 
+def cdxgen_package_dirs(cdxgen_path: str) -> List[str]:
+    """The npm package directories a cdxgen command runs from, best first.
+
+    A link leads to the package it points into, and a package-manager shim
+    names its script. A standalone binary or any other wrapper gives none.
+    """
+    script_dir = os.path.dirname(os.path.realpath(cdxgen_path))
+    linked = [script_dir, os.path.dirname(script_dir)]
+    return [
+        directory
+        for directory in dict.fromkeys(linked + _shim_script_dirs(cdxgen_path))
+        if os.path.isfile(os.path.join(directory, "bin", "cdxgen.js"))
+    ]
+
+
 def _walk_candidates(start: str, target: Dict[str, str]) -> List[str]:
     """Plugins directories at and above ``start``, nearest first."""
     found: List[str] = []

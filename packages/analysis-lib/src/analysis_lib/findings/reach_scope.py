@@ -106,7 +106,9 @@ class ReachScope:
     ``unknown`` would claim that its uses were looked for.
 
     ``not_in_build`` holds the Go components that are in no build golem
-    analyzed, from :func:`analysis_lib.go_build.not_in_build`.
+    analyzed, from :func:`analysis_lib.go_build.not_in_build`, and
+    ``built`` the Go modules that are in one, from
+    :func:`analysis_lib.go_build.modules_in_build`.
     """
 
     analyzers: List[str] = field(default_factory=list)
@@ -116,6 +118,7 @@ class ReachScope:
     reached_by: Optional[Dict[str, Set[str]]] = None
     gaps: Dict[str, str] = field(default_factory=dict)
     not_in_build: Dict[str, List[str]] = field(default_factory=dict)
+    built: Set[str] = field(default_factory=set)
     _reached_cmp: Optional[Dict[str, Set[str]]] = field(
         default=None, init=False, repr=False, compare=False
     )
@@ -159,6 +162,10 @@ class ReachScope:
         if any(comparable_purl(purl) == target for purl in self.reached):
             return None
         return targets
+
+    def in_build(self, ref: str) -> bool:
+        """Whether golem lists this version of the Go module in a build."""
+        return bool(self.built) and component_key(ref) in self.built
 
     def gap(self, ref: str) -> str:
         """Why the analyzers may have missed a use of ``ref``, or ""."""

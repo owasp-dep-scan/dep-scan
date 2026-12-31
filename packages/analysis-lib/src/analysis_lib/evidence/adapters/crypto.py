@@ -226,7 +226,10 @@ def _relative_file(
     holds is host-absolute and is never kept, with one exception: the
     leading-slash spelling a rootfs or image scan gives a file below its
     root (``/etc/ssl/ca.pem``), accepted only when the file exists below
-    the source root. Anything else is counted as outside the root."""
+    the source root. Anything else is counted as outside the root.
+
+    The result is spelled from the scanned tree already. Passing it to
+    ``paths`` again would add the project's directory a second time."""
     if not isinstance(file, str) or not file.strip():
         return None
     text = file.strip()
@@ -241,7 +244,7 @@ def _relative_file(
                 and not rooted.startswith("..")
                 and os.path.exists(os.path.join(source_root, *rooted.split("/")))
             ):
-                return rooted
+                return paths.relative(rooted)
     return paths.relative(text)
 
 
@@ -630,7 +633,13 @@ def _location(
 ) -> Tuple[Optional[EvidenceLocation], str]:
     """The record location of one producer position, and the location
     spelling the BOM attribution carries (``file:line:column``)."""
-    rel = paths.relative(file)
+    return _record_location(paths.relative(file), line, function)
+
+
+def _record_location(
+    rel: Optional[str], line: Any = None, function: str = ""
+) -> Tuple[Optional[EvidenceLocation], str]:
+    """The location and its spelling for a path that is a record path."""
     line_no = as_line(line)
     if rel is None:
         return None, ""
@@ -1443,6 +1452,20 @@ def _dosai_source_paths(report: dict, source_root: Optional[str], scan_root: Opt
     return SourcePaths(roots, scan_root=scan_root, anchor=source_root)
 
 
+_REPORT_PATHS = {
+    "golem": _golem_source_paths,
+    "rusi": _rusi_source_paths,
+    "kosi": _kosi_source_paths,
+}
+
+
+def report_paths(
+    report: dict, producer: str, source_root: Optional[str], scan_root: Optional[str]
+) -> SourcePaths:
+    """How the records of a golem, rusi or kosi report spell its files."""
+    return _REPORT_PATHS[producer](report, source_root, scan_root)
+
+
 @guard_extract("crypto:dosai")
 def extract_dosai(
     report,
@@ -1800,8 +1823,8 @@ def _bom_component_records(
     records = []
     for occurrence in occurrences or [{}]:
         rel = _relative_file(ctx.paths, occurrence.get("location"), source_root)
-        location, spelling = _location(
-            ctx.paths, rel, occurrence.get("line"), as_str(occurrence.get("symbol"))
+        location, spelling = _record_location(
+            rel, occurrence.get("line"), as_str(occurrence.get("symbol"))
         )
         attributes = redact_material(
             {

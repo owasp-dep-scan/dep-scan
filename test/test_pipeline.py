@@ -2093,7 +2093,12 @@ def _golem_scan(tmp_path, documents):
 
     report = {
         "tool": {"name": "golem"},
-        "runtime": {"modulesComplete": True, "targetGoos": "linux", "targetGoarch": "amd64"},
+        "runtime": {
+            "modulesComplete": True,
+            "tests": False,
+            "targetGoos": "linux",
+            "targetGoarch": "amd64",
+        },
         "modules": [{"path": "github.com/x/used", "version": "v1.0.0"}],
         "callGraph": {},
     }
@@ -2159,6 +2164,8 @@ def test_the_exploitability_inputs_name_the_go_modules_outside_the_build(
     expected = {"pkg:golang/github.com/x/absent@v1.0.0": ["linux/amd64"]} if absent else {}
     assert scope is not None
     assert scope.not_in_build == expected
+    assert scope.in_build("pkg:golang/github.com/x/used@v1.0.0")
+    assert not scope.in_build("pkg:golang/github.com/x/absent@v1.0.0")
 
 
 def test_a_report_of_a_generated_bom_is_about_the_documents_of_that_run(tmp_path):

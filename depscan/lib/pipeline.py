@@ -9682,6 +9682,7 @@ def _exploitability_inputs(ctx, scan):
     """
     from analysis_lib.findings.exploitability import ExploitabilityInputs, USAGE_KINDS
     from analysis_lib.findings.reach_scope import ReachScope, reached_by_analyzer
+    from analysis_lib.go_build import modules_in_build
     from analysis_lib.reachability import alias_records, load_documents, version_aliases
 
     results = scan.adapter_results or {}
@@ -9715,6 +9716,7 @@ def _exploitability_inputs(ctx, scan):
         reached_by=reached_by,
         gaps=dict(scan.reach_gaps),
         not_in_build=_go_modules_not_in_build(ctx, scan),
+        built=modules_in_build(results["golem"].go_builds if "golem" in analyzers else ()),
     )
     return ExploitabilityInputs(
         rules=ctx.grading_rules,

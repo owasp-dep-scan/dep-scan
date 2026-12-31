@@ -401,8 +401,8 @@ def process_vuln_occ(
             )
             plain_package_usage = f"Used in {str(direct_purls.get(purl))} {label_str}"
         else:
-            package_usage = ":direct_hit: Direct dependency"
-            plain_package_usage = "Direct dependency"
+            package_usage = ":package: Required dependency"
+            plain_package_usage = "Required dependency"
     elif (not optional_pkgs and pkg_tree_list and len(pkg_tree_list) > 1) or (
         purl in optional_pkgs or full_pkg in optional_pkgs or project_type_pkg in optional_pkgs
     ):
@@ -741,8 +741,8 @@ def analyze_cve_vuln(
             )
             plain_package_usage = f"Used in {str(direct_purls.get(purl))} locations"
         else:
-            package_usage = ":direct_hit: Direct dependency"
-            plain_package_usage = "Direct dependency"
+            package_usage = ":package: Required dependency"
+            plain_package_usage = "Required dependency"
     elif (not optional_pkgs and pkg_tree_list and len(pkg_tree_list) > 1) or purl in optional_pkgs:
         if package_type in OS_PKG_TYPES:
             counts.has_os_packages = True

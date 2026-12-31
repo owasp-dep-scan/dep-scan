@@ -598,7 +598,7 @@ def crypto_result(
     # that reads this scan's tree and left no report.
     engine_tools = _engine_tools()
     read_engines = set()
-    join_reports: List[Tuple[str, str, Any, Optional[str]]] = []
+    join_reports: List[crypto_reach.EngineReport] = []
     dosai_reports: List[Any] = []
     for producer, report, relative, project_root, report_path in engine_reports(ctx, scan):
         result = crypto_adapter.extract(
@@ -611,7 +611,9 @@ def crypto_result(
             scan_root=tree,
         )
         read_engines.add(producer)
-        join_reports.append((producer, report_path, report, project_root))
+        join_reports.append(
+            crypto_reach.EngineReport(producer, report_path, report, project_root, relative)
+        )
         _add_engine(run, producer_records, records, producer, result)
     can_run_engines = bool(tree) and os.path.isdir(tree or "") and _scan_reads_tree(scan, ctx)
     for tool in engine_tools:
@@ -643,7 +645,10 @@ def crypto_result(
         # The report this stage wrote is a report the join reads: leaving it
         # out would mark the engine's own records as if no report existed.
         base = getattr(scan, "bom_dir", None) or str(ctx.reports_dir)
-        join_reports.append((tool.name, os.path.join(str(base), *source.split("/")), report, None))
+        report_path = os.path.join(str(base), *source.split("/"))
+        join_reports.append(
+            crypto_reach.EngineReport(tool.name, report_path, report, source=source)
+        )
 
     # dosai: the report cdxgen's evinse pass persisted, else the properties
     # of the BOM that already carries dosai's answer (never a second run),
@@ -721,15 +726,12 @@ def crypto_result(
         if isinstance(record, Evidence)
     ]
     dosai_ran = isinstance(run.get("dosai"), dict) and run["dosai"].get("status") == "completed"
-    roots = [str(root) for root in (tree, *(root for _p, _a, _r, root in join_reports)) if root]
     reach_caveats = crypto_reach.attach_crypto_reach(
         records,
-        engine_reports=[
-            (producer, path, report) for producer, path, report, _root in join_reports
-        ],
+        engine_reports=join_reports,
         dosai_reports=dosai_reports,
         atom_records=atom_records,
-        source_roots=sorted(set(roots)),
+        scan_root=tree,
         dosai_ran=dosai_ran,
         atom_ran=any(record.kind in ("reached-flow", "callsite") for record in atom_records),
     )

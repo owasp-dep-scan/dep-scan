@@ -424,7 +424,7 @@
         "reach_not_assessed": {
           "type": "string",
           "maxLength": 240,
-          "description": "Present only for a Go component, when golem ran and could not say whether it is reached. For the standard library this is about the packages of the advisory. States the reason."
+          "description": "Present only when an analyzer that covers the package ran and could not say whether it is reached: golem for Go, rusi for Rust, kosi or atom for Kotlin and Java, and so on. For the Go standard library this is about the packages of the advisory. States the reason."
         },
         "vulnerable_function": {
           "type": "object",

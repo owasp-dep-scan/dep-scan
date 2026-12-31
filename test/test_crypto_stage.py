@@ -331,3 +331,39 @@ def test_the_persisted_golem_report_of_a_subdirectory_module_reads_the_same_way(
     files = _golem_files(combined)
     assert "go/main.go" in files
     assert not [name for name in files if not name.startswith("go/")]
+
+
+def test_each_project_of_a_scan_gets_the_answers_of_its_own_rusi_report(
+    tmp_path, engines, monkeypatch
+):
+    """Two crates have the same files, and only the first has a call graph.
+    Each gets the answers that a scan of that crate alone gives."""
+    tree = _tree(tmp_path, "a/Cargo.toml", "b/Cargo.toml")
+    reached = _recorded("rusi-reach-rust.json")
+    silent = {**reached, "call_graph": {}, "data_flow": {}}
+    reports = []
+    for name, report in (("a", reached), ("b", silent)):
+        relative = f"analysis/rusi/rust/{name}/rusi.json"
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(report))
+        reports.append(("rusi", report, relative, str(tree / name), str(path)))
+
+    def answers(listed):
+        monkeypatch.setattr(inventory, "engine_reports", lambda _ctx, _scan: listed)
+        combined, *_rest = inventory.crypto_result(_ctx(tmp_path, tree), _scan("rust"), [])
+        assert combined is not None
+        return {
+            (at.file, at.line): (
+                (record.attributes or {}).get("crypto:reach"),
+                (record.attributes or {}).get("crypto:reachEvidence"),
+            )
+            for record in combined.records
+            for at in record.locations
+        }
+
+    first, second = answers(reports[:1]), answers(reports[1:])
+    use = ("src/job.rs", 29)
+    assert "cryptopg::main" in str(first[f"a/{use[0]}", use[1]])
+    assert "cryptopg::main" not in str(second[f"b/{use[0]}", use[1]])
+    assert answers(reports) == {**first, **second}
