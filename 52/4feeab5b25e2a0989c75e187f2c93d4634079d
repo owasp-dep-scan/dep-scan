@@ -1,0 +1,72 @@
+packages/analysis-lib/src/analysis_lib/purls.py
+  s_ba44fc66fe0e57::t_59d4e9d09f2aaa 93-114
+packages/analysis-lib/tests/test_evidence_kosi.py
+  s_ba44fc66fe0e57::t_03b7a9da4e3ff8 908-917,943-944
+  s_ba44fc66fe0e57::t_71f954eaf013f4 235
+  s_ba44fc66fe0e57::t_89344b839dedc4 226,228-232,237-239,243-244,252,570,574,755-907,918-942,945-988
+documentation/docs/results/finding-model.mdx
+  s_ba44fc66fe0e57::t_34004487c10ea5 56
+packages/analysis-lib/tests/test_search.py
+  s_ba44fc66fe0e57::t_f15c8325fa38aa 614-678
+  s_ba44fc66fe0e57::t_71f954eaf013f4 8
+documentation/docs/integrate/vdr.mdx
+  s_ba44fc66fe0e57::t_34004487c10ea5 48
+packages/analysis-lib/tests/test_crypto_reach.py
+  s_ba44fc66fe0e57::t_89344b839dedc4 516-533,535-536
+  s_ba44fc66fe0e57::t_f15c8325fa38aa 20,534
+test/test_kosi_reachability.py
+  s_ba44fc66fe0e57::t_71f954eaf013f4 15,18,20,23,137-200,204-218,222,224-230
+  s_ba44fc66fe0e57::t_9ecea59e71fcb9 220-221
+  s_ba44fc66fe0e57::t_8e9e11beb7a367 19,223
+  s_ba44fc66fe0e57::t_34004487c10ea5 16,201-203,219
+  s_ba44fc66fe0e57::t_f4ce200d76d134 17
+documentation/docs/targets/crypto.mdx
+  s_ba44fc66fe0e57::t_34004487c10ea5 64
+depscan/lib/pipeline.py
+  s_ba44fc66fe0e57::t_0f66cca3f60e62 3150,3160-3181,5322,8772,8774-8775,8785-8787
+packages/analysis-lib/src/analysis_lib/matchbasis.py
+  s_ba44fc66fe0e57::t_34004487c10ea5 6-7
+packages/analysis-lib/src/analysis_lib/source_files.py
+  s_ba44fc66fe0e57::t_59d4e9d09f2aaa 52-54,56-58,96-97
+  s_ba44fc66fe0e57::t_73357f34445db0 55,99-102
+documentation/docs/results/coverage.mdx
+  s_ba44fc66fe0e57::t_34004487c10ea5 33
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_ba44fc66fe0e57::t_34004487c10ea5 118
+packages/analysis-lib/src/analysis_lib/search.py
+  s_ba44fc66fe0e57::t_0f66cca3f60e62 363-380,386-392,395-400,491-492
+  s_ba44fc66fe0e57::t_89344b839dedc4 381-382
+  s_ba44fc66fe0e57::t_b43d7e1fbe33f5 4,18,383-385,393-394
+packages/analysis-lib/src/analysis_lib/evidence/adapters/__init__.py
+  s_ba44fc66fe0e57::t_59d4e9d09f2aaa 71-74,83
+depscan/lib/bom.py
+  s_ba44fc66fe0e57::t_0f66cca3f60e62 297-299,303-349,943-945,999,1011-1012,1043,3383,3400,3580-3582
+  s_ba44fc66fe0e57::t_b43d7e1fbe33f5 300-302
+packages/analysis-lib/src/analysis_lib/evidence/adapters/kosi.py
+  s_ba44fc66fe0e57::t_34004487c10ea5 16-18,24-26,33-44,50-52
+  s_ba44fc66fe0e57::t_287ba83704cd16 77,80,103,318-319,321-322,330
+  s_ba44fc66fe0e57::t_281b328c1b4b1c 231-233,235-236
+  s_ba44fc66fe0e57::t_73357f34445db0 210-213,216-227,229-230,237-269,275-278,280-285,288-293,299-300,303,307-309,313-317,320,323-328,338-343
+  s_ba44fc66fe0e57::t_94efe0d605bc6a 234
+  s_ba44fc66fe0e57::t_08239c98c5bdf3 329,331-337,351-427,431-460,467-468,470,477-487,489-570,810-811,820,831-834,906-909,912,914-915,920,922,925-928,932-936,949,955,969-970,975,982-984,986-988,990,1027,1101-1106,1109-1114
+  s_ba44fc66fe0e57::t_03b7a9da4e3ff8 428-430,461-466,469,471-476,488
+  s_ba44fc66fe0e57::t_3c8da118ddae4d 344-345
+documentation/docs/targets/java-javascript-python-php.mdx
+  s_ba44fc66fe0e57::t_34004487c10ea5 11-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "524feeab5b25e2a0989c75e187f2c93d4634079d",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
