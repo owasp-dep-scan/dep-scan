@@ -1,0 +1,39 @@
+depscan/lib/crypto_view.py
+  s_ba44fc66fe0e57::t_ad8a9d149237bd 55
+  s_ba44fc66fe0e57::t_14261a52ecf9a9 754,764,1125,1169-1170
+documentation/docs/guides/pq-migration.mdx
+  s_ba44fc66fe0e57::t_6180c2d26f3dee 326
+  s_ba44fc66fe0e57::t_1c642f7cdfe7d6 395-403
+documentation/docs/targets/crypto.mdx
+  s_ba44fc66fe0e57::t_7120c9d66a79b3 86
+packages/analysis-lib/src/analysis_lib/findings/crypto_actions.py
+  s_ba44fc66fe0e57::t_0338d9f3809d3b 28-32,52,173,200-206,210,217-220,297-298
+packages/analysis-lib/src/analysis_lib/findings/crypto_transitions.py
+  s_ba44fc66fe0e57::t_2f5e053dbc1b8c 1-342
+packages/analysis-lib/tests/test_crypto_transitions.py
+  s_ba44fc66fe0e57::t_8228f0fb5cd9dd 1-100
+test/test_crypto_action_notes.py
+  s_ba44fc66fe0e57::t_29a9e21ddfa891 64-76,92,97-100,112,117,133
+test/test_crypto_context.py
+  s_ba44fc66fe0e57::t_482133d3318389 168,170-171,173-174
+test/test_crypto_unassessed.py
+  s_ba44fc66fe0e57::t_29991d0c3b19d9 58-72
+test/test_crypto_view.py
+  s_ba44fc66fe0e57::t_5b94ae7a592cb4 945-950
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "35ef0223647f1c29c295871e35b0233e06b1c967",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
