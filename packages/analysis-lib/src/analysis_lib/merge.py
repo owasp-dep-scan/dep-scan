@@ -30,6 +30,7 @@ def remove_extra_metadata(vdrs):
         # joins only; the written entry never names it.
         "affected_symbols",
         "affected_packages",
+        "component_properties",
     }
     for vdr in vdrs:
         new_vdr = {}
@@ -146,11 +147,31 @@ def combine_references(v1, v2):
     return v3
 
 
+def component_properties(vdr):
+    """The properties of an entry by affected component. An entry that was not
+    merged describes one component, so its properties are that component's."""
+    if by_component := vdr.get("component_properties"):
+        return by_component
+    properties = vdr.get("properties") or []
+    return {affect["ref"]: properties for affect in vdr.get("affects") or [] if affect.get("ref")}
+
+
+def combine_component_properties(v1, v2):
+    """The properties of both entries by component. Rows of one component are
+    joined the way the merged entry joins them."""
+    combined = dict(component_properties(v1))
+    for ref, properties in component_properties(v2).items():
+        combined[ref] = combine_generic(combined.get(ref), properties, ["name", "value"])
+    return combined
+
+
 def combine_vdrs(v1, v2):
     # Prefer the bom-ref of the prioritized entry so console grouping
     # (include_pkg_group_rows) still attributes the merged entry correctly
     # when only one of two versions was reachable/prioritized. See #504.
     preferred = v2 if _is_prioritized(v2) and not _is_prioritized(v1) else v1
+    # Read before combine_affects extends the affects of the first entry.
+    by_component = combine_component_properties(v1, v2)
     combined = {
         "advisories": combine_references(v1.get("advisories", []), v2.get("advisories", [])),
         "affects": combine_affects(v1.get("affects", []), v2.get("affects", [])),
@@ -185,6 +206,8 @@ def combine_vdrs(v1, v2):
         "purl_prefix": v1.get("purl_prefix") or v2.get("purl_prefix"),
         "fixed_location": v1.get("fixed_location") or v2.get("fixed_location"),
     }
+    if by_component:
+        combined["component_properties"] = by_component
     # The functions the advisory names, when either entry carries them
     # from the database's metadata search; unioned in first-seen order
     # like cwes, and absent when neither names any.
