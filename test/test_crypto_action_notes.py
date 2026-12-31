@@ -61,6 +61,19 @@ def _cdxgen_notes(cbom_path):
     }
 
 
+def _cdxgen_has_the_old_dates():
+    """Whether the installed cdxgen predates the NIST page on algorithm
+    transitions, and so renews every certificate before 2030."""
+    root = os.path.dirname(os.path.dirname(os.path.realpath(shutil.which("cdxgen") or "")))
+    with open(os.path.join(root, "lib", "inventory", "pqcView.js"), encoding="utf-8") as handle:
+        return "transitionValidityCutoff" not in handle.read()
+
+
+def _without_renewals(pairs):
+    renewals = ("validity to renew", crypto_actions.NOTE_RESIGN_DISALLOWED)
+    return {(name, note) for name, note in pairs if not note.startswith(renewals)}
+
+
 def _view_notes(view):
     notes = {}
     for action in view["actions"]:
@@ -76,10 +89,15 @@ def _view_notes(view):
 @pytest.mark.parametrize("cbom", _CBOMS)
 def test_the_notes_are_cdxgens_on_every_recorded_cbom(cbom):
     expected = _cdxgen_notes(cbom)
+    has_old_dates = _cdxgen_has_the_old_dates()
     with open(cbom, encoding="utf-8") as handle:
         document = json.load(handle)
     got = _view_notes(crypto_view.view([], [], None, documents=[document]))
     for action, pairs in expected.items():
+        if action == "resign" and has_old_dates:
+            pairs, ours = _without_renewals(pairs), _without_renewals(got[action])
+            assert ours == pairs, action
+            continue
         assert got[action] == pairs, action
 
 
@@ -91,12 +109,12 @@ def test_the_recorded_cboms_reach_the_notes_cdxgen_writes():
         path = param.values[0]
         for action, pairs in _cdxgen_notes(path).items():
             for _name, note in pairs:
-                seen[(action, note)] += 1
+                seen[(action, note.partition(":")[0].partition(" before")[0])] += 1
     for expected in (
         ("unassessed", crypto_actions.NOTE_UNASSESSED_NO_OID),
         ("unassessed", crypto_actions.NOTE_UNASSESSED_UNKNOWN),
         ("ca", crypto_actions.NOTE_CA_REISSUE),
-        ("resign", crypto_actions.NOTE_RESIGN_VALIDITY),
+        ("resign", "validity to renew"),
         ("resign", crypto_actions.NOTE_RESIGN_KEY),
         ("resign", crypto_actions.NOTE_RESIGN_SIGNATURE),
         ("tls", crypto_actions.NOTE_TLS_DEFAULT),
@@ -112,7 +130,7 @@ def test_a_certificate_gets_the_note_of_the_case_that_placed_it():
     base = {"kind": "certificate", "notValidAfter": "2040-01-01T00:00:00Z"}
     classical = action_notes_for_asset({**base, "cdx:crypto:signatureAlgorithmOid": rsa})
     assert classical["ca"] == "certificate to re-issue under a PQ/composite signer"
-    assert classical["resign"] == "validity to renew before the 2030 deprecation"
+    assert classical["resign"] == "validity to renew: the NIST status changes on 2029-01-01"
     rekey = action_notes_for_asset(
         {
             **base,

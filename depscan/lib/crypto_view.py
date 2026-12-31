@@ -52,6 +52,7 @@ from analysis_lib.findings.crypto_actions import (
     provider_fact_applies,
     tls_reachable_refs,
 )
+from analysis_lib.findings.crypto_transitions import LAST_CLASSICAL_YEAR, CertificateCutoffs
 from analysis_lib.purls import comparable_purl
 from rich import box
 from rich.markup import escape
@@ -729,12 +730,6 @@ def _finding_summary(finding: Dict[str, Any]) -> Dict[str, Any]:
     return summary
 
 
-#: When no deadline is stated for a row, the span in years the data
-#: lifetime is held against: NIST IR 8547 disallows quantum-vulnerable
-#: algorithms after 2035, ten years after the 2025 guidance.
-_DEFAULT_HORIZON_YEARS = 10
-
-
 def _today() -> datetime.date:
     return datetime.date.today()
 
@@ -756,7 +751,7 @@ def _rank_key(
 
     The project context moves rows like this. A data lifetime that
     reaches the year the algorithm is disallowed (its own deadline, or
-    ten years out when none is stated) makes harvested traffic still
+    2032 when none is stated) makes harvested traffic still
     sensitive then, so key establishment goes ahead of signatures. An
     internet-facing system, or one of high impact, treats an unproven
     exposure as likely; a system recorded as not internet-facing does not
@@ -766,7 +761,7 @@ def _rank_key(
     lifetime = (context or {}).get("data_lifetime_years")
     if isinstance(lifetime, int) and not isinstance(lifetime, bool):
         deadline = _deadline_year(row)
-        horizon = deadline - _today().year if deadline else _DEFAULT_HORIZON_YEARS
+        horizon = (deadline or LAST_CLASSICAL_YEAR) - _today().year
         if lifetime < horizon:
             # Data that need not stay secret that long cannot be
             # harvested for a later decryption; the long-lived
@@ -1127,6 +1122,7 @@ def _document_sightings(
     sightings: List[_Sighting] = []
     for info in infos:
         by_ref = info["by_ref"]
+        cutoffs = CertificateCutoffs(by_ref, documents[info["index"]].get("dependencies"))
         for component in info["components"]:
             if component.get("type") != "cryptographic-asset":
                 continue
@@ -1170,6 +1166,8 @@ def _document_sightings(
             if not places:
                 places[("", None)] = [None, None]
             facts = _document_facts(component, crypto, props, by_ref)
+            if facts.get("assetType") == "certificate":
+                facts["transitionCutoff"] = cutoffs.cutoff(component, facts)
             fingerprint = _crypto_fingerprint(crypto)
             provider = info["providers"].get(ref or "")
             owner = info["owners"].get(ref or "")

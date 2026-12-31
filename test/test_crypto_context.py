@@ -165,13 +165,13 @@ def test_the_data_lifetime_is_held_against_the_deadline_of_the_row(monkeypatch):
     short_lived = {"data_lifetime_years": 8}
     assert crypto_view._rank_key(kex, long_lived) < crypto_view._rank_key(sign, long_lived)
     assert crypto_view._rank_key(sign, short_lived) < crypto_view._rank_key(kex, short_lived)
-    # A row with no deadline is held against the ten year default.
+    # A row with no deadline is held against 2032, six years out.
     bare_kex, bare_sign = _row(function="key-agree"), _row(function="sign")
-    assert crypto_view._rank_key(bare_kex, {"data_lifetime_years": 10}) < crypto_view._rank_key(
-        bare_sign, {"data_lifetime_years": 10}
+    assert crypto_view._rank_key(bare_kex, {"data_lifetime_years": 6}) < crypto_view._rank_key(
+        bare_sign, {"data_lifetime_years": 6}
     )
-    assert crypto_view._rank_key(bare_sign, {"data_lifetime_years": 9}) < crypto_view._rank_key(
-        bare_kex, {"data_lifetime_years": 9}
+    assert crypto_view._rank_key(bare_sign, {"data_lifetime_years": 5}) < crypto_view._rank_key(
+        bare_kex, {"data_lifetime_years": 5}
     )
 
 

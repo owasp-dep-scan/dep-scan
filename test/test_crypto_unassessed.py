@@ -55,9 +55,21 @@ def test_a_classical_signature_sits_under_ca_and_resign():
     ]
 
 
-def test_a_classical_signature_ending_before_2031_stays_out_of_resign():
-    facts = _certificate(RSA_SHA256, RSA_KEY, not_after="2029-06-01T00:00:00Z")
-    assert actions_for_asset(facts) == ["inventory", "ca"]
+@pytest.mark.parametrize(
+    ("not_after", "is_due"),
+    [
+        ("2028-12-31T23:59:59Z", False),
+        ("2028-12-31", False),
+        ("2029-01-01T00:00:00Z", True),
+        ("2029-01-01T01:00:00+02:00", False),
+        ("2028-06-01T00:00:00", True),
+        ("soon", True),
+        ("", True),
+    ],
+)
+def test_a_classical_certificate_is_due_when_it_outlives_2028(not_after, is_due):
+    facts = _certificate(RSA_SHA256, RSA_KEY, not_after=not_after)
+    assert ("resign" in actions_for_asset(facts)) is is_due
 
 
 def test_a_padded_signature_oid_reads_as_the_oid_it_spells():
