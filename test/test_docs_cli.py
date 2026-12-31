@@ -94,9 +94,7 @@ def fenced_blocks(text: str, languages):
     """``(start_line, body_lines)`` of every fenced block in ``languages``.
 
     ``start_line`` is the 1-based line of the first body line. The info
-    string may carry further words after the language, so a block tagged
-    ``bash runnable`` (executed by ``test_docs_runnable``) is a bash block
-    for these sweeps too.
+    string may carry further words after the language.
     """
     lines = text.split("\n")
     blocks = []
