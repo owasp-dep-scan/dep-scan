@@ -633,6 +633,72 @@ def test_usages_become_callsite_records_that_leave_the_reached_set_alone():
     assert _services(without) == _services(result)
 
 
+def _macro_report(**usage) -> dict[str, Any]:
+    """A crate that only derives and marks its code with the macros of ``time``."""
+    report = _two_versions_report()
+    report["call_graph"] = {"nodes": [], "edges": []}
+    report["data_flow"] = {"nodes": [], "slices": []}
+    report["usages"] = [
+        {
+            "name": "time::Timed",
+            "kind": "derive",
+            "purl": APP,
+            "targetPurl": "pkg:cargo/time",
+            "position": {"filename": "src/model.rs", "line": 3},
+            "properties": {"item": "Row"},
+            **usage,
+        }
+    ]
+    return report
+
+
+@pytest.mark.parametrize("kind", ["derive", "attribute-macro", "macro-call"])
+def test_a_macro_is_a_use_of_its_crate_and_no_reached_code(kind):
+    """The macro runs in the compiler, so it has no call edge."""
+    result = _extract_two_versions(_macro_report(kind=kind))
+    (record,) = result.records
+    assert record.kind == "callsite"
+    # Without a version, it is the one the calling package depends on.
+    assert set(record.subject.purls) == {TIME_03}
+    assert record.attributes["callerPurl"] == APP
+    assert record.attributes["directUses"] == [{"file": "src/model.rs", "line": 3}]
+    assert _reached(result) == set()
+    assert _services(result) == set()
+
+
+@pytest.mark.parametrize(
+    "usage, subject",
+    [
+        # The version rusi states wins over the graph.
+        ({"targetPurl": f"{TIME_01}", "cfgDisabled": True}, {TIME_01}),
+        # A macro of the crate itself, and one of a crate that is not in the BOM.
+        ({"targetPurl": APP}, {APP}),
+        ({"targetPurl": "pkg:cargo/unknown"}, set()),
+        # The code of a crate outside the workspace.
+        ({"purl": CHRONO}, {TIME_01}),
+        # A report of an older rusi, and a value of the wrong type.
+        ({"targetPurl": None}, set()),
+        ({"targetPurl": ["pkg:cargo/time"]}, set()),
+    ],
+)
+def test_a_macro_that_is_no_use_of_the_project(usage, subject):
+    (record,) = _extract_two_versions(_macro_report(**usage)).records
+    assert set(record.subject.purls) == subject
+    assert "directUses" not in record.attributes
+
+
+def test_a_macro_call_with_an_edge_names_its_place_once():
+    report = _two_versions_report(line=4)
+    report["call_graph"]["nodes"][0]["file_path"] = "src/main.rs"
+    report["usages"][0].update(kind="macro-call", targetPurl="pkg:cargo/time")
+    places = {
+        (use["file"], use["line"])
+        for record in _extract_two_versions(report).records
+        for use in (record.attributes or {}).get("directUses", [])
+    }
+    assert places == {("src/main.rs", 4)}
+
+
 # --- unresolved call targets -------------------------------------------------
 
 

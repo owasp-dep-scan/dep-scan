@@ -24,8 +24,10 @@ Four kinds of evidence become records:
    of its own, so it counts as reached but not as a service.
 4. ``usages[]`` become ``callsite`` records, a kind the reached sets never
    count. The crate the usage sits in is the ``callerPurl`` attribute; the
-   subject is the called crate only when the call graph names that exact
-   qualified symbol.
+   subject is the crate a macro comes from (``targetPurl``), or the called
+   crate when the call graph names that exact qualified symbol. A derive or
+   an attribute macro runs in the compiler and has no call edge, so its place
+   is a ``directUses`` attribute of this record.
 
 A rusi purl is matched to the BOM's versioned purls by crate name, exactly
 apart from ``-`` and ``_``, and by version when rusi states one. rusi may
@@ -911,8 +913,8 @@ def extract(
     # A usage is a call or reference rusi saw in the workspace. It is kept as
     # a callsite record, a kind the reached sets never count: the crate the
     # usage sits in is the caller, named in the attributes, and the subject
-    # is the called crate only when the call graph names that exact
-    # qualified symbol.
+    # is the crate of the macro, or the called crate when the call graph
+    # names that exact qualified symbol.
     for usage in as_list(report.get("usages")):
         if not isinstance(usage, dict):
             skipped.add("usages entries are not JSON objects and became no record")
@@ -921,7 +923,8 @@ def extract(
         where = _Locations(paths)
         location = where.location(usage.get("position"), name)
         caller_purls = crates.resolve(usage.get("purl"))
-        callee_purls = purls_of_symbol(name, caller_purls)
+        macro_purls = set(crates.resolve(usage.get("targetPurl"), caller_purls))
+        callee_purls = macro_purls or purls_of_symbol(name, caller_purls)
         attributes: Dict[str, Any] = {}
         for key, field in (
             ("usageKind", "kind"),
@@ -933,8 +936,11 @@ def extract(
                 attributes[key] = value
         if caller_purls:
             attributes["callerPurl"] = caller_purls[0]
+        callers = set(caller_purls)
         if cfg_disabled(usage):
             attributes["cfgDisabled"] = True
+        elif macro_purls and location and callers & workspace and not callers & macro_purls:
+            attributes["directUses"] = [{"file": location.file, "line": location.line}]
         caveats = where.caveats(base_caveats)
         unresolved = _unresolved_caveat(unresolved_targets, [name])
         if unresolved:
