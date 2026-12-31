@@ -1,0 +1,27 @@
+test/test_crypto_openssl_groups.py
+  s_ba44fc66fe0e57::t_1fd328fc502147 1-65
+depscan/lib/crypto_diff.py
+  s_ba44fc66fe0e57::t_1fd328fc502147 99,264-267
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-crypto.schema.json
+  s_ba44fc66fe0e57::t_1fd328fc502147 249
+depscan/lib/crypto_view.py
+  s_ba44fc66fe0e57::t_1fd328fc502147 460-463,469-476,1865
+depscan/lib/crypto_plan.py
+  s_ba44fc66fe0e57::t_1fd328fc502147 402-422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "991b5105eff1df72e09619822abbb3635a74b314",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
