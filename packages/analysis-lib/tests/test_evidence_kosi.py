@@ -993,6 +993,16 @@ def test_an_edge_to_a_library_function_with_a_purl_is_evidence(caller, reached):
     assert _answers(report, GSON)[:2] == (reached, {GSON})
 
 
+@pytest.mark.parametrize("own", [GUAVA, ""])
+def test_an_extension_function_also_uses_the_library_whose_type_it_extends(own):
+    report = _graph_report(imports=[], usages=[])
+    graph = report["callGraph"]
+    extension = {"id": "x", "canonicalName": "a.b.d", "external": True, "receiverPurl": GSON}
+    graph["nodes"].append(extension | {"purl": own})
+    graph["edges"].append({"id": "e", "sourceId": "main", "targetId": "x"})
+    assert _answers(report, GSON, GUAVA)[0] == {GSON} | {own} - {""}
+
+
 @pytest.mark.parametrize(
     "library, expected", [(False, [{"file": "src/Main.kt", "line": 8}]), (True, None)]
 )

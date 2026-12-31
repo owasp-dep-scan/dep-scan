@@ -978,6 +978,9 @@ def extract(
         if not target.get("external") or target.get("stdlib"):
             continue
         purls = bom.named(target.get("purl")) or bom.owners(as_str(target.get("canonicalName")))[0]
+        # The caller of an extension function also uses the library whose type
+        # the function extends.
+        purls = purls | bom.named(target.get("receiverPurl"))
         if not purls:
             skipped.add(
                 "callGraph.edges entries call a package this BOM does not carry "
