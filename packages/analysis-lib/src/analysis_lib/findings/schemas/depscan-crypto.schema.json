@@ -246,6 +246,7 @@
         "pqcAction": {"type": "string", "description": "The first non-inventory action, the one the pqc_action selector reads on findings."},
         "configuredGroups": {"type": "string", "description": "The configured TLS groups, when a configuration stated them."},
         "configuredHybridPq": {"type": "string", "description": "Whether the configured groups include a post-quantum group, as cdxgen states it."},
+        "configuredGroupsIgnored": {"type": "string", "description": "\"true\" when the installed OpenSSL does not know every configured group and so ignores the whole list."},
         "readiness": {"$ref": "#/$defs/readiness"},
         "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "description": "The findings about this use."}
       },

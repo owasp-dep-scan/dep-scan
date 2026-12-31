@@ -457,12 +457,22 @@ def _readiness(
     if effective:
         readiness["effectiveKex"] = {
             "value": effective,
-            "source": text("cdx:crypto:tls:effectiveSource")
-            or text("cdx:crypto:ssh:effectiveSource"),
+            "source": "default, because OpenSSL ignores the configured groups"
+            if boolean("cdx:crypto:tls:configuredGroupsIgnored")
+            and text("cdx:crypto:tls:effectiveSource") == "default"
+            else text("cdx:crypto:tls:effectiveSource") or text("cdx:crypto:ssh:effectiveSource"),
             "conflict": bool(
                 boolean("cdx:crypto:tls:effectiveConflict")
                 or boolean("cdx:crypto:ssh:effectiveConflict")
             ),
+        }
+    elif (
+        text("cdx:crypto:tls:configSource") == "openssl-cnf"
+        and text("cdx:crypto:tls:configuredHybridPq") == "true"
+    ):
+        readiness["effectiveKex"] = {
+            "notAssessed": "a hybrid group is configured, which OpenSSL applies from version 3.5 on, "
+            "and the SBOM does not settle which OpenSSL version reads this file"
         }
     elif subject in ("tls", "ssh", "service"):
         readiness["effectiveKex"] = {
@@ -1852,6 +1862,7 @@ def _finish_asset_row(
         ("cdx:crypto:pqc:replacementMinRuntime", "replacementMinRuntime"),
         ("cdx:crypto:tls:configuredGroups", "configuredGroups"),
         ("cdx:crypto:tls:configuredHybridPq", "configuredHybridPq"),
+        ("cdx:crypto:tls:configuredGroupsIgnored", "configuredGroupsIgnored"),
         ("cdx:crypto:tls:pqOutcome", "pqOutcome"),
         ("cdx:crypto:ssh:kexAlgorithms", "sshKexAlgorithms"),
         ("cdx:crypto:ssh:kexAlgorithmsMode", "sshKexMode"),
