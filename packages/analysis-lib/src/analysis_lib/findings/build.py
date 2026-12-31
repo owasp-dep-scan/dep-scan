@@ -33,6 +33,7 @@ from analysis_lib.findings.model import (
     Reference,
 )
 from analysis_lib.helpers import is_malware_vuln
+from analysis_lib.notices import INFORMATIONAL_PROPERTY
 
 #: The capability a finding's coverage names when the usage evidence its
 #: presence axis reads was not assessed.
@@ -125,6 +126,7 @@ COMPONENT_PROPERTIES = frozenset(
         "depscan:direct",
         "depscan:endpoint_reached",
         "depscan:deployed",
+        INFORMATIONAL_PROPERTY,
     }
 )
 

@@ -472,7 +472,7 @@
         },
         "adviceNote": {
           "type": "string",
-          "description": "Present when findings stay open for a reason the reader can act on: they are in components the package bundles, or the database names a fix only for another platform build of the package. Says what to do. The cluster's recommendation ends with it."
+          "description": "Present when findings stay open for a reason the reader can act on: they are in components the package bundles, the database names a fix only for another platform build of the package, or the package is no longer maintained. Says what to do. The cluster's recommendation ends with it."
         },
         "bundles": {
           "type": "array",

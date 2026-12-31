@@ -43,6 +43,13 @@ from analysis_lib.config import (
 )
 from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.helpers import is_malware_vuln
+from analysis_lib.notices import (
+    INFORMATIONAL_PROPERTY,
+    INSIGHTS,
+    UNMAINTAINED,
+    notice_of,
+    unmaintained_advice,
+)
 from analysis_lib.output import pkg_sub_tree
 from analysis_lib.platform_builds import other_build_note, same_build
 from analysis_lib.purls import comparable_purl
@@ -647,6 +654,13 @@ def analyze_cve_vuln(
     # no data, and an empty list means the whole component.
     if packages := affected_packages(vuln.get("override_data"), purl):
         vdict["affected_packages"] = {comparable_purl(purl): packages}
+    if notice := notice_of(vuln.get("override_data"), purl):
+        vdict["properties"].append({"name": INFORMATIONAL_PROPERTY, "value": notice})
+        insights.append(INSIGHTS[notice])
+        plain_insights.append(INSIGHTS[notice])
+        # A text about a fix, also one for another platform build, comes first.
+        if notice == UNMAINTAINED and recommendation in ("", "Fix unavailable."):
+            vdict["recommendation"] = unmaintained_advice(purl)
     cve_record = vuln.get("source_data")
     if not isinstance(cve_record, dict) or not cve_record:
         return counts, vdict, add_to_pkg_group_rows, likely_false_positive
@@ -898,7 +912,7 @@ def analyze_cve_vuln(
     )
     vdict |= {
         "insights": insights,
-        "properties": properties,
+        "properties": properties + vdict["properties"],
     }
     return counts, vdict, add_to_pkg_group_rows, likely_false_positive
 

@@ -21,6 +21,7 @@ from urllib.parse import unquote
 from analysis_lib.findings.decisions import _split_purl, finding_intelligence_signals
 from analysis_lib.function_reach import match_label, function_match
 from analysis_lib.go_build import build_label
+from analysis_lib.notices import REPLACE_ADVICE
 from depscan.lib import focus as focus_lib
 from depscan.lib import markdown_report
 from depscan.lib.verdict_words import beyond_limit
@@ -347,9 +348,10 @@ def _change(cluster: Dict[str, Any], target: Dict[str, Any]) -> Dict[str, Any]:
 def _plain_action(entry: Dict[str, Any], name: str) -> Dict[str, Any]:
     """Title and note of one finding no upgrade of a cluster covers."""
     if entry["recommendation"]:
+        verb = "Replace" if entry["recommendation"].startswith(REPLACE_ADVICE) else "Fix"
         return {
             "kind": "fix",
-            "title": f"Fix {name}" if name else f"Fix: {entry['title'] or entry['rule']}",
+            "title": f"{verb} {name}" if name else f"Fix: {entry['title'] or entry['rule']}",
             "note": entry["recommendation"],
         }
     versions = entry["fixed_versions"]

@@ -73,6 +73,12 @@ from analysis_lib.findings.decisions import (
     alias_map_key,
 )
 from analysis_lib.findings.placement import Placement
+from analysis_lib.notices import (
+    BUNDLED_ADVICE,
+    REASON_UNMAINTAINED,
+    is_unmaintained,
+    unmaintained_advice,
+)
 from analysis_lib.purls import comparable_purl, purl_type
 from analysis_lib.helpers import max_version, vers_scheme_for_purl, version_in_range
 from analysis_lib.platform_builds import (
@@ -1904,6 +1910,8 @@ def build_remedy_clusters(
         unresolved: List[Dict[str, Any]] = []
 
         def _unresolved(finding: Mapping[str, Any], comp: str, reason: str) -> Dict[str, Any]:
+            if reason == REASON_NO_FIX and is_unmaintained(finding):
+                reason = REASON_UNMAINTAINED
             entry = {
                 "id": str(finding.get("id") or ""),
                 "rule": str(finding.get("rule") or ""),
@@ -2374,6 +2382,13 @@ def build_remedy_clusters(
                 # The text about the replacement says so already.
                 said = [w for w in said if w != _renamed_sentence(rename)]
             recommendation = _with_warnings(_sentence(joined, total_resolved), said)
+        elif (
+            entries
+            and rename is None
+            and all(u["reason"] == REASON_UNMAINTAINED for u in unresolved)
+        ):
+            # The advice below says what to do. No version is missing.
+            recommendation = ""
         elif entries:
             open_count = len(entries)
             subject = f"upgrade of {short_pkg}"
@@ -2394,6 +2409,9 @@ def build_remedy_clusters(
             ),
             _other_build_notes([(f, c) for _i, f, c in entries]),
         )
+        # For a renamed package the texts about its new name are the advice.
+        if rename is None and any(u["reason"] == REASON_UNMAINTAINED for u in unresolved):
+            advice_note = _with_warnings(advice_note, [unmaintained_advice(base_purl)])
         recommendation = _with_warnings(recommendation, [advice_note])
         rename_note = _rename_note(
             rename,
@@ -2509,7 +2527,8 @@ def _bundled_reason(
     where = f"{_display_purl(shipper)} {_names([v for v in versions if v])}".rstrip()
     fix = _bundled_fix(finding, comp)
     if fix is None:
-        return f"bundled in {where}; {_other_build_text(finding, comp) or REASON_NO_FIX}"
+        no_fix = REASON_UNMAINTAINED if is_unmaintained(finding) else REASON_NO_FIX
+        return f"bundled in {where}; {_other_build_text(finding, comp) or no_fix}"
     return f"bundled in {where}; no release of it is known to ship {fix} or later"
 
 
@@ -2523,7 +2542,7 @@ def bundled_sentence(finding: Mapping[str, Any]) -> str:
         comp,
         bundled_in(finding),
         _bundled_fix(finding, comp),
-        _other_build_text(finding, comp),
+        _other_build_text(finding, comp) or (BUNDLED_ADVICE if is_unmaintained(finding) else None),
     )
 
 
@@ -2720,6 +2739,10 @@ def apply_cluster_recommendations(
             finding.setdefault("fix", {})
         elif not texts:
             texts.extend(filter(None, [_other_build_text(finding, c) for c in components]))
+            if not texts and is_unmaintained(finding) and not _valid_fixed_versions(finding):
+                texts.append(unmaintained_advice(components[0] if components else ""))
+                if not replacements_only:
+                    finding.setdefault("fix", {})
         if text := _with_warnings("", texts):
             if not replacements_only:
                 finding["fix"]["recommendation"] = text

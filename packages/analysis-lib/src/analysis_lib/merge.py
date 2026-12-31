@@ -14,6 +14,7 @@ them beyond remove_extra_metadata.
 from datetime import datetime
 
 from analysis_lib.config import TIME_FMT
+from analysis_lib.notices import is_unmaintained
 
 
 def remove_extra_metadata(vdrs):
@@ -165,6 +166,14 @@ def combine_component_properties(v1, v2):
     return combined
 
 
+def combine_recommendations(v1, v2):
+    """The recommendation of the first entry that has one. The advice to
+    replace an unmaintained package is not given for another component of the
+    same advisory that is maintained."""
+    entries = [v for v in (v1, v2) if not is_unmaintained(v)] or [v1, v2]
+    return next((r for v in entries if (r := v.get("recommendation"))), "")
+
+
 def combine_vdrs(v1, v2):
     # Prefer the bom-ref of the prioritized entry so console grouping
     # (include_pkg_group_rows) still attributes the merged entry correctly
@@ -195,7 +204,7 @@ def combine_vdrs(v1, v2):
             v2.get("ratings", []),
             ["method", "score", "severity", "vector"],
         ),
-        "recommendation": v1.get("recommendation", "") or v2.get("recommendation", ""),
+        "recommendation": combine_recommendations(v1, v2),
         "references": combine_references(v1.get("references", []), v2.get("references", [])),
         "source": v1.get("source", "") or v2.get("source", ""),
         "updated": choose_date(v1.get("updated"), v2.get("updated"), "max"),

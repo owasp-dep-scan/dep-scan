@@ -108,7 +108,7 @@ wheels = [
 
 [[package]]
 name = "appthreat-vulnerability-db"
-version = "7.0.14"
+version = "7.0.15"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "appdirs" },
@@ -122,9 +122,9 @@ dependencies = [
     { name = "rich" },
     { name = "semver" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/39/f4/5283b35499d73f4ea9ac28d7faa5bf7d9d03e9a778a3830f823a30d01354/appthreat_vulnerability_db-7.0.14.tar.gz", hash = "sha256:57d55c780dbfd14db233bc1d41beb9fa8898c765a3c24e30beb4453a3c4e822a", size = 726754, upload-time = "2026-12-30T23:25:45.115Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7e/a0/97b50441e64b478f8e3b585049db451237f3b1da4f165472842115cf6536/appthreat_vulnerability_db-7.0.15.tar.gz", hash = "sha256:43fef3a548d058ffe84663b48f742bb463291f8e7e5c17f4e38563a0b47c026c", size = 728639, upload-time = "2026-12-31T02:33:09.484Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/c8/563271c81df7acc5641f3d08fdda312227b347accd9bdaf7a517ee6e8036/appthreat_vulnerability_db-7.0.14-py3-none-any.whl", hash = "sha256:c167a8c5bcdab20226bf51de00585f4804acf7301e2371fbf9430c0df97207a1", size = 414494, upload-time = "2026-12-30T23:25:43.867Z" },
+    { url = "https://files.pythonhosted.org/packages/03/b4/460ec2db22fa66c2a8e41f17b57d18e483e27f1dc35cee26f5b1c8154a9b/appthreat_vulnerability_db-7.0.15-py3-none-any.whl", hash = "sha256:92f285c52c8dd3d3135dfbf7a0bdc53b3f9de28c2b61fe9b3e089c514dbf24b9", size = 415286, upload-time = "2026-12-31T02:33:07.764Z" },
 ]
 
 [[package]]
@@ -852,7 +852,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.14,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.15,<8" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "jsonschema", specifier = "~=4.26.0" },
@@ -885,7 +885,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.14,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.15,<8" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "ds-analysis-lib", editable = "packages/analysis-lib" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "~=9.2.0" },
@@ -1611,7 +1611,7 @@ dev = [
 requires-dist = [
     { name = "appthreat-nyxstone", marker = "(platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64') and extra == 'all'", specifier = "~=0.3.5" },
     { name = "appthreat-nyxstone", marker = "(platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64') and extra == 'ext'", specifier = "~=0.3.5" },
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.14,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.15,<8" },
     { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.1.0" },
     { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.1.0" },
     { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.2" },

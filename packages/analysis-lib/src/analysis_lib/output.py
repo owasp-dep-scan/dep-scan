@@ -12,6 +12,7 @@ from analysis_lib.findings.exploitability import (
     RULE_PROPERTY,
 )
 from analysis_lib.helpers import is_malware_vuln, max_version
+from analysis_lib.notices import INSIGHTS, REPLACE_ADVICE, UNMAINTAINED
 from analysis_lib.platform_builds import same_build
 from analysis_lib.terminal import markup_safe
 from custom_json_diff.lib.utils import file_write
@@ -541,6 +542,7 @@ def find_next_steps(
     insights_str = ""
     if insights:
         insights_str = "\n".join(insights) or ""
+    unmaintained = INSIGHTS[UNMAINTAINED] in insights_str
     if "Exploitable" in insights_str:
         is_exploitable = True
     # "Exploits" is the capital of the Known Exploits labels; the fail-safe
@@ -637,8 +639,10 @@ def find_next_steps(
             next_step_str = f"Coordinate with the library’s publisher or community to plan an update to version ‘{markup_safe(fix_version)}’ at your convenience."
         else:
             next_step_str = f"Update to version '{markup_safe(fix_version)}' and test for any functional defects."
-    else:
+    elif not unmaintained or len(cve_list) > 1:
         next_step_str = "depscan is unable to determine a fixed version. Refer to the project’s documentation and issue tracker for possible upgrade options."
+    if unmaintained and not is_malware:
+        next_step_str = f"{next_step_str} {REPLACE_ADVICE}".strip()
     if replacement and not is_malware:
         next_step_str = (
             f"Replace the package with [bold]{markup_safe(replacement)}[/bold], its new name, "
