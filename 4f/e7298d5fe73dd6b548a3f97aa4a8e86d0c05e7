@@ -1,0 +1,158 @@
+packages/analysis-lib/src/analysis_lib/findings/reach_scope.py
+  s_ba44fc66fe0e57::t_cfc62b1f4d341b 163-166,191
+packages/analysis-lib/tests/test_go_build.py
+  s_ba44fc66fe0e57::t_cfc62b1f4d341b 14,16,28,399-457
+depscan/lib/bom.py
+  s_ba44fc66fe0e57::t_eb240d9cda82b4 977-990,1003-1006,1055-1058
+  s_1815f360411bc5::t_c79590bfb337d3 51
+documentation/docs/targets/crypto.mdx
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 64
+packages/analysis-lib/src/analysis_lib/crypto_reach.py
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 39,321,329-331,353-354,370-371,508-510,517-518,558,574,1007-1013
+packages/analysis-lib/tests/test_function_reach.py
+  s_ba44fc66fe0e57::t_cfc62b1f4d341b 326-335,337-338,342-347,350,352,357-358,414-424,436,438-461,464-482,512,517,523-527
+  s_ba44fc66fe0e57::t_eb240d9cda82b4 367,376,536-542
+  s_ba44fc66fe0e57::t_ba8725f1835021 372-375,506-511,513-515,519-522,528
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 486-502
+  s_ba44fc66fe0e57::t_0babead6aaaa9f 24,26,304-325,336,339-341,348-349,351,353-356,359-366,368-371,377-413,425-435,437,462-463,483-485,503-505,516,518,529-535,543-558
+packages/analysis-lib/src/analysis_lib/function_reach.py
+  s_ba44fc66fe0e57::t_cfc62b1f4d341b 18-19,135-137,150-151,160-161,226-231,243,257-261,264-288,291-295,348-349,384,402-407,413-415,418-421
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 43,56-57,138-139,152,162,289-290
+  s_ba44fc66fe0e57::t_d2355b3c28bd82 296-301
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 16-17,20,29-41,51-52,130-134,148-149,158-159,163,221-225,232-242,244-256,262-263,302,381-383,385-401,408-412,416-417,475-497,518,522,525,527-528
+  s_ba44fc66fe0e57::t_ad50a7e10dbd4a 42,350-351,422-423
+depscan/lib/pipeline.py
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 9843-9844,9855,9879
+test/test_memsafe_contract_adapter.py
+  s_ba44fc66fe0e57::t_c82b3ce331cbc2 285-298
+  s_ba44fc66fe0e57::t_0babead6aaaa9f 299
+packages/analysis-lib/tests/test_decisions.py
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 306,324-345
+  s_ba44fc66fe0e57::t_e2b56a8d5b639b 346-349
+  s_ba44fc66fe0e57::t_ed951aa58b7245 350-351
+packages/analysis-lib/src/analysis_lib/go_build.py
+  s_ba44fc66fe0e57::t_cfc62b1f4d341b 16-19,42-48,133-153,157-170,172-174,188-192,200-204
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 50-52,171
+  s_ba44fc66fe0e57::t_97ce22a63e5827 154-156
+  s_ba44fc66fe0e57::t_c23846de4b717c 49
+depscan/lib/why_render.py
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 312-313
+documentation/docs/results/exploitability.mdx
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 118,128
+  s_ba44fc66fe0e57::t_7152ff39e7a702 98,102-109,113,115,117
+  s_ba44fc66fe0e57::t_693770eb142377 77,110-112,114,116,119-127,129
+packages/analysis-lib/src/analysis_lib/evidence/lookup.py
+  s_ba44fc66fe0e57::t_39633531f1e19c 26,82-83,85,100-108
+documentation/docs/results/reachability.mdx
+  s_ba44fc66fe0e57::t_7152ff39e7a702 19
+packages/analysis-lib/src/analysis_lib/reachability.py
+  s_ba44fc66fe0e57::t_2780d9bf19908f 40
+  s_ba44fc66fe0e57::t_3bd7868685085b 1657,1662-1663
+packages/analysis-lib/tests/test_evidence_golem.py
+  s_ba44fc66fe0e57::t_0babead6aaaa9f 497-498
+  s_ba44fc66fe0e57::t_d72979ffc156ef 452-496,499-501
+packages/analysis-lib/src/analysis_lib/evidence/adapters/memsafe_contract.py
+  s_ba44fc66fe0e57::t_3bd7868685085b 275,277-280,297-298
+  s_ba44fc66fe0e57::t_2780d9bf19908f 69
+depscan/lib/crypto_settings.py
+  s_ba44fc66fe0e57::t_39633531f1e19c 15,186
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-finding.schema.json
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 416-426,428
+  s_ba44fc66fe0e57::t_04f99355c82019 427
+packages/analysis-lib/src/analysis_lib/findings/decisions.py
+  s_ba44fc66fe0e57::t_39633531f1e19c 52,1057-1058,1062
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 1012-1017,1019,1021-1030,1055-1056,1060-1061
+packages/xbom-lib/src/xbom_lib/golem.py
+  s_ba44fc66fe0e57::t_39633531f1e19c 240-250,264,268,272,274-279,283-290,554,565-568,613-614,760
+test/test_bom_per_root.py
+  s_ba44fc66fe0e57::t_eb240d9cda82b4 759-767,769-781
+  s_ba44fc66fe0e57::t_055c7f1f773390 768
+packages/analysis-lib/tests/test_purls.py
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 18,21,43
+  s_ba44fc66fe0e57::t_c82b3ce331cbc2 1-2,4-17,19-20,22-34
+  s_ba44fc66fe0e57::t_0e11a773b43046 3,35-42,44-48
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_ba44fc66fe0e57::t_eb240d9cda82b4 997-998
+  s_ba44fc66fe0e57::t_cfc62b1f4d341b 955-965,989-990,1036
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 47-54,793-795,986-988,994-996,999-1006,1034-1035,1037,2049-2056
+  s_ba44fc66fe0e57::t_ba8725f1835021 73-74
+  s_ba44fc66fe0e57::t_82f46e71650242 26
+packages/analysis-lib/tests/test_crypto_reach.py
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 786-834
+documentation/docs/upgrade/migrate-v6-to-v7.mdx
+  s_ba44fc66fe0e57::t_7152ff39e7a702 179
+  s_ba44fc66fe0e57::t_82cd250a861e19 178
+documentation/docs/targets/go.mdx
+  s_ba44fc66fe0e57::t_7152ff39e7a702 113,132
+  s_ba44fc66fe0e57::t_2365d1d65cf1ca 112
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 1528-1537
+packages/analysis-lib/tests/test_packages.py
+  s_ba44fc66fe0e57::t_c82b3ce331cbc2 14,196-220
+packages/analysis-lib/src/analysis_lib/packages.py
+  s_ba44fc66fe0e57::t_2780d9bf19908f 19
+  s_ba44fc66fe0e57::t_3bd7868685085b 243-245,255-256
+test/test_function_reach_views.py
+  s_ba44fc66fe0e57::t_0babead6aaaa9f 112-165
+packages/analysis-lib/src/analysis_lib/evidence/adapters/golem.py
+  s_ba44fc66fe0e57::t_3bd7868685085b 39-41,157-163,167,174,178,189,195,209-210
+  s_ba44fc66fe0e57::t_cfc62b1f4d341b 29-31,90-91,251-265,460-464,519-520,961-966
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 521
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 42-43,447-459,465,517-518
+  s_ba44fc66fe0e57::t_296ff5ecdb6421 266-267
+packages/analysis-lib/src/analysis_lib/purls.py
+  s_ba44fc66fe0e57::t_3bd7868685085b 12,119-122,126,128-136,148-173
+  s_ba44fc66fe0e57::t_39633531f1e19c 137-147
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 123-125,127
+depscan/lib/reach_view.py
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 30,525-526
+depscan/lib/resolve.py
+  s_ba44fc66fe0e57::t_39633531f1e19c 904-906,908,912
+documentation/docs/results/triage-and-gating.mdx
+  s_ba44fc66fe0e57::t_75ac6f245f90cb 55-56
+packages/analysis-lib/src/analysis_lib/vex/status.py
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 26
+  s_ba44fc66fe0e57::t_ba8725f1835021 227
+packages/analysis-lib/src/analysis_lib/findings/model.py
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 161-163,166
+  s_ba44fc66fe0e57::t_537c811062d784 164-165
+test/test_triage_verb.py
+  s_ba44fc66fe0e57::t_eb167bb6ff317e 629,635,642-647
+  s_ba44fc66fe0e57::t_b5ba400f18821e 648-649
+packages/analysis-lib/tests/test_reachability.py
+  s_ba44fc66fe0e57::t_c82b3ce331cbc2 814-831
+depscan/lib/why.py
+  s_ba44fc66fe0e57::t_029b1c4e0f9412 43-49,498-500,567-568,906-910
+documentation/docs/results/finding-model.mdx
+  s_ba44fc66fe0e57::t_8b2d708065a4e4 59
+packages/analysis-lib/tests/test_golem_runner.py
+  s_ba44fc66fe0e57::t_11d0ae796cce7b 650-676
+test/test_crypto_context.py
+  s_ba44fc66fe0e57::t_840c931d72892b 77-82
+test/test_resolve.py
+  s_ba44fc66fe0e57::t_527b80e4b409c1 423-430
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4fe7298d5fe73dd6b548a3f97aa4a8e86d0c05e7",
+  "prompts": {},
+  "sessions": {
+    "s_1815f360411bc5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d071a9d8-1f10-46ba-9111-66af75090d29",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
