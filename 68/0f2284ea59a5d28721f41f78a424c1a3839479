@@ -1,0 +1,102 @@
+depscan/lib/resolve.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 208-209,777-783,807-820
+  s_ba44fc66fe0e57::t_36767f5e7b82a5 821
+packages/analysis-lib/tests/test_vdr_write.py
+  s_ba44fc66fe0e57::t_9721e1cb89cdd7 529-542
+  s_ba44fc66fe0e57::t_a2152fcb61b60e 543-546
+documentation/docs/start/vulnerability-database.mdx
+  s_ba44fc66fe0e57::t_a2152fcb61b60e 125
+test/test_mcp_tools.py
+  s_ba44fc66fe0e57::t_9721e1cb89cdd7 1241-1259
+documentation/docs/results/coverage.mdx
+  s_ba44fc66fe0e57::t_a2152fcb61b60e 37-38
+depscan/lib/why_render.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 180-181,463-467,477,488
+documentation/docs/targets/memory-safety.mdx
+  s_ba44fc66fe0e57::t_f2b960af56f8a7 88-89
+packages/analysis-lib/src/analysis_lib/findings/exploitability.py
+  s_ba44fc66fe0e57::t_cb33a59d02dd6d 1283-1289
+  s_ba44fc66fe0e57::t_87765c462fa0a8 30
+test/test_db_coverage.py
+  s_ba44fc66fe0e57::t_9721e1cb89cdd7 1449-1613,1615-1657
+  s_ba44fc66fe0e57::t_36d984b5d5a893 1614
+  s_ba44fc66fe0e57::t_206fca5df39de9 22,27
+test/test_binary_hardening_axis.py
+  s_ba44fc66fe0e57::t_c50bfd3ba7a9ee 204
+  s_ba44fc66fe0e57::t_f4a317ae7ea88e 173-203,205-207
+test/test_why.py
+  s_ba44fc66fe0e57::t_36d984b5d5a893 979-981,987,992
+  s_ba44fc66fe0e57::t_8441bfa49ef922 982-986,988-991,993-997
+packages/analysis-lib/src/analysis_lib/search.py
+  s_ba44fc66fe0e57::t_b76c018ccf818c 322-364,375,478-480,508-513
+packages/analysis-lib/src/analysis_lib/findings/memory_safety_convert.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 190-194,547-549
+documentation/docs/results/finding-categories.mdx
+  s_ba44fc66fe0e57::t_a2152fcb61b60e 36
+depscan/lib/why.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 1069-1074,1124-1130,1150-1158
+  s_ba44fc66fe0e57::t_75cd4160a02556 1159-1160
+packages/analysis-lib/src/analysis_lib/evidence/adapters/blint_memory_safety.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 165-167,182,192-206,386,574
+depscan/lib/scan_facts.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 48,113-118,191,355
+  s_ba44fc66fe0e57::t_39fb6fbd39eaba 29-32
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-why.schema.json
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 460-466
+depscan/lib/html_report_templates/report.html.j2
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 706
+packages/analysis-lib/src/analysis_lib/dbcoverage.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 148-152,694-701,979
+  s_ba44fc66fe0e57::t_b76c018ccf818c 16-19,36,61-66,85-88,107-108,111-113,120-147,153-176,179-188,269-272,443-445,448,451-478,706-709,781-784,850-852,854-863,932,987-988,996-997,1000-1002
+  s_ba44fc66fe0e57::t_0a762297b94eb9 89,177-178,702
+depscan/lib/report.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 33,959-961
+packages/analysis-lib/src/analysis_lib/packages.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 18-20,163,172-173,175-176,180-183,189-196,199-200
+packages/analysis-lib/src/analysis_lib/findings/schemas/depscan-manifest.schema.json
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 552-592
+packages/analysis-lib/src/analysis_lib/findings/vdr_write.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 93-96,99,102-106,112-113,115-117
+depscan/mcp_server/tools.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 749-754
+  s_ba44fc66fe0e57::t_147a480d2f6fae 66
+documentation/docs/targets/binaries.mdx
+  s_ba44fc66fe0e57::t_a2152fcb61b60e 64-67
+packages/analysis-lib/tests/test_packages.py
+  s_ba44fc66fe0e57::t_9721e1cb89cdd7 153-195
+documentation/docs/integrate/vdr.mdx
+  s_ba44fc66fe0e57::t_a2152fcb61b60e 50
+test/test_blint_memory_safety_adapter.py
+  s_ba44fc66fe0e57::t_9721e1cb89cdd7 959-985,987-992,994-995,997
+  s_ba44fc66fe0e57::t_a2152fcb61b60e 986,993,996
+packages/analysis-lib/tests/test_sarif_write.py
+  s_ba44fc66fe0e57::t_9721e1cb89cdd7 602-625
+depscan/lib/html_report.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 617-624,644-650
+  s_ba44fc66fe0e57::t_dfd8f7d5c8db8a 651-652
+packages/analysis-lib/src/analysis_lib/analyzers.py
+  s_ba44fc66fe0e57::t_cb33a59d02dd6d 157-158
+  s_ba44fc66fe0e57::t_3c63ca91011a8e 156,159-183
+depscan/lib/pipeline.py
+  s_ba44fc66fe0e57::t_b9f25c71b8cbc9 2237-2240,10058,10201-10211,10435
+documentation/docs/results/exploitability.mdx
+  s_ba44fc66fe0e57::t_850ed9655f764e 63-64
+packages/analysis-lib/src/analysis_lib/findings/sarif_write.py
+  s_ba44fc66fe0e57::t_762242aa6e5119 198,280-281
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "680f2284ea59a5d28721f41f78a424c1a3839479",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
