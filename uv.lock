@@ -108,7 +108,7 @@ wheels = [
 
 [[package]]
 name = "appthreat-vulnerability-db"
-version = "7.0.15"
+version = "7.0.16"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "appdirs" },
@@ -122,9 +122,9 @@ dependencies = [
     { name = "rich" },
     { name = "semver" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7e/a0/97b50441e64b478f8e3b585049db451237f3b1da4f165472842115cf6536/appthreat_vulnerability_db-7.0.15.tar.gz", hash = "sha256:43fef3a548d058ffe84663b48f742bb463291f8e7e5c17f4e38563a0b47c026c", size = 728639, upload-time = "2026-12-31T02:33:09.484Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/c9/1263c431e656dbd07c3d1851d38cdce942026bf8ac50af263eab0ed3f2e1/appthreat_vulnerability_db-7.0.16.tar.gz", hash = "sha256:bdc2cf06843d99faeabf8afdd4416e9daa1371b759887e5c5e9e3e8ce076a8b7", size = 748141, upload-time = "2026-12-31T16:16:42.043Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/03/b4/460ec2db22fa66c2a8e41f17b57d18e483e27f1dc35cee26f5b1c8154a9b/appthreat_vulnerability_db-7.0.15-py3-none-any.whl", hash = "sha256:92f285c52c8dd3d3135dfbf7a0bdc53b3f9de28c2b61fe9b3e089c514dbf24b9", size = 415286, upload-time = "2026-12-31T02:33:07.764Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/fe/9f7f90c100c882cf29d316db6395406c0349f47e953885b68f9140fce268/appthreat_vulnerability_db-7.0.16-py3-none-any.whl", hash = "sha256:1d278f48308a9b646ea2f7c63394ef167bc8c5aece682457fee5766cf5283925", size = 426849, upload-time = "2026-12-31T16:16:40.467Z" },
 ]
 
 [[package]]
@@ -274,7 +274,7 @@ wheels = [
 
 [[package]]
 name = "blint"
-version = "4.2.3"
+version = "4.2.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apkinspector" },
@@ -294,9 +294,9 @@ dependencies = [
     { name = "rich" },
     { name = "wasm-tools" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fd/6b/6535188cc390a5b94856f1ebb56a67cf741756d1e53b723961de6e478618/blint-4.2.3.tar.gz", hash = "sha256:2910bc557a9ef064a21ada157ac9e92c37d5a05715fb30ef8f92c6d614a6e8f3", size = 2474085, upload-time = "2026-12-31T06:08:09.991Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/2b/1224652ec9a7bf26e9bda9371707e254eee47f7f1759ad4aa018334245b3/blint-4.2.4.tar.gz", hash = "sha256:648a818a4b8181e5baef6c01caf71f08748ed7bceb0f0b86bca06267b09adcd4", size = 2492310, upload-time = "2026-12-31T16:22:36.792Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/84/579b47c80f419f20c283a1a152d16a8175a36921cde25f618d2dc76b3672/blint-4.2.3-py3-none-any.whl", hash = "sha256:21ed399256034c644851194cf3c7a2719ccef7c10333dc20e692311eb8a87dff", size = 2629251, upload-time = "2026-12-31T06:08:08.251Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/f7/15f738ef25ba0d379c35667adb6cc7b9a515a1187698bb70231d7b9473de/blint-4.2.4-py3-none-any.whl", hash = "sha256:e3bb7783860df50220a090daf09e5ca72fb6570e0512f59f4d710c90c8e3fcc3", size = 2648559, upload-time = "2026-12-31T16:22:34.831Z" },
 ]
 
 [[package]]
@@ -852,7 +852,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.15,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.16,<8" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "jsonschema", specifier = "~=4.26.0" },
@@ -885,7 +885,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.15,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.16,<8" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "ds-analysis-lib", editable = "packages/analysis-lib" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "~=9.2.0" },
@@ -1611,11 +1611,11 @@ dev = [
 requires-dist = [
     { name = "appthreat-nyxstone", marker = "(platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64') and extra == 'all'", specifier = "~=0.3.5" },
     { name = "appthreat-nyxstone", marker = "(platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64') and extra == 'ext'", specifier = "~=0.3.5" },
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.15,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.16,<8" },
     { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.1.0" },
     { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.1.0" },
-    { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.3" },
-    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.3" },
+    { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.4" },
+    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.4" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "defusedxml", specifier = "~=0.7.1" },

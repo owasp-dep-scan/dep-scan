@@ -122,7 +122,7 @@ Every v6 option and its v7 equivalent:
 
 ## Vulnerability database (BREAKING)
 
-dep-scan 7 uses vulnerability-db 7 (`appthreat-vulnerability-db>=7.0.15,<8`), whose database format and download images differ from v6.
+dep-scan 7 uses vulnerability-db 7 (`appthreat-vulnerability-db>=7.0.16,<8`), whose database format and download images differ from v6.
 
 - **v6 databases are not read or migrated.** Give 6.3.x and 7 a `VDB_HOME` directory and a CI cache key each. A 7.x scan that may use the network downloads its own database into a directory that holds only v6 files, and an offline scan stops with the steps to fetch one. Both versions record what they downloaded in the same two files, so in a shared directory each one downloads its database again after the other has run.
 - **Expect more findings on the same project.** Two data changes are behind it. vdb 7 keeps application advisories whatever their publication year, where the v6 downloads dropped older application advisories, so old CVEs on pinned dependencies come back; and the malicious-package advisories match at every version of a package. The flavor you choose sets the NVD window: `-2y` flavors hold NVD advisories from 2024, `full` and `app-only` from 2020, `-10y` from 2016, so a smaller flavor narrows the list again ([the database page](../start/vulnerability-database)).
