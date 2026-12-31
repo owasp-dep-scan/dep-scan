@@ -223,23 +223,25 @@ def test_call_graph_edge_into_a_dependency_becomes_a_reached_flow():
 
 
 @pytest.mark.parametrize(
-    "mark, kept",
+    "mark, external, kept",
     [
-        ({"reached": False, "distance": -1, "roots": []}, False),
-        ({"reached": True, "distance": 0, "roots": ["main"]}, True),
-        ({"distance": -1}, True),
-        (None, True),
+        ({"reached": False, "distance": -1, "roots": []}, True, False),
+        ({"reached": False, "distance": -1, "roots": []}, False, True),
+        ({"reached": True, "distance": 0, "roots": ["main"]}, True, True),
+        ({"distance": -1}, True, True),
+        (None, True, True),
     ],
 )
-def test_an_edge_from_a_caller_marked_unreached_is_no_reach(mark, kept):
+def test_an_edge_from_a_library_function_marked_unreached_is_no_reach(mark, external, kept):
     """With dependency detail ``full`` kosi publishes the calls of code no
-    root reaches and marks the caller. Only that mark drops the edge: a caller
-    kosi states nothing about keeps it."""
+    root reaches and marks the caller. The mark drops the edge of a library
+    function: a call in the project's own code stays a use, and a caller kosi
+    states nothing about keeps its edge."""
     report = _report("kosi-resolved-report.json")
     graph = report["callGraph"]
     package = "pkg:maven/com.squareup.okhttp3/okhttp@4.12.0"
-    for node_id, name, external, purl in (
-        ("node-caller", "com.example.never", False, ""),
+    for node_id, name, outside, purl in (
+        ("node-caller", "com.example.never", external, ""),
         ("node-callee", "okhttp3.Call.execute", True, package),
     ):
         graph["nodes"].append(
@@ -247,7 +249,7 @@ def test_an_edge_from_a_caller_marked_unreached_is_no_reach(mark, kept):
                 "id": node_id,
                 "name": name.rsplit(".", 1)[-1],
                 "canonicalName": name,
-                "external": external,
+                "external": outside,
                 "stdlib": False,
                 "filePath": "",
                 "purl": purl,
@@ -565,11 +567,11 @@ def test_attribute_name_never_claims_runtime_or_unknown_packages(name):
 def test_import_that_ties_two_artifacts_of_a_group_attributes_none():
     index = build_bom_purl_index(
         [
-            {"purl": "pkg:maven/org.jetbrains.kotlinx/kotlinx-serialization-json@1.7.0"},
+            {"purl": "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-jdk8@1.9.0"},
             {"purl": "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-core@1.9.0"},
         ]
     )
-    assert attribute_name("kotlinx.serialization.json.Json", index) == set()
+    assert attribute_name("kotlinx.coroutines.launch", index) == set()
 
 
 def test_reconciler_behaviour_is_unchanged():
@@ -750,3 +752,237 @@ def test_a_section_of_the_wrong_type_is_not_assessed(path, value, problem):
     result = extract(report, source=SOURCE)
     assert result.status == STATUS_NOT_ASSESSED
     assert result.reason == f"the kosi report is malformed and was not assessed: {problem}"
+
+
+# ---------------------------------------------------------------------------
+# which library a use belongs to
+# ---------------------------------------------------------------------------
+
+GSON = "pkg:maven/com.google.code.gson/gson@2.8.5"
+GUAVA = "pkg:maven/com.google.guava/guava@29.0-jre"
+COMPRESS = "pkg:maven/org.apache.commons/commons-compress@1.20"
+FILEUPLOAD = "pkg:maven/commons-fileupload/commons-fileupload@1.4"
+LOG4J_API = "pkg:maven/org.apache.logging.log4j/log4j-api@2.14.1"
+LOG4J_CORE = "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"
+MAIN = "src/main/kotlin/demo/Main.kt"
+
+
+def _import(name, purl=None, **fields):
+    return {"name": name, "filePath": MAIN, "purl": purl, **fields}
+
+
+def _use(name, function=None, line=5):
+    usage = {
+        "name": name,
+        "simpleName": name.rsplit(".", 1)[-1],
+        "filePath": MAIN,
+        "startLine": line,
+    }
+    return usage if function is None else {**usage, "enclosingFunctionId": function}
+
+
+def _answers(report, *purls):
+    """The reached packages, the packages with a use, and the gaps."""
+    report = {"tool": {"name": "kosi"}, "usages": [], **report}
+    result = extract(report, source=SOURCE, bom_components=[{"purl": purl} for purl in purls])
+    assert result.status == STATUS_COMPLETED
+    reached = {p for r in result.records if r.kind in REACHED_COUNTED for p in r.subject.purls}
+    used = {p for r in result.records for p in r.subject.purls}
+    return reached, used, result.reach_gaps
+
+
+@pytest.mark.parametrize("purl", [GSON, GSON.replace("2.8.5", "unspecified")])
+def test_the_purl_kosi_resolved_comes_before_the_name(purl):
+    report = {"imports": [_import("shaded.json.Gson", purl)], "usages": [_use("Gson.toJson")]}
+    reached, _used, gaps = _answers(report, GSON, GUAVA)
+    assert reached == {GSON}
+    assert gaps == {}
+
+
+def test_an_extension_function_is_matched_by_its_own_name():
+    imports = [_import("okhttp3.HttpUrl.Companion.toHttpUrlOrNull")]
+    report = {"imports": imports, "usages": [_use("s.toHttpUrlOrNull")]}
+    assert _answers(report, OKHTTP["purl"])[0] == {OKHTTP["purl"]}
+
+
+def test_a_nested_type_after_a_receiver_is_not_the_imported_type():
+    report = {"imports": [_import("okhttp3.Request", "")], "usages": [_use("Own.Request")]}
+    assert _answers(report, OKHTTP["purl"])[0] == set()
+
+
+def test_a_use_that_spells_the_whole_name_needs_no_import():
+    netty = "pkg:maven/io.netty/netty-codec-http@4.1.50.Final"
+    handler = "pkg:maven/io.netty/netty-handler@4.1.50.Final"
+    report = {"usages": [_use("io.netty.handler.codec.http.DefaultHttpHeaders")]}
+    assert _answers(report, netty, handler)[0] == {netty}
+
+
+@pytest.mark.parametrize("bom", [(COMPRESS,), (COMPRESS, FILEUPLOAD)])
+def test_a_match_on_the_group_alone_names_no_library(bom):
+    name = "org.apache.commons.fileupload.disk.DiskFileItemFactory"
+    report = {"imports": [_import(name)], "usages": [_use("DiskFileItemFactory")]}
+    reached, _used, gaps = _answers(report, *bom)
+    assert reached == set(bom) - {COMPRESS}
+    # Without the library that owns the name in the BOM nothing is claimed.
+    assert (COMPRESS in gaps) is (FILEUPLOAD not in bom)
+
+
+@pytest.mark.parametrize("bom", [(LOG4J_CORE,), (LOG4J_API, LOG4J_CORE)])
+def test_libraries_a_name_cannot_tell_apart_are_a_gap(bom):
+    name = "org.apache.logging.log4j.LogManager"
+    report = {"imports": [_import(name)], "usages": [_use("LogManager.getLogger")]}
+    reached, _used, gaps = _answers(report, *bom)
+    assert reached == set()
+    assert set(gaps) == set(bom)
+
+
+def test_an_import_without_a_recorded_use_is_a_gap():
+    name = "org.apache.commons.compress.archivers.zip.ZipFile"
+    reached, used, gaps = _answers({"imports": [_import(name, COMPRESS)]}, COMPRESS, FILEUPLOAD)
+    assert (reached, used) == (set(), set())
+    assert set(gaps) == {COMPRESS}
+
+
+def test_the_jvm_variant_kosi_names_is_the_library_of_the_bom():
+    root = "pkg:maven/io.ktor/ktor-client-core@2.3.5"
+    variant = "pkg:maven/io.ktor/ktor-client-core-jvm@2.3.5"
+    for named, listed in ((variant, root), (root, variant)):
+        report = {
+            "imports": [_import("io.ktor.client.HttpClient", named)],
+            "usages": [_use("HttpClient")],
+        }
+        assert _answers(report, listed)[0] == {listed}
+
+
+# ---------------------------------------------------------------------------
+# uses in functions nothing calls
+# ---------------------------------------------------------------------------
+
+
+def _graph_report(**changes):
+    """``main`` is an entry point, and ``unused`` calls gson."""
+
+    def node(name, reached):
+        return (
+            {"id": name, "name": name, "canonicalName": f"demo.{name}", "external": False},
+            {"nodeId": name, "reached": reached, "roots": ["main"] if reached else []},
+            {"kind": "function", "canonicalName": f"demo.{name}", "modifiers": []},
+        )
+
+    nodes = [node("main", True), node("unused", False)]
+    report = {
+        "imports": [_import("com.google.gson.Gson", GSON)],
+        "usages": [_use("Gson.toJson", "unused")],
+        "declarations": [declaration for _node, _reach, declaration in nodes],
+        "callGraph": {
+            "nodes": [n for n, _reach, _declaration in nodes],
+            "edges": [],
+            "reachability": [reach for _node, reach, _declaration in nodes],
+        },
+        "diagnostics": [],
+        "stats": {},
+    }
+    return {**report, **changes}
+
+
+def test_a_use_in_a_function_nothing_calls_is_a_use_and_no_reach():
+    assert _answers(_graph_report(), GSON)[:2] == (set(), {GSON})
+
+
+def _without_field(report):
+    report["usages"] = [_use("Gson.toJson")]
+
+
+def _called_by_main(report):
+    report["usages"].append(_use("unused", "main"))
+
+
+def _overrides_a_library(report):
+    report["declarations"][1].update(modifiers=["override"], overrides=["java.lang.Runnable.run"])
+
+
+def _annotated(report):
+    report["declarations"][1]["annotations"] = [{"name": "Scheduled"}]
+
+
+def _registers_an_endpoint(report):
+    report["apiEndpoints"] = [{"handlerCanonicalName": "demo.unused$lambda0"}]
+
+
+def _holds_a_lambda_that_runs(report):
+    graph = report["callGraph"]
+    graph["nodes"].append({"id": "l", "name": "lambda0", "canonicalName": "demo.unused$lambda0"})
+    graph["reachability"].append({"nodeId": "l", "reached": True})
+
+
+def _no_entry_point(report):
+    report["callGraph"]["reachability"][0]["reached"] = False
+
+
+def _missing_library(report):
+    report["diagnostics"] = [
+        {"code": "classpath-partial", "message": "offline resolution could not locate 1 "}
+    ]
+
+
+def _budget(report):
+    report["diagnostics"] = [{"code": "rss-budget", "message": "the budget was exceeded"}]
+
+
+def _no_graph(report):
+    del report["callGraph"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _without_field,
+        _called_by_main,
+        _overrides_a_library,
+        _annotated,
+        _registers_an_endpoint,
+        _holds_a_lambda_that_runs,
+        _no_entry_point,
+        _missing_library,
+        _budget,
+        _no_graph,
+    ],
+)
+def test_a_call_graph_that_cannot_tell_keeps_the_use_as_reach(change):
+    report = _graph_report()
+    change(report)
+    assert _answers(report, GSON)[0] == {GSON}
+
+
+@pytest.mark.parametrize("caller, reached", [("main", {GSON}), ("unused", set())])
+def test_an_edge_to_a_library_function_with_a_purl_is_evidence(caller, reached):
+    report = _graph_report(imports=[], usages=[])
+    graph = report["callGraph"]
+    graph["nodes"].append({"id": "x", "canonicalName": "a.b.C.d", "external": True, "purl": GSON})
+    graph["edges"].append({"id": "e", "sourceId": caller, "targetId": "x"})
+    assert _answers(report, GSON)[:2] == (reached, {GSON})
+
+
+# ---------------------------------------------------------------------------
+# libraries kosi could not follow
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("entries, unread", [(12, {GSON}), (0, {GSON, GUAVA})])
+def test_a_library_kosi_did_not_find_is_a_gap(entries, unread):
+    message = (
+        "offline resolution could not locate 2 coordinate(s): com.google.code.gson:gson:?, "
+        "a:b:1; calls into them resolve as unresolved"
+    )
+    report = {
+        "diagnostics": [{"code": "classpath-partial", "message": message}],
+        "stats": {"classpath": {"entries": entries}},
+    }
+    assert set(_answers(report, GSON, GUAVA)[2]) == unread
+
+
+@pytest.mark.parametrize("analysed, unread", [(3, {GSON}), (9, set())])
+def test_a_budget_that_left_functions_out_is_a_gap(analysed, unread):
+    message = f"the budget was exceeded; {analysed} of 9 workspace function(s) analysed"
+    report = {"diagnostics": [{"code": "rss-budget", "message": message}]}
+    assert set(_answers(report, GSON)[2]) == unread

@@ -90,6 +90,28 @@ def comparable_purl(purl: str) -> str:
     return decoded_purl(str(purl).split("?", 1)[0].split("#", 1)[0])
 
 
+#: The name Kotlin Multiplatform gives the JVM variant of a module.
+_JVM_VARIANT = "-jvm"
+
+
+def multiplatform_sibling(purl: str) -> str:
+    """The other Maven name of a Kotlin Multiplatform library, without
+    qualifiers, or an empty string for another purl type.
+
+    A Multiplatform library is published as a root module (``okio``) and one
+    variant for each platform in the same group and version. The code of the
+    JVM is in the ``-jvm`` variant (``okio-jvm``). Build files and BOMs name
+    either of the two, and so do advisories. The name alone does not say that
+    a sibling exists: the caller has to find it in the data it holds."""
+    base = comparable_purl(purl)
+    if not base.startswith("pkg:maven/"):
+        return ""
+    head, _, last = base.rpartition("/")
+    name, at, version = last.partition("@")
+    name = name[: -len(_JVM_VARIANT)] if name.endswith(_JVM_VARIANT) else name + _JVM_VARIANT
+    return f"{head}/{name}{at}{version}" if name else ""
+
+
 def purl_type(ref: str) -> str:
     """The lower-case purl type of ``ref``, or an empty string."""
     head = comparable_purl(ref).split("/", 1)[0]

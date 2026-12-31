@@ -294,6 +294,59 @@ def _atom_not_assessed(bom_result) -> List[str]:
     return []
 
 
+# The line cdxgen prints when kosi gave it no report (lib/ecosystems/kosi.js),
+# and what kosi itself says when its memory ran out, which cdxgen passes on
+# only when it is verbose.
+_KOSI_FAILURE_RE = re.compile(
+    r"^CDX1909 The kosi analysis of .+ failed \((.+?)\), so its evidence"
+)
+_KOSI_MEMORY_RE = re.compile(
+    r"^kosi: .*(?:memory exhaustion|heap size exceeded|OutOfMemoryError|Java heap space)"
+)
+
+
+def _kosi_failure(bom_result) -> Optional[str]:
+    """How the kosi analysis that cdxgen ran ended when it gave no report,
+    ``None`` when nothing says that it failed."""
+    lines = [
+        line.strip() for line in (getattr(bom_result, "command_output", None) or "").splitlines()
+    ]
+    failure = next((match[1] for match in map(_KOSI_FAILURE_RE.match, lines) if match), None)
+    if failure is None:
+        return None
+    if any(map(_KOSI_MEMORY_RE.match, lines)):
+        return f"the full kosi analysis ran out of memory ({failure})"
+    return f"the full kosi analysis failed ({failure}), which a lack of memory can cause"
+
+
+def _state_kosi_failure(
+    adapter_results: Dict[str, AdapterResult], failure: Optional[str]
+) -> List[str]:
+    """Record a failed kosi analysis on the kosi result and return the reasons
+    for the inventory stage.
+
+    dep-scan runs kosi again when cdxgen left no report. That run reads the
+    source without the libraries, so it does not stand in for the one that
+    failed, while a second run that did resolve them does."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    result = adapter_results.get("kosi")
+    if failure is None or result is None:
+        return []
+    if result.status == "completed":
+        if not any("syntax-backend-no-resolution" in c.detail for c in result.caveats):
+            return []
+        failure = (
+            f"{failure}; kosi ran again on the source alone, without a call graph and without "
+            "the libraries, so a use of a package may be missed"
+        )
+        caveat = EvidenceCaveat(kind="coverage-gap", detail=failure)
+        adapter_results["kosi"] = dataclass_replace(result, caveats=[caveat, *result.caveats])
+    else:
+        adapter_results["kosi"] = dataclass_replace(result, reason=f"{failure}; {result.reason}")
+    return [failure]
+
+
 def _document_stamp(path: str) -> Optional[Tuple[int, int]]:
     """The modification time and size of a document, ``None`` when it does
     not exist, to tell whether a run wrote it."""
@@ -887,6 +940,9 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
         result = runner(bom_file, src_dir, options=options, evinse_index=evinse_index)
         if result is not None:
             adapter_results[name] = result
+    for reason in _state_kosi_failure(adapter_results, _kosi_failure(bom_result)):
+        LOG.warning("Not assessed (project BOM): %s", reason)
+        not_assessed.append(reason)
     # The binary check on a source scan: blint reviews the binaries the
     # tree holds beside the cdxgen inventory, and the review's findings
     # reach the evidence store from its reports.
@@ -940,6 +996,7 @@ def _merge_root_adapter_results(
         caveats = []
         go_builds = []
         call_graphs = []
+        reach_gaps: Dict[str, str] = {}
         completed = 0
         refusals: List[Tuple[ProjectRootResult, AdapterResult]] = []
         for root_result, results in per_root:
@@ -951,6 +1008,8 @@ def _merge_root_adapter_results(
                 records.extend(result.records)
                 caveats.extend(c for c in result.caveats if c not in caveats)
                 call_graphs.extend(result.call_graphs)
+                for purl, reason in result.reach_gaps.items():
+                    reach_gaps.setdefault(purl, reason)
                 go_builds.extend(
                     dataclass_replace(build, bom_files=tuple(root_result.bom_files))
                     for build in result.go_builds
@@ -981,6 +1040,7 @@ def _merge_root_adapter_results(
             caveats=caveats,
             go_builds=go_builds,
             call_graphs=call_graphs,
+            reach_gaps=reach_gaps,
         )
     return merged
 
@@ -3320,6 +3380,7 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         if path
     }
     failed_stages: Dict[str, str] = {}
+    kosi_failures: List[str] = []
 
     def stage_usable(bom_result, stage_file, stage) -> bool:
         """Whether one lifecycle stage produced a document worth scanning.
@@ -3336,6 +3397,7 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         extractor_failures.extend(_cdxgen_exit_verdict(bom_result, stage_file, stage))
         if getattr(bom_result, "returncode", None) == 4:
             introspection_gate_missed.append(stage_file)
+        kosi_failures.extend(filter(None, [_kosi_failure(bom_result)]))
         for reason in _atom_not_assessed(bom_result):
             note_problem(stage, reason)
             if reason not in not_assessed:
@@ -3515,6 +3577,9 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
             result = runner(build_bom_file, src_dir, options=options, evinse_index=lifecycle_index)
             if result is not None:
                 adapter_results[name] = result
+        for reason in _state_kosi_failure(adapter_results, next(iter(kosi_failures), None)):
+            LOG.warning("Not assessed: %s", reason)
+            not_assessed.append(reason)
     # `primary` stays None: no single one of these documents represents the
     # project, so nothing downstream may treat one as "the" BOM.
     return BomResult(

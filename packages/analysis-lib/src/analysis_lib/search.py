@@ -1,7 +1,7 @@
 import copy
 import logging
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from vdb.lib import db as _vdb_db
 from vdb.lib.search import (
@@ -15,7 +15,7 @@ from vdb.lib.search import (
 )
 
 from analysis_lib.normalize import create_pkg_variations, dealias_packages, dedup
-from analysis_lib.purls import component_identity
+from analysis_lib.purls import comparable_purl, component_identity, multiplatform_sibling
 
 # Named under the "depscan" tree so depscan's logging setup keeps it; the
 # library stays usable without depscan.
@@ -360,6 +360,44 @@ def _with_go_stdlib_purls(pkg_list: List[Dict[str, Any]]) -> List[Dict[str, Any]
     return searched
 
 
+def _multiplatform_rows(
+    pkg_list: List[Dict[str, Any]], filters: Optional[Dict[str, Any]] = None
+) -> List[Dict[str, Any]]:
+    """The rows filed under the other name of a Kotlin Multiplatform library
+    (:func:`analysis_lib.purls.multiplatform_sibling`), named after the
+    component of the BOM.
+
+    A sibling the BOM lists itself is left to its own search, so nothing is
+    reported twice. The rows of the component's own name decide about an
+    advisory they cover, even when they leave this version out: they can know
+    a fix that the other name's rows do not."""
+    listed = {comparable_purl(str(pkg["purl"])) for pkg in pkg_list if pkg.get("purl")}
+    named: Dict[str, List[str]] = {}
+    for pkg in pkg_list:
+        purl = str(pkg.get("purl") or "")
+        sibling = multiplatform_sibling(purl) if pkg.get("version") else ""
+        if sibling and sibling not in listed:
+            named.setdefault(sibling, []).append(purl)
+    if not named:
+        return []
+    rows = find_vulns_batched(
+        [{"purl": p, "version": p.rpartition("@")[2]} for p in named], filters
+    )
+    own_advisories: Dict[str, Set[str]] = {}
+    found = []
+    for row in rows:
+        for purl in named.get(row.get("matched_by") or "", ()):
+            name = comparable_purl(purl).rpartition("@")[0]
+            if name not in own_advisories:
+                own_advisories[name] = {
+                    hit.get("cve_id")
+                    for hit in search_guarding_coverage(search_by_purl_like, name, with_data=False)
+                }
+            if row.get("cve_id") not in own_advisories[name]:
+                found.append({**copy.deepcopy(row), "matched_by": purl})
+    return found
+
+
 def is_searchable(pkg: Dict[str, Any], search_order: Optional[str] = None) -> bool:
     """Whether the component carries an identifier the search looks up under
     ``search_order``: a purl or a CPE, or the one kind a ``purl``, ``cpe`` or
@@ -450,6 +488,8 @@ def find_vulns(
         for pkg in expanded_list:
             if res := search_expanded(pkg, fuzzy_search, search_order, filters, coverage_sink):
                 raw_results.extend(res)
+    if search_order in (None, "", "purl", "cpu", "pcu"):
+        raw_results.extend(_multiplatform_rows(pkg_list, filters))
     raw_results = dedup(project_type, raw_results)
     pkg_aliases = dealias_packages(raw_results, pkg_aliases=pkg_aliases, purl_aliases=purl_aliases)
     return raw_results, pkg_aliases, purl_aliases

@@ -68,6 +68,10 @@ class AdapterResult:
     ``go_builds`` are the module lists of the golem reports behind the
     result, one for each report (:mod:`analysis_lib.go_build`), and
     ``call_graphs`` their call graphs (:mod:`analysis_lib.function_reach`).
+
+    ``reach_gaps`` maps the comparable purl of a package to why the producer
+    could not have seen every use of it. When nothing reached such a package,
+    its reach is not assessed.
     """
 
     status: str
@@ -76,6 +80,7 @@ class AdapterResult:
     caveats: List[EvidenceCaveat] = field(default_factory=list)
     go_builds: List[Any] = field(default_factory=list)
     call_graphs: List[Any] = field(default_factory=list)
+    reach_gaps: Dict[str, str] = field(default_factory=dict)
 
 
 def not_assessed(reason: str) -> AdapterResult:

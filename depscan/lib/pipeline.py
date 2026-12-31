@@ -3147,7 +3147,7 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
 
 
 def _mark_reach_gap(ctx, scan, purls: Iterable[str], reason: str) -> None:
-    """Record that atom could not have seen every use of ``purls``, so a
+    """Record that no analyzer could have seen every use of ``purls``, so a
     finding on one of them that nothing reached is graded as not assessed and
     states ``reason``. The first reason recorded for a package stays."""
     from analysis_lib.purls import comparable_purl
@@ -3155,6 +3155,28 @@ def _mark_reach_gap(ctx, scan, purls: Iterable[str], reason: str) -> None:
     for purl in sorted({comparable_purl(purl) for purl in purls}):
         scan.reach_gaps.setdefault(purl, reason)
         ctx.usage_not_assessed.setdefault(purl, reason)
+
+
+def _mark_analyzer_gaps(ctx, scan) -> None:
+    """Mark the packages an analyzer says it could not follow and nothing
+    reached."""
+    from analysis_lib.purls import comparable_purl
+    from analysis_lib.reachability import counts_as_reached
+
+    results = scan.adapter_results.values()
+    gaps = {purl: reason for result in results for purl, reason in result.reach_gaps.items()}
+    if not gaps:
+        return
+    reached = {
+        comparable_purl(purl)
+        for result in results
+        for record in result.records
+        if counts_as_reached(record)
+        for purl in record.subject.purls
+    }
+    for purl, reason in gaps.items():
+        if purl not in reached:
+            _mark_reach_gap(ctx, scan, [purl], reason)
 
 
 def _declared_without_use(component) -> bool:
@@ -5297,6 +5319,7 @@ def stage_enrichment(ctx, scan):
             ctx, scan, _atom_adapter_result(ctx, scan, reachability_options)
         )
         _mark_named_elsewhere(ctx, scan, scan.adapter_results["atom"])
+        _mark_analyzer_gaps(ctx, scan)
     # The evidence producers ran in the inventory stage whatever the
     # reachability setting: the BOM's own usage evidence drives the presence
     # axis even when nothing grades reach, so a scan with reachability off
@@ -8746,7 +8769,10 @@ def _merge_adapter_results(reads: List[Tuple[str, Any]]):
         return refused[0][1]
     records = []
     caveats = []
+    reach_gaps: Dict[str, str] = {}
     for result in (result for _, result in reads if result.status == "completed"):
+        for purl, reason in result.reach_gaps.items():
+            reach_gaps.setdefault(purl, reason)
         caveats.extend(caveat for caveat in result.caveats if caveat not in caveats)
         records.extend(result.records)
     for source, result in refused:
@@ -8756,7 +8782,9 @@ def _merge_adapter_results(reads: List[Tuple[str, Any]]):
         caveats.append(EvidenceCaveat(kind="record-skipped", detail=detail))
         for record in records:
             add_caveat(record, "record-skipped", detail)
-    return AdapterResult(status="completed", records=records, caveats=caveats)
+    return AdapterResult(
+        status="completed", records=records, caveats=caveats, reach_gaps=reach_gaps
+    )
 
 
 def _cdxgen_adapter_result(ctx, scan):

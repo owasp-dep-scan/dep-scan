@@ -13,35 +13,43 @@ Four kinds of evidence become records:
    ``frames[]``, source first, sink last.
 2. Library usages (``usages[]``) become ``usage`` records. A call such as
    ``Request.Builder.url`` is joined to the file's imports to get a fully
-   qualified name, then attributed to a BOM dependency.
+   qualified name, then attributed to a BOM dependency. A use in a function
+   nothing calls (``enclosingFunctionId``, :class:`_CallGraph`) becomes a
+   ``callstack`` record, which shows the package is used and gives no reach.
 3. Call-graph edges that end in an external, non-standard-library function
    become ``reached-flow`` records with the caller-to-callee two-node path.
    The resolved tier at the ``static`` call-graph mode keeps only workspace
    functions as nodes, so this is empty there and appears when a mode or
    dependency view brings dependency functions into the graph.
-   An edge whose caller kosi marks unreached from every root becomes no
-   record and is counted as skipped.
+   An edge whose caller kosi marks unreached from every root is a use like
+   any other when the caller is the project's own function, and no record,
+   counted as skipped, when it is a library function.
 4. API endpoints (``apiEndpoints[]``) become ``entry-point`` records that
    name no package: the endpoint's purl is the workspace module that
    declares it, kept as the ``modulePurl`` attribute, so a route kosi found
    is kept as attack surface without counting as a reached package.
 
 Attribution of a name to a BOM dependency, in order: the ``purl`` kosi
-itself resolved (resolved tier, matched to the jar whose package prefix the
-import carries); otherwise a package-prefix match of the fully qualified
-name against the Maven group and artifact of each BOM component (see
-:func:`attribute_name`). Star imports attribute nothing, and an import that
-ties several artifacts attributes none. The prefix match is a heuristic and
-is limited to what the coordinates reveal: a library whose Java package
-shares nothing with its Maven group and artifact is not attributed, which
-leaves it "not observed", never reached.
+itself resolved; otherwise a match of the fully qualified name against the
+Maven group and artifact of each BOM component (see :func:`attribute_name`).
+Star imports attribute nothing, and an import that ties several artifacts
+attributes none. The match by name is a heuristic and is limited to what the
+coordinates reveal: a library whose Java package shares nothing with its
+Maven group and artifact is not attributed, which leaves it "not observed",
+never reached.
+
+``AdapterResult.reach_gaps`` names the packages the report cannot answer for:
+the libraries kosi did not find, every library when a budget left functions
+out, the libraries an import could belong to equally well, and the ones
+imported without a recorded call.
 
 Every usage that attributes to a BOM package is its own record, so each
 call site keeps its location. A call into the workspace or the standard
 library is not dependency evidence and makes no record. Every other report
 object that makes no record (a slice, usage or edge that names only
-packages the BOM does not carry, an edge from an unreached caller, a slice
-without frames, an entry that is not a JSON object) is counted in one ``record-skipped`` caveat per reason.
+packages the BOM does not carry, an edge from an unreached library function,
+a slice without frames, an entry that is not a JSON object) is counted in one
+``record-skipped`` caveat per reason.
 
 File paths are relative to the working directory kosi names
 (``runtime.workingDirectory``) or the caller's source root; a file in a
@@ -66,9 +74,10 @@ information the producer stated as its ``collapsed`` attribute and a
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Collection, Dict, Iterable, List, Optional, Set, Tuple
 
 from analysis_lib.evidence import (
     EvidenceCaveat,
@@ -91,6 +100,7 @@ from analysis_lib.evidence.adapters import (
     neutral_discriminator,
     not_assessed,
 )
+from analysis_lib.purls import comparable_purl, multiplatform_sibling
 
 PRODUCER_NAME = "kosi"
 
@@ -197,80 +207,365 @@ def reconcile_purl(purl: Optional[str], bom_index: Dict[str, str]) -> Optional[s
     return bom_index.get(_purl_without_version(purl))
 
 
-def _package_roots(purl: str) -> List[Tuple[str, bool]]:
-    """Package prefixes a Maven coordinate implies, as ``(prefix, specific)``.
-
-    ``specific`` marks prefixes that name the artifact (``group.artifact``)
-    and so beat the group-level ones when both match.
-    """
+def _name_parts(purl: str) -> Tuple[str, List[str]]:
+    """The Maven group of a purl and the words of its artifact, in lower
+    case. The ``jvm`` of a Kotlin Multiplatform variant is no part of the
+    library's name."""
     match = _MAVEN_RE.match(purl)
     if not match:
-        return []
-    group, artifact = match.group(1), match.group(2)
-    roots: List[Tuple[str, bool]] = [(group + "." + artifact.replace("-", "."), True)]
-    roots.append((group, False))
+        return "", []
+    words = re.split(r"[-_.]", match.group(2).lower())
+    return match.group(1).lower(), [word for word in words if word and word != "jvm"]
+
+
+def _fit(package: str, group: str, words: List[str]) -> Optional[Tuple[bool, int]]:
+    """How well a package name fits a Maven coordinate, or ``None``.
+
+    The first value says whether the package accounts for the whole artifact
+    name, which it must to name a library: many libraries share a group. The
+    second counts the artifact words found in the package."""
+    segments = package.split(".")
     tail = group.rsplit(".", 1)[-1]
-    if "." in group and len(tail) >= _MIN_GROUP_TAIL_LEN:
-        roots.append((tail, False))
-    return roots
+    roots = [group, tail] if "." in group and len(tail) >= _MIN_GROUP_TAIL_LEN else [group]
+    if any(package == root or package.startswith(root + ".") for root in roots):
+        # A dotted name starts with a domain, such as the ``io`` of ``io.ktor``,
+        # which says nothing about an artifact such as ``ktor-io``.
+        inner = segments[1:] or segments
+        own = group.split(".", 1)[-1]
+        found = sum(word in inner for word in words)
+        return all(word in inner or word in own for word in words), found
+    related = segments[:2] == group.split(".")[:2]
+    if words and f".{'.'.join(words)}." in f".{package}." and (related or len(words) > 1):
+        return True, len(words)
+    return (False, -1) if related else None
+
+
+def _owners(name: str, bom_index: Dict[str, str]) -> Tuple[Set[str], Set[str]]:
+    """The BOM purls that own the fully qualified ``name``, and the further
+    ones that may own it.
+
+    The coordinate that fits best is the owner, and only when no other
+    library fits as well. The rest are the libraries of the same group that a
+    name cannot tell apart, so a caller must not call them unused."""
+    package = ".".join(
+        itertools.takewhile(lambda part: not part[:1].isupper(), name.split("."))
+    ).lower()
+    if not package or package.split(".", 1)[0] in _RUNTIME_ROOTS:
+        return set(), set()
+    fits = {}
+    for purl in set(bom_index.values()):
+        group, words = _name_parts(purl)
+        fit = _fit(package, group, words) if group else None
+        if fit:
+            fits[purl] = fit
+    complete = max((found for whole, found in fits.values() if whole), default=None)
+    if complete is not None:
+        best = {purl for purl, fit in fits.items() if fit == (True, complete)}
+        maybe = {purl for purl, (_, found) in fits.items() if found > complete}
+        if len({tuple(_name_parts(purl)[1]) for purl in best}) == 1:
+            return best, maybe
+        return set(), best | maybe
+    in_group = {purl for purl, (_, found) in fits.items() if found >= 0}
+    return set(), in_group or set(fits)
 
 
 def attribute_name(name: str, bom_index: Dict[str, str]) -> Set[str]:
     """BOM purls whose coordinates match the fully qualified ``name``.
 
-    The longest matching package prefix wins; artifact-level prefixes beat
-    group-level ones. A name is attributed only when exactly one BOM
-    artifact owns that best prefix: several artifacts of one group tie on a
-    group-level prefix, and the name alone cannot tell them apart, so none
-    is returned (a package must never be marked reached on a guess). Names
-    under a language runtime root (``java``, ``kotlin``, ``android``) are
-    never attributed.
+    The group and the artifact both have to fit (:func:`_fit`). A name that
+    fits several libraries equally well is attributed to none, because a
+    package must never be marked reached on a guess. Names under a language
+    runtime root (``java``, ``kotlin``, ``android``) are never attributed.
     """
-    if not name or name.split(".", 1)[0] in _RUNTIME_ROOTS:
-        return set()
-    best_key: Tuple[int, int] = (0, 0)
-    best: Set[str] = set()
-    for purl in sorted(set(bom_index.values())):
-        for prefix, specific in _package_roots(purl):
-            if name == prefix or name.startswith(prefix + "."):
-                key = (1 if specific else 0, len(prefix))
-                if key > best_key:
-                    best_key, best = key, {purl}
-                elif key == best_key:
-                    best.add(purl)
-    return best if len(best) == 1 else set()
+    return _owners(name, bom_index)[0]
 
 
-def _qualify_usage(usage: dict, file_imports: List[dict]) -> List[str]:
-    """Fully qualified candidates for a usage name, from the file's imports.
+def _qualify_usage(usage: dict, file_imports: List[dict]) -> List[Tuple[dict, str]]:
+    """The imports of the file that a usage names, each with the fully
+    qualified name it gives the usage.
 
     ``Request.Builder.url`` with ``import okhttp3.Request`` becomes
-    ``okhttp3.Request.Builder.url``. The first segment is matched against an
-    import's alias or last segment. A wildcard import contributes nothing:
-    the name alone does not say which wildcard (or the file's own package)
-    owns it, so a local function would be attributed to the wildcard's
-    library.
+    ``okhttp3.Request.Builder.url``. An extension function is called on a
+    receiver and imported by its own name: ``s.toHttpUrlOrNull`` matches the
+    import that ends in ``toHttpUrlOrNull``. A type is never bound that way. A
+    wildcard import contributes nothing: the name alone does not say which
+    wildcard (or the file's own package) owns it, so a local function would be
+    attributed to the wildcard's library.
     """
     name = as_str(usage.get("name"))
     if not name:
         return []
     head, _, rest = name.partition(".")
-    out: List[str] = []
+    called = as_str(usage.get("simpleName")) if rest else ""
+    out: List[Tuple[dict, str]] = []
     for imp in file_imports:
         fqn = as_str(imp.get("name"))
-        if not fqn:
-            continue
-        if imp.get("star"):
+        if not fqn or imp.get("star"):
             continue
         bound = as_str(imp.get("alias")) or fqn.rsplit(".", 1)[-1]
         if bound == head:
-            out.append(fqn + ("." + rest if rest else ""))
+            out.append((imp, fqn + ("." + rest if rest else "")))
+        elif bound == called and not bound[:1].isupper():
+            out.append((imp, fqn))
     return out
+
+
+class _Components:
+    """The BOM components a report's purls and names are matched to."""
+
+    def __init__(self, components: List[dict], extra: List[dict]) -> None:
+        self.index = build_bom_purl_index(components, extra_components=extra)
+        #: The Maven components, by comparable purl with and without version.
+        self.maven: Dict[str, Set[str]] = {}
+        for purl in build_bom_purl_index(components).values():
+            for key in (comparable_purl(purl), _purl_without_version(purl)):
+                self.maven.setdefault(key, set()).add(purl)
+        self._by_name: Dict[str, Tuple[Set[str], Set[str]]] = {}
+
+    def named(self, purl: Any) -> Set[str]:
+        """The components a purl of the report names, in either spelling of a
+        Kotlin Multiplatform library. A version the BOM does not hold, such as
+        kosi's ``unspecified``, stands for every version it does."""
+        found: Set[str] = set()
+        for spelling in (comparable_purl(as_str(purl)), multiplatform_sibling(as_str(purl))):
+            found |= (
+                self.maven.get(spelling)
+                or self.maven.get(_purl_without_version(spelling))
+                or set()
+            )
+        root = None if found else reconcile_purl(purl, self.index)
+        return {root} if root else found
+
+    def owners(self, name: str) -> Tuple[Set[str], Set[str]]:
+        """:func:`_owners`, remembered for each name."""
+        if name not in self._by_name:
+            self._by_name[name] = _owners(name, self.index)
+        return self._by_name[name]
 
 
 # ---------------------------------------------------------------------------
 # Record construction
 # ---------------------------------------------------------------------------
+
+
+#: The diagnostics that take nothing away from the call graph of the
+#: project's own code. After any other one, a function without a caller may
+#: only have lost it.
+_GRAPH_NEUTRAL_CODES = frozenset(
+    {
+        "bytecode-unlowered",
+        "callgraph-root-not-found",
+        "dataflow-convergence",
+        "dataflow-skipped-policy",
+        "dataflow-truncated",
+        "deps-bodyless",
+        "deps-class-limit",
+        "deps-class-not-found",
+        "dispatch-join-width",
+        "endpoint-path-unresolved",
+        "fixpoint-cap",
+        "summary-iteration-cap",
+        "taint-unnameable-invoke",
+    }
+)
+
+#: The declarations that run only when something calls them by name.
+_CALLED_KINDS = frozenset({"function", "method", "extension-function"})
+
+#: The annotations that do not make a framework call the function.
+_PLAIN_ANNOTATIONS = frozenset(
+    {
+        "Deprecated",
+        "JvmName",
+        "JvmOverloads",
+        "JvmStatic",
+        "OptIn",
+        "Suppress",
+        "Throws",
+    }
+)
+
+
+def _keeps_graph_whole(diagnostic: Any) -> bool:
+    """Whether the call graph is still complete after a diagnostic."""
+    code = as_str(as_dict(diagnostic).get("code"))
+    if code == "resolution-errors":
+        # A library type without its supertype loses no call. An unresolved
+        # reference does.
+        kinds = re.findall(r"([A-Z_]+)=\d+", as_str(diagnostic.get("message")))
+        return bool(kinds) and set(kinds) == {"MISSING_DEPENDENCY_SUPERCLASS"}
+    return code in _GRAPH_NEUTRAL_CODES
+
+
+class _CallGraph:
+    """What kosi's call graph says about the functions uses are in."""
+
+    def __init__(self, report: dict) -> None:
+        graph = as_dict(report.get("callGraph"))
+        self.nodes = {
+            n["id"]: n
+            for n in as_list(graph.get("nodes"))
+            if isinstance(n, dict) and as_hashable_str(n.get("id"))
+        }
+        self.reach = {
+            e["nodeId"]: e
+            for e in as_list(graph.get("reachability"))
+            if isinstance(e, dict) and as_hashable_str(e.get("nodeId"))
+        }
+        diagnostics = as_list(report.get("diagnostics")) + as_list(graph.get("diagnostics"))
+        complete = (
+            any(entry.get("reached") is True for entry in self.reach.values())
+            and not as_dict(report.get("stats")).get("degraded")
+            and all(map(_keeps_graph_whole, diagnostics))
+        )
+        self._unused = self._never_called(report, graph) if complete else frozenset()
+
+    def _never_called(self, report: dict, graph: dict) -> Collection[str]:
+        """The functions that no entry point reaches and nothing else can run.
+
+        kosi starts from the entry points it knows. A framework or a library
+        also calls the functions that override or annotate its own, and a
+        property is set when its class loads. An endpoint handler runs on a
+        request, and with it the function that registers it. What those
+        functions call by name may run too."""
+        declared: Dict[str, List[dict]] = {}
+        for entry in as_list(report.get("declarations")):
+            name = as_hashable_str(as_dict(entry).get("canonicalName"))
+            if name:
+                declared.setdefault(name, []).append(entry)
+
+        def needs_caller(entry: dict) -> bool:
+            modifiers = set(filter(None, map(as_hashable_str, as_list(entry.get("modifiers")))))
+            overridden = [as_str(name) for name in as_list(entry.get("overrides"))]
+            return (
+                entry.get("kind") in _CALLED_KINDS
+                and not modifiers & {"operator", "infix"}
+                and all(
+                    as_dict(annotation).get("name") in _PLAIN_ANNOTATIONS
+                    for annotation in as_list(entry.get("annotations"))
+                )
+                and ("override" not in modifiers or bool(overridden))
+                and all(name in declared for name in overridden)
+            )
+
+        calls: Dict[Optional[str], Set[str]] = {}
+        for usage in as_list(report.get("usages")):
+            usage = as_dict(usage)
+            caller = as_hashable_str(usage.get("enclosingFunctionId"))
+            calls.setdefault(caller, set()).add(as_str(usage.get("simpleName")))
+        targets: Dict[Optional[str], Set[str]] = {}
+        for edge in map(as_dict, as_list(graph.get("edges"))):
+            target = as_hashable_str(edge.get("targetId"))
+            if target:
+                targets.setdefault(as_hashable_str(edge.get("sourceId")), set()).add(target)
+        # A lambda belongs to the function that holds it: the two run together.
+        holder = {
+            node_id: as_str(node.get("canonicalName")).split("$lambda", 1)[0]
+            for node_id, node in self.nodes.items()
+        }
+        held: Dict[str, Set[str]] = {}
+        by_name: Dict[str, Set[str]] = {}
+        for node_id, node in self.nodes.items():
+            held.setdefault(holder[node_id], set()).add(node_id)
+            by_name.setdefault(as_str(node.get("name")), set()).add(node_id)
+        waiting: List[Optional[str]] = [None]
+        for endpoint in map(as_dict, as_list(report.get("apiEndpoints"))):
+            handler = as_str(endpoint.get("handlerCanonicalName"))
+            waiting.extend(held.get(handler.split("$lambda", 1)[0], ()))
+        for node_id in self.nodes:
+            entries = declared.get(holder[node_id])
+            if self.reach.get(node_id, {}).get("reached") is not False or not (
+                entries and all(map(needs_caller, entries))
+            ):
+                waiting.append(node_id)
+        may_run: Set[Optional[str]] = set()
+        while waiting:
+            caller = waiting.pop()
+            if caller in may_run:
+                continue
+            may_run.add(caller)
+            waiting.extend(targets.get(caller, ()))
+            waiting.extend(held.get(holder.get(caller, ""), ()) if caller else ())
+            for name in calls.get(caller, ()):
+                waiting.extend(by_name.get(name, ()))
+        return self.nodes.keys() - may_run
+
+    def node(self, node_id: Any) -> dict:
+        key = as_hashable_str(node_id)
+        return self.nodes.get(key, {}) if key else {}
+
+    def use_kind(self, function_id: Any) -> str:
+        """The record kind of a use inside a function: a ``callstack`` shows
+        that the package is there and does not count as reached."""
+        return "callstack" if as_hashable_str(function_id) in self._unused else "usage"
+
+
+#: What kosi says when a budget stopped it before it had read every function.
+_BUDGET_CODES = frozenset({"analysis-time-budget", "rss-budget"})
+_ANALYSED_RE = re.compile(r"(\d+) of (\d+) workspace function\(s\) analysed")
+_MISSING_RE = re.compile(r"could not locate \d+ coordinate\(s\): ([^;]*)")
+
+
+def _unread_libraries(report: dict, bom: _Components) -> Dict[str, str]:
+    """The components kosi says it could not follow, with the reason."""
+    everything = set().union(*bom.maven.values())
+    located = as_dict(as_dict(report.get("stats")).get("classpath")).get("entries")
+    gaps: Dict[str, str] = {}
+    for diagnostic in map(as_dict, as_list(report.get("diagnostics"))):
+        code, message = as_str(diagnostic.get("code")), as_str(diagnostic.get("message"))
+        missing = _MISSING_RE.search(message) if code == "classpath-partial" else None
+        if missing:
+            for coordinate in missing[1].split(", "):
+                group, _, rest = coordinate.strip().partition(":")
+                artifact, _, version = rest.partition(":")
+                for purl in bom.named(f"pkg:maven/{group}/{artifact}@{version}"):
+                    gaps.setdefault(
+                        purl,
+                        f"kosi did not find the jar of {group}:{artifact}, so it could not follow "
+                        "the calls into it; build the project and scan again",
+                    )
+            if located == 0:
+                for purl in everything:
+                    gaps.setdefault(
+                        purl,
+                        "kosi found no library of the project, so it could not follow the calls "
+                        "into them; build the project and scan again",
+                    )
+        analysed = _ANALYSED_RE.search(message) if code in _BUDGET_CODES else None
+        if analysed and int(analysed[1]) < int(analysed[2]):
+            for purl in everything:
+                gaps.setdefault(
+                    purl,
+                    f"kosi reached its budget after {analysed[1]} of {analysed[2]} functions, "
+                    "so a use may be missed",
+                )
+    return gaps
+
+
+def _import_gaps(
+    imports: Iterable[Tuple[dict, bool]], bom: _Components, exact: bool
+) -> Dict[str, str]:
+    """The components an import names although no use of them can be told.
+
+    ``imports`` gives each import with whether kosi recorded a use of it.
+    ``exact`` says that the report has the function of each use. The kosi
+    versions before that took the purl of an import from the longest matching
+    package, which can be a sibling of the library that owns it."""
+    gaps: Dict[str, str] = {}
+    for imp, used in imports:
+        name = as_str(imp.get("name"))
+        named = bom.named(imp.get("purl"))
+        owners, maybe = bom.owners(name)
+        doubted: Set[str] = set()
+        if not named or imp.get("star") or (not exact and not named & owners):
+            doubted = maybe | (owners - named if named else set())
+        for purl in doubted - named:
+            gaps.setdefault(
+                purl, f"the source imports {name}, and kosi does not say which library that is"
+            )
+        for purl in set() if used else named or owners:
+            gaps.setdefault(purl, f"the source imports {name}, but kosi recorded no call to it")
+    return gaps
 
 
 def _reach_fields(entry: Optional[dict]) -> dict:
@@ -512,7 +807,8 @@ def extract(
     # discounts the report as a whole, so each lands on every record.
     base_caveats = report_caveats + marker_caveats
 
-    bom_index = build_bom_purl_index(bom_components, extra_components=extra_components)
+    bom = _Components(list(bom_components or []), list(extra_components or []))
+    bom_index = bom.index
     runtime = as_dict(report.get("runtime"))
     paths = SourcePaths(
         [runtime.get("workingDirectory"), source_root], scan_root=scan_root, anchor=source_root
@@ -521,6 +817,7 @@ def extract(
     df = as_dict(report.get("dataFlow"))
     cg = as_dict(report.get("callGraph"))
     func_reach = _function_reach(cg)
+    graph = _CallGraph(report)
 
     skipped = SkipTally()
     records = []
@@ -531,16 +828,10 @@ def extract(
             skipped.add("dataFlow.slices entries are not JSON objects and became no record")
             continue
         purls: Set[str] = set()
-        for key in ("sourcePurl", "targetPurl"):
-            vp = reconcile_purl(sl.get(key), bom_index)
-            if vp:
-                purls.add(vp)
-        for p in as_list(sl.get("purls")):
-            vp = reconcile_purl(p, bom_index)
-            if vp:
-                purls.add(vp)
-        source_purls = attribute_name(as_str(sl.get("sourceName")), bom_index)
-        sink_purls = attribute_name(as_str(sl.get("sinkName")), bom_index)
+        for p in (sl.get("sourcePurl"), sl.get("targetPurl"), *as_list(sl.get("purls"))):
+            purls |= bom.named(p)
+        source_purls = bom.owners(as_str(sl.get("sourceName")))[0]
+        sink_purls = bom.owners(as_str(sl.get("sinkName")))[0]
         purls |= source_purls | sink_purls
         if not purls:
             skipped.add(
@@ -612,32 +903,37 @@ def extract(
     # --- usage records -------------------------------------------------------
     # Every usage kosi lists that attributes to a BOM package is its own
     # record, so each call site keeps its location.
+    workspace = {
+        as_str(as_dict(entry).get("canonicalName"))
+        for entry in as_list(report.get("declarations"))
+    }
     imports_by_file: Dict[str, List[dict]] = {}
     for imp in as_list(report.get("imports")):
-        if isinstance(imp, dict):
+        if isinstance(imp, dict) and as_str(imp.get("name")) not in workspace:
             imports_by_file.setdefault(as_str(imp.get("filePath")), []).append(imp)
+    used_imports: Set[int] = set()
+    exact = False
     for usage in as_list(report.get("usages")):
         if not isinstance(usage, dict):
             skipped.add("usages entries are not JSON objects and became no record")
             continue
+        exact = exact or "enclosingFunctionId" in usage
         file_path = as_str(usage.get("filePath"))
-        file_imports = imports_by_file.get(file_path, [])
-        candidates = _qualify_usage(usage, file_imports)
+        matches = _qualify_usage(usage, imports_by_file.get(file_path, []))
         purls = set()
         qualified = ""
-        for cand in candidates:
-            attributed = attribute_name(cand, bom_index)
+        for imp, cand in matches:
+            used_imports.add(id(imp))
+            # The library kosi resolved comes before the one the name suggests.
+            attributed = bom.named(imp.get("purl")) or bom.owners(as_str(imp.get("name")))[0]
             if attributed:
                 purls |= attributed
                 qualified = qualified or cand
-        # a resolved import purl beats the name heuristic
-        for imp in file_imports:
-            fqn = as_str(imp.get("name"))
-            if qualified and fqn and qualified.startswith(fqn):
-                vp = reconcile_purl(imp.get("purl"), bom_index)
-                if vp:
-                    purls = {vp}
-                break
+        name = as_str(usage.get("name"))
+        if not matches and name.count(".") > 1:
+            # A use can spell the whole name and need no import.
+            purls = bom.owners(name)[0]
+            qualified = name
         if not purls:
             skipped.add(
                 "usages entries name no import that attributes to a BOM package "
@@ -650,12 +946,13 @@ def extract(
         location = (
             EvidenceLocation(file=file, line=line, method=qualified or None) if file else None
         )
+        kind = graph.use_kind(usage.get("enclosingFunctionId"))
         for purl in sorted(purls):
             records.append(
                 build_record(
                     source=source,
                     producer=producer,
-                    kind="usage",
+                    kind=kind,
                     discriminator=neutral_discriminator(usage, paths),
                     purls=(purl,),
                     locations=tuple(loc for loc in (location,) if loc),
@@ -665,50 +962,32 @@ def extract(
             )
 
     # --- call-graph edge records ---------------------------------------------
-    nodes_by_id = {
-        n["id"]: n
-        for n in as_list(cg.get("nodes"))
-        if isinstance(n, dict) and as_hashable_str(n.get("id"))
-    }
-    by_reach = {
-        e["nodeId"]: e
-        for e in as_list(cg.get("reachability"))
-        if isinstance(e, dict) and as_hashable_str(e.get("nodeId"))
-    }
-
-    def node(node_id: Any) -> dict:
-        key = as_hashable_str(node_id)
-        return nodes_by_id.get(key, {}) if key else {}
-
     for edge in as_list(cg.get("edges")):
         if not isinstance(edge, dict):
             skipped.add("callGraph.edges entries are not JSON objects and became no record")
             continue
-        target = node(edge.get("targetId"))
-        source_node = node(edge.get("sourceId"))
+        target = graph.node(edge.get("targetId"))
+        source_node = graph.node(edge.get("sourceId"))
         # A call into the workspace or the standard library is not dependency
         # evidence and is not a record the report fails to give.
         if not target.get("external") or target.get("stdlib"):
             continue
-        purls = attribute_name(as_str(target.get("canonicalName")), bom_index)
-        vp = reconcile_purl(target.get("purl"), bom_index)
-        if vp:
-            purls = {vp}
+        purls = bom.named(target.get("purl")) or bom.owners(as_str(target.get("canonicalName")))[0]
         if not purls:
             skipped.add(
                 "callGraph.edges entries call a package this BOM does not carry "
                 "and became no record"
             )
             continue
-        # With dependency detail ``full`` the static, cha and sealed graphs
-        # publish the calls of code no root reaches, and mark the caller.
-        # Such a call shows nothing the application does. A caller without a
-        # mark keeps its edge.
+        # kosi marks a caller that no root reaches. In the project's own code
+        # the call is still a use. In a library it shows nothing the
+        # application does. A caller without a mark keeps its edge.
         source_id = as_hashable_str(source_node.get("id"))
-        caller_reach = by_reach.get(source_id) if source_id else None
-        if caller_reach is not None and caller_reach.get("reached") is False:
+        caller_reach = graph.reach.get(source_id) if source_id else None
+        unreached = caller_reach is not None and caller_reach.get("reached") is False
+        if unreached and source_node.get("external"):
             skipped.add(
-                "callGraph.edges entries start in a function kosi marked unreached from "
+                "callGraph.edges entries start in a library function kosi marked unreached from "
                 "every root and became no record"
             )
             continue
@@ -745,7 +1024,7 @@ def extract(
             build_record(
                 source=source,
                 producer=producer,
-                kind="reached-flow",
+                kind=graph.use_kind(source_id) if unreached else "reached-flow",
                 discriminator=neutral_discriminator(edge, paths, [p.to_dict() for p in path]),
                 purls=tuple(sorted(purls)),
                 locations=tuple(loc for loc in (location,) if loc),
@@ -819,9 +1098,20 @@ def extract(
                 unmatched,
             )
 
+    gaps = _unread_libraries(report, bom)
+    imports = [
+        (imp, id(imp) in used_imports) for entries in imports_by_file.values() for imp in entries
+    ]
+    for purl, reason in _import_gaps(imports, bom, exact).items():
+        gaps.setdefault(purl, reason)
     outside = paths.producer_caveat()
     caveats = _dedupe_caveats(base_caveats + skipped.caveats() + ([outside] if outside else []))
-    return AdapterResult(status=STATUS_COMPLETED, records=records, caveats=caveats)
+    return AdapterResult(
+        status=STATUS_COMPLETED,
+        records=records,
+        caveats=caveats,
+        reach_gaps={comparable_purl(purl): reason for purl, reason in sorted(gaps.items())},
+    )
 
 
 __all__ = [

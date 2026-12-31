@@ -3,7 +3,8 @@
 The search asks the database for the purl a BOM spells, and the database
 answers from every stored locator that can stand for it: the purl's own
 prefix, a folded spelling of the name (npm case, PEP 503 names, a distro
-release in the path) and the locators vdb's identity tables list for the
+release in the path, the root module and ``-jvm`` variant of a Kotlin
+Multiplatform library) and the locators vdb's identity tables list for the
 name: the upstreams of a Conan or vcpkg recipe, and the names advisories file
 a Composer package or WordPress slug under. A component can be
 answered under several of these at once, and an advisory can be stored under

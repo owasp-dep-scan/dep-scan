@@ -17,6 +17,7 @@ import pytest
 from analysis_lib import crypto_reach
 from analysis_lib.evidence import Evidence, EvidencePathNode
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
+from analysis_lib.source_files import test_or_example_path as path_kind
 
 _DATA = Path(__file__).parent / "data" / "crypto"
 
@@ -510,6 +511,27 @@ def test_test_path_sets_presence_unlikely():
         attrs = _attrs_of(record)
         assert attrs[crypto_reach.PRESENCE_ATTR] == "unlikely", file
         assert "test path" in attrs[crypto_reach.PRESENCE_EVIDENCE_ATTR]
+
+
+@pytest.mark.parametrize(
+    "file, place",
+    [
+        ("app/src/main/kotlin/com/example/Main.kt", None),
+        ("src/main/java/com/test/demo/Main.java", None),
+        ("src/jvmMain/kotlin/com/example/Main.kt", None),
+        ("src/debug/scala/org/samples/Main.scala", None),
+        ("examples/app/src/main/kotlin/com/acme/Main.kt", "example path"),
+        ("tests/app/src/main/java/com/acme/Main.java", "test path"),
+        ("src/commonTest/kotlin/com/acme/Cases.kt", "test path"),
+        ("src/integrationTest/java/com/acme/Cases.java", "test path"),
+        ("src/testFixtures/java/com/acme/Cases.java", "test path"),
+        ("src/latest/java/com/acme/Main.java", None),
+        ("com/example/Main.java", "example path"),
+        ("src/example/main.go", "example path"),
+    ],
+)
+def test_package_directories_of_a_source_root_say_nothing(file, place):
+    assert path_kind(file) == place
 
 
 def test_example_path_sets_presence_unlikely():
