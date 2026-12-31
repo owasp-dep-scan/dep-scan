@@ -1,0 +1,37 @@
+depscan/lib/bom.py
+  s_ba44fc66fe0e57::t_0bebf945c4d55c 46,1431-1432,1439,1972-1973,1981,1984-1985,2389,2437-2441,2475-2476,2482-2509
+depscan/lib/crypto_inventory.py
+  s_ba44fc66fe0e57::t_699b9d6ff276e7 42,44,464-465,471-479,484,520-529
+depscan/lib/dotnet_restore.py
+  s_ba44fc66fe0e57::t_e151819d072895 1-251
+depscan/mcp_server/tools.py
+  s_ba44fc66fe0e57::t_e23fca4ea11087 1801-1803
+documentation/docs/targets/dotnet.mdx
+  s_ba44fc66fe0e57::t_cb4557513a2904 20,34-45
+packages/server-lib/src/server_lib/simple.py
+  s_ba44fc66fe0e57::t_c3428405a26aae 774
+packages/server-lib/tests/test_simple.py
+  s_ba44fc66fe0e57::t_ad37de8e667162 938-957
+packages/xbom-lib/src/xbom_lib/dosai.py
+  s_ba44fc66fe0e57::t_0351a8f569a90d 63,140-142,274-326,391,402-403,410-411,434,450,487,504-506,547,564,601,612,624,638,649,657-663
+test/test_dotnet_restore.py
+  s_ba44fc66fe0e57::t_1f30741b72da06 1-332
+test/test_mcp_tools.py
+  s_ba44fc66fe0e57::t_fea278e45f9270 3051-3073
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ade9c8a90d4772ded1150f179cd4de58ec5d0507",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
