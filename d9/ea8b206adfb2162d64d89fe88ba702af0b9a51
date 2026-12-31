@@ -1,0 +1,27 @@
+documentation/docs/reference/schemas.mdx
+  s_ba44fc66fe0e57::t_a278c0a6953d38 12
+documentation/docs/reference/doctor.mdx
+  s_ba44fc66fe0e57::t_a278c0a6953d38 16
+documentation/docs/reference/configuration.mdx
+  s_ba44fc66fe0e57::t_a278c0a6953d38 10
+documentation/docs/integrate/agents.mdx
+  s_ba44fc66fe0e57::t_a278c0a6953d38 186,258,266
+test/test_docs_cli.py
+  s_ba44fc66fe0e57::t_4f47193c4443ca 97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d9ea8b206adfb2162d64d89fe88ba702af0b9a51",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
