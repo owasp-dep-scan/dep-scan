@@ -1,0 +1,45 @@
+Dockerfile
+  s_ba44fc66fe0e57::t_696d33f704ed2b 99
+contrib/lima/depscan-ubuntu.yaml
+  s_ba44fc66fe0e57::t_696d33f704ed2b 75
+packages/xbom-lib/src/xbom_lib/cdxgen.py
+  s_ba44fc66fe0e57::t_696d33f704ed2b 42
+.github/workflows/sea-linux.yml
+  s_ba44fc66fe0e57::t_696d33f704ed2b 48
+.github/workflows/sea-mac.yml
+  s_ba44fc66fe0e57::t_696d33f704ed2b 58
+.github/workflows/agent-plugin.yml
+  s_ba44fc66fe0e57::t_696d33f704ed2b 107-108
+test/test_publish_workflow.py
+  s_ba44fc66fe0e57::t_696d33f704ed2b 319
+.github/workflows/sea-alpine.yml
+  s_ba44fc66fe0e57::t_696d33f704ed2b 55
+.github/workflows/sea-win.yml
+  s_ba44fc66fe0e57::t_696d33f704ed2b 38
+build/sea-hooks/smoke_test.py
+  s_ba44fc66fe0e57::t_696d33f704ed2b 13
+Dockerfile.al9
+  s_ba44fc66fe0e57::t_696d33f704ed2b 94
+.github/actions/cdxgen/action.yml
+  s_ba44fc66fe0e57::t_696d33f704ed2b 12
+.github/workflows/pythonpublish.yml
+  s_ba44fc66fe0e57::t_696d33f704ed2b 102,271
+build/sea-hooks/binary_sbom.py
+  s_ba44fc66fe0e57::t_696d33f704ed2b 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "85b132a7d20d1fb3e594fd48d9bc9175864604aa",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
