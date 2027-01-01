@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -2061,6 +2062,122 @@ def test_collect_exploitability_prefers_the_assessment_that_reached():
     assert ctx.exploitability[("CVE-1", "pkg:npm/a@1")] is exposed
 
 
+def test_a_go_module_that_is_not_in_the_build_yields_to_any_other_answer():
+    """Another project type found the module where golem did not look, such as
+    in an npm package, so its assessment stays whichever comes first."""
+    from analysis_lib.findings.model import Exploitability, ExploitabilityAxes
+
+    absent = Exploitability(
+        axes=ExploitabilityAxes("unlikely", "unlikely", "not_assessed", "not_assessed"),
+        grade="low",
+        not_in_build=["linux/amd64"],
+    )
+    bundled = Exploitability(
+        axes=ExploitabilityAxes("likely", "not_assessed", "not_assessed", "not_assessed"),
+        grade="moderate",
+    )
+    key = ("CVE-1", "pkg:golang/github.com/a/b@v1.0.0")
+    for order in ([absent, bundled], [bundled, absent]):
+        ctx = SimpleNamespace(exploitability={})
+        for one in order:
+            pipeline._collect_exploitability(ctx, SimpleNamespace(exploitability={key: one}))
+        assert ctx.exploitability[key] is bundled
+        first, second = ({"exploitability": one.to_dict()} for one in order)
+        merged = pipeline._fold_finding(first, second)
+        assert merged["exploitability"] == bundled.to_dict()
+
+
+def _golem_scan(tmp_path, documents):
+    """A BOM directory with one golem report of a build without x/absent."""
+    from depscan.lib.bom import discover_reachability_reports
+
+    report = {
+        "tool": {"name": "golem"},
+        "runtime": {
+            "modulesComplete": True,
+            "tests": False,
+            "targetGoos": "linux",
+            "targetGoarch": "amd64",
+        },
+        "modules": [{"path": "github.com/x/used", "version": "v1.0.0"}],
+        "callGraph": {},
+    }
+    place = tmp_path / "slices" / "go" / "root" / "semantics.slices.json"
+    place.parent.mkdir(parents=True)
+    place.write_text(json.dumps(report))
+    component = {
+        "purl": "pkg:golang/github.com/x/absent@v1.0.0",
+        "properties": [{"name": "internal:SrcFile", "value": "go.mod"}],
+    }
+    files = []
+    for name, extra in documents.items():
+        document = {"bomFormat": "CycloneDX", "components": [component], **extra}
+        (tmp_path / name).write_text(json.dumps(document))
+        files.append(str(tmp_path / name))
+    results = discover_reachability_reports(
+        str(tmp_path), ["go"], {"reachability_analyzer": "SemanticReachability"}, bom_files=files
+    )
+    assert results["golem"].status == "completed"
+    return SimpleNamespace(
+        reach_gaps={},
+        project_type="go",
+        reachability_succeeded=True,
+        reached_purls={},
+        adapter_results=results,
+        pkg_list=[component],
+        bom_dir=str(tmp_path),
+        bom_file=None,
+        bom_files=files,
+        cdxgen_reads={},
+    )
+
+
+@pytest.mark.parametrize(
+    "documents, absent",
+    [
+        ({"sbom-build-go.cdx.json": {}, "sbom-prebuild-go.cdx.json": {}}, True),
+        ({"my-bom.json": {}}, True),
+        # Which of two BOMs with other names the report is about is not known.
+        ({"a-bom.json": {}, "b-bom.json": {}}, False),
+        ({"sbom-go.cdx.json": {}, "sbom-js.cdx.json": {}}, False),
+        (
+            {
+                "sbom-build-go.cdx.json": {},
+                "sbom-postbuild-go.cdx.json": {
+                    "metadata": {"lifecycles": [{"phase": "post-build"}]}
+                },
+            },
+            False,
+        ),
+    ],
+)
+def test_the_exploitability_inputs_name_the_go_modules_outside_the_build(
+    tmp_path, documents, absent
+):
+    from analysis_lib.findings.exploitability import load_rules
+
+    scan = _golem_scan(tmp_path, documents)
+    ctx = SimpleNamespace(
+        args=SimpleNamespace(bom=None), grading_rules=load_rules(), usage_not_assessed={}
+    )
+    scope = pipeline._exploitability_inputs(ctx, scan).scope
+    expected = {"pkg:golang/github.com/x/absent@v1.0.0": ["linux/amd64"]} if absent else {}
+    assert scope is not None
+    assert scope.not_in_build == expected
+    assert scope.in_build("pkg:golang/github.com/x/used@v1.0.0")
+    assert not scope.in_build("pkg:golang/github.com/x/absent@v1.0.0")
+
+
+def test_a_report_of_a_generated_bom_is_about_the_documents_of_that_run(tmp_path):
+    scan = _golem_scan(tmp_path, {"sbom-go.cdx.json": {}})
+    build = replace(scan.adapter_results["golem"].go_builds[0], bom_files=None)
+    scan.adapter_results["golem"].go_builds = [build]
+    ctx = SimpleNamespace(args=SimpleNamespace())
+    assert pipeline._go_modules_not_in_build(ctx, scan) == {}
+    scan.generated_bom_files = scan.bom_files
+    assert pipeline._go_modules_not_in_build(ctx, scan)
+
+
 @pytest.mark.parametrize("bom_dir_scan", [False, True])
 def test_setup_clears_tool_outputs_only_for_a_source_scan(tmp_path, bom_dir_scan):
     """A source scan's reports directory holds what dep-scan wrote, and an
@@ -2615,6 +2732,18 @@ def _finding_doc(rule, component, *, finding_id=None, axes=None, triage=None):
         "exploitability": {"axes": axes, "grade": "moderate"},
         **({"triage": triage} if triage else {}),
     }
+
+
+def test_a_component_two_boms_spell_differently_has_one_finding():
+    """cdxgen encodes the plus sign of a Go version and blint does not."""
+    ctx = SimpleNamespace(all_findings=[])
+    encoded = "pkg:golang/github.com/docker/docker@v28.5.2%2Bincompatible"
+    other_version = "pkg:golang/github.com/docker/docker@v28.5.1+incompatible"
+    for purl in (encoded, encoded.replace("%2B", "+"), other_version):
+        # The fingerprint reads the decoded purl without its version.
+        finding = {**_finding_doc("CVE-2026-42306", purl), "id": "dsf1:docker"}
+        pipeline._collect_findings(ctx, [finding])
+    assert [f["components"] for f in ctx.all_findings] == [[encoded], [other_version]]
 
 
 def test_two_types_matching_one_package_collect_one_finding():

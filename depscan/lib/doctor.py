@@ -325,10 +325,10 @@ def _cdx_audit_status() -> ToolStatus:
     """cdx-audit, the supply-chain audit engine dep-scan runs.
 
     Discovery is :func:`cdx_audit.locate_cdx_audit`, the function the scan
-    uses: the ``CDX_AUDIT_CMD`` environment variable, then PATH, then the
-    command beside the cdxgen install, whose npm package ships cdx-audit in
-    its own ``bin`` directory. The version is reported as cdx-audit prints
-    it and is never compared: a scan runs whatever cdx-audit it finds.
+    uses: the ``CDX_AUDIT_CMD`` environment variable, then the command of the
+    cdxgen install, whose npm package ships cdx-audit, then PATH. The version
+    is reported as cdx-audit prints it and is never compared: a scan runs
+    whatever cdx-audit it finds.
     """
     status = ToolStatus(name="cdx-audit")
     # The scan locates the command through the same function, so the doctor

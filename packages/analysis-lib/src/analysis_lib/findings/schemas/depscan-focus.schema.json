@@ -201,6 +201,12 @@
           "minimum": 0,
           "description": "The distinct components the vulnerability database could not check, from the manifest's database coverage. They carry no findings, so a scan with none still reads as incomplete."
         },
+        "incompleteInventories": {
+          "type": "array",
+          "items": {"type": "string"},
+          "uniqueItems": true,
+          "description": "The project types whose inventory failed, in whole or in part, so that components may be missing from the scan. Absent when no inventory failed."
+        },
         "gate": {
           "type": "object",
           "additionalProperties": false,
@@ -290,6 +296,14 @@
             "witnessIds": {"type": "array", "items": {"type": "string"}},
             "exposure": {"type": ["string", "null"]},
             "barrier": {"type": ["string", "null"]},
+            "build": {
+              "type": "string",
+              "description": "Present only when the component is a Go module that is not in the build golem analyzed: the label with the platforms of the builds."
+            },
+            "function": {
+              "type": "string",
+              "description": "Present only when golem's call graph has a path to a function the advisory names, or to one that such a function calls: the words for that match."
+            },
             "intelligence": {"type": "array", "items": {"type": "string"}},
             "movedByIntelligence": {"type": ["string", "null"]},
             "fix": {
@@ -458,7 +472,7 @@
         },
         "adviceNote": {
           "type": "string",
-          "description": "Present when findings stay open for a reason the reader can act on: they are in components the package bundles, or the database names a fix only for another platform build of the package. Says what to do. The cluster's recommendation ends with it."
+          "description": "Present when findings stay open for a reason the reader can act on: they are in components the package bundles, the database names a fix only for another platform build of the package, or the package is no longer maintained. Says what to do. The cluster's recommendation ends with it."
         },
         "bundles": {
           "type": "array",

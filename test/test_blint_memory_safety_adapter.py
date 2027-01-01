@@ -956,3 +956,42 @@ def test_suppressed_findings_are_counted_never_clean():
     coverage = next(r for r in result.records if r.kind == "annotation").attributes
     assert coverage["suppressedCount"] == 3
     assert len(coverage["suppressed"]) == 2
+
+
+def test_a_finding_in_an_unlinked_object_is_placed_by_section_and_offset():
+    """Nothing in a COFF object has an address, so blint writes null and a
+    section place. The finding is kept, says the place, and claims no offset
+    into the file and no made-up address."""
+    from analysis_lib.findings.memory_safety_convert import findings_from_memory_safety_records
+
+    document = _load("libsizes.so-memory-safety.json")
+    first = document["findings"][0]
+    place = {"section": ".text", "section_index": 1, "synthetic_address": "0x2b002013"}
+    first.update(address=None, section_location={**place, "section_offset": 19})
+    first["function"]["start"] = None
+    # The same defect at a second place of one function is a second finding.
+    second = json.loads(json.dumps(first))
+    second["section_location"]["section_offset"] = 35
+    unplaced = {**first, "section_location": None}
+    document["findings"] = [first, second, unplaced]
+    document["suppressed"] = [
+        {
+            "rule_id": TOY_RULE,
+            "address": None,
+            "section_location": first["section_location"],
+            "function": "go",
+        }
+    ]
+    result = _extract(document)
+    assert result.caveats and "1 of 3" in result.caveats[0].detail
+    assert result.records[-1].attributes["suppressed"][0]["address"] == ".text[1]+0x13"
+    findings = findings_from_memory_safety_records(result.records)
+    assert len({finding.id for finding in findings}) == 2
+    assert [
+        prop.value
+        for finding in findings
+        for prop in finding.properties or []
+        if prop.name == "blint:place"
+    ] == [".text[1]+0x13", ".text[1]+0x23"]
+    assert all(finding.locations and finding.locations[0].offset is None for finding in findings)
+    assert "2b00" not in json.dumps([finding.to_dict() for finding in findings])

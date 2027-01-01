@@ -43,12 +43,13 @@ from depscan.lib.config import (
     SEMANTIC_REACHABILITY_ANALYZER,
     UNIVERSAL_SCAN_TYPE,
 )
+from depscan.lib.dotnet_restore import restore_gaps, restore_outputs
 from depscan.lib.exclusions import ExclusionSet, kept_targets, project_roots
 from depscan.lib.logger import LOG
 from depscan.lib.progress import tool_activity
 from depscan.lib.utils import cleanup_license_string
 from dataclasses import dataclass, field, replace as dataclass_replace
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from depscan.lib.projects import ProjectRoot
 
@@ -218,6 +219,9 @@ class BomResult:
         names the CDXGEN_TIMEOUT_MS budget that was in effect, because
         dep-scan sets that budget and a run stopped at it looks like any
         other failure from here.
+    :param inventory_failure: why the source inventory failed although
+        ``success`` is set: no source stage of a lifecycle run gave a usable
+        document, or some projects of a per-project run gave none.
     :param review_not_assessed: why a requested blint binary review did not
         assess, kept so the scan records a failed review stage instead of a
         console warning nobody reads back.
@@ -235,6 +239,7 @@ class BomResult:
     failure_reason: Optional[str] = None
     review_not_assessed: List[str] = field(default_factory=list)
     root_results: List[ProjectRootResult] = field(default_factory=list)
+    inventory_failure: Optional[str] = None
 
 
 # cdxgen exit statuses that still deliver a usable BOM. 4 means the
@@ -290,8 +295,87 @@ def _atom_not_assessed(bom_result) -> List[str]:
     return []
 
 
-def _cdxgen_failure_reason(bom_result, stage: str) -> str:
-    """Why a failed cdxgen run produced no document, for console and manifest.
+# The line cdxgen prints when kosi gave it no report (lib/ecosystems/kosi.js),
+# and what kosi itself says when its memory ran out, which cdxgen passes on
+# only when it is verbose.
+_KOSI_FAILURE_RE = re.compile(
+    r"^CDX1909 The kosi analysis of .+ failed \((.+?)\), so its evidence"
+)
+_KOSI_MEMORY_RE = re.compile(
+    r"^kosi: .*(?:memory exhaustion|heap size exceeded|OutOfMemoryError|Java heap space)"
+)
+
+
+def _kosi_failure(bom_result) -> Optional[str]:
+    """How the kosi analysis that cdxgen ran ended when it gave no report,
+    ``None`` when nothing says that it failed."""
+    lines = [
+        line.strip() for line in (getattr(bom_result, "command_output", None) or "").splitlines()
+    ]
+    failure = next((match[1] for match in map(_KOSI_FAILURE_RE.match, lines) if match), None)
+    if failure is None:
+        return None
+    if any(map(_KOSI_MEMORY_RE.match, lines)):
+        return f"the full kosi analysis ran out of memory ({failure})"
+    return f"the full kosi analysis failed ({failure}), which a lack of memory can cause"
+
+
+def _state_kosi_failure(
+    adapter_results: Dict[str, AdapterResult], failure: Optional[str]
+) -> List[str]:
+    """Record a failed kosi analysis on the kosi result and return the reasons
+    for the inventory stage.
+
+    dep-scan runs kosi again when cdxgen left no report. That run reads the
+    source without the libraries, so it does not stand in for the one that
+    failed, while a second run that did resolve them does."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    result = adapter_results.get("kosi")
+    if failure is None or result is None:
+        return []
+    if result.status == "completed":
+        if not any("syntax-backend-no-resolution" in c.detail for c in result.caveats):
+            return []
+        failure = (
+            f"{failure}; kosi ran again on the source alone, without a call graph and without "
+            "the libraries, so a use of a package may be missed"
+        )
+        caveat = EvidenceCaveat(kind="coverage-gap", detail=failure)
+        adapter_results["kosi"] = dataclass_replace(result, caveats=[caveat, *result.caveats])
+    else:
+        adapter_results["kosi"] = dataclass_replace(result, reason=f"{failure}; {result.reason}")
+    return [failure]
+
+
+def _document_stamp(path: str) -> Optional[Tuple[int, int]]:
+    """The modification time and size of a document, ``None`` when it does
+    not exist, to tell whether a run wrote it."""
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return info.st_mtime_ns, info.st_size
+
+
+def _written_since(path: str, before: Optional[Tuple[int, int]]) -> Optional[str]:
+    """The name of the document at ``path`` when it was written after
+    ``before`` was taken, else ``None``."""
+    stamp = _document_stamp(path)
+    return os.path.basename(path) if stamp is not None and stamp != before else None
+
+
+def _failed_document(written: Optional[str]) -> str:
+    """What a failed cdxgen run left, as the end of a sentence."""
+    if written:
+        return f"so the document it wrote ({written}) may be invalid or incomplete"
+    return "so no document was written"
+
+
+def _cdxgen_failure_reason(bom_result, stage: str, written: Optional[str] = None) -> str:
+    """Why a cdxgen run failed, for console and manifest. ``written`` names
+    the document the run wrote before it failed; cdxgen does so when the
+    document does not pass its own validation, for one.
 
     The exit status is named when the process exited on its own, and so is
     the CDXGEN_TIMEOUT_MS budget that was in effect: dep-scan itself sets it
@@ -300,8 +384,8 @@ def _cdxgen_failure_reason(bom_result, stage: str) -> str:
     text says what was in effect without claiming the cause.
     """
     return (
-        f"cdxgen {_cdxgen_status(bom_result)} while generating the {stage} BOM, so no "
-        f"document was written. {_cdxgen_failure_hint()}"
+        f"cdxgen {_cdxgen_status(bom_result)} while generating the {stage} BOM, "
+        f"{_failed_document(written)}. {_cdxgen_failure_hint()}"
     )
 
 
@@ -806,6 +890,7 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
     # Invoke the cdxgen library directly
     # The cdxgen run is one tool run; the language tools and the blint
     # review after it announce their own.
+    stamp = _document_stamp(bom_file)
     with tool_activity("cdxgen", _project_label(src_dir)):
         bom_result = cdxgen_lib(
             src_dir, bom_file, logger=LOG, options=generator_options
@@ -827,7 +912,7 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
     if not bom_result.success or not partial_ok:
         # The inventory stage logs this reason as the scan's one error
         # line for the failed BOM.
-        reason = _cdxgen_failure_reason(bom_result, "project")
+        reason = _cdxgen_failure_reason(bom_result, "project", _written_since(bom_file, stamp))
         LOG.debug(bom_result.command_output)
         return BomResult(success=False, failure_reason=reason)
     # cdxgen can report success without writing anything, so the requested
@@ -856,6 +941,9 @@ def create_bom(bom_file, src_dir=".", options=None) -> BomResult:
         result = runner(bom_file, src_dir, options=options, evinse_index=evinse_index)
         if result is not None:
             adapter_results[name] = result
+    for reason in _state_kosi_failure(adapter_results, _kosi_failure(bom_result)):
+        LOG.warning("Not assessed (project BOM): %s", reason)
+        not_assessed.append(reason)
     # The binary check on a source scan: blint reviews the binaries the
     # tree holds beside the cdxgen inventory, and the review's findings
     # reach the evidence store from its reports.
@@ -887,6 +975,20 @@ def _root_label(root: str, src_dir: str) -> str:
     return rel.replace(os.sep, "/")
 
 
+def _go_components(bom_files: Iterable[str]) -> Set[str]:
+    """The comparable purls of the Go components in the documents of a root."""
+    from analysis_lib.packages import bom_components
+    from analysis_lib.purls import comparable_purl
+
+    purls = set()
+    for path in bom_files:
+        for component in bom_components(json_load(path, log=LOG) if os.path.isfile(path) else {}):
+            purl = comparable_purl(component.get("purl") or "")
+            if purl.startswith("pkg:golang/"):
+                purls.add(purl)
+    return purls
+
+
 def _merge_root_adapter_results(
     per_root: List[Tuple[ProjectRootResult, Dict[str, AdapterResult]]],
 ) -> Dict[str, AdapterResult]:
@@ -896,7 +998,13 @@ def _merge_root_adapter_results(
     contribute a record-skipped caveat naming the root and the reason, so
     the loss is counted rather than silent. The merged status is completed
     when at least one root completed for that producer, else the first
-    failure's reason.
+    failure's reason. The module lists of the golem reports keep the BOM
+    documents of their root, so a module is only missed in the project that
+    declares it.
+
+    The modules of a root golem could not analyze are named in
+    ``reach_gaps``: the report of another root says nothing about their use
+    there.
     """
     from analysis_lib.evidence import EvidenceCaveat
 
@@ -905,6 +1013,9 @@ def _merge_root_adapter_results(
     for name in producers:
         records = []
         caveats = []
+        go_builds = []
+        call_graphs = []
+        reach_gaps: Dict[str, str] = {}
         completed = 0
         refusals: List[Tuple[ProjectRootResult, AdapterResult]] = []
         for root_result, results in per_root:
@@ -915,6 +1026,13 @@ def _merge_root_adapter_results(
                 completed += 1
                 records.extend(result.records)
                 caveats.extend(c for c in result.caveats if c not in caveats)
+                call_graphs.extend(result.call_graphs)
+                for purl, reason in result.reach_gaps.items():
+                    reach_gaps.setdefault(purl, reason)
+                go_builds.extend(
+                    dataclass_replace(build, bom_files=tuple(root_result.bom_files))
+                    for build in result.go_builds
+                )
             else:
                 refusals.append((root_result, result))
         if refusals and not completed:
@@ -935,7 +1053,18 @@ def _merge_root_adapter_results(
                     ),
                 )
             )
-        merged[name] = AdapterResult(status="completed", records=records, caveats=caveats)
+            if name == "golem":
+                reason = f"golem did not analyze the project {root_result.label}"
+                for purl in _go_components(root_result.bom_files):
+                    reach_gaps.setdefault(purl, reason)
+        merged[name] = AdapterResult(
+            status="completed",
+            records=records,
+            caveats=caveats,
+            go_builds=go_builds,
+            call_graphs=call_graphs,
+            reach_gaps=reach_gaps,
+        )
     return merged
 
 
@@ -1299,18 +1428,33 @@ def create_boms_per_root(
             f"{root_result.label} ({root_result.failure_reason})"
             for root_result, _results in per_root
         )
+    merged_results = _merge_root_adapter_results(per_root)
+    _log_restore_gaps(merged_results.get("dosai"))
     return BomResult(
         success=any_success,
         bom_files=all_bom_files,
         primary=None,
         extractor_failures=all_extractor_failures,
         not_assessed=all_not_assessed,
-        adapter_results=_merge_root_adapter_results(per_root),
+        adapter_results=merged_results,
         introspection_gate_missed=all_gate_missed,
         failure_reason=failure_reason,
+        inventory_failure=_failed_projects(root_result for root_result, _results in per_root),
         review_not_assessed=review_not_assessed,
         root_results=[root_result for root_result, _results in per_root],
     )
+
+
+def _failed_projects(root_results: Iterable[ProjectRootResult]) -> Optional[str]:
+    """How many projects of a per-project run gave no BOM, or ``None`` when
+    every one did. The run over the files outside every project lists no
+    packages and does not count."""
+    projects = [result for result in root_results if not result.outside]
+    failed = [result.label for result in projects if not result.success]
+    if not failed:
+        return None
+    named = ", ".join(failed[:3]) + (f" and {len(failed) - 3} more" if len(failed) > 3 else "")
+    return f"{len(failed)} of {len(projects)} projects produced no BOM ({named})"
 
 
 def create_tree_inventory_boms(
@@ -1825,6 +1969,8 @@ def _run_dosai_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
     pattern_packs = options.get("dotnet_pattern_packs") or DOSAI_PATTERN_PACKS_DEFAULT
     # dosai takes the patterns itself (``--exclude``, relative to its path).
     exclusion_args = _accepted_exclude_argument(run_dosai, options)
+    restore = options.get("dotnet_restore")
+    restore_args = {"restore_outputs": restore.files} if restore and restore.files else {}
     with tool_activity("dosai", _project_label(src_dir)):
         res = run_dosai(
             src_dir,
@@ -1832,8 +1978,11 @@ def _run_dosai_fallback(src_dir, bom_dir, options, is_report_ok, json_load):
             pattern_packs=pattern_packs,
             logger=LOG,
             **exclusion_args,
+            **restore_args,
             **_tool_table_arguments(options, "dosai"),
         )
+    if restore:
+        restore.unsupported = getattr(res, "restore_output_unsupported", False)
     _warn_missing_tool("dosai", res, options)
     if res.skipped or not res.success:
         if fail_on_error:
@@ -2114,6 +2263,8 @@ def _extract_report_records(
             evinse_index=evinse_index,
         )
     else:
+        # rusi leaves versions out, and the BOM's graph says which one is used.
+        graph = {"bom_dependencies": bom_data.get("dependencies")} if tool.name == "rusi" else {}
         result = adapter.extract(
             report,
             source=source,
@@ -2123,6 +2274,7 @@ def _extract_report_records(
             source_root=source_root,
             scan_root=options.get("scan_root"),
             evinse_index=evinse_index,
+            **graph,
         )
     if result.status != "completed" and fail_on_error and result.reason:
         raise ScanFailureError(f"{tool.name} reachability was not assessed: {result.reason}")
@@ -2234,6 +2386,7 @@ def _run_reachability_tool(
     source = _scan_relative(
         source or os.path.basename(cdxgen_report_path), options, cdxgen_report_path
     )
+    restore = None
     if report is not None:
         LOG.debug(
             "%s reachability: using cdxgen-produced report at %s",
@@ -2281,6 +2434,11 @@ def _run_reachability_tool(
             if fail_on_error:
                 raise ScanFailureError(skipped_reason)
             return not_assessed(skipped_reason)
+        if tool.name == "dosai":
+            restore = restore_outputs(
+                [(_json_load(bom_file, log=LOG), src_dir)], target, options.get("allowed_paths")
+            )
+            options = {**options, "dotnet_restore": restore}
         report = tool.run_fallback(target, bom_dir, options, _is_report_ok(tool), _json_load)
         source = _fallback_source_for(tool, options)
     if report is None:
@@ -2314,9 +2472,39 @@ def _run_reachability_tool(
             len(result.records),
             source,
         )
+        if restore:
+            _state_restore_gaps(result, restore, src_dir, options)
     else:
         LOG.warning("%s reachability was not assessed: %s", tool.name, result.reason)
     return result
+
+
+def _state_restore_gaps(result: AdapterResult, restore, src_dir, options) -> None:
+    """Add a caveat to the dosai result for the restore output dosai could not
+    read. A project of a per-project scan logs nothing: that scan logs the
+    caveats of all projects once."""
+    from analysis_lib.evidence import EvidenceCaveat
+
+    scan_root = options.get("scan_root")
+    result.caveats.extend(
+        EvidenceCaveat(kind="coverage-gap", detail=detail)
+        for detail in restore_gaps(
+            restore,
+            src_dir,
+            label_root=scan_root,
+            extra_args=tool_settings.extra_args(options, "dosai"),
+        )
+    )
+    if not scan_root:
+        _log_restore_gaps(result)
+
+
+def _log_restore_gaps(result: Optional[AdapterResult]) -> None:
+    """Log the restore output dosai could not read, the only coverage gaps a
+    dosai result has."""
+    for caveat in result.caveats if result else ():
+        if caveat.kind == "coverage-gap":
+            LOG.warning("dosai: %s.", caveat.detail)
 
 
 def _tool_table_arguments(options, tool: str) -> Dict[str, Any]:
@@ -2802,6 +2990,25 @@ def _bom_data_for_tool(bom_files, tool, fail_on_error):
         return {}
 
 
+def _documents_of_report(bom_dir, bom_files, tool) -> Tuple[str, ...]:
+    """The BOM documents of the project the one report of ``tool`` in a BOM
+    directory is about: those a scan of a single project writes beside it. In
+    a directory with other names, the only BOM is the project's."""
+    names = {
+        f"sbom-{stage}{name}.cdx.json"
+        for stage in ("", "prebuild-", "build-", "postbuild-")
+        for name in tool.project_types
+    }
+    top = os.path.realpath(bom_dir)
+    documents = [os.path.realpath(path) for path in bom_files or []]
+    written = [
+        path
+        for path in documents
+        if os.path.dirname(path) == top and os.path.basename(path) in names
+    ]
+    return tuple(written or (documents if len(documents) == 1 else ()))
+
+
 def discover_reachability_reports(
     bom_dir: str,
     project_types: List[str],
@@ -2880,9 +3087,13 @@ def discover_reachability_reports(
             log("%s reachability was not assessed: %s", tool.name, reason)
             continue
         bom_data = _bom_data_for_tool(bom_files, tool, fail_on_error)
-        results[tool.name] = _extract_report_records(
+        results[tool.name] = result = _extract_report_records(
             tool, report, source, bom_data, options, fail_on_error, source_root=source_root
         )
+        result.go_builds = [
+            dataclass_replace(build, bom_files=_documents_of_report(bom_dir, bom_files, tool))
+            for build in result.go_builds
+        ]
         LOG.debug(
             "%s reachability: the adapter built %d records from %s",
             tool.name,
@@ -3227,6 +3438,16 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         if stage not in stages:
             stages.append(stage)
 
+    # The documents as an earlier scan of the directory left them, and how
+    # each failed source stage ended.
+    stamps = {
+        path: _document_stamp(path)
+        for path in (prebuild_bom_file, build_bom_file, container_bom_file)
+        if path
+    }
+    failed_stages: Dict[str, str] = {}
+    kosi_failures: List[str] = []
+
     def stage_usable(bom_result, stage_file, stage) -> bool:
         """Whether one lifecycle stage produced a document worth scanning.
 
@@ -3242,6 +3463,7 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         extractor_failures.extend(_cdxgen_exit_verdict(bom_result, stage_file, stage))
         if getattr(bom_result, "returncode", None) == 4:
             introspection_gate_missed.append(stage_file)
+        kosi_failures.extend(filter(None, [_kosi_failure(bom_result)]))
         for reason in _atom_not_assessed(bom_result):
             note_problem(stage, reason)
             if reason not in not_assessed:
@@ -3256,24 +3478,32 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         if not os.path.exists(stage_file):
             reason = f"cdxgen reported success but the {stage} lifecycle BOM was not written"
             not_assessed.append(reason)
+            failed_stages[stage] = "wrote no document"
             note_problem(stage, "cdxgen reported success but did not write the BOM")
             return False
         return True
 
     def _record_stage_failure(bom_result, stage_file, stage) -> None:
-        """Keep why one lifecycle stage's document is missing.
+        """Keep why one lifecycle stage has no usable document.
 
         A stage that falls away (the scan continues on the other stages'
         documents) must leave a named trace, or the inventory reads as a
         whole: the reason carries the cdxgen exit status and the time budget
         that was in effect, like the single-document path's failure reason.
         """
-        reason = _cdxgen_failure_reason(bom_result, f"{stage} lifecycle")
+        written = _written_since(stage_file, stamps.get(stage_file))
+        reason = _cdxgen_failure_reason(bom_result, f"{stage} lifecycle", written)
         not_assessed.append(reason)
+        failed_stages[stage] = _cdxgen_status(bom_result)
         note_problem(
             stage,
-            f"cdxgen {_cdxgen_status(bom_result)}, so no document was written. "
-            f"{_cdxgen_failure_hint()}",
+            f"cdxgen {_cdxgen_status(bom_result)}, "
+            + (
+                "so the document it wrote may be invalid or incomplete. "
+                if written
+                else "so no document was written. "
+            )
+            + _cdxgen_failure_hint(),
         )
 
     with tool_activity("cdxgen", _project_label(src_dir)) as status:
@@ -3395,6 +3625,14 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
             # artefacts beside the post-build document they went into.
             review_not_assessed = _run_blint_review(postbuild_bom_file, build_dir, options)
     any_success = bool(written_bom_files)
+    inventory_failure = None
+    if "build" in failed_stages and "pre-build" in failed_stages:
+        # The post-build and container documents list what they find in
+        # binaries and images, not what the project declares.
+        endings = " and ".join(
+            dict.fromkeys(failed_stages[stage] for stage in ("build", "pre-build"))
+        )
+        inventory_failure = f"cdxgen {endings} for the build and pre-build BOMs"
     # Each language tool whose project types select it runs once against the
     # source; its raw report goes to the evidence adapter, whose result rides
     # back to the enrichment stage on the BOM result.
@@ -3405,6 +3643,9 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
             result = runner(build_bom_file, src_dir, options=options, evinse_index=lifecycle_index)
             if result is not None:
                 adapter_results[name] = result
+        for reason in _state_kosi_failure(adapter_results, next(iter(kosi_failures), None)):
+            LOG.warning("Not assessed: %s", reason)
+            not_assessed.append(reason)
     # `primary` stays None: no single one of these documents represents the
     # project, so nothing downstream may treat one as "the" BOM.
     return BomResult(
@@ -3414,6 +3655,12 @@ def create_lifecycle_boms(cdxgen_lib, src_dir, options) -> BomResult:
         not_assessed=not_assessed,
         adapter_results=adapter_results,
         introspection_gate_missed=introspection_gate_missed,
+        failure_reason=(
+            f"{inventory_failure}. {_cdxgen_failure_hint()}"
+            if inventory_failure and not any_success
+            else None
+        ),
+        inventory_failure=inventory_failure,
         review_not_assessed=review_not_assessed,
     )
 

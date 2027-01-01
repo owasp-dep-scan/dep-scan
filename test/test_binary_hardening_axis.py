@@ -170,3 +170,38 @@ def test_a_package_with_an_attributed_binary_grades_the_binary_s_barrier(tmp_pat
     assert (exploitability.sources or {}).get("barrier") == ["blint"]
     ids = evidence_ids(evidence, exploitability)
     assert facts[0].id in ids
+
+
+@pytest.mark.parametrize(
+    "rule, barrier, grade",
+    [
+        ("CHECK_NX", "proven", "low"),
+        ("CHECK_STUBBED_TLS_VERIFY", "not_assessed", "moderate"),
+        ("CHECK_ANDROID_DEBUGGABLE", "not_assessed", "moderate"),
+    ],
+)
+def test_hardening_is_no_barrier_for_changed_code_and_app_settings(
+    facts_records, rule, barrier, grade
+):
+    check = {"id": rule, "title": rule, "severity": "high", "filename": HARDENED_BINARY}
+    record = blint_adapter.extract(
+        {"findings": [check]}, source="analysis/blint/findings.json", source_root="/scan/root"
+    ).records[0]
+    finding = {
+        "producer": {"name": "blint"},
+        "rule": rule,
+        "category": "binary-hardening",
+        "severity": "high",
+        "components": [],
+        "locations": [{"file": "ls"}],
+    }
+    assessment = assess_finding_axes(
+        finding,
+        default_registry().by_name("blint"),
+        load_rules(),
+        records=[record, *facts_records],
+    )
+    assert assessment is not None
+    assert assessment.axes.presence == "proven"
+    assert assessment.axes.barrier == barrier
+    assert assessment.grade == grade

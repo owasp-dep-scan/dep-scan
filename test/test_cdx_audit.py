@@ -115,8 +115,105 @@ def test_discovery_uses_the_platform_safe_lookup(monkeypatch):
         return "/usr/local/bin/cdx-audit" if name == "cdx-audit" else None
 
     monkeypatch.setattr(cdx_audit, "find_executable", fake_find)
+    monkeypatch.setattr("xbom_lib.cdxgen.find_cdxgen_cmd", lambda *_args, **_kwargs: None)
     assert cdx_audit.find_cdx_audit_cmd() == "/usr/local/bin/cdx-audit"
     assert asked == ["cdx-audit"]
+
+
+def _executable(path, text="#!/bin/sh\n"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def _package(root):
+    """A cdxgen npm package as it is laid out on disk."""
+    _executable(root / "bin" / "cdxgen.js")
+    _executable(root / "bin" / "audit.js")
+    return root
+
+
+@pytest.fixture()
+def installs(tmp_path, monkeypatch):
+    """An older cdx-audit on PATH, and a function that puts cdxgen in use."""
+    monkeypatch.delenv("CDX_AUDIT_CMD", raising=False)
+    on_path = _executable(tmp_path / "old" / "cdx-audit")
+    monkeypatch.setattr(
+        cdx_audit,
+        "find_executable",
+        lambda name: (
+            str(on_path) if name == "cdx-audit" else name if os.path.isfile(name) else None
+        ),
+    )
+
+    def use(cdxgen):
+        monkeypatch.setattr("xbom_lib.cdxgen.find_cdxgen_cmd", lambda *_a, **_k: str(cdxgen))
+        return cdx_audit.locate_cdx_audit()
+
+    return tmp_path, on_path, use
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="npm writes no links on Windows")
+@pytest.mark.parametrize(
+    "bin_dir, package",
+    [
+        ("prefix/bin", "prefix/lib/node_modules/@cdxgen/cdxgen"),
+        ("_npx/0d1a/node_modules/.bin", "_npx/0d1a/node_modules/@cdxgen/cdxgen"),
+    ],
+)
+def test_the_cdx_audit_of_the_cdxgen_in_use_wins_over_path(installs, bin_dir, package):
+    root, _on_path, use = installs
+    package = _package(root / package)
+    (root / bin_dir).mkdir(parents=True)
+    for name, script in (("cdxgen", "cdxgen.js"), ("cdx-audit", "audit.js")):
+        (root / bin_dir / name).symlink_to(package / "bin" / script)
+    location = use(root / bin_dir / "cdxgen")
+    assert (location.path, location.source) == (str(root / bin_dir / "cdx-audit"), "cdxgen")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows starts no script")
+@pytest.mark.parametrize("linked", [True, False])
+def test_the_package_script_is_used_when_no_command_of_it_is_beside_cdxgen(installs, linked):
+    """cdxgen is started from its package, or linked into a directory whose
+    cdx-audit is a link into another package."""
+    root, _on_path, use = installs
+    package, older = _package(root / "new"), _package(root / "older")
+    cdxgen = package / "bin" / "cdxgen.js"
+    if linked:
+        (root / "bin").mkdir()
+        (root / "bin" / "cdx-audit").symlink_to(older / "bin" / "audit.js")
+        (root / "bin" / "cdxgen").symlink_to(cdxgen)
+        cdxgen = root / "bin" / "cdxgen"
+    location = use(cdxgen)
+    assert os.path.samefile(location.path or "", package / "bin" / "audit.js")
+    assert location.source == "cdxgen"
+
+
+def test_a_windows_install_uses_the_command_beside_cdxgen(installs, monkeypatch):
+    root, on_path, use = installs
+    monkeypatch.setattr(cdx_audit.sys, "platform", "win32")
+    package = _package(root / "npm" / "node_modules" / "@cdxgen" / "cdxgen")
+    cdxgen = _executable(root / "npm" / "cdxgen.cmd")
+    audit = _executable(root / "npm" / "cdx-audit.cmd")
+    assert use(cdxgen).path == str(audit)
+    # A script cannot be started there.
+    assert use(package / "bin" / "cdxgen.js").path == str(on_path)
+
+
+def test_path_and_the_variable_keep_their_place(installs, monkeypatch):
+    """A cdxgen without a cdx-audit of its own, or a bare name that is found
+    nowhere, leaves PATH. The current directory is never searched."""
+    root, on_path, use = installs
+    monkeypatch.chdir(_executable(root / "project" / "cdx-audit").parent)
+    for cdxgen in (_executable(root / "wrapper" / "cdxgen"), "cdxgen"):
+        location = use(cdxgen)
+        assert (location.path, location.source) == (str(on_path), "path")
+    named = _executable(root / "named" / "cdx-audit")
+    _executable(root / "wrapper" / "cdx-audit")
+    monkeypatch.setenv("CDX_AUDIT_CMD", str(named))
+    location = use(root / "wrapper" / "cdxgen")
+    assert (location.path, location.source) == (str(named), "env")
 
 
 def test_both_runs_get_the_tool_environment(tmp_path, monkeypatch):

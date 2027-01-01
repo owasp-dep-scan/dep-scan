@@ -33,6 +33,7 @@ from analysis_lib.findings.model import (
     Reference,
 )
 from analysis_lib.helpers import is_malware_vuln
+from analysis_lib.notices import INFORMATIONAL_PROPERTY
 
 #: The capability a finding's coverage names when the usage evidence its
 #: presence axis reads was not assessed.
@@ -115,16 +116,47 @@ def _fixed_versions(vuln: Dict[str, Any], component_ref: str) -> List[str]:
     return versions
 
 
-def _properties(vuln: Dict[str, Any]) -> Optional[List[FindingProperty]]:
-    """The dep-scan extension properties of the matched advisory, carried
-    over as is: the insights, the intelligence facts and the usage facts
-    the selectors and the focus rules read."""
-    props = [
-        FindingProperty(name=str(prop.get("name")), value=str(prop.get("value") or ""))
+#: The properties the analysis measures for one component. An entry that
+#: merges several components holds the values of all of them.
+COMPONENT_PROPERTIES = frozenset(
+    {
+        "depscan:prioritized",
+        INSIGHTS_PROPERTY,
+        "depscan:usage_data",
+        "depscan:direct",
+        "depscan:endpoint_reached",
+        "depscan:deployed",
+        INFORMATIONAL_PROPERTY,
+    }
+)
+
+
+def _properties(
+    vuln: Dict[str, Any], component_ref: str, exploitability: Optional[Exploitability]
+) -> Optional[List[FindingProperty]]:
+    """The dep-scan extension properties of one finding: the insights and the
+    usage facts of its own component, the intelligence facts of the advisory,
+    and its own assessment. The selectors and the focus rules read them."""
+    from analysis_lib.findings.exploitability import PROPERTY_PREFIX, exploitability_properties
+
+    entry = [
+        prop
         for prop in vuln.get("properties") or []
-        if isinstance(prop, dict) and prop.get("name")
+        if isinstance(prop, dict)
+        and prop.get("name")
+        and not str(prop["name"]).startswith(PROPERTY_PREFIX)
     ]
-    return props or None
+    own = (vuln.get("component_properties") or {}).get(component_ref)
+    if own is not None:
+        entry = [prop for prop in own if prop.get("name") in COMPONENT_PROPERTIES] + [
+            prop for prop in entry if prop["name"] not in COMPONENT_PROPERTIES
+        ]
+    if exploitability is not None:
+        entry += exploitability_properties(exploitability)
+    return [
+        FindingProperty(name=str(prop["name"]), value=str(prop.get("value") or ""))
+        for prop in entry
+    ] or None
 
 
 def finding_category(vuln: Dict[str, Any]) -> str:
@@ -305,7 +337,7 @@ def finding_from_entry(
         exploitability=exploitability,
         fix=Fix(fixed_versions=fixed_versions) if fixed_versions else None,
         references=_references(vuln),
-        properties=_properties(vuln),
+        properties=_properties(vuln, component_ref, exploitability),
     )
 
 

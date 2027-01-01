@@ -376,3 +376,16 @@ def test_the_base_image_is_named_after_the_subject_without_a_recorded_reference(
     steps = {row["step"] for row in view["dependencies"] if row.get("step")}
     subject = document["metadata"]["component"]["name"]
     assert steps == {f"move the base image {subject} to one that ships openssl 3.5.0 or later"}
+
+
+def test_classes_of_the_nist_transitions_catalog_stay_in_the_migration():
+    from analysis_lib.findings.crypto_actions import action_for_rule, actions_for_asset
+    from depscan.lib import crypto_view
+
+    for klass in ("key-transport-not-approved", "legacy-hash-construction"):
+        assert crypto_view._policy_selects({"pqcClass": klass}, crypto_view.DEFAULT_POLICY)
+        assert klass in crypto_view.CLASS_WORDS
+    facts = {"cdx:crypto:pqc:class": "key-transport-not-approved"}
+    assert "triage" in actions_for_asset({"kind": "algorithm", **facts})
+    assert "resign" in actions_for_asset({"kind": "private-key", **facts})
+    assert {action_for_rule(f"PQC-0{number}") for number in (13, 14, 15)} == {"update"}

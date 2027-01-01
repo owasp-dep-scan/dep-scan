@@ -90,24 +90,31 @@ def _set_property(entry: Dict[str, Any], name: str, value: str) -> None:
 
 
 def annotate_unchecked_components(document: Dict[str, Any], gaps: Dict[str, str]) -> int:
-    """Mark the components of a CycloneDX document the database could not
-    check, matched by purl (exactly, then by the canonical search form).
-    ``gaps`` maps a BOM purl to its reason token. Returns the number of
-    components marked."""
+    """Mark the components of a CycloneDX document that were not assessed,
+    matched by purl (exactly, then by the canonical search form), and one
+    without a purl by its bom-ref or its name and version. ``gaps`` maps that
+    key to the reason token. Returns the number of components marked."""
     if not gaps:
         return 0
+    from analysis_lib.dbcoverage import package_key
     from analysis_lib.search import canonicalize_search_purl
 
-    canonical = {canonicalize_search_purl(purl): token for purl, token in gaps.items()}
+    canonical = {
+        canonicalize_search_purl(purl): token
+        for purl, token in gaps.items()
+        if purl.startswith("pkg:")
+    }
     marked = 0
     pending = [c for c in document.get("components") or [] if isinstance(c, dict)]
     while pending:
         component = pending.pop()
         pending.extend(c for c in component.get("components") or [] if isinstance(c, dict))
-        purl = component.get("purl")
-        if not isinstance(purl, str) or not purl:
+        key = package_key(component)
+        if key is None:
             continue
-        token = gaps.get(purl) or canonical.get(canonicalize_search_purl(purl))
+        token = gaps.get(key)
+        if token is None and component.get("purl"):
+            token = canonical.get(canonicalize_search_purl(key))
         if token:
             _set_property(component, NOT_ASSESSED_PROPERTY, token)
             marked += 1

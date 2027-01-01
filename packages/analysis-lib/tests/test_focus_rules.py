@@ -685,6 +685,28 @@ def test_usage_facts_are_recorded_only_when_measured(monkeypatch):
     }
 
 
+def test_a_use_that_may_have_been_missed_leaves_direct_unanswered():
+    """An analyzer that could not see every use of a package has no answer
+    for it. A use that was recorded stands."""
+    from analysis_lib.prioritize import usage_fact_properties
+
+    def direct(purl, direct_purls):
+        facts = usage_fact_properties(
+            purl,
+            [],
+            reached_purls={_OTHER: 1},
+            direct_purls=direct_purls,
+            endpoint_reached_purls={},
+            postbuild_purls={},
+            usage_not_assessed={_DEMO: "the libraries were not installed"},
+        )
+        return {fact["name"]: fact["value"] for fact in facts}.get("depscan:direct")
+
+    assert direct(_DEMO, {}) is None
+    assert direct(_DEMO, {_DEMO: 1}) == "true"
+    assert direct(_OTHER, {}) == "false"
+
+
 def test_usage_data_has_one_definition():
     from analysis_lib.findings.decisions import scan_has_usage_data
 
@@ -818,6 +840,23 @@ def test_a_high_reached_finding_with_a_fix_is_in_focus_after_the_critical_ones()
         {**_reached(1), "severity": "medium"},
     ):
         assert not evaluate_focus([other]).candidates
+
+
+def test_critical_findings_of_one_upgrade_leave_room_for_a_reached_one():
+    deployed = [{"name": "depscan:deployed", "value": "true"}]
+    critical = [
+        {**_reached(n, reach="not_assessed", properties=deployed), "severity": "critical"}
+        for n in range(1, 13)
+    ]
+    findings = [*critical, _reached(20)]
+    evaluation = evaluate_focus(
+        findings, upgrades=lambda: {**dict.fromkeys(range(12), "a"), 12: "b"}
+    )
+    assert [d.rule for d in evaluation.focus_items] == [
+        "deployed-critical",
+        "high-reached-fixable",
+    ]
+    assert len(evaluation.focus_items[0].stands_for) == 11
 
 
 def test_the_findings_of_one_upgrade_share_a_place():

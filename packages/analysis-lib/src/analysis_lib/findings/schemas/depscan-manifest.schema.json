@@ -549,6 +549,47 @@
                 }
               }
             },
+            "componentsWithoutPurl": {
+              "type": "array",
+              "description": "The libraries the BOM gives no package URL, so that no advisory could be matched to them and they are not assessed as clean. A component of several BOMs is listed once. A cryptographic asset, a file, a service, a framework and the scanned project are no such packages, and the Go standard library is looked up by its bom-ref.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "reason"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The component's name, as the BOM spells it."
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "Its version, when the BOM states one."
+                  },
+                  "bomRef": {
+                    "type": "string",
+                    "description": "Its bom-ref, such as go-local/golang.org/x/text."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why it could not be checked: local-source for a Go module that was built from a local folder, or no-purl for a library with no package URL, CPE or repository URL."
+                  },
+                  "replaces": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The module versions the build uses the local module in place of, such as golang.org/x/text@v0.3.5."
+                  },
+                  "localPath": {
+                    "type": "string",
+                    "description": "The local folder, relative to the main module, when the BOM states it."
+                  }
+                }
+              }
+            },
             "versionlessComponents": {
               "type": "array",
               "description": "The purls, as the BOM spells them, of packages that carry no version. There is no version to match against advisory ranges, so they were not matched and are not assessed as clean.",
@@ -727,6 +768,16 @@
             "type": "string"
           },
           "description": "The capability names the stage needed or assessed, named the way depscan doctor names them."
+        },
+        "inventoryFailure": {
+          "type": "string",
+          "minLength": 1,
+          "description": "On an inventory stage: why the inventory of the project type failed, in whole or in part. Components may be missing, so the absence of findings is no clean result for this type. Absent when the inventory did not fail."
+        },
+        "searchableComponents": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "On an inventory stage: how many components have an identifier the database is searched by, a package URL or a CPE. Absent when the type produced no packages."
         },
         "notAssessed": {
           "type": "array",

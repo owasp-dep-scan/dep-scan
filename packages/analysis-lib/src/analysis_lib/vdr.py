@@ -249,6 +249,7 @@ class VDRAnalyzer(XBOMAnalyzer):
                     purl_identities,
                     bom_dependency_tree,
                     counts,
+                    usage_not_assessed=options.usage_not_assessed,
                 )
                 for affect in vuln.get("affects") or []:
                     for prefix in vuln.get("match_prefixes") or [vuln.get("purl_prefix")]:

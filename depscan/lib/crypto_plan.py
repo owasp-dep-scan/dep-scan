@@ -399,6 +399,27 @@ def _setting_step(row: Dict[str, Any], policy: str):
     protocol = str(row.get("protocol") or "")
     name = str(row.get("name") or "")
     place = _first_location(row)
+    if protocol == "tls" and row.get("configuredGroupsIgnored") == "true":
+        groups = str(row.get("configuredGroups") or "")
+        target = _CNSA_GROUP if policy == "cnsa-2.0" else _HYBRID_GROUP
+        return (
+            f"setting:{place or name}",
+            {
+                "title": f"Make OpenSSL apply the TLS groups of {name}",
+                "detail": (
+                    f"the installed OpenSSL does not know every group of the list ({groups}), so it "
+                    "ignores the whole list and uses its default"
+                ),
+                "fact": "cdx:crypto:tls:configuredGroupsIgnored=true",
+                "source": f"cdxgen property cdx:crypto:tls:configuredGroupsIgnored on {name}",
+                "command": (
+                    f"update OpenSSL to 3.5 or later, which knows {target}, and keep {target} in "
+                    f"the groups of {place or name}"
+                ),
+            },
+            None,
+            {"config_source": str(row.get("configSource") or ""), "value": target},
+        )
     if protocol == "tls" and row.get("configuredHybridPq") in ("false", "true"):
         groups = str(row.get("configuredGroups") or "")
         hybrid = row["configuredHybridPq"] == "true"

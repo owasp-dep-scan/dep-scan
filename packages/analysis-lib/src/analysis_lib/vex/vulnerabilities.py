@@ -17,6 +17,7 @@ Notable behaviour:
 from typing import Any, Dict, List, Optional
 
 from analysis_lib.config import CWE_MAP
+from analysis_lib.notices import REPLACE_ADVICE
 from analysis_lib.vex.cvss import parse_ratings
 from analysis_lib.vex.dates import to_csaf_datetime
 from analysis_lib.vex.models import Flag, Note, Reference, Score, Vulnerability
@@ -177,12 +178,17 @@ def _build_remediations(vuln: Dict[str, Any], affected_ids: List[str]) -> List[D
 
     The CSAF VEX profile (§6.1.27.10) mandates a remediation for every
     ``known_affected`` product. When the VDR carries a fix recommendation we
-    emit a ``vendor_fix``; otherwise the honest statement is ``none_available``.
+    emit a ``vendor_fix``; otherwise the honest statement is ``none_available``,
+    also for a package that nobody maintains and that has to be replaced.
     """
     if not affected_ids:
         return []
     product_ids = sorted(set(affected_ids))
     recommendation = (vuln.get("recommendation") or "").replace("\n", " ").strip()
+    if recommendation.startswith(REPLACE_ADVICE):
+        return [
+            {"category": "none_available", "details": recommendation, "product_ids": product_ids}
+        ]
     if recommendation:
         return [{"category": "vendor_fix", "details": recommendation, "product_ids": product_ids}]
     return [

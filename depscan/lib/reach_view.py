@@ -27,6 +27,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from analysis_lib.evidence import lookup
 from analysis_lib.evidence.query import NewerStoreError, OutdatedStoreError
 from analysis_lib.findings.exploitability import AXES
+from analysis_lib.function_reach import function_match, match_sentence, package_sentence
+from analysis_lib.go_build import build_label
 from depscan.lib import markdown_report, scan_directory, why
 from depscan.lib import resolve as resolve_lib
 
@@ -91,6 +93,13 @@ MEANINGS: Dict[str, Dict[str, str]] = {
 DATABASE_CATEGORIES = ("vulnerability", "malware")
 
 _REPORTED_BY_ANALYZER = "An analyzer reported this in what was scanned, without proving it."
+
+
+#: What presence means for a Go module golem did not find in the build.
+_NOT_IN_BUILD_PRESENCE = (
+    "The project declares the module, and golem loaded the whole build without it, so it "
+    "probably does not ship."
+)
 
 
 def meaning(category: str, name: str, value: str) -> str:
@@ -274,6 +283,42 @@ def _flow(places: Places, conn: sqlite3.Connection, record_id: str) -> Tuple[Any
     )
 
 
+def _function_flow(places: Places, finding: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The path to a function of the advisory, in the form of :func:`_flow`.
+    The finding holds it, so it needs no evidence store."""
+    found = function_match(finding)
+    if not found or not found["path"]:
+        return None
+    steps: List[Dict[str, Any]] = [
+        {
+            "symbol": places.text(step["symbol"]),
+            "place": places.place(step["file"], step["line"]) if step["file"] else "",
+        }
+        for step in found["path"]
+    ]
+    total = len(steps) + found["omitted"]
+    head, tail = steps[:FIRST_STEPS], steps[-LAST_STEPS:]
+    hidden = total - len(head) - len(tail)
+    shown = [*head, {"gap": hidden}, *tail] if hidden > 0 else steps
+    return {
+        "id": "",
+        "producer": "golem",
+        "kind": "call graph path",
+        "confidence": "",
+        "traced": True,
+        "steps": shown,
+        "total": total,
+        "recorded": total,
+        "empty": 0,
+        "repeated": 0,
+        "start": steps[0]["place"] or steps[0]["symbol"],
+        "start_place": steps[0]["place"],
+        "end": steps[-1]["symbol"],
+        "file": "",
+        "caveats": [],
+    }
+
+
 def _sentence(flow: Dict[str, Any], package: str) -> str:
     """What the record holds, in one sentence."""
     count = flow["total"]
@@ -454,6 +499,10 @@ def _collect(
             # no count to state, which is not the same as a count of zero.
             readable = ctx.conn is not None and bool(components)
             axes = [_axis_view(places, axis, documents[axis], readable, category) for axis in AXES]
+            absent = build_label(finding)
+            if absent:
+                axes[AXES.index("presence")]["meaning"] = _NOT_IN_BUILD_PRESENCE
+                axes[AXES.index("reach")]["meaning"] = f"The module is {absent}."
             reach = axes[AXES.index("reach")]
             witness = _s(exploitability.get("witness"))
             flow, missing = None, ""
@@ -461,11 +510,20 @@ def _collect(
                 if witness not in flows:
                     flows[witness] = _flow(places, ctx.conn, witness)
                 flow, missing = flows[witness]
+            path = _function_flow(places, finding)
+            if path:
+                flow = path
             package = markdown_report.package_label(components[0]) if components else ""
             facts[index] = {
                 "flow": flow,
-                "sentence": _sentence(flow, package)
+                "sentence": _clip(places.text(match_sentence(finding)))
+                if path
+                else _sentence(flow, package)
                 if flow
+                else f"No path: the module is {absent}."
+                if absent
+                else _clip(places.text(package_sentence(finding)))
+                if reach["value"] in REACHED_VALUES and package_sentence(finding)
                 else _without_flow(reach["value"], reach["reason"], missing, problem),
                 "axes": axes,
                 "grade": _grade_sentence(ctx, exploitability, rules),

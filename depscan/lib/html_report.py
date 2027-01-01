@@ -29,6 +29,8 @@ from jinja2 import Environment, FileSystemLoader
 from analysis_lib import analyzers as analyzers_lib
 from analysis_lib import matchbasis
 from analysis_lib.evidence.service_facts import redact_credentials
+from analysis_lib.function_reach import match_label
+from analysis_lib.go_build import build_label, build_sentence
 from depscan.lib import action_plan, markdown_report, reach_view
 from depscan.lib.verdict_words import (
     EXCLUSION_WORDS,
@@ -419,6 +421,9 @@ def _finding_view(
         _s(axis) for axis in _l(exploitability.get("unassessed")) if _s(axis)
     ]
     view["witness"] = _s(exploitability.get("witness"))
+    view["build_label"] = build_label(doc)
+    view["build_sentence"] = build_sentence(doc)
+    view["function_label"] = match_label(doc)
 
     coverage = _d(doc.get("coverage"))
     view["coverage_state"] = _s(coverage.get("state")) or "unknown"
@@ -609,9 +614,14 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
                 "components": len(components),
             }
         )
-    # The components a complete database said it cannot check, with the
-    # shared sentence for their reason token.
-    from analysis_lib.dbcoverage import NO_VERSION, not_assessed_reason_text
+    # The components that could not be checked, with the shared sentence for
+    # their reason token.
+    from analysis_lib.dbcoverage import (
+        NO_VERSION,
+        not_assessed_reason_text,
+        without_purl_entries,
+        without_purl_label,
+    )
 
     not_assessed = []
     for entry in _l(coverage.get("notAssessedComponents")):
@@ -629,6 +639,15 @@ def _database_view(manifest: Dict[str, Any]) -> Dict[str, Any]:
                 "purl": _s(purl) or "-",
                 "reason": NO_VERSION,
                 "reason_text": not_assessed_reason_text(NO_VERSION),
+            }
+        )
+    for entry in without_purl_entries(coverage):
+        reason = _s(entry.get("reason")) or "-"
+        not_assessed.append(
+            {
+                "purl": without_purl_label(entry),
+                "reason": reason,
+                "reason_text": not_assessed_reason_text(reason),
             }
         )
     return {
@@ -763,6 +782,7 @@ def _verdict_view(focus: Any) -> Dict[str, Any]:
                 "notAssessedFindings": _int("notAssessedFindings"),
                 "notAssessedStagesTotal": _int("notAssessedStagesTotal"),
                 "notAssessedComponents": _int("notAssessedComponents"),
+                "incompleteInventories": _l(verdict.get("incompleteInventories")),
             }
         ),
         "excluded_summary": exclusion_summary(
@@ -916,7 +936,9 @@ def _reach_section(views: List[Dict[str, Any]], evidence: Dict[str, Any]) -> Dic
         flow = view["flow"]
         if not flow:
             continue
-        row = flows.setdefault(_s(flow.get("id")), {"flow": flow, "findings": [], "packages": []})
+        # A path of the finding itself has no record, and its steps name it.
+        key = _s(flow.get("id")) or json.dumps(flow["steps"])
+        row = flows.setdefault(key, {"flow": flow, "findings": [], "packages": []})
         row["findings"].append(view)
         if view["package_label"] and view["package_label"] not in row["packages"]:
             row["packages"].append(view["package_label"])

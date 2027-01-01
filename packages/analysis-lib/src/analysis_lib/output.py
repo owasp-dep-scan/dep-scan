@@ -6,8 +6,13 @@ from analysis_lib import VdrAnalysisKV
 from analysis_lib.component_roles import ComponentRoles
 from analysis_lib.config import max_distro_vulnerabilities
 from analysis_lib.findings.decisions import _split_purl
-from analysis_lib.findings.exploitability import GRADE_PROPERTY, RULE_PROPERTY
+from analysis_lib.findings.exploitability import (
+    BY_COMPONENT_PROPERTY,
+    GRADE_PROPERTY,
+    RULE_PROPERTY,
+)
 from analysis_lib.helpers import is_malware_vuln, max_version
+from analysis_lib.notices import INSIGHTS, REPLACE_ADVICE, UNMAINTAINED
 from analysis_lib.platform_builds import same_build
 from analysis_lib.terminal import markup_safe
 from custom_json_diff.lib.utils import file_write
@@ -178,7 +183,8 @@ def _exploitability_cell(vdr, ref, exploitability=None):
 
     ``exploitability`` is the per-pair map the grading step returned; a row
     it does not carry falls back to the entry's ``depscan:exploitability:``
-    properties, which describe the entry's most severely graded component.
+    properties: the row's own grade when the entry states one by component,
+    else that of the entry's most severely graded component.
     An ungraded row renders an empty cell rather than an invented value.
     """
     graded = (exploitability or {}).get((vdr.get("id") or "", ref)) if ref else None
@@ -193,9 +199,25 @@ def _exploitability_cell(vdr, ref, exploitability=None):
                 grade = str(prop.get("value") or "")
             elif prop.get("name") == RULE_PROPERTY:
                 rule = str(prop.get("value") or "")
+        if own := _component_grade(vdr, ref):
+            grade, rule = own
     if not grade:
         return ""
     return f"{grade}\n{rule}" if rule else grade
+
+
+def _component_grade(vdr, ref):
+    """The grade and rule the entry's BY_COMPONENT_PROPERTY states for one
+    component, None when it states none."""
+    for prop in vdr.get("properties") or []:
+        if isinstance(prop, dict) and prop.get("name") == BY_COMPONENT_PROPERTY:
+            try:
+                own = json.loads(prop.get("value") or "").get(ref)
+            except (ValueError, AttributeError, TypeError):
+                return None
+            if isinstance(own, dict) and own.get("grade"):
+                return str(own["grade"]), str(own.get("rule") or "")
+    return None
 
 
 def _grade_field(graded, name):
@@ -520,6 +542,7 @@ def find_next_steps(
     insights_str = ""
     if insights:
         insights_str = "\n".join(insights) or ""
+    unmaintained = INSIGHTS[UNMAINTAINED] in insights_str
     if "Exploitable" in insights_str:
         is_exploitable = True
     # "Exploits" is the capital of the Known Exploits labels; the fail-safe
@@ -616,8 +639,10 @@ def find_next_steps(
             next_step_str = f"Coordinate with the library’s publisher or community to plan an update to version ‘{markup_safe(fix_version)}’ at your convenience."
         else:
             next_step_str = f"Update to version '{markup_safe(fix_version)}' and test for any functional defects."
-    else:
+    elif not unmaintained or len(cve_list) > 1:
         next_step_str = "depscan is unable to determine a fixed version. Refer to the project’s documentation and issue tracker for possible upgrade options."
+    if unmaintained and not is_malware:
+        next_step_str = f"{next_step_str} {REPLACE_ADVICE}".strip()
     if replacement and not is_malware:
         next_step_str = (
             f"Replace the package with [bold]{markup_safe(replacement)}[/bold], its new name, "

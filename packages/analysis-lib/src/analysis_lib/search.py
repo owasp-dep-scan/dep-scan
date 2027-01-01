@@ -1,7 +1,7 @@
 import copy
 import logging
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from vdb.lib import db as _vdb_db
 from vdb.lib.search import (
@@ -15,7 +15,7 @@ from vdb.lib.search import (
 )
 
 from analysis_lib.normalize import create_pkg_variations, dealias_packages, dedup
-from analysis_lib.purls import component_identity
+from analysis_lib.purls import comparable_purl, component_identity, multiplatform_sibling
 
 # Named under the "depscan" tree so depscan's logging setup keeps it; the
 # library stays usable without depscan.
@@ -319,6 +319,49 @@ _PACKAGE_COMPONENT_TYPES = ("", "library", "framework")
 _WORKSPACE_MEMBER_PROPERTIES = ("internal:is_workspace", "cdx:npm:isWorkspace")
 
 
+def component_properties(pkg: Dict[str, Any], name: str) -> List[str]:
+    """The values of a BOM component's properties of one name, in order."""
+    properties = pkg.get("properties")
+    return [
+        str(prop["value"])
+        for prop in (properties if isinstance(properties, list) else [])
+        if isinstance(prop, dict) and prop.get("name") == name and prop.get("value")
+    ]
+
+
+def _own_member(pkg: Dict[str, Any]) -> bool:
+    """Whether the component is a member of the scanned project's workspace."""
+    return any(
+        value.lower() == "true"
+        for name in _WORKSPACE_MEMBER_PROPERTIES
+        for value in component_properties(pkg, name)
+    )
+
+
+def local_go_module(pkg: Dict[str, Any]) -> bool:
+    """Whether blint says the Go module was compiled from a local folder. It
+    has no version and no purl, because its code can differ from every
+    published version, so no search may match it by its name."""
+    return not pkg.get("purl") and "local" in component_properties(
+        pkg, "internal:go_module_source"
+    )
+
+
+def package_without_purl(pkg: Dict[str, Any]) -> bool:
+    """Whether the component is a library the search has nothing to look up
+    for: no purl, no CPE and no repository URL. The Go standard library, which
+    is looked up by its bom-ref, and the project's own workspace members are
+    not, and neither is anything that is no library."""
+    if local_go_module(pkg):
+        return True
+    return (
+        str(pkg.get("type") or "") in ("", "library")
+        and not is_searchable(pkg)
+        and not pkg.get("url")
+        and not _own_member(pkg)
+    )
+
+
 def versionless_package(pkg: Dict[str, Any]) -> bool:
     """Whether the component is a third-party package whose purl has no
     version, so the search leaves it unchecked. Applications, files,
@@ -329,13 +372,80 @@ def versionless_package(pkg: Dict[str, Any]) -> bool:
         return False
     if str(pkg.get("type") or "") not in _PACKAGE_COMPONENT_TYPES:
         return False
-    properties = pkg.get("properties")
-    return not any(
-        isinstance(prop, dict)
-        and prop.get("name") in _WORKSPACE_MEMBER_PROPERTIES
-        and str(prop.get("value")).lower() == "true"
-        for prop in (properties if isinstance(properties, list) else [])
+    return not _own_member(pkg)
+
+
+_GO_STDLIB_REF = "pkg:golang/stdlib@"
+
+
+def _with_go_stdlib_purls(pkg_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The packages, with each Go standard library that has no purl listed a
+    second time under the purl its bom-ref spells.
+
+    cdxgen gives the standard library of a Go project the Go CPE and no purl.
+    The Go vulnerability database names it by purl, while the NVD files some
+    advisories, those on the go command among them, under the CPE only, so
+    neither search finds everything the other does. The CPE is searched first:
+    the row found first is kept for an advisory, and only the NVD rates the
+    severity."""
+    searched = []
+    for pkg in pkg_list:
+        searched.append(pkg)
+        ref = pkg.get("bom-ref")
+        if not pkg.get("purl") and isinstance(ref, str) and ref.startswith(_GO_STDLIB_REF):
+            searched.append({**pkg, "purl": ref, "cpe": None})
+    return searched
+
+
+def _multiplatform_rows(
+    pkg_list: List[Dict[str, Any]], filters: Optional[Dict[str, Any]] = None
+) -> List[Dict[str, Any]]:
+    """The rows filed under the other name of a Kotlin Multiplatform library
+    (:func:`analysis_lib.purls.multiplatform_sibling`), named after the
+    component of the BOM.
+
+    A sibling the BOM lists itself is left to its own search, so nothing is
+    reported twice. The rows of the component's own name decide about an
+    advisory they cover, even when they leave this version out: they can know
+    a fix that the other name's rows do not."""
+    listed = {comparable_purl(str(pkg["purl"])) for pkg in pkg_list if pkg.get("purl")}
+    named: Dict[str, List[str]] = {}
+    for pkg in pkg_list:
+        purl = str(pkg.get("purl") or "")
+        sibling = multiplatform_sibling(purl) if pkg.get("version") else ""
+        if sibling and sibling not in listed:
+            named.setdefault(sibling, []).append(purl)
+    if not named:
+        return []
+    rows = find_vulns_batched(
+        [{"purl": p, "version": p.rpartition("@")[2]} for p in named], filters
     )
+    own_advisories: Dict[str, Set[str]] = {}
+    found = []
+    for row in rows:
+        for purl in named.get(row.get("matched_by") or "", ()):
+            name = comparable_purl(purl).rpartition("@")[0]
+            if name not in own_advisories:
+                own_advisories[name] = {
+                    hit.get("cve_id")
+                    for hit in search_guarding_coverage(search_by_purl_like, name, with_data=False)
+                }
+            if row.get("cve_id") not in own_advisories[name]:
+                found.append({**copy.deepcopy(row), "matched_by": purl})
+    return found
+
+
+def is_searchable(pkg: Dict[str, Any], search_order: Optional[str] = None) -> bool:
+    """Whether the component carries an identifier the search looks up under
+    ``search_order``: a purl or a CPE, or the one kind a ``purl``, ``cpe`` or
+    ``url`` order is limited to. A cryptographic asset, for one, has none."""
+    ref = pkg.get("bom-ref")
+    purl = pkg.get("purl") or (isinstance(ref, str) and ref.startswith(_GO_STDLIB_REF))
+    if search_order == "purl":
+        return bool(purl)
+    if search_order in ("cpe", "url"):
+        return bool(pkg.get(search_order))
+    return bool(purl or pkg.get("cpe"))
 
 
 def find_vulns(
@@ -365,7 +475,9 @@ def find_vulns(
     range, and a name-only match would flood. The skip is recorded on
     ``coverage_sink`` when there is one, and logged as a warning otherwise.
     Without fuzzy search, a purl with no version is not searched either; a
-    package skipped for that reason is recorded on ``coverage_sink``.
+    package skipped for that reason is recorded on ``coverage_sink``, and so
+    is a library with nothing to look up. A Go module that was built from a
+    local folder is never searched.
 
     :returns: raw_results, pkg_aliases, purl_aliases
     """
@@ -393,6 +505,12 @@ def find_vulns(
         pkg_list = [pkg for pkg in pkg_list if not version_source_not_package(pkg)]
     else:
         pkg_list = list(pkg_list or [])
+    if coverage_sink is not None:
+        # The fuzzy search asks for any other component by its name.
+        coverage_sink.note_components_without_purl(
+            filter(local_go_module if fuzzy_search else package_without_purl, pkg_list)
+        )
+    pkg_list = _with_go_stdlib_purls([pkg for pkg in pkg_list if not local_go_module(pkg)])
     if fuzzy_search:
         for pkg in pkg_list:
             tmp_expanded, pkg_aliases, tmp_purl_aliases = generate_variations(pkg, pkg_aliases)
@@ -414,6 +532,8 @@ def find_vulns(
         for pkg in expanded_list:
             if res := search_expanded(pkg, fuzzy_search, search_order, filters, coverage_sink):
                 raw_results.extend(res)
+    if search_order in (None, "", "purl", "cpu", "pcu"):
+        raw_results.extend(_multiplatform_rows(pkg_list, filters))
     raw_results = dedup(project_type, raw_results)
     pkg_aliases = dealias_packages(raw_results, pkg_aliases=pkg_aliases, purl_aliases=purl_aliases)
     return raw_results, pkg_aliases, purl_aliases

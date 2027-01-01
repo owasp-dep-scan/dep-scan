@@ -420,6 +420,14 @@ def test_a_purl_without_a_version_keeps_the_case_of_its_path(extended):
     ]
 
 
+@pytest.mark.parametrize("version", ["", "@v1.9.0"])
+def test_a_purl_finds_a_package_whose_name_is_in_lower_case(extended, version):
+    document = api.resolve(extended, "pkg:golang/github.com/SirUpsen/Logrus" + version)
+    found = [c["comparablePurl"] for c in document["candidates"]]
+    assert "pkg:golang/github.com/sirupsen/logrus@v1.9.0" in found
+    assert api.resolve(extended, "pkg:golang/github.com/SirUpsen/Log" + version)["total"] == 0
+
+
 def test_a_package_named_like_an_evidence_id_is_searched_by_name(extended):
     document = api.resolve(extended, "ev-emitter")
     assert [c["purl"] for c in document["candidates"]] == ["pkg:npm/ev-emitter@2.1.2"]

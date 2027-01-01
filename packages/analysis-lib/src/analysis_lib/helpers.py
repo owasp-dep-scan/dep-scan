@@ -7,7 +7,7 @@ acyclic (``utils`` already imports ``output`` for the tree rendering helpers).
 
 from typing import Dict, Optional
 
-from vdb.lib.vers import RANGE_CLASS_BY_SCHEME, vers_compare
+from vdb.lib.vers import RANGE_CLASS_BY_SCHEME, comparator_for_scheme, vers_compare
 
 
 def is_malware_vuln(vuln: Dict) -> bool:
@@ -36,8 +36,8 @@ def vers_scheme_for_purl(purl: Optional[str]) -> str:
 
     ``RANGE_CLASS_BY_SCHEME`` is vdb's own table of implemented schemes, so a
     purl type vdb has a comparator for (npm, pypi, maven, golang, cargo, gem,
-    nuget, composer, deb, rpm, apk, and the rest) is used verbatim. Any other
-    type (swift, pub, cran, cocoapods, conda, docker, and friends) falls back
+    nuget, composer, deb, rpm, apk, swift, pub, and the rest) is used
+    verbatim. Any other type (cran, cocoapods, conda, docker, ...) falls back
     to ``generic``, the scheme whose ordering vers_compare itself substitutes
     for unknown schemes.
     """
@@ -80,11 +80,11 @@ def max_version(version_list, purl: Optional[str] = None):
         version_list = list(version_list)
     if len(version_list) == 1:
         return version_list[0]
-    min_ver = "0"
+    # Compared directly, because a range that ends at 4.2.8 also covers its
+    # patch release 4.2.8p10, which is the higher version.
+    compare = comparator_for_scheme(vers_scheme_for_purl(purl))
     max_ver = version_list[0]
     for vl in version_list:
-        if not vl:
-            continue
-        if not version_in_range(vl, min_ver, max_ver, purl=purl):
+        if vl and (not max_ver or compare(vl, max_ver) > 0):
             max_ver = vl
     return max_ver

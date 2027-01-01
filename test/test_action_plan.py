@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from analysis_lib.notices import REPLACE_ADVICE
 from depscan.lib import action_plan, html_report
 from test.test_html_report import audit, render_saved_scan, validate_with_vnu
 
@@ -227,6 +228,7 @@ def test_transitive_major_and_unverified_are_said():
             "Upgrade lodash to a fixed version",
             "Fixed versions: 4.0.0, 5.0.0",
         ),
+        ({"recommendation": REPLACE_ADVICE}, "Replace lodash", REPLACE_ADVICE),
     ],
 )
 def test_a_finding_without_a_cluster(extra, title, note):

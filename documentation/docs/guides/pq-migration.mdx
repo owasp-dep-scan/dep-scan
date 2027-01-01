@@ -323,7 +323,7 @@ PY
 ```
 
 ```text
-project (unnamed): next deadline 2035, 2 under resign, 1 under tls
+project (unnamed): next deadline 2035, 3 under resign, 1 under tls
 project (unnamed): next deadline 2035, 3 under resign, 0 under tls
 ```
 
@@ -392,11 +392,15 @@ ML-KEM (FIPS 203) for key establishment, in the 512, 768 and 1024
 parameter sets, and ML-DSA (FIPS 204) for signatures, in the 44, 65 and
 87 parameter sets. The number is roughly the security strength class.
 
-**NIST IR 8547.** The NIST report, final since October 2026, that
-deprecates every quantum-vulnerable public-key algorithm after 2030 and
-disallows it after 2035, at every key size. Its classes
-(`quantum-vulnerable-key-establishment`, `quantum-vulnerable-signature`
-and the rest) and dates are what dep-scan shows, as cdxgen assigns them.
+**NIST IR 8547 and the transitions page.** The NIST report on moving to
+post-quantum algorithms, and the NIST page on cryptographic algorithm
+transitions of December 2026, whose dates replace those of the report.
+Elliptic curves under 384 bits, such as P-256 and Ed25519, are disallowed
+after 2027. RSA of at least 2048 bits, P-384 and P-521 are deprecated after
+2028 and disallowed after 2032. dep-scan reads the class of an algorithm
+(`quantum-vulnerable-key-establishment`, `quantum-vulnerable-signature` and
+the rest) and its deadline from the CBOM, so a CBOM of an older cdxgen still
+states 2035. The renewal date of a certificate always follows the new page.
 
 **CNSA 2.0.** The NSA's suite B successor for national security systems,
 which buys only post-quantum products from 2027 and sets its own

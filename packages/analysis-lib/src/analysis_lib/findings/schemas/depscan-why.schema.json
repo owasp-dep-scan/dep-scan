@@ -457,6 +457,13 @@
             "string",
             "null"
           ]
+        },
+        "replaces": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The Go module versions the build uses this component in place of, from the BOM's internal:go_replaced_module properties. Absent when there is none."
         }
       },
       "required": [
@@ -1507,6 +1514,37 @@
               "required": [
                 "value"
               ]
+            },
+            "notInBuild": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["targets", "sentence"],
+              "description": "Present only when the component is a Go module that is not in the build golem analyzed.",
+              "properties": {
+                "targets": {"type": "array", "items": {"type": "string"}},
+                "sentence": {"type": "string"}
+              }
+            },
+            "vulnerablePackages": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["packages", "sentence"],
+              "description": "Present only when golem reaches packages of the Go standard library that the advisory names.",
+              "properties": {
+                "packages": {"type": "array", "items": {"type": "string"}},
+                "sentence": {"type": "string"}
+              }
+            },
+            "vulnerableFunction": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["function", "sentence", "path"],
+              "description": "Present only when golem's call graph has a path to a function the advisory names.",
+              "properties": {
+                "function": {"type": "string"},
+                "sentence": {"type": "string"},
+                "path": {"type": "array", "items": {"type": "string"}}
+              }
             },
             "axes": {
               "type": [

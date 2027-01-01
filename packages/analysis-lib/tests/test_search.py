@@ -5,6 +5,7 @@ import vdb.lib.db as vdb_db
 import vdb.lib.search as vsearch
 
 from analysis_lib import search
+from analysis_lib.matchbasis import via_of
 
 
 def test_get_pkg_vendor_name():
@@ -552,3 +553,126 @@ def test_search_guarding_coverage_passes_results_through():
         )
         is sentinel
     )
+
+
+@pytest.mark.parametrize("search_order", [None, "pcu", "cpu"])
+def test_a_go_standard_library_without_a_purl_is_searched_by_purl_and_by_cpe(
+    monkeypatch, search_order
+):
+    """cdxgen writes the standard library of a Go project with the Go CPE and
+    no purl. The Go database knows it by purl and the NVD by CPE, and each
+    has advisories that the other lacks. For one that both have, the NVD's row
+    is kept, because the Go database states no severity."""
+    ref = "pkg:golang/stdlib@v1.25.6"
+    cpe = "cpe:2.3:a:golang:go:1.25.6:*:*:*:*:*:*:*"
+    answers = {ref: ["CVE-BOTH", "CVE-GO"], cpe: ["CVE-BOTH", "CVE-NVD"]}
+
+    def rows(term, **kwargs):
+        return [
+            {"cve_id": cve, "matched_by": term, "found_with": term}
+            for cve in answers.get(term, [])
+        ]
+
+    def fake_batched(locators, **kwargs):
+        yield [
+            {"locator": loc, "result_count": 1, "results": rows(search._locator_term(loc))}
+            for loc in locators
+        ]
+
+    monkeypatch.setattr(search, "search_packages_batched", fake_batched)
+    monkeypatch.setattr(search, "get_cve_data_batched", lambda conn, hits, term: hits)
+    for name in ("search_by_any", "search_by_purl_like", "search_by_cpe_like"):
+        monkeypatch.setattr(search, name, rows)
+    monkeypatch.setattr(vsearch, "CUSTOM_DATA_CACHE", [])
+    monkeypatch.setattr(vdb_db, "get", lambda read_only=True: (None, None))
+
+    stdlib = {"name": "stdlib", "version": "v1.25.6", "bom-ref": ref, "cpe": cpe}
+    results, _, _ = search.find_vulns("go", [stdlib], search_order=search_order)
+
+    assert sorted((r["cve_id"], r["matched_by"], r["found_with"]) for r in results) == [
+        ("CVE-BOTH", ref, cpe),
+        ("CVE-GO", ref, ref),
+        ("CVE-NVD", ref, cpe),
+    ]
+
+
+def test_only_a_go_standard_library_without_a_purl_is_listed_twice():
+    packages = [
+        {
+            "name": "stdlib",
+            "purl": "pkg:golang/stdlib@1.25.6",
+            "bom-ref": "pkg:golang/stdlib@1.25.6",
+        },
+        {
+            "name": "other",
+            "bom-ref": "pkg:golang/example.com/other@v1.0.0",
+            "cpe": "cpe:2.3:a:o:o",
+        },
+        {"name": "stdlib", "cpe": "cpe:2.3:a:golang:go:1.25.6"},
+    ]
+    assert search._with_go_stdlib_purls(packages) == packages
+
+
+@pytest.mark.parametrize("search_order", [None, "purl"])
+@pytest.mark.parametrize(
+    "listed, answered",
+    [
+        # The advisory is filed under the variant, the BOM names the root module.
+        (["core@1.0"], [("CVE-JVM", "core@1.0")]),
+        (["core@1.0?type=jar"], [("CVE-JVM", "core@1.0?type=jar")]),
+        (["core-jvm@1.0"], [("CVE-JVM", "core-jvm@1.0")]),
+        # Nothing is reported twice when the BOM lists both.
+        (["core@1.0", "core-jvm@1.0"], [("CVE-JVM", "core-jvm@1.0")]),
+        # The advisory is filed under the root module.
+        (["root-jvm@1.0"], [("CVE-ROOT", "root-jvm@1.0")]),
+        # The root module's own rows leave this version out.
+        (["fixed@1.0"], []),
+        # Another version, and names without a sibling in the database.
+        (["core@2.0"], []),
+        (["tool-jvm@1.0", "tool-js@1.0"], []),
+    ],
+)
+def test_a_multiplatform_library_is_searched_under_both_names(
+    monkeypatch, search_order, listed, answered
+):
+    group = "pkg:maven/org.acme/"
+    rows = {
+        "core-jvm@1.0": "CVE-JVM",
+        "root@1.0": "CVE-ROOT",
+        "fixed-jvm@1.0": "CVE-FIXED",
+        "fixed@0.9": "CVE-FIXED",
+    }
+
+    def found(term, **kwargs):
+        name = term.removeprefix(group).partition("?")[0]
+        return [
+            {"cve_id": cve, "matched_by": term, "purl_prefix": group + spelled.split("@")[0]}
+            for spelled, cve in rows.items()
+            if name in (spelled, spelled.split("@")[0])
+        ]
+
+    def fake_batched(locators, **kwargs):
+        yield [
+            {"locator": loc, "result_count": len(hits), "results": hits}
+            for loc in locators
+            for hits in [found(loc["purl"])]
+        ]
+
+    monkeypatch.setattr(search, "search_packages_batched", fake_batched)
+    monkeypatch.setattr(search, "get_cve_data_batched", lambda conn, hits, term: hits)
+    monkeypatch.setattr(search, "search_by_purl_like", found)
+    monkeypatch.setattr(vsearch, "CUSTOM_DATA_CACHE", [])
+    monkeypatch.setattr(vdb_db, "get", lambda read_only=True: (None, None))
+
+    packages = [
+        {"name": name.split("@")[0], "version": name.split("@")[1][:3], "purl": group + name}
+        for name in listed
+    ]
+    results, _, _ = search.find_vulns("java", packages, search_order=search_order)
+
+    assert [(r["cve_id"], r["matched_by"]) for r in results] == [
+        (cve, group + name) for cve, name in answered
+    ]
+    for row in results:
+        direct = row["purl_prefix"] == row["matched_by"].split("@")[0]
+        assert via_of(row["matched_by"], row["purl_prefix"]) == ("direct" if direct else "folded")

@@ -153,6 +153,34 @@ class CategoryDocs:
     action: str
 
 
+#: The next step of the ``binary-hardening`` rules that a rebuild with another
+#: compiler option does not fix. The hardening of the binary is no barrier for
+#: them either.
+RULE_ACTIONS = {
+    "CHECK_ANDROID_DEBUGGABLE": (
+        "Distribute the release variant, or remove android:debuggable from the manifest."
+    ),
+    "CHECK_ANDROID_CLEARTEXT_TRAFFIC": (
+        "Deny cleartext traffic in the base-config of the network security configuration and "
+        "permit it only for the domains that need it."
+    ),
+    "CHECK_ANDROID_USER_CA_TRUSTED": (
+        "Move the user certificates element of the network security configuration into "
+        "debug-overrides."
+    ),
+    "CHECK_ANDROID_PIN_SET": (
+        "Update the pins and the expiration date of the pin-set, and add a pin for a backup key."
+    ),
+    "CHECK_STUBBED_TLS_VERIFY": (
+        "Do not ship or install this library. Compare it with the copy from the official build "
+        "of the same version, and find out where it was changed."
+    ),
+    "CHECK_STUBBED_FUNCTIONS": (
+        "Compare the file with the one its publisher released, and look at the functions the "
+        "finding names in a disassembler."
+    ),
+}
+
 #: The finding categories with their display order and their per-surface
 #: text, the one description of what each category means on a report. An
 #: ``isolation`` entry exists although nothing in this release produces an
@@ -1395,11 +1423,11 @@ SELECTOR_KEYS: Tuple[SelectorKey, ...] = (
     SelectorKey(
         name="direct",
         type="boolean",
-        reads="the usage slices' direct-use fact of the finding's component",
+        reads="the direct-use fact of the finding's component",
         match=SelectorMatch(kind="fact", fact="measured"),
         description=(
-            "Matches by whether the finding's component is used directly in the scanned "
-            "code (the usage slices name it). A finding whose scan collected no usage data "
+            "Matches by whether the project's own code uses the finding's component. A "
+            "finding whose scan collected no usage data, or could not assess the component, "
             "has no answer and matches neither true nor false; the query and the gate "
             "report it as not assessed."
         ),

@@ -303,7 +303,7 @@ def test_an_unknown_severity_matches_only_the_unknown_floor():
 
 
 def test_purl_selectors_fold_case_and_qualifiers():
-    graded = _graded_finding(components=["pkg:NPM/Lodash@4.17.20?arch=x64"])
+    graded = _graded_finding(components=["pkg:NPM/lodash@4.17.20?arch=x64"])
     assert finding_matches_selectors(graded, {"purl": "pkg:npm/lodash"})
     assert finding_matches_selectors(graded, {"purl": "pkg:npm/lodash@4.17.20"})
     assert not finding_matches_selectors(graded, {"purl": "pkg:npm/lodash@4.17.21"})
@@ -319,6 +319,34 @@ def test_nuget_purl_case_is_folded():
     graded = _graded_finding(components=["pkg:nuget/Newtonsoft.Json@13.0.3"])
     assert finding_matches_selectors(graded, {"purl": "pkg:nuget/newtonsoft.json"})
     assert finding_matches_selectors(graded, {"purl": "pkg:nuget/newtonsoft.json@13.0.3"})
+
+
+def test_a_go_module_is_selected_whatever_the_case_of_the_selector():
+    graded = _graded_finding(components=["pkg:golang/github.com/protonmail/go-crypto@v1.4.1"])
+    typed = "pkg:golang/github.com/ProtonMail/go-crypto"
+    assert finding_matches_selectors(graded, {"purl": typed})
+    assert finding_matches_selectors(graded, {"purl": typed + "@v1.4.1"})
+    assert not finding_matches_selectors(graded, {"purl": typed + "@v1.4.2"})
+    maven = _graded_finding(components=["pkg:maven/com.acme/lib@1.0"])
+    assert not finding_matches_selectors(maven, {"purl": "pkg:maven/com.Acme/lib"})
+
+
+@pytest.mark.parametrize("scope", ["", "%40acme/"])
+def test_a_decision_on_an_npm_package_is_not_about_a_name_in_another_case(scope):
+    names = [f"pkg:npm/{scope}JSONStream", f"pkg:npm/{scope}jsonstream"]
+    for name, other in (names, names[::-1]):
+        graded = _graded_finding(components=[f"{name}@1.0.3?arch=x64"])
+        for version in ("", "@1.0.3"):
+            assert finding_matches_selectors(graded, {"purl": name + version})
+            assert not finding_matches_selectors(graded, {"purl": other + version})
+
+
+def test_two_npm_names_in_another_case_have_two_handles():
+    """A new decision replaces the entry with the same handle."""
+    purls = ["pkg:npm/JSONStream", "pkg:npm/jsonstream", "pkg:NPM/jsonstream?a=b"]
+    triage = [{"advisory": "CVE-2026-0001", "purl": p, "state": "in_triage"} for p in purls]
+    upper, lower, spelled = (e.handle for e in decisions_from_document({"triage": triage}).triage)
+    assert upper != lower == spelled
 
 
 def test_the_new_selector_needs_a_baseline():

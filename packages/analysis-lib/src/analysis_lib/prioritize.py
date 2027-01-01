@@ -16,6 +16,8 @@ import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from vdb.lib.affected_packages import affected_packages
+
 from analysis_lib import Counts
 from analysis_lib.advisory import (
     _cna,
@@ -41,8 +43,16 @@ from analysis_lib.config import (
 )
 from analysis_lib.endpoints import is_endpoint_filterable
 from analysis_lib.helpers import is_malware_vuln
+from analysis_lib.notices import (
+    INFORMATIONAL_PROPERTY,
+    INSIGHTS,
+    UNMAINTAINED,
+    notice_of,
+    unmaintained_advice,
+)
 from analysis_lib.output import pkg_sub_tree
 from analysis_lib.platform_builds import other_build_note, same_build
+from analysis_lib.purls import comparable_purl
 from analysis_lib.renames import exists_under_name
 from packageurl import PackageURL
 from vdb.lib.config import PLACEHOLDER_FIX_VERSION
@@ -391,8 +401,8 @@ def process_vuln_occ(
             )
             plain_package_usage = f"Used in {str(direct_purls.get(purl))} {label_str}"
         else:
-            package_usage = ":direct_hit: Direct dependency"
-            plain_package_usage = "Direct dependency"
+            package_usage = ":package: Required dependency"
+            plain_package_usage = "Required dependency"
     elif (not optional_pkgs and pkg_tree_list and len(pkg_tree_list) > 1) or (
         purl in optional_pkgs or full_pkg in optional_pkgs or project_type_pkg in optional_pkgs
     ):
@@ -555,6 +565,7 @@ def analyze_cve_vuln(
     purl_identities,
     bom_dependency_tree,
     counts,
+    usage_not_assessed=None,
 ) -> Tuple[Counts, Dict[str, Any], bool, bool]:
     insights = []
     plain_insights = []
@@ -639,6 +650,17 @@ def analyze_cve_vuln(
     symbols = _affected_symbols(vuln.get("affected_symbols"))
     if symbols:
         vdict["affected_symbols"] = symbols
+    # Only a list that names something can be compared with a program: None is
+    # no data, and an empty list means the whole component.
+    if packages := affected_packages(vuln.get("override_data"), purl):
+        vdict["affected_packages"] = {comparable_purl(purl): packages}
+    if notice := notice_of(vuln.get("override_data"), purl):
+        vdict["properties"].append({"name": INFORMATIONAL_PROPERTY, "value": notice})
+        insights.append(INSIGHTS[notice])
+        plain_insights.append(INSIGHTS[notice])
+        # A text about a fix, also one for another platform build, comes first.
+        if notice == UNMAINTAINED and recommendation in ("", "Fix unavailable."):
+            vdict["recommendation"] = unmaintained_advice(purl)
     cve_record = vuln.get("source_data")
     if not isinstance(cve_record, dict) or not cve_record:
         return counts, vdict, add_to_pkg_group_rows, likely_false_positive
@@ -719,8 +741,8 @@ def analyze_cve_vuln(
             )
             plain_package_usage = f"Used in {str(direct_purls.get(purl))} locations"
         else:
-            package_usage = ":direct_hit: Direct dependency"
-            plain_package_usage = "Direct dependency"
+            package_usage = ":package: Required dependency"
+            plain_package_usage = "Required dependency"
     elif (not optional_pkgs and pkg_tree_list and len(pkg_tree_list) > 1) or purl in optional_pkgs:
         if package_type in OS_PKG_TYPES:
             counts.has_os_packages = True
@@ -885,11 +907,12 @@ def analyze_cve_vuln(
             direct_purls=direct_purls,
             endpoint_reached_purls=endpoint_reached_purls,
             postbuild_purls=postbuild_purls,
+            usage_not_assessed=usage_not_assessed,
         )
     )
     vdict |= {
         "insights": insights,
-        "properties": properties,
+        "properties": properties + vdict["properties"],
     }
     return counts, vdict, add_to_pkg_group_rows, likely_false_positive
 
@@ -902,6 +925,7 @@ def usage_fact_properties(
     direct_purls,
     endpoint_reached_purls,
     postbuild_purls,
+    usage_not_assessed=None,
 ):
     """The usage facts of one entry as ``depscan:`` properties, so a saved
     scan answers the focus rules and selectors the way this run did.
@@ -909,8 +933,10 @@ def usage_fact_properties(
     ``depscan:usage_data`` records whether this project type's usage or
     reachability analysis produced reached or directly used packages (the
     switch the prioritization reads). A fact is written only when the scan
-    measured it: ``depscan:direct`` (the usage slices name the package) when
-    there is usage data, ``depscan:endpoint_reached`` (an Endpoint-Reachable
+    measured it: ``depscan:direct`` (the project's own code uses the package)
+    when there is usage data and, for a package without a recorded use,
+    ``usage_not_assessed`` gives no reason why a use may have been missed
+    (comparable purl to reason), ``depscan:endpoint_reached`` (an Endpoint-Reachable
     insight was written) when the reachability analysis produced
     endpoint-reached packages, and ``depscan:deployed`` (a post-build BOM
     lists the package) when the scan read a post-build BOM. An absent fact
@@ -918,8 +944,9 @@ def usage_fact_properties(
     """
     usage_data = bool(reached_purls or direct_purls)
     facts = [("depscan:usage_data", usage_data)]
-    if usage_data:
-        facts.append(("depscan:direct", bool(direct_purls.get(purl))))
+    direct = bool(direct_purls.get(purl))
+    if direct or (usage_data and comparable_purl(purl) not in (usage_not_assessed or {})):
+        facts.append(("depscan:direct", direct))
     if endpoint_reached_purls:
         facts.append(
             (

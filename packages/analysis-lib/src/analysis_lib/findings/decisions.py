@@ -49,7 +49,7 @@ from analysis_lib.findings.schemas import (
     schema_text,
     validation_errors,
 )
-from analysis_lib.purls import comparable_purl
+from analysis_lib.purls import comparable_purl, folded_purl
 from analysis_lib.vex.status import vex_status
 from analysis_lib.helpers import vers_scheme_for_purl
 
@@ -1009,13 +1009,25 @@ def _split_purl(purl: str) -> Tuple[str, Optional[str]]:
     return comparable[:at], comparable[at + 1 :] or None
 
 
-def _identity_with_version(purl: str) -> str:
-    """A purl folded the way fingerprints fold it, with its version kept."""
-    head, version = _split_purl(purl)
+def _identity(purl: str) -> str:
+    """A purl without its version, folded the way fingerprints fold it.
+
+    An npm name keeps its capitals, which packageurl drops: ``JSONStream``
+    and ``jsonstream`` are two packages, and a decision is about one."""
+    head = _split_purl(purl)[0]
     try:
-        head = normalise_purl(purl)
+        folded = normalise_purl(purl)
     except ValueError:
-        pass
+        return head
+    name = head.rpartition("/")[2]
+    if folded.startswith("pkg:npm/") and name != name.lower():
+        return f"{folded.rpartition('/')[0]}/{name}"
+    return folded
+
+
+def _identity_with_version(purl: str) -> str:
+    """:func:`_identity` with the version of the purl kept."""
+    head, version = _identity(purl), purl_version(purl)
     return f"{head}@{version}" if version else head
 
 
@@ -1040,19 +1052,14 @@ def vers_range_matches(version: Optional[str], version_range: str) -> bool:
 def _identity_equal(component: str, selector_purl: str) -> bool:
     """Whether two purls name the same package.
 
-    The fingerprint normalisation folds percent-encoding, qualifiers and the
-    per-type case rules packageurl applies; NuGet ids are case-insensitive
-    in a way packageurl keeps, and comparable_purl folds their case, so a
-    nuget pair compares in its comparable form.
+    :func:`_identity` folds percent-encoding, qualifiers and the per-type
+    case rules packageurl applies, except for npm names. packageurl keeps the case of some
+    types whose names are lower case, such as Go modules, and
+    :func:`folded_purl` folds those.
     """
-    try:
-        if normalise_purl(component) == normalise_purl(selector_purl):
-            return True
-    except ValueError:
-        pass
-    if comparable_purl(component).lower().startswith("pkg:nuget/"):
-        return _split_purl(component)[0] == _split_purl(selector_purl)[0]
-    return False
+    if _identity(component) == _identity(selector_purl):
+        return True
+    return _split_purl(folded_purl(component))[0] == _split_purl(folded_purl(selector_purl))[0]
 
 
 def _component_matches_purl(
@@ -1207,15 +1214,15 @@ def finding_endpoint_reached_fact(finding: Dict[str, Any]) -> Optional[bool]:
 
 
 def finding_direct_fact(finding: Dict[str, Any]) -> Optional[bool]:
-    """Whether the usage slices name the finding's component as used
-    directly in the scanned code, None when the scan collected no usage
-    data for it.
+    """Whether the project's own code uses the finding's component, None
+    when the scan could not tell.
 
     The analysis writes ``depscan:direct`` when the usage analysis of the
-    finding's project type produced reached or directly used packages. A
-    finding written before the property existed answers true from its
+    finding's project type produced reached or directly used packages and
+    the component could be assessed. A finding written before the property existed answers true from its
     "Used in" or "Direct dependency with known exploits" insight and has no
-    answer otherwise. The "Direct dependency" insight alone does not count:
+    answer otherwise. The "Required dependency" insight, "Direct
+    dependency" in older findings, does not count:
     the analysis writes it for any package of the required scope, used or
     not."""
     recorded = _fact_property(finding, "depscan:direct")

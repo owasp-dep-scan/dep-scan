@@ -201,8 +201,9 @@ Reachability against the oracle labels, `SemanticReachability` (the
 projects with reachability evidence: `direct_purls` recall 0.715 and
 precision 0.907 (28 projects have a direct use; java-shiro and
 django-oscar have none), reached-purls recall 0.391 and precision 0.953 (27
-projects reach a labelled package). Direct uses come from cdxgen's
-occurrence evidence, which is thin for Java and Ruby projects (rb-mastodon
+projects reach a labelled package). These numbers count direct uses from
+cdxgen's occurrence evidence alone, without the uses the analyzers recorded.
+That evidence is thin for Java and Ruby projects (rb-mastodon
 0.079, java-sec-code 0.241). Since 13.9.0, cdxgen also lists the manifests
 that declare an unused component as its occurrences and marks them with
 `cdx:evidence:occurrences:declaration`; dep-scan does not read those as

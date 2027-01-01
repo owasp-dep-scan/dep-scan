@@ -150,6 +150,20 @@ class Exploitability(_SchemaObject):
     unassessed: Optional[List[str]] = None
     sources: Optional[Dict[str, List[str]]] = None
     witness: Optional[str] = None
+    #: Set only when the component is a Go module that is not in the build
+    #: golem analyzed: the platforms of the builds, which can be empty when
+    #: the reports name none.
+    not_in_build: Optional[List[str]] = None
+    #: Set only when golem's call graph has a path to a function the advisory
+    #: names:
+    #: :meth:`analysis_lib.function_reach.FunctionMatch.to_dict`.
+    vulnerable_function: Optional[Dict[str, Any]] = None
+    #: Set only when golem reaches packages of the Go standard library that
+    #: the advisory names, and no function it names.
+    vulnerable_packages: Optional[List[str]] = None
+    #: Why the analyzers that cover the package could not say whether it, or
+    #: a package of the Go standard library, is reached.
+    reach_not_assessed: Optional[str] = None
 
 
 @dataclass

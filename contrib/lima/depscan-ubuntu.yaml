@@ -72,7 +72,7 @@ provision:
     apt install -y nodejs
     rm nodesource_setup.sh
     npm install -g node-gyp
-    npm install -g @cdxgen/cdxgen@13.12.0
+    npm install -g @cdxgen/cdxgen@13.12.1
     npx node-gyp install
     node -v
     npm -v

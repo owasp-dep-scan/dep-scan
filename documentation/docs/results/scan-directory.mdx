@@ -166,6 +166,8 @@ The manifest is written last, through a temporary file and a rename, so a direct
 | `status` | completed when the stage ran to completion. failed when it stopped the scan, or when it degraded and the scan went on, with the reason it logged. skipped when nothing needed doing, with the reason. not-assessed when the stage could not assess what it was asked to, with the reason. |
 | `reason` | Why the status is failed, skipped or not-assessed. Absent for completed. |
 | `capabilities` | The capability names the stage needed or assessed, named the way depscan doctor names them. |
+| `inventoryFailure` | On an inventory stage: why the inventory of the project type failed, in whole or in part. Components may be missing, so the absence of findings is no clean result for this type. Absent when the inventory did not fail. |
+| `searchableComponents` | On an inventory stage: how many components have an identifier the database is searched by, a package URL or a CPE. Absent when the type produced no packages. |
 | `notAssessed` | Reasons parts of this stage's analysis did not run even though the stage completed, for example an atom run that a timeout stopped. On a stage that names an analyzer they are the details of that analyzer entry's caveats. Empty or absent for a stage whose whole scope ran. |
 | `analyzers` | On the enrichment stage: the reachability analyzers the project type asked for, each with its capability, status, reason and caveats as the manifest's analyzers entry for it states them, so the stage and the entries never disagree. Readers of this version read the analyzers list instead. |
 | `outputs` | The files this version of the stage would write, each with its status, so a missing output is named rather than left out silently. |

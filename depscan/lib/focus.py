@@ -48,12 +48,18 @@ from analysis_lib.findings.focus_rules import (
     validate_focus_limit,
 )
 from analysis_lib.findings.placement import Placement, placement_matches
+from analysis_lib.function_reach import match_label
+from analysis_lib.go_build import build_label
 from analysis_lib.purls import comparable_purl
 
 from depscan.lib import placement as placement_lib
 from depscan.lib import resolve as resolve_lib
 from depscan.lib import scan_directory, scan_facts
-from depscan.lib.verdict_words import unevaluated_words, verdict_sentence
+from depscan.lib.verdict_words import (
+    inventory_failures,
+    unevaluated_words,
+    verdict_sentence,
+)
 
 SCHEMA_VERSION = "1"
 
@@ -329,7 +335,15 @@ def manifest_not_assessed(
         "notAssessedComponents": unchecked_component_count(
             ((manifest or {}).get("database") or {}).get("coverage")
         ),
+        **_incomplete_inventories(manifest),
     }
+
+
+def _incomplete_inventories(manifest: Optional[Mapping[str, Any]]) -> Dict[str, List[str]]:
+    """The verdict's field naming the project types whose inventory failed;
+    empty when none did."""
+    failed = sorted(inventory_failures(manifest))
+    return {"incompleteInventories": failed} if failed else {}
 
 
 def _gate_summary(expectations: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -1016,6 +1030,8 @@ def build_focus(
                     "witnessIds": witness_ids,
                     "exposure": str(axes["exposure"]) if axes.get("exposure") else None,
                     "barrier": str(axes["barrier"]) if axes.get("barrier") else None,
+                    **({"build": label} if (label := build_label(finding)) else {}),
+                    **({"function": label} if (label := match_label(finding)) else {}),
                     "intelligence": finding_intelligence_signals(finding),
                     "movedByIntelligence": decision.moved_by_intelligence,
                     "fix": {**fix_reason, "recommendation": rec},
@@ -1049,6 +1065,7 @@ def build_focus(
         "notAssessedStages": na_stages,
         "notAssessedStagesTotal": na_stages_total,
         "notAssessedComponents": na_components,
+        **_incomplete_inventories(manifest),
         "gate": _gate_summary(expectations),
         "baseline": _baseline_summary(scoped_findings, expectations),
         "sentence": "",

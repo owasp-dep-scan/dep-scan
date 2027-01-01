@@ -39,6 +39,7 @@ from analysis_lib.findings.clusters import (
 from analysis_lib.findings.decisions import _split_purl, alias_map_from_vulns
 from analysis_lib.helpers import max_version
 from analysis_lib.matchbasis import IDENTITY_TABLE, via_of
+from analysis_lib.notices import BUNDLED_ADVICE, REPLACE_ADVICE, is_unmaintained
 from analysis_lib.purls import comparable_purl, purl_type
 from analysis_lib.platform_builds import main_build_note, same_build, usable_fix
 from analysis_lib.renames import Rename, exists_under_name, rename_of
@@ -250,6 +251,8 @@ def _recommendation(vuln: Dict, suggestion: Suggestion, alias_map) -> str:
         change = f"{old} with {suggestion.replacement.label}"
         if vid in suggestion.resolved:
             text = replacement_sentence(f"replace {change}", vid, suggestion.replacement.rename)
+        elif is_unmaintained(vuln):
+            text = f"{old_rec} Replace {change}."
         else:
             start = old_rec or f"No recommendation found for {vid}."
             text = (
@@ -323,13 +326,16 @@ def make_version_suggestions(
         if shipping := roles.bundled_in(line):
             suggestion = Suggestion(TargetCheck("", "not-checked"))
             fix = _own_fix(v)
+            no_fix = v.get("recommendation") if v.get("fixed_location") else None
+            if is_unmaintained(v) and (not no_fix or no_fix == REPLACE_ADVICE):
+                no_fix = BUNDLED_ADVICE
             v["recommendation"] = bundled_advice(
                 str(v.get("id") or ""),
                 line,
                 shipping,
                 fix or None,
                 # The advisory's own text names the build it has a fix for.
-                None if fix or not v.get("fixed_location") else v.get("recommendation"),
+                None if fix else no_fix,
             )
             suggestions[line] = suggestion
         else:

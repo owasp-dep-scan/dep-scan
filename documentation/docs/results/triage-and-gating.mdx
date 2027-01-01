@@ -52,7 +52,8 @@ date-times (`expires = 2027-03-01T00:00:00Z`); a TOML local date such as
 
 A triage entry selects findings by `finding` (a `dsf1:` fingerprint from the
 findings document) or by `advisory` with `purl`, compared the way the
-findings compare: case and qualifiers fold, a version in the purl pins it,
+findings compare: case and qualifiers fold, except the case of an npm name
+(`JSONStream` and `jsonstream` are two packages), a version in the purl pins it,
 and `version_range` narrows with a vers range whose scheme matches the purl
 type. A `dsf1` id leaves the component version out, and findings whose
 declaring manifest is unknown share it, so a `finding` selector selects
@@ -197,7 +198,11 @@ evidence store) reports the entry as not evaluated rather than as passed.
 `reach = "reached"` matches the findings whose
 reachability axis is proven or likely, `"not_reached"` the ones it marks
 unlikely or refuted, and `"not_assessed"` the ones no analyzer assessed; a
-reach recorded as `unknown` matches none of the three. The other selectors of
+reach recorded as `unknown` matches none of the three. A Go module that is
+[not in the build](exploitability#go-modules-that-are-not-in-the-build) golem
+analyzed has reach unlikely and grade `low`, so it matches `"not_reached"` and
+no longer fails a gate on `reach = "reached"` or on a grade of `moderate`. A
+gate on `severity` still counts it. The other selectors of
 the shared grammar, listed in [the query verb](../reference/cli#the-query-verb),
 work in an expectation too. `endpoint_reached`, `direct` and `deployed` read
 facts a scan records only when it measured them, so an entry that selects on

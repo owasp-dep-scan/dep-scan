@@ -96,6 +96,7 @@ def _sightings(view_document: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "index": len(out),
                 "actions": list(row.get("actions") or []),
                 "deadline": row.get("deadline"),
+                "groupsIgnored": row.get("configuredGroupsIgnored") == "true",
             }
             for fact in _MOVEMENT_FACTS:
                 sighting[fact] = _fact_of(row, fact)
@@ -260,7 +261,10 @@ def _is_pq_configured(value: Any) -> bool:
 def _has_hybrid(sighting: Dict[str, Any]) -> bool:
     """Whether a use's configuration names a post-quantum or hybrid group:
     a group list that carries one, or cdxgen's own hybrid flag. A use
-    with no group facts at all has none."""
+    with no group facts at all has none, and so has a list that OpenSSL
+    ignores because its version does not know every group."""
+    if sighting.get("groupsIgnored"):
+        return False
     return _is_pq_configured(sighting.get("configuredGroups")) or (
         str(sighting.get("configuredHybridPq") or "") == "true"
     )

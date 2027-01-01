@@ -177,6 +177,8 @@ def _declaration_line(item: Dict[str, Any]) -> str:
         parts.append("phase " + ", ".join(item["phases"]))
     if item.get("scope"):
         parts.append("scope " + item["scope"])
+    if item.get("replaces"):
+        parts.append("the build uses it in place of " + ", ".join(item["replaces"]))
     return "; ".join(parts)
 
 
@@ -302,6 +304,13 @@ def _finding(document: Dict[str, Any]) -> List[Section]:
                 more = _more(path)
                 if more:
                     lines.append("  " + more)
+        if absent := document.get("notInBuild"):
+            lines.append(absent["sentence"])
+        if found := document.get("vulnerableFunction"):
+            lines.append(found["sentence"])
+            lines.extend(f"  {step}" for step in found["path"])
+        if reached := document.get("vulnerablePackages"):
+            lines.append(reached["sentence"])
     sections.append(Section("Grade", lines))
     crypto = document.get("crypto")
     if isinstance(crypto, dict):
@@ -453,7 +462,11 @@ def _component(document: Dict[str, Any]) -> List[Section]:
     sections = [
         Section(
             f"Component {component['handle']}",
-            [f"{component['purl']} ({component['ecosystem']})"],
+            [
+                f"{component['purl']} ({component['ecosystem']})"
+                if component["purl"]
+                else f"{component['name']} (no package URL)"
+            ],
         )
     ]
     lines: List[Line] = [_declaration_line(item) for item in document["declaredBy"]["items"]]
@@ -463,7 +476,7 @@ def _component(document: Dict[str, Any]) -> List[Section]:
     sections.append(
         Section(
             f"Why it is in the scan ({document['declaredBy']['total']} declaration(s))",
-            lines or ["no project declares it"],
+            lines or ["no project declares it" if component["purl"] else "not assessed"],
         )
     )
     used = document["usedAt"]
@@ -474,7 +487,7 @@ def _component(document: Dict[str, Any]) -> List[Section]:
     sections.append(
         Section(
             f"Where it is used ({used['total']} located record(s))",
-            lines or ["no record locates it"],
+            lines or ["no record locates it" if component["purl"] else "not assessed"],
         )
     )
     findings = document["findings"]

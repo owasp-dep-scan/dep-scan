@@ -44,7 +44,7 @@ import socket
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import unquote
 from typing import (
     TYPE_CHECKING,
@@ -78,9 +78,11 @@ from analysis_lib.evidence import store as evidence_store
 from analysis_lib.evidence.adapters import AdapterResult, bom_tool_version, path_below
 from analysis_lib.findings import decisions as decision_lib
 from analysis_lib.findings.vdr_write import render_entries
+from analysis_lib.function_reach import function_match
 from analysis_lib.purls import component_identity
 from analysis_lib.reachability import get_reachability_impl
-from analysis_lib.search import get_pkgs_by_scope
+from analysis_lib.search import get_pkgs_by_scope, is_searchable
+from analysis_lib.terminal import markup_safe
 from analysis_lib.vdr import VDRAnalyzer
 from analysis_lib.vex.emit import export_csaf
 from custom_json_diff.lib.utils import file_write, json_load
@@ -149,6 +151,7 @@ from depscan.lib.logger import DEBUG, LOG, console, log_console
 from depscan.lib import boundary_inventory
 from depscan.lib import memory_safety as memory_safety_lib
 from depscan.lib.progress import tool_activity
+from depscan.lib.verdict_words import no_vulnerabilities_line
 
 
 def get_all_bom_files(from_dir):
@@ -265,6 +268,9 @@ class TypeScan:
     build_state_candidates: List[str] = field(default_factory=list)
     # Why BOM generation failed for this type; the scan goes on to the next.
     inventory_error: Optional[str] = None
+    #: Why the inventory failed in whole or in part, although the scan may go
+    #: on with the components other documents list.
+    inventory_failure: Optional[str] = None
     bom_files: List[str] = field(default_factory=list)
     nominated_bom_file: Optional[str] = None
     bom_file: Optional[str] = None
@@ -1713,6 +1719,9 @@ def finish_scan_directory(ctx) -> Optional[Dict[str, Any]]:
             getattr(ctx, "all_pkg_vulnerabilities", []),
             driver_version=get_version(),
             source_root=str(getattr(ctx, "source_root", "") or ""),
+            warnings=sarif_lib.inventory_warnings(
+                {"stages": getattr(scan_dir, "stages", None) or []}
+            ),
         )
         if hasattr(scan_dir, "record_stage"):
             scan_dir.record_stage(
@@ -2211,8 +2220,12 @@ def _database_build_date() -> Optional[str]:
     return str(created) if created else None
 
 
-def _component_phrase(count: int) -> str:
-    return f"{count:,} component was" if count == 1 else f"{count:,} components were"
+def searchable_count(ctx, scan) -> int:
+    """How many components of this scan, the scanned project included, have
+    an identifier the database is searched by."""
+    order = (getattr(ctx, "depscan_options", None) or {}).get("search_order")
+    packages = [*(getattr(scan, "pkg_list", None) or []), *_unlisted_projects(scan)]
+    return sum(1 for pkg in packages if is_searchable(pkg, order))
 
 
 def _unchecked_count(ctx, scan) -> int:
@@ -2221,8 +2234,10 @@ def _unchecked_count(ctx, scan) -> int:
     coverage = getattr(ctx, "database_coverage", None)
     if coverage is None:
         return 0
-    purls = [pkg.get("purl") for pkg in (getattr(scan, "pkg_list", None) or [])]
-    return len(coverage.unchecked_components(p for p in purls if isinstance(p, str)))
+    from analysis_lib.dbcoverage import package_key
+
+    keys = [package_key(pkg) for pkg in (getattr(scan, "pkg_list", None) or [])]
+    return len(coverage.unchecked_components(key for key in keys if key))
 
 
 def record_database_coverage(ctx) -> None:
@@ -3134,7 +3149,7 @@ def _mark_root_usage_gaps(ctx, scan) -> None:
 
 
 def _mark_reach_gap(ctx, scan, purls: Iterable[str], reason: str) -> None:
-    """Record that atom could not have seen every use of ``purls``, so a
+    """Record that no analyzer could have seen every use of ``purls``, so a
     finding on one of them that nothing reached is graded as not assessed and
     states ``reason``. The first reason recorded for a package stays."""
     from analysis_lib.purls import comparable_purl
@@ -3142,6 +3157,28 @@ def _mark_reach_gap(ctx, scan, purls: Iterable[str], reason: str) -> None:
     for purl in sorted({comparable_purl(purl) for purl in purls}):
         scan.reach_gaps.setdefault(purl, reason)
         ctx.usage_not_assessed.setdefault(purl, reason)
+
+
+def _mark_analyzer_gaps(ctx, scan) -> None:
+    """Mark the packages an analyzer says it could not follow and nothing
+    reached."""
+    from analysis_lib.purls import comparable_purl
+    from analysis_lib.reachability import counts_as_reached
+
+    results = scan.adapter_results.values()
+    gaps = {purl: reason for result in results for purl, reason in result.reach_gaps.items()}
+    if not gaps:
+        return
+    reached = {
+        comparable_purl(purl)
+        for result in results
+        for record in result.records
+        if counts_as_reached(record)
+        for purl in record.subject.purls
+    }
+    for purl, reason in gaps.items():
+        if purl not in reached:
+            _mark_reach_gap(ctx, scan, [purl], reason)
 
 
 def _declared_without_use(component) -> bool:
@@ -3806,6 +3843,7 @@ def _produce_boms(ctx, scan):
         scan.generated_bom_files = list(bom_result.bom_files)
         scan.nominated_bom_file = bom_result.primary
         scan.not_assessed = list(getattr(bom_result, "not_assessed", None) or [])
+        scan.inventory_failure = getattr(bom_result, "inventory_failure", None)
         scan.introspection_gate_missed = list(
             getattr(bom_result, "introspection_gate_missed", None) or []
         )
@@ -3826,6 +3864,7 @@ def _produce_boms(ctx, scan):
             or f"the BOM for the {scan.project_type} type was not created; the type's "
             "packages were not scanned"
         )
+        scan.inventory_failure = scan.inventory_error
         LOG.error(
             "No BOM for project type '%s': %s%s",
             scan.project_type,
@@ -3961,7 +4000,7 @@ def _load_packages(ctx, scan):
             "Collected %d packages from %d project BOMs", len(scan.pkg_list), len(scan.bom_files)
         )
     # An empty package list is reported whatever its source. Matching zero
-    # packages would print "No vulnerabilities found", which reads as clean.
+    # packages would check nothing at all.
     if not scan.pkg_list:
         if ctx.args.fail_on_error:
             LOG.error(
@@ -3974,9 +4013,10 @@ def _load_packages(ctx, scan):
                 "and --fail-on-error is set."
             )
         LOG.warning(
-            "No packages were found for project type '%s'. Generate the BOM separately "
+            "No packages were found for project type '%s'%s. Generate the BOM separately "
             "and pass it as the target, or try `--bom-engine CdxgenImageBasedGenerator`.",
             scan.project_type,
+            f": {scan.inventory_failure}" if scan.inventory_failure else "",
         )
         for name in _component_roles(ctx, scan).projects:
             LOG.info(
@@ -5281,6 +5321,7 @@ def stage_enrichment(ctx, scan):
             ctx, scan, _atom_adapter_result(ctx, scan, reachability_options)
         )
         _mark_named_elsewhere(ctx, scan, scan.adapter_results["atom"])
+        _mark_analyzer_gaps(ctx, scan)
     # The evidence producers ran in the inventory stage whatever the
     # reachability setting: the BOM's own usage evidence drives the presence
     # axis even when nothing grades reach, so a scan with reachability off
@@ -8730,7 +8771,10 @@ def _merge_adapter_results(reads: List[Tuple[str, Any]]):
         return refused[0][1]
     records = []
     caveats = []
+    reach_gaps: Dict[str, str] = {}
     for result in (result for _, result in reads if result.status == "completed"):
+        for purl, reason in result.reach_gaps.items():
+            reach_gaps.setdefault(purl, reason)
         caveats.extend(caveat for caveat in result.caveats if caveat not in caveats)
         records.extend(result.records)
     for source, result in refused:
@@ -8740,7 +8784,9 @@ def _merge_adapter_results(reads: List[Tuple[str, Any]]):
         caveats.append(EvidenceCaveat(kind="record-skipped", detail=detail))
         for record in records:
             add_caveat(record, "record-skipped", detail)
-    return AdapterResult(status="completed", records=records, caveats=caveats)
+    return AdapterResult(
+        status="completed", records=records, caveats=caveats, reach_gaps=reach_gaps
+    )
 
 
 def _cdxgen_adapter_result(ctx, scan):
@@ -9636,6 +9682,7 @@ def _exploitability_inputs(ctx, scan):
     """
     from analysis_lib.findings.exploitability import ExploitabilityInputs, USAGE_KINDS
     from analysis_lib.findings.reach_scope import ReachScope, reached_by_analyzer
+    from analysis_lib.go_build import modules_in_build
     from analysis_lib.reachability import alias_records, load_documents, version_aliases
 
     results = scan.adapter_results or {}
@@ -9668,6 +9715,8 @@ def _exploitability_inputs(ctx, scan):
         analyzer_types={"atom": by_analyzer.get("atom", {}).get("types", set())},
         reached_by=reached_by,
         gaps=dict(scan.reach_gaps),
+        not_in_build=_go_modules_not_in_build(ctx, scan),
+        built=modules_in_build(results["golem"].go_builds if "golem" in analyzers else ()),
     )
     return ExploitabilityInputs(
         rules=ctx.grading_rules,
@@ -9675,6 +9724,7 @@ def _exploitability_inputs(ctx, scan):
         bom_components=[*scan.pkg_list, *_unlisted_projects(scan)],
         dosai_ran="dosai" in analyzers,
         records=records,
+        call_graphs=[graph for name in analyzers for graph in results[name].call_graphs],
     )
 
 
@@ -9759,6 +9809,29 @@ def _mark_usage_not_assessed(ctx, scan, document: str, reason: Optional[str]) ->
             ctx.usage_not_assessed.setdefault(comparable_purl(purl), detail)
 
 
+def _go_modules_not_in_build(ctx, scan) -> Dict[str, List[str]]:
+    """The Go components of the scan that are in no build golem analyzed,
+    from every BOM document the packages were loaded from.
+
+    The report of a scan that ran cdxgen once is about the documents of that
+    run. The reports of several projects already name theirs."""
+    from analysis_lib.go_build import not_in_build
+
+    golem = (scan.adapter_results or {}).get("golem")
+    if golem is None or not any(build.complete for build in golem.go_builds):
+        return {}
+    generated = tuple(getattr(scan, "generated_bom_files", None) or [])
+    builds = [
+        build if build.bom_files is not None else replace(build, bom_files=generated)
+        for build in golem.go_builds
+    ]
+    documents = [*(scan.bom_files or []), scan.bom_file, getattr(ctx.args, "bom", None)]
+    if scan.bom_dir:
+        documents.extend(get_all_bom_files(scan.bom_dir))
+    paths = sorted({os.path.realpath(path) for path in documents if path})
+    return not_in_build(builds, ((path, json_load(path)) for path in paths))
+
+
 def _collect_exploitability(ctx, vdr_result):
     """Fold one project type's graded assessments into the scan's mapping.
 
@@ -9766,15 +9839,22 @@ def _collect_exploitability(ctx, vdr_result):
     axes (reach first, then the count of assessed axes), so a universal
     scan that could not run dosai never overwrites the .NET scan that did;
     on a tie the more severe grade stays, then the first type's assessment,
-    the same order the findings fold in.
+    the same order the findings fold in. A Go module that is not in the build
+    golem analyzed comes after any other answer: the other type found it
+    somewhere golem did not look, such as in an npm package. Among equal
+    answers the one with a path to the vulnerable function stays, then the
+    one that says why reach was not assessed.
     """
 
     def assessed(exploitability):
         axes = exploitability.axes.to_dict()
         return (
+            exploitability.not_in_build is None,
             axes.get("reach") != "not_assessed",
             sum(value != "not_assessed" for value in axes.values()),
             -_rank(decision_lib.GRADE_ORDER, str(exploitability.grade or "")),
+            function_match({"exploitability": exploitability.to_dict()}) is not None,
+            exploitability.reach_not_assessed is not None,
         )
 
     for key, exploitability in (vdr_result.exploitability or {}).items():
@@ -9785,16 +9865,20 @@ def _collect_exploitability(ctx, vdr_result):
 
 def _finding_assessed(finding):
     """How much of a finding's exploitability was assessed, the metric the
-    cross-type merge compares: reach first, then the count of assessed
+    cross-type merge compares: any answer before a Go module that is not in
+    the build golem analyzed, then reach, then the count of assessed
     axes, then the more severe grade, so a tie never lets a low copy beat a
-    high one."""
+    high one, then a path to the vulnerable function."""
     exploitability = finding.get("exploitability") or {}
     axes = exploitability.get("axes") or {}
     grade = str(exploitability.get("grade") or "")
     return (
+        exploitability.get("not_in_build") is None,
         axes.get("reach") != "not_assessed",
         sum(value != "not_assessed" for value in axes.values()),
         -_rank(decision_lib.GRADE_ORDER, grade),
+        function_match(finding) is not None,
+        exploitability.get("reach_not_assessed") is not None,
     )
 
 
@@ -9818,7 +9902,8 @@ def _fold_finding(existing, finding):
     matched. The exploitability (and the properties that mirror it) comes
     from the better-assessed copy, a tie going to the more severe grade;
     the severity is the worse of the two; the evidence ids and the
-    locations are the union of both; and a decision on either copy stays,
+    locations are the union of both; the components, the same in both, are
+    spelled as the better-assessed copy spells them; and a decision on either copy stays,
     so a decision never disappears in a merge."""
     import copy
 
@@ -9829,7 +9914,7 @@ def _fold_finding(existing, finding):
     worst = min(severities, key=lambda value: _rank(decision_lib.SEVERITY_ORDER, value))
     if worst:
         merged["severity"] = worst
-    for name in ("evidence", "locations", "components"):
+    for name in ("evidence", "locations"):
         union = _union(best.get(name), other.get(name))
         if union:
             merged[name] = union
@@ -9841,10 +9926,14 @@ def _fold_finding(existing, finding):
 def _finding_key(finding):
     """The identity two copies of one finding fold on: the fingerprint id
     and the component set. Versions of one package share the id but not the
-    components, so the pair keeps them apart."""
+    components, so the pair keeps them apart. Two tools can spell one purl
+    differently (``+incompatible`` and ``%2Bincompatible``), so the purls are
+    compared decoded."""
+    from analysis_lib.purls import decoded_purl
+
     return (
         str(finding.get("id") or finding.get("rule") or ""),
-        tuple(sorted(finding.get("components") or [])),
+        tuple(sorted({decoded_purl(c) for c in finding.get("components") or []})),
     )
 
 
@@ -9971,7 +10060,7 @@ def stage_analysis_vdr(ctx, scan):
                 ds_version,
                 rendered,
                 vdr_file,
-                component_gaps=coverage.component_gaps() if coverage is not None else None,
+                component_gaps=coverage.component_reasons() if coverage is not None else None,
             )
             vdr_result.pkg_vulnerabilities = rendered
             LOG.debug(f"The VDR file '{vdr_file}' was created successfully.")
@@ -9982,15 +10071,18 @@ def stage_analysis_vdr(ctx, scan):
         # A result line, so it goes where the results go: the stdout console.
         # A scan whose database could not check some of its components has
         # not found nothing: the line says how many were left unchecked.
-        unchecked = _unchecked_count(ctx, scan)
-        scope = "" if scan.project_type == "bom" else f" for project type '{scan.project_type}'"
-        if unchecked:
-            console.print(
-                f"No vulnerabilities found{scope} among the components the database "
-                f"checked; {_component_phrase(unchecked)} not checked."
+        # A failed inventory, or one with nothing to look up, is not a clean
+        # result either.
+        console.print(
+            markup_safe(
+                no_vulnerabilities_line(
+                    scan.project_type,
+                    searchable=searchable_count(ctx, scan),
+                    unchecked=_unchecked_count(ctx, scan),
+                    failure=getattr(scan, "inventory_failure", None),
+                )
             )
-        else:
-            console.print(f"No vulnerabilities found{scope}.")
+        )
     scan.summary = summary
     if vdr_result.pkg_vulnerabilities:
         ctx.all_pkg_vulnerabilities += rendered or vdr_result.pkg_vulnerabilities
@@ -10109,6 +10201,17 @@ def _scan_requested_blint_reviews(ctx) -> bool:
         blint_reviews_requested({**ctx.depscan_options, "project_type": [project_type]})
         for project_type in (ctx.project_types or [None])
     )
+
+
+def _render_components_without_purl(ctx, *, target=None) -> None:
+    """Name the packages the database could not be asked about because the
+    BOM gives them no package URL, so that ``depscan.txt`` carries them."""
+    from analysis_lib.dbcoverage import without_purl_lines
+
+    coverage = getattr(ctx, "database_coverage", None)
+    out = target if target is not None else console
+    for line in without_purl_lines(coverage.to_manifest() if coverage is not None else None):
+        out.print(markup_safe(line))
 
 
 def _render_binary_review(ctx, *, target=None) -> None:
@@ -10334,6 +10437,7 @@ def stage_render_reports(ctx):
     args = ctx.args
     rec = _level2_console(ctx)
     rec.record = True
+    _render_components_without_purl(ctx, target=rec)
     _render_binary_review(ctx, target=rec)
     _render_supply_chain(ctx, target=rec)
     _render_crypto(ctx, target=rec)

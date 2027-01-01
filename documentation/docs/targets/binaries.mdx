@@ -61,6 +61,10 @@ A native file with a VERSIONINFO resource is a `pkg:generic` component with `ver
 
 Every component that is skipped is stated, so a scan with such components never reads as checked and clean for them. The scan manifest lists them under `database.coverage.notPackageVersion`, grouped by `versionSource`, and the console prints a "Not matched" line with their count. The vulnerability matching log names the first five at info level.
 
+## Go modules that were replaced
+
+A Go program records the modules that a `replace` directive or a `go.work` workspace put in place of others. A module replaced by a published one appears with the package URL of the replacement and is matched as that version; `depscan why` says which module version the build uses it in place of. A module built from a local folder has no version and no package URL (blint 4.2.3 and later), because its code can differ from every published version. dep-scan reports it as not assessed, with the module version it replaces, and never matches an advisory to it. [The coverage page](../results/coverage) says where it is listed.
+
 ## blintdb
 
 blint can match the functions of a binary against blintdb, a large similarity database that identifies libraries without version banners. The database is a tens-of-gigabytes download per platform, and where it is absent the layer is reported as unavailable rather than as "no match": a scan that cannot consult blintdb says so. Decide per workflow whether the identification is worth the download; a source-side scan of the same project usually identifies the components more cheaply. A binary scan uses blintdb only when `USE_BLINTDB=true` is set, and blint downloads the database on first use (`depscan doctor` shows where it is). The post-build BOM of a lifecycle scan never uses it. When the download fails or the database cannot be verified, the binary BOM is generated without blintdb and a warning says the layer was missing.

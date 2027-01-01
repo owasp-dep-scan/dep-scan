@@ -22,7 +22,7 @@ from analysis_lib.findings.decisions import alias_map_from_vulns
 from analysis_lib.findings.clusters import apply_cluster_recommendations, build_remedy_clusters
 from analysis_lib.findings.schemas import validate
 from analysis_lib.output import find_next_steps, generate_console_output
-from analysis_lib.platform_builds import platform_build, same_build
+from analysis_lib.platform_builds import platform_build, same_build, split_fixes, usable_fix
 from analysis_lib.purls import comparable_purl
 from analysis_lib.suggestions import get_suggested_version_map, make_version_suggestions
 from analysis_lib.vex.status import _action_statement
@@ -675,3 +675,82 @@ def test_a_target_moves_past_its_own_advisory_within_the_build_only(fix, target)
     findings = [_finding("CVE-1", GUAVA, "33.7.3-jre")]
     (cluster,) = build_remedy_clusters(findings, db_lookup=lookup)
     assert [t["targetVersion"] for t in cluster["targets"]] == [target]
+
+
+# --- what a post-build BOM says about bundled components ------------------------------
+
+PROGRAM = "node_modules/@acme/plugins/plugins/scanner-darwin-arm64"
+
+
+def _post_build(tmp_path, *components, dependencies=()):
+    path = _bom(tmp_path, *components, dependencies=dependencies, name="post.json")
+    with open(path, encoding="utf-8") as handle:
+        doc = json.load(handle)
+    doc["metadata"]["lifecycles"] = [{"phase": "post-build"}]
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(doc, handle)
+    return path
+
+
+def _installed_bom(tmp_path):
+    """A project that installs PLUGINS, which ships STDLIB and CRYPTO."""
+    found = {"evidence": {"occurrences": [{"location": PROGRAM}]}}
+    return _bom(
+        tmp_path,
+        _part(PLUGINS),
+        _part(STDLIB, PLUGINS, **found),
+        _part(CRYPTO, PLUGINS, **found),
+        root={"purl": ROOT, "type": "application"},
+        dependencies=[(ROOT, [PLUGINS]), (PLUGINS, [STDLIB, CRYPTO])],
+    )
+
+
+@pytest.mark.parametrize(
+    "dependencies, bundled",
+    [
+        # The program is the one the npm package ships.
+        ([("pkg:generic/scanner-darwin-arm64", [CRYPTO])], True),
+        # What contains it is bundled as well.
+        ([("pkg:generic/scanner-darwin-arm64", [STDLIB]), (STDLIB, [CRYPTO])], True),
+        # The BOM does not say what contains it.
+        ([], True),
+        # The project's own program contains a copy too.
+        ([("pkg:generic/server", [CRYPTO])], False),
+        (
+            [("pkg:generic/scanner-darwin-arm64", [CRYPTO]), ("pkg:generic/server", [CRYPTO])],
+            False,
+        ),
+    ],
+)
+def test_a_post_build_copy_is_the_bundled_one_unless_another_program_has_it(
+    tmp_path, dependencies, bundled
+):
+    post = _post_build(tmp_path, _part(CRYPTO), _part(STDLIB), dependencies=dependencies)
+    for documents in ([_installed_bom(tmp_path), post], [post, _installed_bom(tmp_path)]):
+        roles = read_component_roles(documents)
+        assert roles.bundled_in(CRYPTO) == ([PLUGINS] if bundled else [])
+
+
+# --- commit hashes --------------------------------------------------------------------
+
+COMMIT = "5965ea5dd6960f36d8b7f74f8eac67a8eb8f2b45"
+OPENSSL = "pkg:generic/openssl@3.6.1"
+
+
+def test_a_commit_hash_is_no_version_to_upgrade_to():
+    assert not usable_fix(OPENSSL, COMMIT)
+    assert split_fixes(OPENSSL, [COMMIT, "3.6.3"]) == (["3.6.3"], [])
+    # A package pinned to a commit is fixed by another commit.
+    pinned = "pkg:github/actions/checkout@" + "ab12" * 10
+    assert split_fixes(pinned, [COMMIT]) == ([COMMIT], [])
+
+
+def test_the_advice_names_the_release_and_not_the_commit():
+    findings = [
+        _finding("CVE-2026-1", OPENSSL, "3.6.3"),
+        _finding("OSV-2026-2", OPENSSL, COMMIT),
+    ]
+    (cluster,) = build_remedy_clusters(findings)
+    assert [target["targetVersion"] for target in cluster["targets"]] == ["3.6.3"]
+    apply_cluster_recommendations(findings, [cluster])
+    assert COMMIT not in json.dumps([f["fix"].get("recommendation") for f in findings])

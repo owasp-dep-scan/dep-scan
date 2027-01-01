@@ -1238,6 +1238,25 @@ def test_coverage_reports_stages_reasons_and_checks_not_run(open_session, make_s
     ]
 
 
+def test_coverage_names_the_packages_without_a_purl(open_session, make_scan_dir):
+    """They leave the database stage completed, so the stage lines alone
+    would not name them."""
+    scan_dir = make_scan_dir("local")
+    path = scan_dir / "depscan.manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["database"].setdefault("coverage", {"uncoveredTypes": [], "staleShards": []})[
+        "componentsWithoutPurl"
+    ] = [{"name": "golang.org/x/text", "reason": "local-source", "replaces": ["a@v1"]}]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    document = drive(open_session, _coverage_target(scan_dir), (scan_dir.parent,))
+    (reason,) = [
+        entry["reason"]
+        for entry in document["notAssessedReasons"]
+        if "golang.org/x/text" in entry["reason"]
+    ]
+    assert "golang.org/x/text (in place of a@v1)" in reason
+
+
 def test_coverage_of_a_directory_without_a_manifest_is_empty(open_session, make_scan_dir):
     scanned = make_scan_dir("plain")
     bare = scanned.parent.parent / "bare-vdr"
@@ -3027,6 +3046,29 @@ def test_run_scan_real_run_with_allow_scans_records_secure_mode(
     env = scan_stubs["calls"]["cdxgen"][0]["env"]
     assert env.get("CDXGEN_SECURE_MODE") == "true"
     assert (reports_dir / "depscan.manifest.json").is_file()
+
+
+def test_run_scan_confines_the_files_a_bom_names(open_session, tmp_path, scan_stubs, monkeypatch):
+    from depscan.lib import pipeline
+
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "app.py").write_text("import requests\n", encoding="utf-8")
+    received = []
+    create_bom = pipeline.create_bom
+
+    def recording(bom_file, src_dir, options=None):
+        received.append((options or {}).get("allowed_paths"))
+        return create_bom(bom_file, src_dir, options)
+
+    monkeypatch.setattr(pipeline, "create_bom", recording)
+    arguments = {"target": str(target), "execute": True, "reports_dir": str(tmp_path / "out")}
+
+    async def scenario(session):
+        return await call_document(session, "run_scan", arguments, "depscan-mcp-run_scan-output")
+
+    drive(open_session, scenario, (tmp_path,), allow_scans=True)
+    assert received == [[os.path.realpath(tmp_path)]]
 
 
 def test_run_scan_dry_run_confines_the_target(open_session, tmp_path, scan_stubs):

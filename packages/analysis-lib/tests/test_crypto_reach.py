@@ -15,8 +15,11 @@ from pathlib import Path
 import pytest
 
 from analysis_lib import crypto_reach
-from analysis_lib.evidence import Evidence, EvidencePathNode
+from analysis_lib.crypto_reach import EngineReport
+from analysis_lib.evidence import Evidence, EvidenceLocation, EvidencePathNode
+from analysis_lib.evidence.adapters import SourcePaths
 from analysis_lib.evidence.adapters import crypto as crypto_adapter
+from analysis_lib.source_files import test_or_example_path as path_kind
 
 _DATA = Path(__file__).parent / "data" / "crypto"
 
@@ -255,8 +258,8 @@ def golem_join():
     ).records
     crypto_reach.attach_crypto_reach(
         records,
-        engine_reports=[("golem", str(_DATA / "golem-reach-go.json"), report)],
-        source_roots=[SOURCE_ROOT],
+        engine_reports=[EngineReport("golem", str(_DATA / "golem-reach-go.json"), report)],
+        scan_root=SOURCE_ROOT,
     )
     return records
 
@@ -344,8 +347,8 @@ def rusi_join():
     ).records
     crypto_reach.attach_crypto_reach(
         records,
-        engine_reports=[("rusi", str(_DATA / "rusi-reach-rust.json"), report)],
-        source_roots=[SOURCE_ROOT],
+        engine_reports=[EngineReport("rusi", str(_DATA / "rusi-reach-rust.json"), report)],
+        scan_root=SOURCE_ROOT,
     )
     return records
 
@@ -512,6 +515,27 @@ def test_test_path_sets_presence_unlikely():
         assert "test path" in attrs[crypto_reach.PRESENCE_EVIDENCE_ATTR]
 
 
+@pytest.mark.parametrize(
+    "file, place",
+    [
+        ("app/src/main/kotlin/com/example/Main.kt", None),
+        ("src/main/java/com/test/demo/Main.java", None),
+        ("src/jvmMain/kotlin/com/example/Main.kt", None),
+        ("src/debug/scala/org/samples/Main.scala", None),
+        ("examples/app/src/main/kotlin/com/acme/Main.kt", "example path"),
+        ("tests/app/src/main/java/com/acme/Main.java", "test path"),
+        ("src/commonTest/kotlin/com/acme/Cases.kt", "test path"),
+        ("src/integrationTest/java/com/acme/Cases.java", "test path"),
+        ("src/testFixtures/java/com/acme/Cases.java", "test path"),
+        ("src/latest/java/com/acme/Main.java", None),
+        ("com/example/Main.java", "example path"),
+        ("src/example/main.go", "example path"),
+    ],
+)
+def test_package_directories_of_a_source_root_say_nothing(file, place):
+    assert path_kind(file) == place
+
+
 def test_example_path_sets_presence_unlikely():
     record = _record("cdxgen", "occurrence", file="examples/seal/main.go", line=9)
     crypto_reach.attach_crypto_reach([record])
@@ -647,7 +671,7 @@ def test_a_function_answer_is_not_given_to_another_line_of_the_file():
     elsewhere in the same file, which the join has no item for, is not
     assessed and does not read the neighbouring function's answer."""
     document = _join_document(_function_item("src/job.rs", 29, "cryptopg::job::nightly"))
-    index = crypto_reach._JoinIndex(document, [SOURCE_ROOT])
+    index = crypto_reach._JoinIndex(document, SourcePaths([SOURCE_ROOT]))
     on_item = _record("rusi", "occurrence", file="src/job.rs", line=29)
     elsewhere = _record("rusi", "occurrence", file="src/job.rs", line=80)
     assert index.for_record(on_item) is not None
@@ -664,7 +688,7 @@ def test_a_package_answer_still_covers_the_other_lines_of_its_file():
         "LineNumber": 8,
         "Reach": {"granularity": "package", "package": "cryptopg", "packageOnFlow": False},
     }
-    index = crypto_reach._JoinIndex(_join_document(package), [SOURCE_ROOT])
+    index = crypto_reach._JoinIndex(_join_document(package), SourcePaths([SOURCE_ROOT]))
     other_line = _record("rusi", "occurrence", file="src/job.rs", line=80)
     assert index.for_record(other_line) is package
 
@@ -674,7 +698,7 @@ def test_a_rule_id_never_joins_a_record_to_an_item_at_another_place():
     the answer for the second."""
     item = _function_item("src/a.rs", 5, "cryptopg::a::f")
     item["RuleId"] = "RUSI-CRYPTO-WEAK-HASH"
-    index = crypto_reach._JoinIndex(_join_document(item), [SOURCE_ROOT])
+    index = crypto_reach._JoinIndex(_join_document(item), SourcePaths([SOURCE_ROOT]))
     other = _record(
         "rusi",
         "weakness",
@@ -761,3 +785,137 @@ def test_a_malformed_engine_verdict_in_a_join_item_states_a_gap_not_an_exception
         )
         assert axes["value"] == "unknown"
         assert "presence" not in axes
+
+
+@pytest.mark.parametrize(
+    "fields, reason",
+    [
+        ({}, ""),
+        ({"diagnostics": [{"kind": "recurse"}]}, "did not analyze every module"),
+        ({"diagnostics": [{"kind": "package"}]}, "errors in the code"),
+        ({"runtime": {"modulesComplete": False}}, "every package of the build"),
+    ],
+)
+def test_a_package_is_not_dead_when_golem_lacks_code_of_the_project(monkeypatch, fields, reason):
+    """The code that is missing from the report may use the package. The
+    other report of the scan being whole does not change that."""
+    item = {
+        "Engine": "golem",
+        "File": f"{SOURCE_ROOT}/seal.go",
+        "LineNumber": 8,
+        "Reach": {
+            "granularity": "package",
+            "engineRootVerdict": {"nodesInPackage": 3, "reachableNodesInPackage": 0},
+        },
+    }
+    monkeypatch.setattr(
+        crypto_reach, "_crypto_reach_document", lambda reports: (_join_document(item), "")
+    )
+    record = _record("golem", "occurrence", file="seal.go", line=8)
+    crypto_reach.attach_crypto_reach(
+        [record],
+        engine_reports=[
+            EngineReport("golem", "a.json", {}, source="report"),
+            EngineReport("golem", "b.json", fields, source="other"),
+        ],
+        scan_root=SOURCE_ROOT,
+    )
+    attrs = _attrs_of(record)
+    if reason:
+        assert attrs[crypto_reach.REACH_ATTR] == "not_assessed"
+        assert reason in attrs[crypto_reach.REACH_REASON_ATTR]
+        assert crypto_reach.PRESENCE_ATTR not in attrs
+    else:
+        assert attrs[crypto_reach.REACH_ATTR] == attrs[crypto_reach.PRESENCE_ATTR] == "unlikely"
+
+
+def test_a_flow_to_an_endpoint_counts_when_golem_lacks_code_of_the_project():
+    reach = {
+        "granularity": "package",
+        "engineRootVerdict": {"nodesInPackage": 3, "reachableNodesInPackage": 0},
+        "flowsThroughPackageReachEndpoints": ["/export"],
+    }
+    axes = crypto_reach._axes_from_join_item({"Engine": "golem", "Reach": reach}, "a gap")
+    assert axes["value"] == "likely"
+
+
+# ---------------------------------------------------------------------------
+# a scan of several projects
+# ---------------------------------------------------------------------------
+
+
+def _engine_report(engine, file, function, absolute):
+    """The least of a report: one finding of a weak hash in ``file``."""
+    return {
+        "tool": {"name": engine},
+        "options": {"directory": absolute},
+        "crypto": {"findings": [{"file": file, "function": function}]},
+    }
+
+
+@pytest.fixture()
+def joined_by_report(monkeypatch):
+    """The join of a report is one item for each of its findings, spelled
+    the way the engine spelled the file."""
+
+    def document(reports):
+        ((engine, _path, report),) = reports
+        items = [
+            {
+                "Engine": engine,
+                "File": finding["file"],
+                "LineNumber": 5,
+                "RuleId": "weak-crypto",
+                "Reach": {
+                    "granularity": "function",
+                    "state": "x",
+                    "function": finding["function"],
+                },
+            }
+            for finding in report["crypto"]["findings"]
+        ]
+        for item in items:
+            if item["Reach"]["function"] == "reached":
+                item["Reach"].update(state="reachable-from-endpoint", endpoints=["GET /"])
+        return {"engines": [{"engine": engine, "items": items}]}, ""
+
+    monkeypatch.setattr(crypto_reach, "_crypto_reach_document", document)
+
+
+@pytest.mark.parametrize("engine", ["rusi", "kosi", "golem"])
+def test_two_projects_with_the_same_file_keep_their_own_reach(joined_by_report, engine):
+    """rusi and kosi write paths relative to their project and golem writes
+    absolute ones. Either way each project's use gets its own answer."""
+    reports, records = [], []
+    for project, function in (("a", "reached"), ("b", "unreached")):
+        root = f"/tree/{project}"
+        file = f"{root}/src/main.rs" if engine == "golem" else "src/main.rs"
+        report = _engine_report(engine, file, function, root)
+        reports.append(EngineReport(engine, f"/r/{project}.json", report, root, project))
+        record = _record(engine, "weakness", file=f"{project}/src/main.rs", line=5)
+        record.source = project
+        records.append(record)
+    crypto_reach.attach_crypto_reach(records, engine_reports=reports, scan_root="/tree")
+    assert [_attrs_of(r)[crypto_reach.REACH_ATTR] for r in records] == ["likely", "unknown"]
+
+
+def test_a_use_without_a_place_never_takes_the_reach_of_another_project(joined_by_report):
+    """The rule alone joins a use that names no file, but only within the
+    report the use comes from."""
+    reports = [
+        EngineReport(
+            "rusi", "/r/a", _engine_report("rusi", "x.rs", "reached", "/t/a"), "/t/a", "a"
+        ),
+        EngineReport("rusi", "/r/b", {"crypto": {"findings": []}}, "/t/b", "b"),
+    ]
+    record = _record("rusi", "weakness", attributes={"ruleId": "weak-crypto"})
+    record.source = "b"
+    crypto_reach.attach_crypto_reach([record], engine_reports=reports, scan_root="/t")
+    assert _attrs_of(record)[crypto_reach.REACH_ATTR] == "not_assessed"
+
+
+def test_a_record_with_a_file_outside_the_tests_is_not_a_test_use():
+    record = _record("cdxgen", "occurrence", file="tests/key.pem")
+    record.locations.append(EvidenceLocation(file="src/key.pem"))
+    crypto_reach.attach_crypto_reach([record])
+    assert crypto_reach.PRESENCE_ATTR not in _attrs_of(record)

@@ -205,6 +205,8 @@ def declaration_facts(
             "unknownReason": declaration.unknown_reason,
         }
     )
+    if declaration.replaces:
+        document["replaces"] = declaration.replaces
     return document
 
 
@@ -772,6 +774,13 @@ def _unchecked_components(
     not know it. ``matches`` says whether a BOM purl is the one asked for;
     comparables already found elsewhere (``known``) are not repeated.
     """
+    from analysis_lib.dbcoverage import (
+        LOCAL_SOURCE,
+        component_key_of,
+        replaced_modules,
+        without_purl_entries,
+        without_purl_label,
+    )
     from analysis_lib.purls import comparable_purl
 
     coverage = ((result.manifest or {}).get("database") or {}).get("coverage") or {}
@@ -794,6 +803,21 @@ def _unchecked_components(
         declared = lookup.declarations(conn, [comparable])[comparable] if conn is not None else []
         candidate = component_candidate(reports_dir, conn, comparable, declared, 0, scan, matched)
         candidate["purl"] = purl
+        out.append(candidate)
+    for entry in without_purl_entries(coverage):
+        comparable = component_key_of(entry)
+        # The module it stands for finds it as well.
+        names = [comparable, *(f"pkg:golang/{module}" for module in replaced_modules(entry))]
+        if comparable in known or not any(matches(name) for name in names):
+            continue
+        candidate = component_candidate(reports_dir, conn, comparable, [], 0, scan, matched)
+        candidate.update(
+            label=without_purl_label(entry),
+            purl=None,
+            name=entry["name"],
+            version=entry.get("version"),
+            ecosystem="golang" if entry.get("reason") == LOCAL_SOURCE else None,
+        )
         out.append(candidate)
     return out
 
@@ -877,14 +901,15 @@ def _name_matcher(text: str) -> Callable[[str], bool]:
 
 def _purl_matcher(text: str, with_version: bool) -> Callable[[str], bool]:
     """A test for whether a BOM purl is the package ``text`` names: the
-    same comparable form with a version, any version without one."""
-    from analysis_lib.purls import comparable_purl
+    same comparable form with a version, any version without one. Case does
+    not count in the names a package URL writes in lower case."""
+    from analysis_lib.purls import folded_purl
 
-    wanted = comparable_purl(text)
+    wanted = folded_purl(text)
     head = lookup.split_purl_version(wanted)[0]
 
     def matches(purl: str) -> bool:
-        comparable = comparable_purl(purl)
+        comparable = folded_purl(purl)
         if with_version:
             return comparable == wanted
         return lookup.split_purl_version(comparable)[0] == head

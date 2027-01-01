@@ -40,6 +40,14 @@ from analysis_lib.findings.exploitability import (
     load_rules,
 )
 from analysis_lib.findings.placement import Placement
+from analysis_lib.function_reach import (
+    function_match,
+    match_sentence,
+    package_sentence,
+    path_lines,
+    reached_packages,
+)
+from analysis_lib.go_build import build_sentence, build_targets
 
 from depscan.lib import placement as placement_lib
 from depscan.lib import resolve as resolve_lib
@@ -487,6 +495,9 @@ def _axis_reason(ctx: Context, axis: str, finding: Dict[str, Any], value: str) -
             )
         return _analyzer_reasons(ctx, "dosai") or "dosai did not assess this package"
     if axis == "reach":
+        stated = as_dict(finding.get("exploitability")).get("reach_not_assessed")
+        if stated and isinstance(stated, str):
+            return clip(stated, 240)
         subject = "package" if ecosystem else "finding"
         return _analyzer_reasons(ctx, None) or (
             f"no reachability analyzer assessed this {subject}"
@@ -553,7 +564,8 @@ def axis_documents(
     documents: Dict[str, Any] = {}
     for axis in AXES:
         value = axes.get(axis)
-        reason_key = ("reason", axis, ecosystem, str(value))
+        stated = str(exploitability.get("reach_not_assessed")) if axis == "reach" else ""
+        reason_key = ("reason", axis, ecosystem, str(value), stated)
         if reason_key not in memo:
             memo[reason_key] = _axis_reason(ctx, axis, finding, str(value))
         reason = memo[reason_key]
@@ -884,6 +896,19 @@ def why_finding(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             "rule": rule_document(ctx, exploitability.get("rule")),
         }
         document["axes"] = axis_documents(ctx, finding, comparables, witness=True)
+        if (targets := build_targets(finding)) is not None:
+            document["notInBuild"] = {"targets": targets, "sentence": build_sentence(finding)}
+        if found := function_match(finding):
+            document["vulnerableFunction"] = {
+                "function": found["function"],
+                "sentence": match_sentence(finding),
+                "path": path_lines(finding),
+            }
+        if names := reached_packages(finding):
+            document["vulnerablePackages"] = {
+                "packages": names,
+                "sentence": package_sentence(finding),
+            }
     coverage = finding.get("coverage") if isinstance(finding.get("coverage"), dict) else {}
     document["coverage"] = {
         "state": coverage.get("state"),
@@ -1056,7 +1081,12 @@ def why_component(ctx: Context, candidate: Dict[str, Any]) -> Dict[str, Any]:
             total,
             f"evidence.db: located records of kind {', '.join(lookup.USAGE_SITE_KINDS)} about {comparable}",
         )
-        if total == 0:
+        if candidate.get("purl") is None:
+            ctx.note(
+                "why the component is in the scan and where it is used",
+                "the evidence store knows a component by its package URL, and this one has none",
+            )
+        elif total == 0:
             _note_no_usage(ctx, shown)
     findings = [
         finding
@@ -1106,7 +1136,13 @@ def _note_not_assessed_component(ctx: Context, coverage: Dict[str, Any], compara
     identity mapping does not know, or a snapshot version it cannot
     compare. The manifest's ``notAssessedComponents`` entries carry the
     reason token; the words are the shared ones."""
-    from analysis_lib.dbcoverage import NO_VERSION, not_assessed_reason_text
+    from analysis_lib.dbcoverage import (
+        NO_VERSION,
+        component_key_of,
+        not_assessed_reason_text,
+        replaced_modules,
+        without_purl_entries,
+    )
 
     for entry in coverage.get("notAssessedComponents") or []:
         if not isinstance(entry, dict):
@@ -1124,6 +1160,17 @@ def _note_not_assessed_component(ctx: Context, coverage: Dict[str, Any], compara
         ctx.note(
             "whether the component has known vulnerabilities",
             f"the database could not check it ({not_assessed_reason_text(NO_VERSION)}); "
+            "it was not assessed",
+        )
+    for entry in without_purl_entries(coverage):
+        if comparable != component_key_of(entry):
+            continue
+        replaces = replaced_modules(entry)
+        stands_for = f"; the build uses it in place of {', '.join(replaces)}" if replaces else ""
+        ctx.note(
+            "whether the component has known vulnerabilities",
+            "the database could not check it "
+            f"({not_assessed_reason_text(str(entry.get('reason')))}{stands_for}); "
             "it was not assessed",
         )
 

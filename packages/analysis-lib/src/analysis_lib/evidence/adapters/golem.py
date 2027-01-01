@@ -26,11 +26,21 @@ Four kinds of evidence become records:
 4. ``usages[]`` become ``usage`` records and ``apiEndpoints[]`` become
    ``entry-point`` records.
 
+When golem did not analyze all code of the project, the code it left out may
+use any library, so every Go component of the BOM is in ``reach_gaps``.
+
+The modules the report lists go into the result's ``go_builds``, which
+:mod:`analysis_lib.go_build` compares with the components of the BOM. The
+call graph goes into ``call_graphs``, where :mod:`analysis_lib.function_reach`
+looks for paths to the functions an advisory names.
+
 A golem purl is reconciled onto a BOM component through three forms (exact,
 version-stripped, subpath+version-stripped), mirroring cdxgen's
-``createPurlAliasMap``; Go module paths are literal, so no ``-``/``_``
-normalization happens. Edges and usages into the standard library or the
-workspace's own module are not dependency evidence and make no record.
+``createPurlAliasMap``, and then through the same forms without regard to
+case: cdxgen writes a module path in lower case, golem as the module spells
+it. No ``-``/``_`` normalization happens. Edges and usages into the standard library or the
+workspace's own module are not dependency evidence and make no record; the
+call graph in ``call_graphs`` answers for the standard library.
 Every other report object that makes no record (one that names only
 packages the BOM does not carry, an unrooted slice, an edge into an
 unreached package, an entry that is not a JSON object) is counted in one
@@ -76,6 +86,9 @@ from analysis_lib.evidence.adapters import (
     neutral_discriminator,
     not_assessed,
 )
+from analysis_lib.function_reach import CallGraph, GoFunction
+from analysis_lib.go_build import missing_code, missing_packages, read_build
+from analysis_lib.purls import bom_spelling, comparable_purl, spelling_index
 
 #: golem reports are detected by SHAPE, not ``schemaVersion``: a JSON object
 #: carrying its producer identity (``tool``/``runtime``) alongside at least
@@ -141,21 +154,28 @@ def _purl_without_version(purl: Optional[str]) -> str:
     return purl.split("?")[0].split("#")[0].split("@")[0]
 
 
+class BomPurlIndex(Dict[str, str]):
+    """``alias-purl -> versioned-purl`` for the Go components of a BOM.
+    ``spellings`` finds a component whose purl differs only in case."""
+
+    spellings: Dict[str, str] = {}
+
+
 def build_bom_purl_index(
     bom_components: Optional[Iterable[dict]],
     extra_components: Optional[Iterable[dict]] = None,
-) -> Dict[str, str]:
+) -> BomPurlIndex:
     """Build a multi-form ``alias-purl -> versioned-purl`` index from a Go BOM.
 
     For each Go BOM component the index stores the exact versioned purl and
     the version-stripped purl, so a golem package-level
     ``pkg:golang/foo/bar@v1.2.3#internal/baz`` matches a BOM
     ``pkg:golang/foo/bar@v1.2.3`` through the version+subpath-stripped form.
-    No ``-``/``_`` normalization is performed: Go module paths are literal.
+    No ``-``/``_`` normalization is performed.
     ``extra_components`` accepts the metadata.component root, so the
     versioned workspace purl is always in the index.
     """
-    index: Dict[str, str] = {}
+    index = BomPurlIndex()
     for c in list(bom_components or []) + list(extra_components or []):
         if not isinstance(c, dict):
             continue
@@ -166,12 +186,13 @@ def build_bom_purl_index(
         no_version = _purl_without_version(purl)
         if no_version:
             index.setdefault(no_version, purl)
+    index.spellings = spelling_index(index.values())
     return index
 
 
 def reconcile_purl(golem_purl: Optional[str], bom_index: Dict[str, str]) -> Optional[str]:
     """Map a golem purl onto a BOM versioned purl, by exact and then
-    version-stripped match.
+    version-stripped match, and then by the same two without regard to case.
 
     Non-golang, malformed and empty purls map to nothing, and so does a purl
     the BOM has no component for: an unmatched purl would only add noise. A
@@ -185,7 +206,8 @@ def reconcile_purl(golem_purl: Optional[str], bom_index: Dict[str, str]) -> Opti
     no_version = _purl_without_version(golem_purl)
     if no_version and no_version in bom_index:
         return bom_index[no_version]
-    return None
+    spellings = getattr(bom_index, "spellings", {})
+    return bom_spelling(golem_purl, spellings) or bom_spelling(no_version, spellings)
 
 
 # ---------------------------------------------------------------------------
@@ -224,6 +246,23 @@ def _reachable_package_set(sr: Optional[dict]) -> Optional[Set[str]]:
     if not sr or sr.get("status") != "computed":
         return None
     return {p for p in as_list(sr.get("reachablePackages")) if isinstance(p, str)}
+
+
+def _live_standard(sr: Optional[dict]) -> Optional[Set[str]]:
+    """The packages of the standard library golem's sound graph reaches, or
+    None when golem lists none. An older golem never does. A partial section
+    still names packages that are reached."""
+    listed = sr.get("reachableStandardPackages") if sr else None
+    if not isinstance(listed, list) or not listed:
+        return None
+    return {p for p in listed if isinstance(p, str)}
+
+
+def _reach_gaps(report: dict, bom_index: Dict[str, str]) -> Dict[str, str]:
+    """Every Go component of the BOM with the reason, when golem did not
+    analyze all code of the project."""
+    reason = missing_code(report)
+    return {comparable_purl(purl): reason for purl in bom_index.values()} if reason else {}
 
 
 def _node_reachability(cg: dict) -> Dict[str, dict]:
@@ -403,6 +442,84 @@ def _source_paths(
         label = f"{path}@{version}" if version else path
         prefixes.append((module.get("dir"), label))
     return SourcePaths(roots, prefixes, scan_root=scan_root, anchor=source_root)
+
+
+def _standard_uses(report: dict) -> Optional[Set[str]]:
+    """The packages of the standard library the analysed source uses, or None
+    when golem ran without ``--include-stdlib`` and left it out."""
+    if as_dict(report.get("options")).get("includeStdlib") is not True:
+        return None
+    return {
+        as_str(usage.get("packagePath"))
+        for usage in as_list(report.get("usages"))
+        if isinstance(usage, dict) and usage.get("standard") is True and usage.get("packagePath")
+    }
+
+
+def _call_graph(
+    report: dict,
+    nodes: Dict[str, dict],
+    paths: SourcePaths,
+    live: Optional[Set[str]],
+    live_standard: Optional[Set[str]],
+) -> CallGraph:
+    """The functions and calls of ``callGraph``, without the rest of the
+    report. A report can hold hundreds of thousands of each, so a node is
+    read once and an edge costs two lookups."""
+    functions: List[GoFunction] = []
+    index: Dict[str, int] = {}
+    known: Dict[int, Tuple[str, Tuple[str, ...]]] = {}
+    versions: Tuple[str, ...]
+    for node_id, n in nodes.items():
+        module = n.get("module")
+        path, versions = "", ()
+        if isinstance(module, dict):
+            # The report outlives this loop, so no two modules share an id.
+            if id(module) not in known:
+                replacement = as_dict(module.get("replace"))
+                stated = (as_str(m.get("version")) for m in (module, replacement))
+                known[id(module)] = (
+                    as_str(module.get("path")).lower(),
+                    tuple(version for version in stated if version),
+                )
+            path, versions = known[id(module)]
+        position = as_dict(n.get("position"))
+        index[node_id] = len(functions)
+        functions.append(
+            GoFunction(
+                symbol=as_str(n.get("label")) or node_id,
+                name=as_str(n.get("name")),
+                receiver=as_str(n.get("receiver")),
+                package=as_str(n.get("packagePath")),
+                module=path,
+                versions=versions,
+                standard=n.get("standard") is True,
+                own=_is_main_module(n),
+                file=position.get("filename"),
+                line=as_line(position.get("line")),
+            )
+        )
+    edges: Dict[int, List[int]] = {}
+    for e in as_list(as_dict(report.get("callGraph")).get("edges")):
+        if not isinstance(e, dict):
+            continue
+        source = index.get(as_hashable_str(e.get("sourceId")) or "")
+        target = index.get(as_hashable_str(e.get("targetId")) or "")
+        if source is not None and target is not None:
+            edges.setdefault(source, []).append(target)
+    runtime = as_dict(report.get("runtime"))
+    return CallGraph(
+        functions,
+        edges,
+        goos=as_str(runtime.get("targetGoos")),
+        goarch=as_str(runtime.get("targetGoarch")),
+        relative=lambda value: paths.relative(value) if isinstance(value, str) else None,
+        standard_uses=_standard_uses(report),
+        live=live,
+        live_standard=live_standard,
+        missing=missing_packages(report),
+        cgo=runtime.get("cgoEnabled") is not False,
+    )
 
 
 @guard_extract(PRODUCER_NAME)
@@ -836,7 +953,18 @@ def extract(
 
     outside = paths.producer_caveat()
     caveats = _dedupe_caveats(base_caveats + skipped.caveats() + ([outside] if outside else []))
-    return AdapterResult(status=STATUS_COMPLETED, records=records, caveats=caveats)
+    return AdapterResult(
+        status=STATUS_COMPLETED,
+        records=records,
+        caveats=caveats,
+        go_builds=[read_build(report)],
+        call_graphs=(
+            [_call_graph(report, cg_nodes, paths, reachable_packages, _live_standard(slice_reach))]
+            if cg_nodes
+            else []
+        ),
+        reach_gaps=_reach_gaps(report, bom_index),
+    )
 
 
 #: The report sections the adapter reads, with the JSON type each must have

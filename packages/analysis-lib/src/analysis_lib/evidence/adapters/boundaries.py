@@ -427,7 +427,7 @@ def _read_rusi(
 ) -> int:
     """The boundaries one rusi report names, into ``inventory``. Returns the
     count of sites no root could spell."""
-    bom_index = rusi_adapter.build_bom_purl_index(components)
+    crates = rusi_adapter.build_bom_purl_index(components)
     paths = rusi_adapter._source_paths(report, source_root)
     left_out = 0
     for signal in as_list(report.get("security_signals")):
@@ -435,20 +435,24 @@ def _read_rusi(
         category = as_str(signal.get("category"))
         if category not in BOUNDARY_KINDS["rusi"]:
             continue
-        purl = rusi_adapter.reconcile_purl(as_str(signal.get("purl")), bom_index)
-        if not purl:
+        # A crate rusi names without a version is every version the BOM lists.
+        entries = [
+            inventory.entry("rusi", purl) for purl in crates.resolve(as_str(signal.get("purl")))
+        ]
+        if not entries:
             continue
-        entry = inventory.entry("rusi", purl)
-        entry.from_report = True
-        entry.add_kind(category)
-        entry.signals += 1
+        for entry in entries:
+            entry.from_report = True
+            entry.add_kind(category)
+            entry.signals += 1
         position = as_dict(signal.get("position"))
         filename = as_str(signal.get("file_path")) or as_str(position.get("filename"))
         site = _site(paths, filename, position.get("line"))
         if site is None:
             left_out += 1 if filename else 0
         else:
-            entry.add_site(site)
+            for entry in entries:
+                entry.add_site(site)
     return left_out
 
 

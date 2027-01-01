@@ -526,3 +526,21 @@ def test_unchecked_components_are_marked_including_nested_and_respelled_ones():
     ]
     assert document["components"][1]["properties"] == [{"name": "keep", "value": "1"}]
     assert annotate_unchecked_components(document, {}) == 0
+
+
+def test_a_component_without_a_purl_is_marked_by_its_bom_ref():
+    from analysis_lib.findings.vdr_write import annotate_unchecked_components
+
+    document = {
+        "components": [
+            {"name": "golang.org/x/text", "bom-ref": "go-local/golang.org/x/text"},
+            {"name": "bare", "version": "1"},
+            {"name": "other", "bom-ref": "other"},
+        ]
+    }
+    gaps = {"go-local/golang.org/x/text": "local-source", "bare@1": "no-purl"}
+    assert annotate_unchecked_components(document, gaps) == 2
+    marked = '"depscan:database:not-assessed", "value": '
+    first, second, third = [json.dumps(component) for component in document["components"]]
+    assert marked + '"local-source"' in first and marked + '"no-purl"' in second
+    assert marked not in third

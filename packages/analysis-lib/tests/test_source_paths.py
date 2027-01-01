@@ -1,7 +1,10 @@
 """The record path rules of :class:`SourcePaths`, with and without a
 project directory inside a larger scanned tree."""
 
+import pytest
+
 from analysis_lib.evidence.adapters import SourcePaths
+from analysis_lib.source_files import in_library_directory
 
 
 def test_a_whole_tree_run_spells_paths_from_its_roots():
@@ -78,3 +81,38 @@ def test_the_spelling_of_a_linked_tree_does_not_change_the_paths(tmp_path):
     assert paths.relative(link_file) == "proj/internal/a.go"
     assert paths.absolute_form(str(link / "proj")) == "proj"
     assert paths.dropped == 0
+
+
+def test_many_package_directories_change_no_spelling():
+    """A report names hundreds of module directories. Text that holds none of
+    them is kept, and text that does is rewritten each time it comes up."""
+    prefixes = [
+        (f"/home/dev/go/mod/example.com/m{n}@v1.0.{n}", f"m{n}@v1.0.{n}") for n in range(300)
+    ]
+    paths = SourcePaths(["C:/Work/App", "/src/app"], prefixes)
+    for _ in range(2):
+        assert paths.neutral("example.com/m7.(*T).Run") == "example.com/m7.(*T).Run"
+        assert paths.neutral("/home/dev/go/mod/example.com/m7@v1.0.7/t.go:3") == "m7@v1.0.7/t.go:3"
+        assert paths.neutral("at /src/app/main.go") == "at <root>/main.go"
+        # A Windows path is compared in any letter case.
+        assert paths.neutral(r"c:\WORK\app\main.go") == "<root>/main.go"
+        assert paths.redact(r"open c:\WORK\app\main.go") == "open main.go"
+        assert paths.relative("/home/dev/go/mod/example.com/m9@v1.0.9/t.go") == "m9@v1.0.9/t.go"
+        assert paths.relative("/elsewhere/t.go") is None
+    assert paths.dropped == 1
+
+
+@pytest.mark.parametrize(
+    ("file", "expected"),
+    [
+        ("vendor/github.com/acme/a.go", True),
+        ("web/node_modules/acme/index.js", True),
+        ("app/vendor/src/main/kotlin/com/acme/Main.kt", True),
+        ("src/vendors/a.py", False),
+        ("cmd/vendor", False),
+        # A package directory below a source root is the project's own.
+        ("src/main/kotlin/com/acme/vendor/Main.kt", False),
+    ],
+)
+def test_the_directories_that_hold_libraries(file, expected):
+    assert in_library_directory(file) is expected

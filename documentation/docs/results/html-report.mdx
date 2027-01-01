@@ -69,6 +69,8 @@ Each finding opens to every component it names, the rule id and CWEs, how it is 
 
 This block follows the introduction of the finding. It starts with one sentence from the record the finding names as its witness, then draws the steps of that record.
 
+A finding with [a path to the vulnerable function](exploitability#paths-to-the-vulnerable-function) shows that path instead. It is part of the finding, so it has no record id.
+
 Only a record of kind `reached-flow` is a traced path. Its steps are numbered in order, the first marked "Starts at" and the last "Ends in", each with its symbol and `file:line`. A `usage` or `callsite` record lists what one function uses; the page says so and does not call it a path, a source or a sink.
 
 A step with neither a place nor a name is left out, and so is a step on the same line as the one before it, except that the last step always stays. The page says how many were left out. A path of more than 25 steps shows the first 10 and the last 15, with the number not shown between them. Files below the scanned tree are written relative to it, and other absolute paths are cut to their last parts.

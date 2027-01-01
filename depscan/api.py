@@ -729,6 +729,10 @@ def _run_stage_sequence(
                 record_extra=lambda: {
                     "notAssessed": list(tscan.not_assessed),
                     "outputs": _inventory_outputs(ctx, tscan),
+                    "inventoryFailure": tscan.inventory_failure,
+                    "searchableComponents": pipeline.searchable_count(ctx, tscan)
+                    if tscan.pkg_list
+                    else None,
                 },
             ):
                 if getattr(options, "memory_safety", False) and not tscan.inventory_error:

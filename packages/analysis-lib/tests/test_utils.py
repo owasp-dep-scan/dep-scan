@@ -142,12 +142,13 @@ def test_vers_scheme_for_purl_uses_vdb_schemes():
         "pkg:deb/debian/curl@7.88",
         "pkg:rpm/centos/curl@7.61",
         "pkg:apk/alpine/curl@8.0",
+        "pkg:swift/alamofire@5.0",
+        "pkg:pub/http@1.0",
     ):
         assert vers_scheme_for_purl(purl) == purl.split("pkg:", 1)[1].split("/", 1)[0]
     # No comparator exists for these types, so they fall back to generic.
     for purl in (
-        "pkg:swift/alamofire@5.0",
-        "pkg:pub/http@1.0",
+        "pkg:conda/numpy@1.0",
         "pkg:cocoapods/afnetworking@4.0",
         None,
         "",
@@ -173,16 +174,17 @@ def test_version_in_range_uses_the_purl_scheme_not_generic():
     ecosystem answer must win, because the purl says which one applies."""
     from analysis_lib.helpers import vers_scheme_for_purl, version_in_range
 
-    # A pre-release (RubyGems): 1.0.beta1 sorts BELOW 1.0, while the generic
-    # comparator places the suffixed string above.
+    # RubyGems reads a letter after the release as a pre-release, so 1.0.sp1
+    # sorts BELOW 1.0, while the generic comparator places it above.
     assert vers_scheme_for_purl("pkg:gem/rails") == "gem"
+    assert version_in_range("1.0.sp1", "1.0", "1.1", purl="pkg:gem/rails") is False
+    assert version_in_range("1.0.sp1", "1.0", "1.1") is True
+    # Both agree on a name that always means a pre-release.
     assert version_in_range("1.0.beta1", "1.0", "1.1", purl="pkg:gem/rails") is False
-    assert version_in_range("1.0.beta1", "1.0", "1.1") is True
+    assert version_in_range("1.0.beta1", "1.0", "1.1") is False
 
-    # A Debian revision: 1.0-1ubuntu1 sorts between 1.0-1 and 1.0-2 under
-    # dpkg rules, while the generic comparator places it outside.
+    # A Debian revision: 1.0-1ubuntu1 sorts between 1.0-1 and 1.0-2.
     assert version_in_range("1.0-1ubuntu1", "1.0-1", "1.0-2", purl="pkg:deb/debian/curl") is True
-    assert version_in_range("1.0-1ubuntu1", "1.0-1", "1.0-2") is False
     # Debian epochs follow vdb's search-time rule: they are compared only
     # when both sides carry one, because feeds often omit the epoch on range
     # bounds. With epochs on both sides, dpkg order applies.
@@ -191,9 +193,8 @@ def test_version_in_range_uses_the_purl_scheme_not_generic():
     assert version_in_range("1:1.0", "0", "2.0", purl="pkg:deb/debian/curl") is True
 
     # A Maven qualifier: 1.0-sp1 sorts ABOVE 1.0 (a qualifier orders above the
-    # bare release), which the generic comparator cannot see.
+    # bare release).
     assert version_in_range("1.0-sp1", "1.0", "1.1", purl="pkg:maven/org.apache/kafka") is True
-    assert version_in_range("1.0-sp1", "1.0", "1.1") is False
 
 
 @pytest.mark.parametrize(
@@ -213,15 +214,18 @@ def test_version_in_range_follows_pep_440_for_pypi(version, low, high, expected)
 
 
 def test_max_version_orders_by_purl_scheme():
-    """max_version with a purl uses the ecosystem ordering: a RubyGems
-    pre-release stays below its release and a Maven qualifier sits above it,
-    the opposite of the purl-less (generic) answers."""
-    assert max_version(["1.0", "1.0.beta1"], purl="pkg:gem/rails") == "1.0"
-    assert max_version(["1.0", "1.0.beta1"]) == "1.0.beta1"
+    """max_version with a purl uses the ecosystem ordering: RubyGems reads
+    1.0.sp1 as a pre-release, unlike the purl-less (generic) answer."""
+    assert max_version(["1.0", "1.0.sp1"], purl="pkg:gem/rails") == "1.0"
+    assert max_version(["1.0", "1.0.sp1"]) == "1.0.sp1"
+    assert max_version(["1.0", "1.0.beta1"]) == "1.0"
     assert max_version(["1.0", "1.0-sp1"], purl="pkg:maven/org.apache/kafka") == "1.0-sp1"
-    assert max_version(["1.0", "1.0-sp1"]) == "1.0"
     # A post-release outranks its release under the pypi ordering.
     assert max_version(["1.0", "1.0.post1"], purl="pkg:pypi/django") == "1.0.post1"
+    # A patch release is higher than its base, in whichever order they come.
+    assert max_version(["4.2.8", "4.2.8p10"]) == "4.2.8p10"
+    assert max_version(["4.2.8p10", "4.2.8"]) == "4.2.8p10"
+    assert max_version(["", "latest", "1.0"], purl="pkg:nuget/x") in ("latest", "1.0")
 
 
 def test_get_description_detail_preserves_markdown_structure():

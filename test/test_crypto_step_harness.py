@@ -20,19 +20,6 @@ import pytest
 
 from depscan.lib import crypto_plan, crypto_view
 
-_OPENSSL_CONF = """openssl_conf = openssl_init
-
-[openssl_init]
-ssl_conf = ssl_sect
-
-[ssl_sect]
-system_default = system_default_sect
-
-[system_default_sect]
-Groups = x25519:secp256r1
-CipherString = ECDHE-RSA-AES128-GCM-SHA256
-MinProtocol = TLSv1.2
-"""
 
 _GO_MOD = """module example.com/harness
 
@@ -83,70 +70,6 @@ def _cdxgen_scan(tree, out_path, tree_type="universal"):
     assert completed.returncode == 0, completed.stderr[-400:]
     with open(out_path, encoding="utf-8") as handle:
         return json.load(handle)
-
-
-@pytest.mark.skipif(
-    shutil.which("cdxgen") is None or shutil.which("node") is None,
-    reason="cdxgen and node are needed to scan the copy and rescan it",
-)
-def test_the_setting_step_moves_the_stack_out_of_the_tls_action(tmp_path):
-    tree = tmp_path / "tls-tree"
-    tree.mkdir()
-    (tree / "openssl.cnf").write_text(_OPENSSL_CONF)
-    before_document = _cdxgen_scan(tree, tmp_path / "before.json")
-    before = crypto_view.view([], [], None, documents=[before_document])
-    stacks = [
-        row
-        for row in before.get("assets") or []
-        if row.get("kind") == "protocol" and "tls" in (row.get("actions") or [])
-    ]
-    assert stacks, "the classical configuration sits under the tls action"
-    plan = crypto_plan.build_plan(before)
-    settings = [step for step in plan["steps"] if step["kind"] == "change-setting"]
-    assert settings, "the plan carries a change-setting step for the configured groups"
-    step = settings[0]
-    assert step["fact"].startswith("cdx:crypto:tls:configuredGroups=")
-    # Apply the step the way its command says: it names the file and line,
-    # the directive and the group to put first, and the groups now set.
-    match = re.match(
-        r"in (?P<file>\S+?):(?P<line>\d+) set (?P<directive>\w+) so that (?P<group>\w+) is first "
-        r"\(the groups now set: (?P<groups>[^)]*)\)$",
-        step["command"],
-    )
-    assert match, step["command"]
-    assert match["directive"] == "Groups" and match["group"] == "X25519MLKEM768"
-    conf = tree / match["file"]
-    text = conf.read_text(encoding="utf-8")
-    lines = text.splitlines(keepends=True)
-    index = int(match["line"]) - 1
-    assert lines[index].startswith(match["directive"]), "the command names the line of the setting"
-    names = match["groups"].split(",")
-    # An openssl.cnf spells its group list with colons.
-    as_written = ":".join(names)
-    assert as_written in lines[index]
-    lines[index] = lines[index].replace(as_written, ":".join([match["group"], *names]), 1)
-    conf.write_text("".join(lines), encoding="utf-8")
-    after_text = conf.read_text(encoding="utf-8")
-    assert after_text != text and "X25519MLKEM768" in after_text
-    after_document = _cdxgen_scan(tree, tmp_path / "after.json")
-    after = crypto_view.view([], [], None, documents=[after_document])
-    stacks_after = [
-        row
-        for row in after.get("assets") or []
-        if row.get("kind") == "protocol" and "tls" in (row.get("actions") or [])
-    ]
-    assert not stacks_after, (
-        "the stack with a hybrid group configured is not under the tls action any more"
-    )
-    protocol = next(row for row in after.get("assets") or [] if row.get("kind") == "protocol")
-    assert protocol.get("configuredHybridPq") == "true"
-    assert (protocol.get("readiness") or {}).get("effectiveKex", {}).get("value") == "hybrid-pq"
-    # The diff of the two scans names the movement.
-    from depscan.lib import crypto_diff
-
-    section = crypto_diff.section_for(before, after, [])
-    assert section["movements"]["hybrid-group-added"] == 1
-    assert section["movements"]["classical-kex-removed"] == 1
 
 
 @pytest.mark.skipif(

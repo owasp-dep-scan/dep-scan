@@ -25,6 +25,11 @@ from analysis_lib.findings.crypto_oids import (
     is_no_signature_oid,
     is_post_quantum_oid,
 )
+from analysis_lib.findings.crypto_transitions import (
+    DISALLOWED_CUTOFF,
+    cutoff_of_oids,
+    ends_before,
+)
 
 #: The six actions of the advisory in its order, then the group of
 #: certificates the algorithm tables cannot assess: (id, title, detail), as
@@ -44,7 +49,7 @@ ACTIONS = (
     (
         "resign",
         "4. Re-issue certificates and re-sign software",
-        "long-lived signing keys and certificates to renew before 2030",
+        "signing keys and certificates to renew before their NIST transition date",
     ),
     (
         "update",
@@ -79,6 +84,9 @@ RULE_ACTIONS = {
     "PQC-010": "triage",
     "PQC-011": "update",
     "PQC-012": "update",
+    "PQC-013": "update",
+    "PQC-014": "update",
+    "PQC-015": "update",
 }
 
 #: The cbom-security and cbom-compliance migration rules and their
@@ -97,12 +105,19 @@ _OTHER_RULE_ACTIONS = {
 #: they are signatures, keys or material.
 _SIGNATURE_CLASSES = ("quantum-vulnerable-signature",)
 
+#: The classes of an algorithm that establishes keys, as cdxgen's
+#: ``KEY_ESTABLISHMENT_CLASSES`` lists them.
+_KEY_ESTABLISHMENT_CLASSES = (
+    "quantum-vulnerable-key-establishment",
+    "key-transport-not-approved",
+)
+
 #: The classes of a classically asymmetric algorithm, as cdxgen's
 #: ``CLASSICAL_ASYMMETRIC_CLASSES`` lists them.
 _CLASSICAL_ASYMMETRIC_CLASSES = (
     "quantum-vulnerable-public-key",
     "quantum-vulnerable-signature",
-    "quantum-vulnerable-key-establishment",
+    *_KEY_ESTABLISHMENT_CLASSES,
     "below-minimum-strength",
 )
 
@@ -155,7 +170,7 @@ def _normal_oid(value: str) -> str:
 #: spelled the way ``lib/inventory/pqcView.js`` spells them. A test compares
 #: them with the installed cdxgen's.
 NOTE_CA_REISSUE = "certificate to re-issue under a PQ/composite signer"
-NOTE_RESIGN_VALIDITY = "validity to renew before the 2030 deprecation"
+NOTE_RESIGN_DISALLOWED = "key or issuer key to replace: NIST disallows it for new protection"
 NOTE_CA_REKEY = "certificate to re-key with a post-quantum key"
 NOTE_RESIGN_KEY = "key material whose signing trust must be renewed"
 NOTE_RESIGN_SIGNATURE = "quantum-vulnerable signature scheme"
@@ -182,19 +197,27 @@ def library_update_note(ready_from: Any) -> str:
     return f"first post-quantum version is {ready_from}"
 
 
+def renewal_note(cutoff: str) -> str:
+    """Why a classical certificate that outlives ``cutoff`` is due."""
+    if cutoff == DISALLOWED_CUTOFF:
+        return NOTE_RESIGN_DISALLOWED
+    return f"validity to renew: the NIST status changes on {cutoff[:10]}"
+
+
 def _certificate_placements(facts: Mapping[str, Any]) -> List[Tuple[str, str]]:
     """The (action, note) pairs a certificate sits under, from its signature
     OID, as cdxgen's ``pqcMigrationGroups`` places it: ``ca`` and, when it
-    is valid past 2030 or states no end, ``resign`` for a classical
+    outlives the NIST status of its keys or states no end, ``resign`` for a classical
     signature; ``ca`` alone for a post-quantum signature over a classical
     public key, which is a certificate to re-key; and ``unassessed`` for a
     signature OID no table classifies or no signature at all."""
     signature = _normal_oid(_text(facts, "cdx:crypto:signatureAlgorithmOid"))
     if signature and is_classical_signature_oid(signature):
         placed = [("ca", NOTE_CA_REISSUE)]
-        validity = _text(facts, "notValidAfter")
-        if not validity or validity >= "2031-01-01":
-            placed.append(("resign", NOTE_RESIGN_VALIDITY))
+        key = _normal_oid(_text(facts, "cdx:crypto:publicKeyAlgorithmOid"))
+        cutoff = _text(facts, "transitionCutoff") or cutoff_of_oids(signature, key)
+        if not ends_before(_text(facts, "notValidAfter"), cutoff):
+            placed.append(("resign", renewal_note(cutoff)))
         return placed
     if signature and is_post_quantum_oid(signature):
         key = _normal_oid(_text(facts, "cdx:crypto:publicKeyAlgorithmOid"))
@@ -248,7 +271,7 @@ def _placements(facts: Mapping[str, Any]) -> List[Tuple[str, str]]:
         # key itself; cdxgen notes the key as key material, not as a scheme.
         placed.append(("resign", NOTE_RESIGN_SIGNATURE))
     if (
-        klass == "quantum-vulnerable-key-establishment"
+        klass in _KEY_ESTABLISHMENT_CLASSES
         and not _text(facts, "cdx:crypto:pqc:hybridConstituent")
         and not _text(facts, "tlsReachable")
         and not any(action == "tls" for action, _note in placed)
@@ -271,7 +294,8 @@ def actions_for_asset(facts: Mapping[str, Any]) -> List[str]:
     ``cdx:crypto:signatureAlgorithmOid`` and ``cdx:crypto:publicKeyAlgorithmOid``. Every crypto asset sits
     under ``inventory``; the rest follow cdxgen's grouping: a classical
     TLS endpoint under ``tls``, a certificate with a classical signature under
-    ``ca`` and, when its validity reaches past 2030 or is unstated, under
+    ``ca`` and, when it outlives the NIST status of its keys (the
+    ``transitionCutoff`` fact) or states no end, under
     ``resign`` too (see :func:`_certificate_placements` for the post-quantum
     and unassessed cases), a quantum-vulnerable signature under ``resign``, and remaining
     quantum-vulnerable key establishment outside TLS under ``triage``.

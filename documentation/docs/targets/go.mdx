@@ -109,6 +109,8 @@ The versioned purl in the subject is what the reconciler matched against the BOM
 
 The contrast with `unreachable-app` is precise. That fixture declares `github.com/example/vuln-lib` through a `replace` directive but its `handleHealth` handler only writes "ok" and never calls `vulnlib.ProcessQuery`. golem produces no call-graph edge and no data-flow slice touching `vuln-lib`, so the adapter builds no record carrying its purl, `reached_purls` stays empty for that module, and the finding never earns the Reachable insight. The module is present in the BOM and would appear in the full Vulnerability Disclosure Report, but it carries `depscan:prioritized=false`, which is the triage signal to deprioritize it.
 
+Calls into the standard library make no records, because a program has tens of thousands of them. They stay in golem's report, and [an advisory on the standard library](../results/exploitability#the-go-standard-library) is compared with them by the packages it names. This needs a report made with golem's `--include-stdlib`, which cdxgen 14 and dep-scan's own run pass to a golem that has it.
+
 ## Safety and network behavior
 
 golem does not run the program and does not run `go:generate`. Package loading uses the local Go toolchain, so module downloads can occur depending on your Go environment, which matters when you scan untrusted repositories. dep-scan defaults to `GOFLAGS=-mod=readonly` to prevent `go.mod` rewrites on untrusted repos, so a scan will not silently mutate the module file. Use `--profile offline` to forbid all downloads (or set `GOPROXY = "off"` in the `env` of `[tools.golem]`); the profile sets `GOPROXY=off`, `GOSUMDB=off` and `GOTOOLCHAIN=local`, which requires a warm module cache (`GOMODCACHE`) so golem can resolve the packages it needs without touching the network. The offline mode is the right choice for CI on untrusted input, provided the image carries the modules golem will load.
@@ -127,7 +129,7 @@ Three things in the reports directory tell the story. The `evidence.db` at the t
 
 ## Troubleshooting
 
-If golem reports that it cannot load packages, the usual cause is a missing Go toolchain or a cold module cache under offline mode. Confirm `go` is on `PATH`, and for `--profile offline` runs make sure `GOMODCACHE` contains the modules the project imports. If slices are generated but no module is Reachable, check that the BOM carries versioned `pkg:golang` purls; a vendored module without a resolved version can defeat the reconciler. If golem itself is not found, set `GOLEM_CMD` or `DEPSCAN_GOLEM_BINARY` to a known-good binary and rerun with `SCAN_DEBUG_MODE=debug` to see the resolution log.
+If golem reports that it cannot load packages, the usual cause is a missing Go toolchain or a cold module cache under offline mode. Confirm `go` is on `PATH`, and for `--profile offline` runs make sure `GOMODCACHE` contains the modules the project imports. If slices are generated but no module is Reachable, check that the BOM carries versioned `pkg:golang` purls; a vendored module without a resolved version can defeat the reconciler. The spelling of a module path does not matter: cdxgen writes `github.com/protonmail/go-crypto` and golem `github.com/ProtonMail/go-crypto`, and dep-scan joins the two unless the BOM holds two modules that differ only in case. If golem itself is not found, set `GOLEM_CMD` or `DEPSCAN_GOLEM_BINARY` to a known-good binary and rerun with `SCAN_DEBUG_MODE=debug` to see the resolution log.
 
 
 ## More than one project in the tree

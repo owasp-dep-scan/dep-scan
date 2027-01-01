@@ -60,7 +60,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from logging import Logger
-from typing import Optional, Sequence
+from typing import Optional, Sequence, Tuple
 
 from xbom_lib.plugins import bundled_plugin_path, find_bundled_plugin, get_plugins_bin_target
 from xbom_lib.process import build_command, find_executable, run_tool, tool_env
@@ -137,6 +137,9 @@ class DosaiResult:
     command_output: str = ""
     version: Optional[str] = None
     timed_out: bool = False
+    #: True when the caller named restore output and dosai has no option to
+    #: read it, so the run went on without it.
+    restore_output_unsupported: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -268,6 +271,59 @@ def get_dosai_version(binary: str, logger: Optional[Logger] = None) -> Optional[
     return tok.split("+", 1)[0] if "+" in tok else tok
 
 
+_RESTORE_OUTPUT_FLAG = "--restore-output"
+
+#: Whether the dosai at a path knows ``--restore-output``.
+_RESTORE_OUTPUT_SUPPORT: dict = {}
+
+
+def dosai_supports_restore_output(
+    binary: str, logger: Optional[Logger] = None, extra_env: Optional[dict] = None
+) -> bool:
+    """Whether the help of ``dosai methods`` lists ``--restore-output``.
+
+    dosai stops at an option it does not know, and builds with and without
+    this one report the same version, so the help is read instead of the
+    version. All commands got the option together. The answer is remembered
+    for each binary path; a help run that did not finish is not an answer.
+    """
+    if binary in _RESTORE_OUTPUT_SUPPORT:
+        return _RESTORE_OUTPUT_SUPPORT[binary]
+    try:
+        cp = subprocess.run(
+            build_command([binary, DOSAI_METHODS_COMMAND, "--help"]),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=tool_env({**os.environ, **extra_env} if extra_env else None),
+            shell=False,
+            encoding="utf-8",
+            check=False,
+            timeout=30,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        if logger:
+            logger.debug("dosai methods --help failed: %s", e)
+        return False
+    supported = bool(re.search(rf"(^|\s){_RESTORE_OUTPUT_FLAG}(\s|$)", cp.stdout or "", re.M))
+    _RESTORE_OUTPUT_SUPPORT[binary] = supported
+    return supported
+
+
+def _accepted_restore_outputs(
+    binary: str,
+    restore_outputs: Sequence[str],
+    logger: Optional[Logger],
+    extra_env: Optional[dict],
+) -> Tuple[Sequence[str], bool]:
+    """The restore output to pass to this dosai, and whether some was left
+    out because dosai cannot read it. Without any, dosai is not asked."""
+    if not restore_outputs:
+        return (), False
+    if dosai_supports_restore_output(binary, logger=logger, extra_env=extra_env):
+        return restore_outputs, False
+    return (), True
+
+
 # ---------------------------------------------------------------------------
 # .NET runtime check (safety gate)
 # ---------------------------------------------------------------------------
@@ -332,6 +388,7 @@ def _build_dosai_args(
     *,
     pattern_packs: str = DEFAULT_PATTERN_PACKS,
     exclude: Sequence[str] = (),
+    restore_outputs: Sequence[str] = (),
     extra_args: Sequence[str] = (),
 ) -> list:
     """Build the dosai argument list for one command.
@@ -342,13 +399,16 @@ def _build_dosai_args(
     docstring). Run with ``shell=False``, ``cwd=<src>``. Each ``exclude``
     glob becomes one ``--exclude=<glob>`` (dosai matches it relative to
     ``--path``, both commands accept it). The glob is bound with ``=`` so that
-    one starting with ``-`` is not read as an option. ``extra_args`` (the ``args`` of
+    one starting with ``-`` is not read as an option. Each of ``restore_outputs``
+    becomes one ``--restore-output <file>``, which every command accepts. ``extra_args`` (the ``args`` of
     ``[tools.dosai]``) follow the rest and go to both commands.
     """
     args = [command, "--path", os.path.abspath(src_dir), "--o", os.path.abspath(out_path)]
     args.extend(f"--exclude={pattern}" for pattern in exclude)
     if command == DOSAI_DATAFLOWS_COMMAND and pattern_packs:
         args.extend(["--pattern-packs", pattern_packs])
+    for restore_output in restore_outputs:
+        args.extend([_RESTORE_OUTPUT_FLAG, restore_output])
     args.extend(extra_args)
     return args
 
@@ -371,6 +431,7 @@ def _run_dosai_once(
     timeout: Optional[int],
     version: Optional[str],
     exclude: Sequence[str] = (),
+    restore_outputs: Sequence[str] = (),
     extra_args: Sequence[str] = (),
     extra_env: Optional[dict] = None,
 ) -> tuple[bool, str, bool]:
@@ -386,6 +447,7 @@ def _run_dosai_once(
         command,
         pattern_packs=pattern_packs,
         exclude=exclude,
+        restore_outputs=restore_outputs,
         extra_args=extra_args,
     )
     if logger:
@@ -422,6 +484,7 @@ def run_dosai(
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
     exclude: Sequence[str] = (),
+    restore_outputs: Sequence[str] = (),
     extra_args: Sequence[str] = (),
     extra_env: Optional[dict] = None,
 ) -> DosaiResult:
@@ -438,6 +501,9 @@ def run_dosai(
     result is still useful: dataflows carries its own ``PackageReachability``).
 
     ``exclude`` lists globs (relative to ``src_dir``) that dosai skips.
+    ``restore_outputs`` lists the ``project.assets.json`` files outside
+    ``src_dir`` that belong to its projects. A dosai that cannot read them runs
+    without them, and the result says so.
     ``extra_args`` and ``extra_env`` are the ``args`` and ``env`` of
     ``[tools.dosai]``; both commands receive them.
     """
@@ -478,6 +544,7 @@ def run_dosai(
     dataflows_path = os.path.join(out_dir, DOSAI_DATAFLOWS_FILE)
     methods_path = os.path.join(out_dir, DOSAI_METHODS_FILE)
 
+    accepted, unsupported = _accepted_restore_outputs(binary, restore_outputs, logger, extra_env)
     outputs = []
     sdk_missing = False
     for command, out_path in (
@@ -494,6 +561,7 @@ def run_dosai(
             timeout=timeout,
             version=version,
             exclude=exclude,
+            restore_outputs=accepted,
             extra_args=extra_args,
             extra_env=extra_env,
         )
@@ -530,6 +598,7 @@ def run_dosai(
         dataflows_path=dataflows_path if have_dataflows else None,
         command_output=combined_output,
         version=version,
+        restore_output_unsupported=unsupported,
     )
 
 
@@ -540,6 +609,7 @@ def run_dosai_crypto(
     logger: Optional[Logger] = None,
     timeout: Optional[int] = DEFAULT_TIMEOUT,
     exclude: Sequence[str] = (),
+    restore_outputs: Sequence[str] = (),
     extra_args: Sequence[str] = (),
     extra_env: Optional[dict] = None,
 ) -> DosaiResult:
@@ -551,6 +621,7 @@ def run_dosai_crypto(
     skipped run, never a failed scan. The ``dataflows``/``methods`` reach
     pass is separate; this command carries the crypto inventory and the
     misuse findings, with each record's own reachability answer.
+    ``restore_outputs`` means the same as there.
     """
     binary = find_dosai_binary(logger=logger)
     if not binary:
@@ -564,6 +635,7 @@ def run_dosai_crypto(
     version = get_dosai_version(binary, logger=logger)
     os.makedirs(out_dir, exist_ok=True)
     crypto_path = os.path.join(out_dir, DOSAI_CRYPTO_FILE)
+    accepted, unsupported = _accepted_restore_outputs(binary, restore_outputs, logger, extra_env)
     ok, out, sdk_missing = _run_dosai_once(
         binary,
         src_dir,
@@ -574,6 +646,7 @@ def run_dosai_crypto(
         timeout=timeout,
         version=version,
         exclude=exclude,
+        restore_outputs=accepted,
         extra_args=extra_args,
         extra_env=extra_env,
     )
@@ -581,4 +654,10 @@ def run_dosai_crypto(
         return DosaiResult(success=False, skipped=True, command_output=out, version=version)
     if not ok:
         return DosaiResult(success=False, command_output=out, version=version)
-    return DosaiResult(success=True, crypto_path=crypto_path, command_output=out, version=version)
+    return DosaiResult(
+        success=True,
+        crypto_path=crypto_path,
+        command_output=out,
+        version=version,
+        restore_output_unsupported=unsupported,
+    )

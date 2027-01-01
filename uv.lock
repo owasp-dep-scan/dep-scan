@@ -108,7 +108,7 @@ wheels = [
 
 [[package]]
 name = "appthreat-vulnerability-db"
-version = "7.0.12"
+version = "7.0.16"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "appdirs" },
@@ -122,9 +122,9 @@ dependencies = [
     { name = "rich" },
     { name = "semver" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ad/e8/5cd40ca57b3904bcd0d90564b71b207e148cd8e846a02fa315191619e0c3/appthreat_vulnerability_db-7.0.12.tar.gz", hash = "sha256:bb861e6285eccc8056732ba9de9e678a9a5aaa660f1bd9540280044ca0f8e58e", size = 695186, upload-time = "2026-12-30T16:58:55.676Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/c9/1263c431e656dbd07c3d1851d38cdce942026bf8ac50af263eab0ed3f2e1/appthreat_vulnerability_db-7.0.16.tar.gz", hash = "sha256:bdc2cf06843d99faeabf8afdd4416e9daa1371b759887e5c5e9e3e8ce076a8b7", size = 748141, upload-time = "2026-12-31T16:16:42.043Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1a/6d/13c2b607e893d7c3c9ca157a4d92a00496f4d11ae8684381c74fac4ea84c/appthreat_vulnerability_db-7.0.12-py3-none-any.whl", hash = "sha256:ff2b0857bdf143454fcd328db2ca2b12fffbb884815064840d148ec41f1bdc37", size = 398915, upload-time = "2026-12-30T16:58:54.421Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/fe/9f7f90c100c882cf29d316db6395406c0349f47e953885b68f9140fce268/appthreat_vulnerability_db-7.0.16-py3-none-any.whl", hash = "sha256:1d278f48308a9b646ea2f7c63394ef167bc8c5aece682457fee5766cf5283925", size = 426849, upload-time = "2026-12-31T16:16:40.467Z" },
 ]
 
 [[package]]
@@ -274,7 +274,7 @@ wheels = [
 
 [[package]]
 name = "blint"
-version = "4.2.2"
+version = "4.2.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apkinspector" },
@@ -294,9 +294,9 @@ dependencies = [
     { name = "rich" },
     { name = "wasm-tools" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2a/e6/3a4584d6fafc14d2a5e483e5d68d753b2446854eb869c9f6b5f49a3e516d/blint-4.2.2.tar.gz", hash = "sha256:003484cdd14842d221ed50db71893bd056a68e883d14a53940e0c024c371357c", size = 2114864, upload-time = "2026-12-24T19:23:56.857Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/2b/1224652ec9a7bf26e9bda9371707e254eee47f7f1759ad4aa018334245b3/blint-4.2.4.tar.gz", hash = "sha256:648a818a4b8181e5baef6c01caf71f08748ed7bceb0f0b86bca06267b09adcd4", size = 2492310, upload-time = "2026-12-31T16:22:36.792Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0a/ec/8ee32763fb1215c7f2d4ed2eff12bb714e13b7c671b86fabdcded817f825/blint-4.2.2-py3-none-any.whl", hash = "sha256:57ad4472cf0c2cecbe84c91391b21dd21528aea2238bd08b51b0df048b37a980", size = 2257188, upload-time = "2026-12-24T19:23:55.121Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/f7/15f738ef25ba0d379c35667adb6cc7b9a515a1187698bb70231d7b9473de/blint-4.2.4-py3-none-any.whl", hash = "sha256:e3bb7783860df50220a090daf09e5ca72fb6570e0512f59f4d710c90c8e3fcc3", size = 2648559, upload-time = "2026-12-31T16:22:34.831Z" },
 ]
 
 [[package]]
@@ -852,7 +852,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.12,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.16,<8" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "jsonschema", specifier = "~=4.26.0" },
@@ -885,7 +885,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.12,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.16,<8" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "ds-analysis-lib", editable = "packages/analysis-lib" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "~=9.2.0" },
@@ -1611,11 +1611,11 @@ dev = [
 requires-dist = [
     { name = "appthreat-nyxstone", marker = "(platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64') and extra == 'all'", specifier = "~=0.3.5" },
     { name = "appthreat-nyxstone", marker = "(platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'x86_64') and extra == 'ext'", specifier = "~=0.3.5" },
-    { name = "appthreat-vulnerability-db", specifier = ">=7.0.12,<8" },
+    { name = "appthreat-vulnerability-db", specifier = ">=7.0.16,<8" },
     { name = "atom-tools", marker = "extra == 'all'", specifier = "~=1.1.0" },
     { name = "atom-tools", marker = "extra == 'ext'", specifier = "~=1.1.0" },
-    { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.2" },
-    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.2" },
+    { name = "blint", marker = "extra == 'all'", specifier = "~=4.2.4" },
+    { name = "blint", marker = "extra == 'ext'", specifier = "~=4.2.4" },
     { name = "custom-json-diff", specifier = "~=2.1.6" },
     { name = "cvss", specifier = "~=3.6" },
     { name = "defusedxml", specifier = "~=0.7.1" },
@@ -2616,11 +2616,11 @@ wheels = [
 
 [[package]]
 name = "wasm-tools"
-version = "2.2.0"
+version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/dc/dc/cab147acaa95ce52570eddfb8a3bd5d2cbe984ef16ef75f33dfd4679e5f2/wasm_tools-2.2.0.tar.gz", hash = "sha256:2453fbae76a802b4b7198991e862cdd5b87d34dc565d7e84b84bf4a143a513d3", size = 118179, upload-time = "2026-11-21T02:16:13.185Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4f/c2/b81a54d705ca9d52cc46bd5649afcdae1e05d056658aa40e86c1f9053bd8/wasm_tools-2.3.0.tar.gz", hash = "sha256:2830bcaf0f320e2b860558153865468c415e06a957d00e3922f596866a7dd6b3", size = 121667, upload-time = "2026-12-29T22:21:14.415Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/21/4e/2628e87f81301846724f5fea98ebb84626a3b1dec69fba25fd7374929537/wasm_tools-2.2.0-py3-none-any.whl", hash = "sha256:962704991bf7b2346d498f3b12d509cd55ad922c6dabc47658d3c295cf2869c9", size = 125254, upload-time = "2026-11-21T02:16:11.525Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/57/058122fcf0beb197d944abbbc68fb719a8fc6ffa79d0e88a9b444c4e374e/wasm_tools-2.3.0-py3-none-any.whl", hash = "sha256:5533703ea4cb5138522f1ae07eacdaab8df02ea270ce5d2f91cfe98cbf76ae34", size = 129631, upload-time = "2026-12-29T22:21:12.81Z" },
 ]
 
 [[package]]
