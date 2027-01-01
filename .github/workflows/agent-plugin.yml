@@ -104,8 +104,8 @@ jobs:
       - name: Install the sibling tools at pinned versions
         run: |
           npm install --no-save --no-fund --prefix "$RUNNER_TEMP/tools" \
-            @cdxgen/cdxgen@13.12.0 \
-            @cdxgen/cdxgen-plugins-bin-linux-amd64@4.7.2 \
+            @cdxgen/cdxgen@13.12.1 \
+            @cdxgen/cdxgen-plugins-bin-linux-amd64@4.8.0 \
             @appthreat/atom@4.0.13
           echo "$RUNNER_TEMP/tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "DEPSCAN_PLUGINS_DIR=$RUNNER_TEMP/tools/node_modules/@cdxgen/cdxgen-plugins-bin-linux-amd64/plugins" >> "$GITHUB_ENV"

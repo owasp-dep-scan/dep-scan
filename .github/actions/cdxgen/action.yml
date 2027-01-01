@@ -9,5 +9,5 @@ runs:
     - name: Install cdxgen
       shell: bash
       run: |
-        npm install -g @cdxgen/cdxgen@13.12.0
+        npm install -g @cdxgen/cdxgen@13.12.1
         cdxgen --version
